@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 )
@@ -18,6 +19,7 @@ import (
 // no group and no devices.
 func TestNodesCountsTheDevicesAndTheHolds(t *testing.T) {
 	pool := dbtest.New(t)
+	seed.NewCudaMemSlot(t, pool)
 	agent, old, empty := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	model, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	const memory = int64(80) << 30

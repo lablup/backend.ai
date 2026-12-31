@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -82,7 +82,7 @@ func buildStoreAgentStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore
 // cpu and mem; the test is skipped under -short.
 func newStoreAgentEnv(t *testing.T) *storeAgentEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)

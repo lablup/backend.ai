@@ -19,7 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
@@ -43,7 +43,7 @@ import (
 // combinations of them take no more statements.
 func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 	log := &sqlLog{}
-	config := dbtest.New(t).Config()
+	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = log
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	require.NoError(t, err)

@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -35,7 +35,7 @@ func (oneAgent) BulkGet(_ context.Context, ids []entity.AgentID) (query.Partial[
 }
 
 func TestTheGraphQLDataSourceOperations(t *testing.T) {
-	e := datasourcestoretest.New(t, dbtest.New(t), datasourceplugintest.Kinds(t))
+	e := datasourcestoretest.New(t, migrationtest.New(t), datasourceplugintest.Kinds(t))
 	r := &resolver.Resolver{}
 	r.UseDataSources(e.Store)
 	r.UseAgents(oneAgent{})

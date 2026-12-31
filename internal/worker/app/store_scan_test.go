@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -89,7 +89,7 @@ func newStoreScanMachine(t *testing.T, pool *pgxpool.Pool, c registryclient.Scan
 }
 
 func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
 	scan, namespace, server := f.Scan, f.Namespace, f.Server
@@ -148,7 +148,7 @@ func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
 }
 
 func TestScanningTheSamePageAgainUpdatesTheImagesInPlace(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
 	scan, namespace, server := f.Scan, f.Namespace, f.Server
@@ -178,7 +178,7 @@ func TestScanningTheSamePageAgainUpdatesTheImagesInPlace(t *testing.T) {
 }
 
 func TestScanningAgainFillsTheEntrypointAndCmd(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
 	fake := registryclient.NewFake()
@@ -214,7 +214,7 @@ func TestScanningAgainFillsTheEntrypointAndCmd(t *testing.T) {
 }
 
 func TestAStopFailsTheScanAndATransientErrorDoesNot(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	scan := scanstoretest.New(t, pool).Scan
 	m := newStoreScanMachine(t, pool, registryclient.Unconfigured{})
@@ -243,7 +243,7 @@ func TestAStopFailsTheScanAndATransientErrorDoesNot(t *testing.T) {
 }
 
 func TestAScanPastItsDeadlineFails(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
 	scan, server := f.Scan, f.Server
@@ -273,7 +273,7 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 }
 
 func TestAScanOfANamespaceBeingPurgedReadsNoMorePages(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
 	fake := registryclient.NewFake()

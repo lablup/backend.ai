@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -55,7 +56,7 @@ func TestRuntimeVariantSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 // not an administrator reads them in the public scope, and a second run changes nothing, with the
 // values an operator changed.
 func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	seeds, err := readRuntimeVariantSeeds("../../../seeds/manager")
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +167,7 @@ func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
 // The rows the seed makes hold the values of the files. No file of the repository sets every
 // field of a preset, so the files are the test's own.
 func TestSeedCommandWritesTheValuesOfTheRuntimeVariantFiles(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	dir := t.TempDir()
 	copyRolePresetSeeds(t, dir)
 	writeSeedFile(t, dir, runtimeVariantSeedKind, `kind: runtime_variant

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -149,7 +150,7 @@ func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
 // `manager seed apply` makes the role presets of the repository on an empty database with their
 // permissions, a public preset gets its role, and a second run changes nothing.
 func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	args := []string{"apply", "../../../seeds/manager", "-postgres-url", dbtest.URL(t, pool)}
 	var out, errOut bytes.Buffer
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {

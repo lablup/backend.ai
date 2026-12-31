@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
@@ -57,7 +56,7 @@ func seedKernel(t *testing.T, db *sql.DB) {
 // deviceDB is a database with every migration, the rows of seedKernel and one device model.
 func deviceDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := migrate.Open(dbtest.New(t).Config().ConnConfig)
+	db := migrate.Open(migrationtest.New(t).Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	seedKernel(t, db)
 	exec(t, db, `INSERT INTO public.device_models (id, vendor, display_name, memory) VALUES ($1, 'NVIDIA', 'H100', 80)`, dModel)

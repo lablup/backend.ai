@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
@@ -125,7 +125,7 @@ type gatewayAuthEnv struct {
 // newGatewayAuthEnv builds the job on a test database with one cluster; the test is skipped under -short.
 func newGatewayAuthEnv(t *testing.T) *gatewayAuthEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store, err := workergatewayauth.New(pool)
 	if err != nil {
 		t.Fatal(err)

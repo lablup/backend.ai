@@ -7,13 +7,18 @@ keywords: [store/api, store/worker, store/common, capability, row, search, histo
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
+  - internal/store/api/pipeline/operation.go
   - internal/store/api/pipeline/public.go
   - internal/store/api/pipeline/readable.go
+  - internal/store/api/pipeline/under.go
   - internal/store/api/pipeline/worker.go
   - internal/store/api/rbac
+  - internal/store/api/search/aggregate.go
   - internal/store/api/search/cond.go
   - internal/store/api/search/partition.go
+  - internal/store/api/search/relation.go
   - internal/store/api/search/search.go
+  - internal/store/api/search/stream.go
   - internal/store/api/standard/rows.go
   - internal/store/api/standard/signedin.go
   - internal/store/api/writepos

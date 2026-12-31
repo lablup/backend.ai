@@ -113,6 +113,7 @@ func newEnvWith(t *testing.T, options recipestore.Options) *env {
 	})
 	require.NoError(t, err)
 
+	seed.NewCudaMemSlot(t, pool)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	e.domain = domain
 	e.project = seed.NewProject(t, pool, seed.Project{Domain: domain})

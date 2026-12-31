@@ -8,7 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/authplugin/webhook"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -40,7 +40,7 @@ func (s *storeSwitcher) Disable(_ context.Context, _ entityext.Kind, name entity
 // newStoreWebhook builds the store whose login method kinds are the webhook.
 func newStoreWebhook(t *testing.T) (*authproviderstore.Store, context.Context) {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)

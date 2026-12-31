@@ -11,7 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -30,7 +30,7 @@ func (s *searchOps) GlobalSearch(ctx context.Context, in domain.SearchInput) (qu
 }
 
 func TestDomainSearchReadsOnlyTheSelectedParts(t *testing.T) {
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	ops := &searchOps{Ops: env.Store}
 	res, err := resolver.New(domainapi.Stores{Domains: ops, Registries: env.Store.Registries()}, &historyapitest.Fake{})
 	if err != nil {

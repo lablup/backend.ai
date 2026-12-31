@@ -21,7 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/retentionpolicyapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -38,7 +38,7 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	res, err := resolver.New(domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries()}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)

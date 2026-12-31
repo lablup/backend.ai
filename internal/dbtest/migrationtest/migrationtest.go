@@ -1,5 +1,7 @@
-// Package migrationtest gives a test of the migrations a database that a chosen set of migration
-// files made. The tests of migrations that need the server or a store of an entity are here too.
+// Package migrationtest gives a test a database that migration files made, with every row they
+// insert: the embedded ones (New) for a test of their result or of the product on an installed
+// database, or a chosen set (NewFrom, NewSeeded) for a test of the migrations. The tests of
+// migrations that need the server or a store of an entity are here too.
 package migrationtest
 
 import (
@@ -10,9 +12,17 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/templatedb"
 	"github.com/lablup/backend.ai/internal/dbtest/testdb"
+	"github.com/lablup/backend.ai/migrations"
 )
 
-// NewFrom is dbtest.New with the migration files of files in place of the embedded ones: the
+// New returns a pool on a new database with the embedded migrations applied. The test is skipped
+// as with dbtest.New.
+func New(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return NewFrom(t, migrations.Files)
+}
+
+// NewFrom is New with the migration files of files in place of the embedded ones: the
 // database is copied from a template of those files, which is built once per content. The files are
 // goose migrations in the root of files.
 func NewFrom(t *testing.T, files fs.FS) *pgxpool.Pool {

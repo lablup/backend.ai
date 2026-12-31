@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
@@ -44,7 +45,7 @@ func (ingressGatewayGroupUse) Preconditions() []row.Precondition { return nil }
 const ingressGatewayGroupFields = `id entityId name purpose network wildcardDomain httpsPorts tcpPorts allowedClientIps isDefault createdAt updatedAt`
 
 func TestServerServesIngressGatewayGroups(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	admin := seed.NewUser(t, pool, seed.User{Domain: domain})

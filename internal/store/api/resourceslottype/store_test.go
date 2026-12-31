@@ -115,7 +115,7 @@ func TestSearchPublicAndGlobal(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].SlotName != "a" {
 		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
 	}
-	// The migrations 0073 and 0063 made the slot types cpu, mem and cuda.mem, with the ranks 100, 200 and 300.
+	// dbtest.New has the slot types cpu and mem and newEnv adds cuda.mem, with the ranks 100, 200 and 300.
 	ordered, err := e.store.PublicSearch(e.reader, resourceslottype.SearchInput{
 		Order: []query.Order[resourceslottype.OrderField]{{Field: resourceslottype.OrderRank, Direction: query.Asc}},
 	})
@@ -144,7 +144,7 @@ func TestAggregate(t *testing.T) {
 	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
 	}
-	// The migrations made cpu (count), mem and cuda.mem (bytes): the groups are bytes 3 and count 2.
+	// Beside a and b are cpu (count), mem and cuda.mem (bytes): the groups are bytes 3 and count 2.
 	res, err := e.store.GlobalAggregate(e.admin, resourceslottype.AggregateInput{
 		GroupBy: []query.Group[resourceslottype.GroupField]{{Field: resourceslottype.GroupSlotType}},
 		Order:   []query.Order[resourceslottype.AggregatePart]{{Field: resourceslottype.PartCount, Direction: query.Desc}},

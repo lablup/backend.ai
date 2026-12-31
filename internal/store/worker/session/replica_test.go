@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
@@ -49,6 +50,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 	slot := func(name string) uuid.UUID {
 		return scan(`INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT (slot_name) DO UPDATE SET slot_name = excluded.slot_name RETURNING id`, name)
 	}
+	seed.NewCudaMemSlot(t, pool)
 	w.mem, w.cudaMem, w.cudaShares, w.cudaDevice = slot("mem"), slot("cuda.mem"), slot("cuda.shares"), slot("cuda.device")
 	profile := scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options, cuda_share_unit_memory) VALUES ('sp-'||gen_random_uuid()::text, 'fifo', '{}', $1) RETURNING id`, int64(gib))
 	w.group = scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||gen_random_uuid()::text, $1) RETURNING id`, profile)

@@ -13,12 +13,12 @@ import (
 	datasourcesrest "github.com/lablup/backend.ai/internal/api/rest/datasources"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/api/datasource/datasourcestoretest"
 )
 
 func TestTheRESTDataSourceOperations(t *testing.T) {
-	e := datasourcestoretest.New(t, dbtest.New(t), datasourceplugintest.Kinds(t))
+	e := datasourcestoretest.New(t, migrationtest.New(t), datasourceplugintest.Kinds(t))
 	mux := http.NewServeMux()
 	datasourcesrest.Mount(mux, "/api", e.Store, validate.New())
 	do := func(ctx context.Context, method, path, body string, status int) map[string]any {

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
@@ -55,11 +56,11 @@ func newParity(t *testing.T) *parity {
 	t.Helper()
 	e := sessiontest.New(t, dbtest.New(t))
 	p := &parity{e: e, cpu: e.Slot}
-	// The migration 0073 made the slot type mem.
+	// dbtest.New has the slot type mem.
 	if err := e.Pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'mem'`).Scan(&p.mem); err != nil {
 		t.Fatal(err)
 	}
-	// The migration 0063 made the slot type cuda.mem.
+	seed.NewCudaMemSlot(t, e.Pool)
 	if err := e.Pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'cuda.mem'`).Scan(&p.cuda); err != nil {
 		t.Fatal(err)
 	}

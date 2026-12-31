@@ -172,6 +172,33 @@ func NewResourcePolicy(t *testing.T, pool *pgxpool.Pool, in ResourcePolicy) enti
 	return id
 }
 
+// NewCudaMemSlot inserts the slot type cuda.mem as the migrations make it, with its node in
+// global and public. The product reads it by name for a GPU, and dbtest.New does not have it. It does nothing
+// when the slot type exists.
+func NewCudaMemSlot(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	singletons := loadSingletons(t, pool)
+	inTx(t, pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `INSERT INTO resource_slot_types (slot_name, slot_type, display_name, description, display_unit, display_icon, rank, number_format_binary)
+			VALUES ('cuda.mem', 'bytes', 'GPU', 'CUDA-capable GPU memory', 'GiB', 'nvidia', 300, true)
+			ON CONFLICT (slot_name) DO NOTHING RETURNING id`)
+		if err != nil {
+			return err
+		}
+		added, err := pgx.CollectRows(rows, pgx.RowTo[entity.ResourceSlotTypeID])
+		if err != nil {
+			return err
+		}
+		for _, id := range added {
+			if err := graph.New().ProvisionIn(ctx, tx, id.Runtime(), []entity.RuntimeID{singletons.Global, singletons.Public}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // Grant is one permission bit of a role on every field of every entity of the type.
 type Grant struct {
 	On   entity.Type

@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -85,7 +85,7 @@ type listFixture struct {
 
 func newListFixture(t *testing.T) *listFixture {
 	t.Helper()
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	ops := &listOps{RegistryOps: env.Store.Registries(), forbid: map[entity.DomainID]bool{}}
 	res, err := resolver.New(domainapi.Stores{Domains: env.Store, Registries: ops}, &historyapitest.Fake{})
 	if err != nil {

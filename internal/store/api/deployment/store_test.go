@@ -116,6 +116,7 @@ func newEnv(t *testing.T) *env {
 	e.user = e.newUser(t)
 	e.project = seed.NewProject(t, pool, seed.Project{Domain: domain}).UUID()
 	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, pool, e.domain, e.project)
+	seed.NewCudaMemSlot(t, pool)
 	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
 	e.group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
 	e.variant = e.scan(t, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ($1, '{}') RETURNING id`, "rv"+suffix())

@@ -1,7 +1,9 @@
-// Package dbtest gives a test an isolated PostgreSQL database with the migrations applied.
-// The database of ReadOnly per set of migration files is kept as `ro_*`; drop the stale ones with
+// Package dbtest gives a test of queries an isolated PostgreSQL database with the schema of the
+// migrations and the rows of dbtest/seed/minimum, none of the other rows the migrations insert.
+// The database of ReadOnly per template is kept as `ro_*`; drop the stale ones with
 // `DROP DATABASE`. The databases are made by dbtest/testdb and their templates by
-// dbtest/templatedb. A test of the migrations uses dbtest/migrationtest.
+// dbtest/templatedb. A test of the migrations, and one that runs the product on an installed
+// database, uses dbtest/migrationtest.
 package dbtest
 
 import (
@@ -10,17 +12,19 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed/minimum"
 	"github.com/lablup/backend.ai/internal/dbtest/templatedb"
 	"github.com/lablup/backend.ai/internal/dbtest/testdb"
 	"github.com/lablup/backend.ai/migrations"
 )
 
-// New returns a pool on a new database with the migrations applied. The test is skipped
+// New returns a pool on a new database with the schema of the migrations and the rows of
+// dbtest/seed/minimum. The test is skipped
 // under `-short` or without TEST_DATABASE_URL (a failure when CI is set). The pool is
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return testdb.New(t, migrated(t))
+	return testdb.New(t, template(t))
 }
 
 // InTx runs fn in a transaction on pool. It commits when fn returns nil and rolls back
@@ -59,7 +63,7 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 	return testdb.URL(t, pool)
 }
 
-// ReadOnly returns a pool on the database with the migrations applied that the tests of every
+// ReadOnly returns a pool on the database, as New makes it, that the tests of every
 // package and process share. It is for a test that writes nothing, such as a check of query plans.
 // The test is skipped as with New. The pool is closed on test cleanup and the database is kept.
 //
@@ -70,13 +74,13 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 // test: a test that needs one of them uses New.
 func ReadOnly(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return testdb.ReadOnly(t, migrated(t))
+	return testdb.ReadOnly(t, template(t))
 }
 
-// migrated is the template of the embedded migrations.
-func migrated(t *testing.T) testdb.Template {
+// template is the template of the embedded migrations and the minimum rows.
+func template(t *testing.T) testdb.Template {
 	t.Helper()
-	tmpl, err := templatedb.Of(migrations.Files)
+	tmpl, err := templatedb.WithRows(migrations.Files, minimum.SQL())
 	if err != nil {
 		t.Fatal(err)
 	}

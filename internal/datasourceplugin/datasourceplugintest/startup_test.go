@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	managerapp "github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	workerapp "github.com/lablup/backend.ai/internal/worker/app"
@@ -95,7 +96,7 @@ func startWorker(t *testing.T, pool *pgxpool.Pool, address string) {
 }
 
 func TestStartingAgainKeepsTheOneDefaultDataSource(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	startManager(t, pool, "http://first:9090")
 	startManager(t, pool, "http://second:9090")
 	startWorker(t, pool, "http://third:9090")
@@ -112,7 +113,7 @@ func TestStartingAgainKeepsTheOneDefaultDataSource(t *testing.T) {
 // A worker whose data source cannot be created starts, warns once over its attempts and creates it
 // when the name is free.
 func TestAWorkerCreatesTheDefaultDataSourceOnALaterAttempt(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, datasourceprometheus.DefaultName); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestAWorkerCreatesTheDefaultDataSourceOnALaterAttempt(t *testing.T) {
 }
 
 func TestAWorkerWarnsAgainWhenTheCauseOfTheFailureChanges(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := pool.Exec(t.Context(), sql); err != nil {

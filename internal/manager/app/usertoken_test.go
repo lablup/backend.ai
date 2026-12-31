@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -85,7 +86,7 @@ func startedTokenServer(t *testing.T, pool *pgxpool.Pool) string {
 func noEnv(string) string { return "" }
 
 func TestAnIssuedTokenAuthenticatesTheRequestsOfItsUser(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	alice, bob := insertSuperadmin(t, pool, "tok-alice"), insertSuperadmin(t, pool, "tok-bob")
 	aliceToken := issueToken(t, pool, "--user", "tok-alice@example.com", "--name", "ci")
 	issueToken(t, pool, "--user", "tok-bob@example.com", "--name", "laptop", "--expires", "30d")
@@ -138,7 +139,7 @@ func flip(c byte) string {
 }
 
 func TestAnExpiredRevokedOrInactiveTokenIsRefused(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	insertSuperadmin(t, pool, "tok-state")
 	token := issueToken(t, pool, "--user", "tok-state@example.com", "--name", "state")
 	other := issueToken(t, pool, "--user", "tok-state@example.com", "--name", "other")
@@ -176,7 +177,7 @@ func TestAnExpiredRevokedOrInactiveTokenIsRefused(t *testing.T) {
 }
 
 func TestTokenIssueChecksItsInput(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	insertSuperadmin(t, pool, "tok-input")
 	for name, args := range map[string][]string{
 		"no user":        {"--name", "x"},
@@ -293,7 +294,7 @@ func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target uuid.UUID) {
 // A user and a user with the role of an administrator read the tokens of their own, and neither reads all
 // tokens or revokes the token of another user, a superadmin included.
 func TestTheTokensOfAUserOrAnAdminStayWithTheirOwner(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	root := insertSuperadmin(t, pool, "tok-root")
 	plain := insertUserWithRole(t, pool, "tok-plain", "user")
 	admin := insertUserWithRole(t, pool, "tok-admin", "user")

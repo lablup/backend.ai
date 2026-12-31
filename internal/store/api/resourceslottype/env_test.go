@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -89,6 +90,7 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *resourc
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
+	seed.NewCudaMemSlot(t, pool)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)

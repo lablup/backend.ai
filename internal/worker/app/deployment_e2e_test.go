@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -112,7 +112,7 @@ func newHarnessWith(t *testing.T, sessions workerdeployment.Sessions) *harness {
 
 func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harness {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	if err != nil {

@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -52,7 +52,7 @@ func notificationJob(t *testing.T, pool *pgxpool.Pool, sender *recordingSender) 
 // delivery is recorded as succeeded. A new Job on the same database, as after a restart right
 // after the send, sends nothing.
 func TestSessionTerminatedIsSentOnceAcrossARestart(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	channel, rule, session, history := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	execSQL(t, pool, `INSERT INTO notification_channels (id, name, type, settings, enabled) VALUES ($1, 'hook', 'webhook', '{"url":"http://example.com"}', true)`, channel)
 	execSQL(t, pool, `INSERT INTO notification_rules (id, name, rule_type, channel_id, message_template, enabled, delivered_until)

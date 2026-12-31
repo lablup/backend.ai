@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
@@ -49,7 +49,7 @@ func newAppLoginServer(t *testing.T) *appLoginServer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(s.logs, &slog.HandlerOptions{Level: slog.Level(-8)})))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	s.pool = dbtest.New(t)
+	s.pool = migrationtest.New(t)
 	domain := seed.NewDomain(t, s.pool, seed.Domain{})
 	project := seed.NewProject(t, s.pool, seed.Project{Domain: domain})
 	owner := seed.NewUser(t, s.pool, seed.User{Domain: domain})

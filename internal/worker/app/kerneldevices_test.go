@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -22,7 +22,7 @@ import (
 
 // The observation of a kernel finds the devices a node report recorded by their location.
 func TestAKernelGetsTheDevicesTheNodeReportRecorded(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
+	e := sessiontest.New(t, migrationtest.New(t))
 	agents, err := workeragent.New(e.Pool)
 	if err != nil {
 		t.Fatal(err)
