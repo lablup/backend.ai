@@ -59,8 +59,7 @@ NotHostPID: Final = HostPID(PID(-1))
 
 SECRET_MASK: Final = "***"
 
-# Raise the tag here and in build-krunner-extractor.sh whenever the image changes.
-KRUNNER_EXTRACTOR_IMAGE: Final = "backendai-krunner-extractor:v2"
+KRUNNER_EXTRACTOR_IMAGE: Final = "backendai-krunner-extractor:latest"
 
 
 class SupportsAsyncClose(Protocol):
@@ -141,15 +140,21 @@ def get_arch_name() -> str:
 
 
 async def ensure_krunner_extractor_image(docker: Docker) -> None:
-    """Load the bundled krunner extractor image if it is not installed."""
+    """Load the bundled krunner extractor image if the installed one is missing or older."""
+    runner_files = files("ai.backend.runner")
+    bundled_version = int(runner_files.joinpath("krunner-extractor.version.txt").read_text())
     try:
-        await docker.images.inspect(KRUNNER_EXTRACTOR_IMAGE)
-        return
+        image = await docker.images.inspect(KRUNNER_EXTRACTOR_IMAGE)
     except DockerError as e:
         if e.status != 404:
             raise
-    log.info("krunner extractor image loading", image_name=KRUNNER_EXTRACTOR_IMAGE)
-    archive = files("ai.backend.runner").joinpath(f"krunner-extractor.img.{get_arch_name()}.tar.xz")
+    else:
+        # Images from before the version label was added count as version 0.
+        labels = image["Config"].get("Labels") or {}
+        if int(labels.get("ai.backend.version", "0")) >= bundled_version:
+            return
+    log.info("krunner extractor image loading", target_version=bundled_version)
+    archive = runner_files.joinpath(f"krunner-extractor.img.{get_arch_name()}.tar.xz")
     with lzma.open(str(archive), "rb") as reader:
         image_tar = reader.read()
     proc = await asyncio.create_subprocess_exec(
