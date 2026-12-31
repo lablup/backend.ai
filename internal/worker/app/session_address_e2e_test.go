@@ -125,8 +125,11 @@ func (e *sessionAddresses) gatewayGroup(name, purpose string) uuid.UUID {
 	id := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network, wildcard_domain)
 		VALUES ($1, $2, $3, 'external', $4)`, id, name, purpose, name+".example.com")
-	e.exec(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
-		VALUES ($1, $2, 'kubernetes', 'bai', $3)`, id, e.cluster, name)
+	gateway := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO ingress_gateways (id, ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ($1, $2, $3, 'kubernetes', 'bai', $4)`, gateway, id, e.cluster, name)
+	// The ingresses that use a gateway are put in its scope.
+	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress_gateway', $1)`, gateway)
 	return id
 }
 
