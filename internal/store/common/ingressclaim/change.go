@@ -561,6 +561,21 @@ func (w *Writer) lockGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]
 	return ids, nil
 }
 
+// LockGroups locks each of the groups FOR SHARE in the order of their ids until the end of the
+// transaction, for a caller that checks their use (Allowed) and writes after it: an unlink or a
+// purge of one of them waits for the caller, and the check reads what an earlier one committed.
+// A group that does not exist is left to the check of its use.
+func (w *Writer) LockGroups(ctx context.Context, tx pgx.Tx, groups []entity.RuntimeID) error {
+	ids := make([]uuid.UUID, len(groups))
+	for i, g := range groups {
+		ids[i] = g.UUID
+	}
+	if _, err := w.lockGroups(ctx, tx, ids); err != nil {
+		return db.TranslateError(err, groups[0].Type, errcode.Read)
+	}
+	return nil
+}
+
 // DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
 // ports and logins. The backends and their ingresses, with the tokens, stay: DeleteIngresses
 // removes them.

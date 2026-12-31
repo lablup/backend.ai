@@ -13,7 +13,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="402" y="8" width="567" height="204" rx="8"/>
 <text class="t" x="412" y="27">배포 그룹</text>
 <text class="s" x="412" y="44">의존: 배포</text>
-<g id="deployment_group"><rect class="box partial" x="410" y="54" width="539" height="50" rx="7"/><text class="t" x="420" y="75">배포 그룹 (일부)</text><text class="s" x="420" y="92">여러 배포를 순서대로 실행. API 는 조회만</text></g>
+<g id="deployment_group"><rect class="box exists" x="410" y="54" width="539" height="50" rx="7"/><text class="t" x="420" y="75">배포 그룹</text><text class="s" x="420" y="92">여러 배포를 순서대로 실행. API 로 조회와 쓰기</text></g>
 <rect class="band" x="8" y="8" width="370" height="204" rx="8"/>
 <text class="t" x="18" y="27">모델 배포</text>
 <text class="s" x="18" y="44">모델에 관한 입력</text>

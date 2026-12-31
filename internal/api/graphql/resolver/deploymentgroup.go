@@ -85,8 +85,16 @@ func deploymentGroupSearchInput(ctx context.Context, filter *gen.AdminDeployment
 func deploymentGroupOrders(keys []*gen.DeploymentGroupOrderBy) []query.Order[deployment.DeploymentGroupOrder] {
 	out := make([]query.Order[deployment.DeploymentGroupOrder], 0, len(keys))
 	for _, k := range keys {
-		if k.CreatedAt != nil {
-			out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: deployment.OrderDeploymentGroupCreatedAt, Direction: orderDirection(*k.CreatedAt)})
+		for _, e := range []struct {
+			field deployment.DeploymentGroupOrder
+			dir   *gen.OrderDirection
+		}{
+			{deployment.OrderDeploymentGroupName, k.Name}, {deployment.OrderDeploymentGroupState, k.State},
+			{deployment.OrderDeploymentGroupCreatedAt, k.CreatedAt}, {deployment.OrderDeploymentGroupUpdatedAt, k.UpdatedAt},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: e.field, Direction: orderDirection(*e.dir)})
+			}
 		}
 	}
 	return out

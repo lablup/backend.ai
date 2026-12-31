@@ -59,6 +59,20 @@ input AddBootstrapScriptRevisionInput {
 }
 
 """
+Added in 27.01.0. Input of the add of a component to a ready deployment group.
+"""
+input AddDeploymentGroupComponentInput {
+  """
+  UUID of the project of the group.
+  """
+  projectId: UUID!
+  """
+  The component to add.
+  """
+  component: DeploymentGroupComponentInput!
+}
+
+"""
 Added in 27.01.0. Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.
 """
 input AddDeploymentRevisionInput {
@@ -7095,6 +7109,28 @@ input CreateDeploymentAutoScalingRuleInput {
 }
 
 """
+Added in 27.01.0. Input of the creation of a deployment group.
+"""
+input CreateDeploymentGroupInput {
+  """
+  UUID of the project of the group and of its components.
+  """
+  projectId: UUID!
+  """
+  Name, 1 to 64 characters, not only spaces.
+  """
+  name: String!
+  """
+  How long a component waits for the ones it depends on, in seconds. 7200 when left out.
+  """
+  dependencyTimeoutSeconds: Int = null
+  """
+  The components, at least one and at most 100. They do not depend on each other in a cycle.
+  """
+  components: [DeploymentGroupComponentInput!]!
+}
+
+"""
 Added in 27.01.0. Input for creating an ingress of a deployment.
 """
 input CreateDeploymentIngressInput {
@@ -9991,6 +10027,32 @@ type DeploymentGroupComponent {
 }
 
 """
+Added in 27.01.0. A component of a request: `deployment` or `modelDeployment`, exactly one, names the kind it is made as.
+"""
+input DeploymentGroupComponentInput {
+  """
+  Name, unique in its group: 1 to 63 lower case letters, digits and `-`.
+  """
+  name: String!
+  """
+  Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made. Past `dependencyTimeoutSeconds`, a group being created becomes `failed`, while a component added to a `ready` group fails alone and the group stays `ready`.
+  """
+  dependsOn: [String!] = null
+  """
+  Ingress frontends of the deployment, each port and group once. Left out or `null` is one in the default authenticated ingress gateway group on the first port, when that port is HTTP. An empty list is no address.
+  """
+  ingressFrontends: [DeploymentGroupIngressFrontendInput!] = null
+  """
+  A component made as a deployment.
+  """
+  deployment: DeploymentGroupDeploymentInput = null
+  """
+  A component made as a model deployment.
+  """
+  modelDeployment: DeploymentGroupModelDeploymentInput = null
+}
+
+"""
 Added in 27.01.0. The entity a component of a deployment group is made as.
 """
 enum DeploymentGroupComponentKind {
@@ -10010,12 +10072,68 @@ enum DeploymentGroupComponentState {
 }
 
 """
+Added in 27.01.0. The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are `ingressFrontends` of the component.
+"""
+input DeploymentGroupDeploymentInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  Name. 1 to 256 characters, not only spaces.
+  """
+  name: String!
+  """
+  Tags.
+  """
+  tags: [String!] = null
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null
+  """
+  Deployment strategy, a name `deploymentStrategies` returns.
+  """
+  strategy: String = null
+  """
+  Settings of the strategy, validated against the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  UUIDs of the agents to link. They have to be in the resource group.
+  """
+  agentIds: [UUID!] = null
+  """
+  The first revision.
+  """
+  initialRevision: InitialDeploymentRevisionInput!
+}
+
+"""
 Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
 """
 input DeploymentGroupFilter {
   name: StringFilter = null
   state: DeploymentGroupStateEnumFilter = null
   createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. An ingress frontend the deployment of a component is made with. A component is made more than once, so it takes no name and no port of the address.
+"""
+input DeploymentGroupIngressFrontendInput {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Port of the deployment that takes the requests.
+  """
+  targetPort: Int!
 }
 
 """
@@ -10029,10 +10147,55 @@ type DeploymentGroupKey {
 }
 
 """
+Added in 27.01.0. The model deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are `ingressFrontends` of the component.
+"""
+input DeploymentGroupModelDeploymentInput {
+  """
+  UUID of the resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  Name. 1 to 256 characters, not only spaces.
+  """
+  name: String!
+  """
+  Tags.
+  """
+  tags: [String!] = null
+  """
+  Number of replicas, 0 or more.
+  """
+  replicaCount: Int = null
+  """
+  Deployment strategy, a name `deploymentStrategies` returns.
+  """
+  strategy: String = null
+  """
+  Settings of the strategy, validated against the strategy.
+  """
+  strategySettings: JSON = null
+  """
+  Number of revisions to keep, 1 or more.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  UUIDs of the agents to link. They have to be in the resource group.
+  """
+  agentIds: [UUID!] = null
+  """
+  The first revision.
+  """
+  initialRevision: InitialModelRevisionInput!
+}
+
+"""
 Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DeploymentGroupOrderBy @oneOf {
+  name: OrderDirection = null
+  state: OrderDirection = null
   createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
 }
 
 """
@@ -17478,6 +17641,20 @@ type PartialBulkDeploymentAutoScalingRulePayload {
 }
 
 """
+Added in 27.01.0. The deployment groups processed and those that failed.
+"""
+type PartialBulkDeploymentGroupPayload {
+  """
+  The deployment groups processed.
+  """
+  successes: [DeploymentGroup!]!
+  """
+  The deployment groups that failed, with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
 Added in 27.01.0. Result of a partial bulk operation on deployments. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 """
 type PartialBulkDeploymentPayload {
@@ -19285,6 +19462,16 @@ type PartialBulkSystemSessionEnvironPayload {
   The system session environs not processed, each with the reason.
   """
   failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 27.01.0. Input of the termination of several deployment groups, each answered for separately.
+"""
+input PartialBulkTerminateDeploymentGroupInput {
+  """
+  UUIDs of the deployment groups. At least one and at most 100, and a group at most once.
+  """
+  ids: [UUID!]!
 }
 
 """
@@ -35299,6 +35486,33 @@ extend type Mutation {
   Added in 27.01.0. Unlink several pairs. Each pair is answered for separately.
   """
   partialBulkUnlinkDataSourceAgent(input: PartialBulkUnlinkDataSourceAgentInput!): PartialBulkUnlinkDataSourceAgentPayload!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a deployment group with its components. The worker makes their deployments in the order of their dependencies. The caller needs the permission to create deployment groups and the kind of each component in the project, and what the creation of each component needs.
+  """
+  createDeploymentGroup(input: CreateDeploymentGroupInput!): DeploymentGroup!
+  """
+  Added in 27.01.0. Add a component to a ready deployment group. The caller needs the permission to update the group and what the creation of the component needs.
+  """
+  addDeploymentGroupComponent(id: UUID!, input: AddDeploymentGroupComponentInput!): DeploymentGroup!
+  """
+  Added in 27.01.0. Remove a component. One with no deployment is deleted at once; one with a deployment becomes `TERMINATING` and the worker ends it. A component another depends on is a conflict. The caller needs the permission to update the group and to delete the component.
+  """
+  removeDeploymentGroupComponent(id: UUID!, name: String!): DeploymentGroup!
+  """
+  Added in 27.01.0. Request the termination of a deployment group. The worker ends the components in the reverse order of their dependencies. A repeated request changes nothing. The caller needs the permission to delete the group and each component.
+  """
+  terminateDeploymentGroup(id: UUID!): DeploymentGroup!
+  """
+  Added in 27.01.0. Request the termination of several deployment groups. Each is answered for separately.
+  """
+  partialBulkTerminateDeploymentGroup(input: PartialBulkTerminateDeploymentGroupInput!): PartialBulkDeploymentGroupPayload!
+  """
+  Added in 27.01.0. Delete a terminated deployment group. The deployments of its components stay. The caller needs the permission to purge the group.
+  """
+  purgeDeploymentGroup(id: UUID!): DeploymentGroup!
 }
 
 extend type Mutation {

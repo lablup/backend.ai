@@ -16,6 +16,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ClusterMode.
+const (
+	MultiNode  ClusterMode = "multi_node"
+	SingleNode ClusterMode = "single_node"
+)
+
+// Valid indicates whether the value is a known member of the ClusterMode enum.
+func (e ClusterMode) Valid() bool {
+	switch e {
+	case MultiNode:
+		return true
+	case SingleNode:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentDesiredState.
 const (
 	DeploymentDesiredStateReady      DeploymentDesiredState = "ready"
@@ -106,6 +124,33 @@ func (e DeploymentGroupState) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentPortProtocol.
+const (
+	Http    DeploymentPortProtocol = "http"
+	Preopen DeploymentPortProtocol = "preopen"
+	Rdp     DeploymentPortProtocol = "rdp"
+	Tcp     DeploymentPortProtocol = "tcp"
+	Vnc     DeploymentPortProtocol = "vnc"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPortProtocol enum.
+func (e DeploymentPortProtocol) Valid() bool {
+	switch e {
+	case Http:
+		return true
+	case Preopen:
+		return true
+	case Rdp:
+		return true
+	case Tcp:
+		return true
+	case Vnc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderDirection.
 const (
 	Asc  OrderDirection = "asc"
@@ -122,6 +167,36 @@ func (e OrderDirection) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Defines values for VFolderMountPermission.
+const (
+	None      VFolderMountPermission = "none"
+	ReadOnly  VFolderMountPermission = "read_only"
+	ReadWrite VFolderMountPermission = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the VFolderMountPermission enum.
+func (e VFolderMountPermission) Valid() bool {
+	switch e {
+	case None:
+		return true
+	case ReadOnly:
+		return true
+	case ReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// AddDeploymentGroupComponentInput Input of the add of a component to a ready deployment group.
+type AddDeploymentGroupComponentInput struct {
+	// Component A component of a request: deployment or model_deployment, exactly one, names the kind it is made as.
+	Component DeploymentGroupComponentInput `json:"component" validate:"required"`
+
+	// ProjectId UUID of the project of the group.
+	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 }
 
 // AdminDeploymentGroupFilter Filter for the top-level search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.
@@ -164,6 +239,24 @@ type AdminSearchDeploymentGroupsInput struct {
 	OrderBy *[]DeploymentGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
+type ClusterMode string
+
+// CreateDeploymentGroupInput Input of the creation of a deployment group.
+type CreateDeploymentGroupInput struct {
+	// Components The components, at least one and at most 100. They do not depend on each other in a cycle.
+	Components []DeploymentGroupComponentInput `json:"components" validate:"min=1,max=100,dive"`
+
+	// DependencyTimeoutSeconds How long a component waits for the ones it depends on, in seconds. 7200 when left out.
+	DependencyTimeoutSeconds *int `json:"dependency_timeout_seconds,omitempty" validate:"omitnil,min=1"`
+
+	// Name Name, 1 to 64 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=64"`
+
+	// ProjectId UUID of the project of the group and of its components.
+	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
+}
+
 // DateTimeFilter Filter for datetime fields supporting range and equality operations.
 type DateTimeFilter struct {
 	// After After this datetime (exclusive)
@@ -178,6 +271,9 @@ type DateTimeFilter struct {
 	// NotEquals Not equal to this datetime
 	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
+
+// Decimal Decimal (fixed-point), written as a string.
+type Decimal = string
 
 // DeploymentDesiredState The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only.
 type DeploymentDesiredState string
@@ -248,11 +344,59 @@ type DeploymentGroupComponent struct {
 	State DeploymentGroupComponentState `json:"state"`
 }
 
+// DeploymentGroupComponentInput A component of a request: deployment or model_deployment, exactly one, names the kind it is made as.
+type DeploymentGroupComponentInput struct {
+	// DependsOn Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made. Past dependency_timeout_seconds, a group being created becomes failed, while a component added to a ready group fails alone and the group stays ready.
+	DependsOn *[]string `json:"depends_on,omitempty" validate:"omitnil,max=99"`
+
+	// Deployment The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.
+	Deployment *DeploymentGroupDeploymentInput `json:"deployment,omitempty" validate:"required_without=ModelDeployment,excluded_with=ModelDeployment"`
+
+	// IngressFrontends Ingress frontends of the deployment, each port and group once. Left out or null is one in the default authenticated ingress gateway group on the first port, when that port is HTTP. An empty list is no address.
+	IngressFrontends *[]DeploymentGroupIngressFrontendInput `json:"ingress_frontends" validate:"omitnil,max=100,dive"`
+
+	// ModelDeployment The model deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.
+	ModelDeployment *DeploymentGroupModelDeploymentInput `json:"model_deployment,omitempty" validate:"required_without=Deployment,excluded_with=Deployment"`
+
+	// Name Name, unique in its group: 1 to 63 lower case letters, digits and -.
+	Name string `json:"name" validate:"min=1,max=63"`
+}
+
 // DeploymentGroupComponentKind The entity a component of a deployment group is made as.
 type DeploymentGroupComponentKind string
 
 // DeploymentGroupComponentState The current state of a component of a deployment group. `terminating` is a component being removed or ended.
 type DeploymentGroupComponentState string
+
+// DeploymentGroupDeploymentInput The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.
+type DeploymentGroupDeploymentInput struct {
+	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
+	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
+
+	// InitialRevision The first revision of a deployment, made with it. It is always activated.
+	InitialRevision InitialDeploymentRevisionInput `json:"initial_revision" validate:"required"`
+
+	// Name Name. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+
+	// ReplicaCount Number of replicas, 0 or more.
+	ReplicaCount *int `json:"replica_count,omitempty" validate:"omitnil,min=0"`
+
+	// ResourceGroupId UUID of the resource group.
+	ResourceGroupId openapi_types.UUID `json:"resource_group_id" validate:"required"`
+
+	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
+
+	// Strategy Deployment strategy, a name deploymentStrategies returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// StrategySettings Any JSON value.
+	StrategySettings *JSON `json:"strategy_settings,omitempty"`
+
+	// Tags Tags.
+	Tags *[]string `json:"tags,omitempty"`
+}
 
 // DeploymentGroupFilter Filter on the fields of a deployment group. The conditions that are set apply together.
 type DeploymentGroupFilter struct {
@@ -270,10 +414,58 @@ type DeploymentGroupFilter struct {
 	State *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
 }
 
+// DeploymentGroupIngressFrontendInput An ingress frontend the deployment of a component is made with. A component is made more than once, so it takes no name and no port of the address.
+type DeploymentGroupIngressFrontendInput struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
+
+	// TargetPort Port of the deployment that takes the requests.
+	TargetPort int `json:"target_port" validate:"min=1,max=65535"`
+}
+
+// DeploymentGroupModelDeploymentInput The model deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.
+type DeploymentGroupModelDeploymentInput struct {
+	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
+	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
+
+	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
+	InitialRevision InitialModelRevisionInput `json:"initial_revision" validate:"required"`
+
+	// Name Name. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+
+	// ReplicaCount Number of replicas, 0 or more.
+	ReplicaCount *int `json:"replica_count,omitempty" validate:"omitnil,min=0"`
+
+	// ResourceGroupId UUID of the resource group.
+	ResourceGroupId openapi_types.UUID `json:"resource_group_id" validate:"required"`
+
+	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
+
+	// Strategy Deployment strategy, a name deploymentStrategies returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// StrategySettings Any JSON value.
+	StrategySettings *JSON `json:"strategy_settings,omitempty"`
+
+	// Tags Tags.
+	Tags *[]string `json:"tags,omitempty"`
+}
+
 // DeploymentGroupOrderBy Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentGroupOrderBy struct {
 	// CreatedAt Order direction for sorting.
-	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required"`
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt"`
+
+	// Name Order direction for sorting.
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt"`
+
+	// State Order direction for sorting.
+	State *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"`
+
+	// UpdatedAt Order direction for sorting.
+	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt"`
 }
 
 // DeploymentGroupPage One page of deployment groups.
@@ -315,6 +507,66 @@ type DeploymentGroupStateEnumFilter struct {
 	NotIn *[]DeploymentGroupState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
+// DeploymentHealthCheckInput How the replicas of a revision are checked. The times are seconds.
+type DeploymentHealthCheckInput struct {
+	// ExpectedStatusCode Status code of a healthy response, 101 to 599. Default 200.
+	ExpectedStatusCode *int `json:"expected_status_code,omitempty" validate:"omitnil,min=101,max=599"`
+
+	// InitialDelay Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+	InitialDelay *float64 `json:"initial_delay,omitempty" validate:"omitnil,min=0"`
+
+	// Interval Seconds between checks, more than 0. Default 10.
+	Interval *float64 `json:"interval,omitempty" validate:"omitnil,gt=0"`
+
+	// MaxRetries Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+	MaxRetries *int `json:"max_retries,omitempty" validate:"omitnil,min=1"`
+
+	// MaxWaitTime Seconds to wait for the response of a check, more than 0. Default 15.
+	MaxWaitTime *float64 `json:"max_wait_time,omitempty" validate:"omitnil,gt=0"`
+
+	// Path Path the check calls, 1 to 1024 characters. Default `/health`.
+	Path *string `json:"path,omitempty" validate:"omitnil,min=1,max=1024"`
+
+	// Port Port the check calls, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+}
+
+// DeploymentMetricsEndpointInput Where the metrics of a replica are read.
+type DeploymentMetricsEndpointInput struct {
+	// Path Path of the metrics, 1 to 1024 characters.
+	Path string `json:"path" validate:"min=1,max=1024"`
+
+	// Port Port of the metrics, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+}
+
+// DeploymentPortProtocol The protocol of a port of a deployment revision.
+type DeploymentPortProtocol string
+
+// DeploymentRevisionMountInput An extra folder a revision mounts.
+type DeploymentRevisionMountInput struct {
+	// MountDestination Path the folder is mounted at, at most 1024 characters.
+	MountDestination *string `json:"mount_destination,omitempty" validate:"omitnil,max=1024"`
+
+	// MountPermission How a vfolder is mounted: none (not at all), read_only or read_write.
+	MountPermission *VFolderMountPermission `json:"mount_permission,omitempty" validate:"omitnil,oneof=read_only read_write"`
+
+	// Subpath Path inside the folder, at most 1024 characters.
+	Subpath *string `json:"subpath,omitempty" validate:"omitnil,max=1024"`
+
+	// VfolderId UUID of the folder. The caller needs the read permission of the folder.
+	VfolderId openapi_types.UUID `json:"vfolder_id" validate:"required"`
+}
+
+// DeploymentRevisionPortInput A port the containers of a revision take.
+type DeploymentRevisionPortInput struct {
+	// Port Port number, 1 to 65535. A port is given once.
+	Port int `json:"port" validate:"min=1,max=65535"`
+
+	// Protocol The protocol of a port of a deployment revision.
+	Protocol DeploymentPortProtocol `json:"protocol"`
+}
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -325,6 +577,117 @@ type FieldError struct {
 
 	// Rule The rule the field broke, for example min, max, email.
 	Rule string `json:"rule"`
+}
+
+// InitialDeploymentRevisionInput The first revision of a deployment, made with it. It is always activated.
+type InitialDeploymentRevisionInput struct {
+	// BootstrapScript Bootstrap script, at most 16384 characters.
+	BootstrapScript *string `json:"bootstrap_script,omitempty" validate:"omitnil,max=16384"`
+
+	// CallbackUrl URL the replicas call back.
+	CallbackUrl *string `json:"callback_url,omitempty"`
+
+	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
+	ClusterMode *ClusterMode `json:"cluster_mode,omitempty"`
+
+	// ClusterSize Number of nodes, 1 or more.
+	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
+
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// Environ Any JSON value.
+	Environ *JSON `json:"environ,omitempty"`
+
+	// HealthCheck How the replicas of a revision are checked. The times are seconds.
+	HealthCheck *DeploymentHealthCheckInput `json:"health_check,omitempty"`
+
+	// ImageId UUID of the image. The caller needs the read permission of the image.
+	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
+
+	// MetricsEndpoint Where the metrics of a replica are read.
+	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
+
+	// Mounts The extra folders to mount.
+	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
+
+	// Ports The ports the containers take.
+	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
+
+	// ResourceOpts Any JSON value.
+	ResourceOpts *JSON `json:"resource_opts,omitempty"`
+
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0.
+	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
+
+	// StartupCommand Startup command.
+	StartupCommand *string `json:"startup_command,omitempty"`
+
+	// TerminationGracePeriod Seconds to wait before a replica is killed, 0 or more. Default 30.
+	TerminationGracePeriod *float32 `json:"termination_grace_period,omitempty" validate:"omitnil,min=0"`
+}
+
+// InitialModelRevisionInput The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
+type InitialModelRevisionInput struct {
+	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
+	ClusterMode *ClusterMode `json:"cluster_mode,omitempty"`
+
+	// ClusterSize Number of nodes, 1 or more.
+	ClusterSize *int `json:"cluster_size,omitempty" validate:"omitnil,min=1"`
+
+	// DeviceModelId UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.
+	DeviceModelId *openapi_types.UUID `json:"device_model_id,omitempty"`
+
+	// Environ Any JSON value.
+	Environ *JSON `json:"environ,omitempty"`
+
+	// ImageId UUID of the image. The caller needs the read permission of the image.
+	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
+
+	// ModelDefinition Any JSON value.
+	ModelDefinition *JSON `json:"model_definition,omitempty"`
+
+	// ModelMountConfig The model folder of a revision and where it is mounted.
+	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
+
+	// Mounts The extra folders to mount.
+	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
+
+	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.
+	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
+
+	// ResourceOpts Any JSON value.
+	ResourceOpts *JSON `json:"resource_opts,omitempty"`
+
+	// ResourceSlots The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.
+	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
+
+	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.
+	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
+
+	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used.
+	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
+}
+
+// JSON Any JSON value.
+type JSON = any
+
+// ModelMountConfigInput The model folder of a revision and where it is mounted.
+type ModelMountConfigInput struct {
+	// DefinitionPath Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
+	DefinitionPath *string `json:"definition_path,omitempty" validate:"omitnil,max=128"`
+
+	// MountDestination Path the folder is mounted at, at most 1024 characters. Default `/models`.
+	MountDestination *string `json:"mount_destination,omitempty" validate:"omitnil,max=1024"`
+
+	// Permission How a vfolder is mounted: none (not at all), read_only or read_write.
+	Permission *VFolderMountPermission `json:"permission,omitempty" validate:"omitnil,oneof=read_only read_write"`
+
+	// Subpath Path inside the folder, at most 1024 characters. Leave it out for the root.
+	Subpath *string `json:"subpath,omitempty" validate:"omitnil,max=1024"`
+
+	// VfolderId UUID of the model folder. The caller needs the read permission of the folder.
+	VfolderId openapi_types.UUID `json:"vfolder_id" validate:"required"`
 }
 
 // MySearchDeploymentGroupsInput The filter, the order and the page of the search of the deployment groups of the caller. The page arguments are those of PageInput.
@@ -354,6 +717,30 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// PartialBulkDeploymentGroupPayload The deployment groups processed and those that failed.
+type PartialBulkDeploymentGroupPayload struct {
+	// Failed The deployment groups that failed, with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The deployment groups processed.
+	Successes []DeploymentGroup `json:"successes"`
+}
+
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkTerminateDeploymentGroupInput Input of the termination of several deployment groups, each answered for separately.
+type PartialBulkTerminateDeploymentGroupInput struct {
+	// Ids UUIDs of the deployment groups. At least one and at most 100, and a group at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
 	// Data Extra data of a problem.
@@ -376,6 +763,24 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// ResourceSlotQuantityInput An amount of one resource slot.
+type ResourceSlotQuantityInput struct {
+	// Quantity Decimal (fixed-point), written as a string.
+	Quantity Decimal `json:"quantity" validate:"decimal"`
+
+	// SlotName Name of the resource slot. 1 to 64 characters, the name of a registered resource slot type.
+	SlotName string `json:"slot_name" validate:"min=1,max=64"`
+}
+
+// RuntimeVariantPresetValueInput A value of a runtime variant preset.
+type RuntimeVariantPresetValueInput struct {
+	// RuntimeVariantPresetId UUID of the runtime variant preset. It has to belong to the runtime variant of the preset.
+	RuntimeVariantPresetId openapi_types.UUID `json:"runtime_variant_preset_id" validate:"required"`
+
+	// Value The value, as text. It has to match the `valueType` of the runtime variant preset.
+	Value string `json:"value"`
 }
 
 // ScopedDeploymentGroupFilter Filter for the scoped search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.
@@ -488,8 +893,17 @@ type StringFilter struct {
 	StartsWith *string `json:"starts_with,omitempty"`
 }
 
+// VFolderMountPermission How a vfolder is mounted: none (not at all), read_only or read_write.
+type VFolderMountPermission string
+
+// CreateDeploymentGroupJSONRequestBody defines body for CreateDeploymentGroup for application/json ContentType.
+type CreateDeploymentGroupJSONRequestBody = CreateDeploymentGroupInput
+
 // MySearchDeploymentGroupsJSONRequestBody defines body for MySearchDeploymentGroups for application/json ContentType.
 type MySearchDeploymentGroupsJSONRequestBody = MySearchDeploymentGroupsInput
+
+// PartialBulkTerminateDeploymentGroupJSONRequestBody defines body for PartialBulkTerminateDeploymentGroup for application/json ContentType.
+type PartialBulkTerminateDeploymentGroupJSONRequestBody = PartialBulkTerminateDeploymentGroupInput
 
 // ScopedSearchDeploymentGroupsJSONRequestBody defines body for ScopedSearchDeploymentGroups for application/json ContentType.
 type ScopedSearchDeploymentGroupsJSONRequestBody = ScopedSearchDeploymentGroupsInput
@@ -497,11 +911,20 @@ type ScopedSearchDeploymentGroupsJSONRequestBody = ScopedSearchDeploymentGroupsI
 // AdminSearchDeploymentGroupsJSONRequestBody defines body for AdminSearchDeploymentGroups for application/json ContentType.
 type AdminSearchDeploymentGroupsJSONRequestBody = AdminSearchDeploymentGroupsInput
 
+// AddDeploymentGroupComponentJSONRequestBody defines body for AddDeploymentGroupComponent for application/json ContentType.
+type AddDeploymentGroupComponentJSONRequestBody = AddDeploymentGroupComponentInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// CreateDeploymentGroup Create a deployment group with its components. The worker makes their deployments in the order of their dependencies.
+	// (POST /v2/deployment-groups)
+	CreateDeploymentGroup(w http.ResponseWriter, r *http.Request)
 	// MySearchDeploymentGroups Search the deployment groups of the caller. With no limit the page has 10 deployment groups. The default order is created_at descending.
 	// (POST /v2/deployment-groups/my/search)
 	MySearchDeploymentGroups(w http.ResponseWriter, r *http.Request)
+	// PartialBulkTerminateDeploymentGroup Request the termination of several deployment groups. Each is answered for separately.
+	// (POST /v2/deployment-groups/partial-bulk-terminate)
+	PartialBulkTerminateDeploymentGroup(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchDeploymentGroups Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no limit the page has 10 deployment groups. The default order is created_at descending.
 	// (POST /v2/deployment-groups/scoped/search)
 	ScopedSearchDeploymentGroups(w http.ResponseWriter, r *http.Request)
@@ -511,6 +934,18 @@ type ServerInterface interface {
 	// GetDeploymentGroup Get a deployment group. Needs the read permission of the group.
 	// (GET /v2/deployment-groups/{deployment_group_id})
 	GetDeploymentGroup(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID)
+	// AddDeploymentGroupComponent Add a component to a ready deployment group.
+	// (POST /v2/deployment-groups/{deployment_group_id}/components)
+	AddDeploymentGroupComponent(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID)
+	// RemoveDeploymentGroupComponent Remove a component. One with no deployment is deleted at once; one with a deployment becomes terminating and the worker ends it.
+	// (POST /v2/deployment-groups/{deployment_group_id}/components/{component_name}/remove)
+	RemoveDeploymentGroupComponent(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID, componentName string)
+	// PurgeDeploymentGroup Delete a terminated deployment group. The deployments of its components stay.
+	// (POST /v2/deployment-groups/{deployment_group_id}/purge)
+	PurgeDeploymentGroup(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID)
+	// TerminateDeploymentGroup Request the termination of a deployment group. The worker ends the components in the reverse order of their dependencies.
+	// (POST /v2/deployment-groups/{deployment_group_id}/terminate)
+	TerminateDeploymentGroup(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -522,11 +957,39 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// CreateDeploymentGroup operation middleware
+func (siw *ServerInterfaceWrapper) CreateDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDeploymentGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MySearchDeploymentGroups operation middleware
 func (siw *ServerInterfaceWrapper) MySearchDeploymentGroups(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MySearchDeploymentGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkTerminateDeploymentGroup operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkTerminateDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkTerminateDeploymentGroup(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -581,6 +1044,119 @@ func (siw *ServerInterfaceWrapper) GetDeploymentGroup(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDeploymentGroup(w, r, deploymentGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddDeploymentGroupComponent operation middleware
+func (siw *ServerInterfaceWrapper) AddDeploymentGroupComponent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_group_id" -------------
+	var deploymentGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_group_id", r.PathValue("deployment_group_id"), &deploymentGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddDeploymentGroupComponent(w, r, deploymentGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveDeploymentGroupComponent operation middleware
+func (siw *ServerInterfaceWrapper) RemoveDeploymentGroupComponent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_group_id" -------------
+	var deploymentGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_group_id", r.PathValue("deployment_group_id"), &deploymentGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_group_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "component_name" -------------
+	var componentName string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "component_name", r.PathValue("component_name"), &componentName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component_name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveDeploymentGroupComponent(w, r, deploymentGroupId, componentName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeDeploymentGroup operation middleware
+func (siw *ServerInterfaceWrapper) PurgeDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_group_id" -------------
+	var deploymentGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_group_id", r.PathValue("deployment_group_id"), &deploymentGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeDeploymentGroup(w, r, deploymentGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TerminateDeploymentGroup operation middleware
+func (siw *ServerInterfaceWrapper) TerminateDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_group_id" -------------
+	var deploymentGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_group_id", r.PathValue("deployment_group_id"), &deploymentGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TerminateDeploymentGroup(w, r, deploymentGroupId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -710,12 +1286,110 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups", wrapper.CreateDeploymentGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/deployment-groups/{deployment_group_id}", wrapper.GetDeploymentGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/{deployment_group_id}/components", wrapper.AddDeploymentGroupComponent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/{deployment_group_id}/components/{component_name}/remove", wrapper.RemoveDeploymentGroupComponent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/{deployment_group_id}/purge", wrapper.PurgeDeploymentGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/{deployment_group_id}/terminate", wrapper.TerminateDeploymentGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/my/search", wrapper.MySearchDeploymentGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/partial-bulk-terminate", wrapper.PartialBulkTerminateDeploymentGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/scoped/search", wrapper.ScopedSearchDeploymentGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-groups/search", wrapper.AdminSearchDeploymentGroups)
 
 	return m
+}
+
+type CreateDeploymentGroupRequestObject struct {
+	Body *CreateDeploymentGroupJSONRequestBody
+}
+
+type CreateDeploymentGroupResponseObject interface {
+	VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error
+}
+
+type CreateDeploymentGroup201JSONResponse DeploymentGroup
+
+func (response CreateDeploymentGroup201JSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentGroup400ApplicationProblemPlusJSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentGroup403ApplicationProblemPlusJSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentGroup409ApplicationProblemPlusJSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentGroup503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentGroup503ApplicationProblemPlusJSONResponse) VisitCreateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type MySearchDeploymentGroupsRequestObject struct {
@@ -743,6 +1417,42 @@ func (response MySearchDeploymentGroups200JSONResponse) VisitMySearchDeploymentG
 type MySearchDeploymentGroups400ApplicationProblemPlusJSONResponse Problem
 
 func (response MySearchDeploymentGroups400ApplicationProblemPlusJSONResponse) VisitMySearchDeploymentGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkTerminateDeploymentGroupRequestObject struct {
+	Body *PartialBulkTerminateDeploymentGroupJSONRequestBody
+}
+
+type PartialBulkTerminateDeploymentGroupResponseObject interface {
+	VisitPartialBulkTerminateDeploymentGroupResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkTerminateDeploymentGroup202JSONResponse PartialBulkDeploymentGroupPayload
+
+func (response PartialBulkTerminateDeploymentGroup202JSONResponse) VisitPartialBulkTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkTerminateDeploymentGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkTerminateDeploymentGroup400ApplicationProblemPlusJSONResponse) VisitPartialBulkTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -904,11 +1614,317 @@ func (response GetDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type AddDeploymentGroupComponentRequestObject struct {
+	DeploymentGroupId openapi_types.UUID `json:"deployment_group_id"`
+	Body              *AddDeploymentGroupComponentJSONRequestBody
+}
+
+type AddDeploymentGroupComponentResponseObject interface {
+	VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error
+}
+
+type AddDeploymentGroupComponent201JSONResponse DeploymentGroup
+
+func (response AddDeploymentGroupComponent201JSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentGroupComponent400ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentGroupComponent400ApplicationProblemPlusJSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentGroupComponent403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentGroupComponent403ApplicationProblemPlusJSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentGroupComponent404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentGroupComponent404ApplicationProblemPlusJSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentGroupComponent409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentGroupComponent409ApplicationProblemPlusJSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentGroupComponent503ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentGroupComponent503ApplicationProblemPlusJSONResponse) VisitAddDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDeploymentGroupComponentRequestObject struct {
+	DeploymentGroupId openapi_types.UUID `json:"deployment_group_id"`
+	ComponentName     string             `json:"component_name"`
+}
+
+type RemoveDeploymentGroupComponentResponseObject interface {
+	VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error
+}
+
+type RemoveDeploymentGroupComponent200JSONResponse DeploymentGroup
+
+func (response RemoveDeploymentGroupComponent200JSONResponse) VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDeploymentGroupComponent202JSONResponse DeploymentGroup
+
+func (response RemoveDeploymentGroupComponent202JSONResponse) VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDeploymentGroupComponent403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveDeploymentGroupComponent403ApplicationProblemPlusJSONResponse) VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDeploymentGroupComponent404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveDeploymentGroupComponent404ApplicationProblemPlusJSONResponse) VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDeploymentGroupComponent409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveDeploymentGroupComponent409ApplicationProblemPlusJSONResponse) VisitRemoveDeploymentGroupComponentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeploymentGroupRequestObject struct {
+	DeploymentGroupId openapi_types.UUID `json:"deployment_group_id"`
+}
+
+type PurgeDeploymentGroupResponseObject interface {
+	VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error
+}
+
+type PurgeDeploymentGroup200JSONResponse DeploymentGroup
+
+func (response PurgeDeploymentGroup200JSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeploymentGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeploymentGroup403ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeploymentGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDeploymentGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeploymentGroup409ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateDeploymentGroupRequestObject struct {
+	DeploymentGroupId openapi_types.UUID `json:"deployment_group_id"`
+}
+
+type TerminateDeploymentGroupResponseObject interface {
+	VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error
+}
+
+type TerminateDeploymentGroup202JSONResponse DeploymentGroup
+
+func (response TerminateDeploymentGroup202JSONResponse) VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateDeploymentGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateDeploymentGroup403ApplicationProblemPlusJSONResponse) VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateDeploymentGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateDeploymentGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateDeploymentGroup409ApplicationProblemPlusJSONResponse) VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// CreateDeploymentGroup Create a deployment group with its components. The worker makes their deployments in the order of their dependencies.
+	// (POST /v2/deployment-groups)
+	CreateDeploymentGroup(ctx context.Context, request CreateDeploymentGroupRequestObject) (CreateDeploymentGroupResponseObject, error)
 	// MySearchDeploymentGroups Search the deployment groups of the caller. With no limit the page has 10 deployment groups. The default order is created_at descending.
 	// (POST /v2/deployment-groups/my/search)
 	MySearchDeploymentGroups(ctx context.Context, request MySearchDeploymentGroupsRequestObject) (MySearchDeploymentGroupsResponseObject, error)
+	// PartialBulkTerminateDeploymentGroup Request the termination of several deployment groups. Each is answered for separately.
+	// (POST /v2/deployment-groups/partial-bulk-terminate)
+	PartialBulkTerminateDeploymentGroup(ctx context.Context, request PartialBulkTerminateDeploymentGroupRequestObject) (PartialBulkTerminateDeploymentGroupResponseObject, error)
 	// ScopedSearchDeploymentGroups Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no limit the page has 10 deployment groups. The default order is created_at descending.
 	// (POST /v2/deployment-groups/scoped/search)
 	ScopedSearchDeploymentGroups(ctx context.Context, request ScopedSearchDeploymentGroupsRequestObject) (ScopedSearchDeploymentGroupsResponseObject, error)
@@ -918,6 +1934,18 @@ type StrictServerInterface interface {
 	// GetDeploymentGroup Get a deployment group. Needs the read permission of the group.
 	// (GET /v2/deployment-groups/{deployment_group_id})
 	GetDeploymentGroup(ctx context.Context, request GetDeploymentGroupRequestObject) (GetDeploymentGroupResponseObject, error)
+	// AddDeploymentGroupComponent Add a component to a ready deployment group.
+	// (POST /v2/deployment-groups/{deployment_group_id}/components)
+	AddDeploymentGroupComponent(ctx context.Context, request AddDeploymentGroupComponentRequestObject) (AddDeploymentGroupComponentResponseObject, error)
+	// RemoveDeploymentGroupComponent Remove a component. One with no deployment is deleted at once; one with a deployment becomes terminating and the worker ends it.
+	// (POST /v2/deployment-groups/{deployment_group_id}/components/{component_name}/remove)
+	RemoveDeploymentGroupComponent(ctx context.Context, request RemoveDeploymentGroupComponentRequestObject) (RemoveDeploymentGroupComponentResponseObject, error)
+	// PurgeDeploymentGroup Delete a terminated deployment group. The deployments of its components stay.
+	// (POST /v2/deployment-groups/{deployment_group_id}/purge)
+	PurgeDeploymentGroup(ctx context.Context, request PurgeDeploymentGroupRequestObject) (PurgeDeploymentGroupResponseObject, error)
+	// TerminateDeploymentGroup Request the termination of a deployment group. The worker ends the components in the reverse order of their dependencies.
+	// (POST /v2/deployment-groups/{deployment_group_id}/terminate)
+	TerminateDeploymentGroup(ctx context.Context, request TerminateDeploymentGroupRequestObject) (TerminateDeploymentGroupResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -962,6 +1990,37 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// CreateDeploymentGroup operation middleware
+func (sh *strictHandler) CreateDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+	var request CreateDeploymentGroupRequestObject
+
+	var body CreateDeploymentGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDeploymentGroup(ctx, request.(CreateDeploymentGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDeploymentGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDeploymentGroupResponseObject); ok {
+		if err := validResponse.VisitCreateDeploymentGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MySearchDeploymentGroups operation middleware
 func (sh *strictHandler) MySearchDeploymentGroups(w http.ResponseWriter, r *http.Request) {
 	var request MySearchDeploymentGroupsRequestObject
@@ -986,6 +2045,37 @@ func (sh *strictHandler) MySearchDeploymentGroups(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MySearchDeploymentGroupsResponseObject); ok {
 		if err := validResponse.VisitMySearchDeploymentGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkTerminateDeploymentGroup operation middleware
+func (sh *strictHandler) PartialBulkTerminateDeploymentGroup(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkTerminateDeploymentGroupRequestObject
+
+	var body PartialBulkTerminateDeploymentGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkTerminateDeploymentGroup(ctx, request.(PartialBulkTerminateDeploymentGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkTerminateDeploymentGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkTerminateDeploymentGroupResponseObject); ok {
+		if err := validResponse.VisitPartialBulkTerminateDeploymentGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1074,6 +2164,118 @@ func (sh *strictHandler) GetDeploymentGroup(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDeploymentGroupResponseObject); ok {
 		if err := validResponse.VisitGetDeploymentGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddDeploymentGroupComponent operation middleware
+func (sh *strictHandler) AddDeploymentGroupComponent(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID) {
+	var request AddDeploymentGroupComponentRequestObject
+
+	request.DeploymentGroupId = deploymentGroupId
+
+	var body AddDeploymentGroupComponentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddDeploymentGroupComponent(ctx, request.(AddDeploymentGroupComponentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddDeploymentGroupComponent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddDeploymentGroupComponentResponseObject); ok {
+		if err := validResponse.VisitAddDeploymentGroupComponentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveDeploymentGroupComponent operation middleware
+func (sh *strictHandler) RemoveDeploymentGroupComponent(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID, componentName string) {
+	var request RemoveDeploymentGroupComponentRequestObject
+
+	request.DeploymentGroupId = deploymentGroupId
+	request.ComponentName = componentName
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveDeploymentGroupComponent(ctx, request.(RemoveDeploymentGroupComponentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveDeploymentGroupComponent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveDeploymentGroupComponentResponseObject); ok {
+		if err := validResponse.VisitRemoveDeploymentGroupComponentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeDeploymentGroup operation middleware
+func (sh *strictHandler) PurgeDeploymentGroup(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID) {
+	var request PurgeDeploymentGroupRequestObject
+
+	request.DeploymentGroupId = deploymentGroupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeDeploymentGroup(ctx, request.(PurgeDeploymentGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeDeploymentGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeDeploymentGroupResponseObject); ok {
+		if err := validResponse.VisitPurgeDeploymentGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TerminateDeploymentGroup operation middleware
+func (sh *strictHandler) TerminateDeploymentGroup(w http.ResponseWriter, r *http.Request, deploymentGroupId openapi_types.UUID) {
+	var request TerminateDeploymentGroupRequestObject
+
+	request.DeploymentGroupId = deploymentGroupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TerminateDeploymentGroup(ctx, request.(TerminateDeploymentGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TerminateDeploymentGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TerminateDeploymentGroupResponseObject); ok {
+		if err := validResponse.VisitTerminateDeploymentGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

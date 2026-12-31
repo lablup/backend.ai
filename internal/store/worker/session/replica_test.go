@@ -208,6 +208,10 @@ func TestReplicaSessionIsMade(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM session_apps WHERE session_id = $1 AND name = 'ttyd' AND protocol = 'http' AND port = 7681`, id); n != 1 {
 		t.Errorf("%d terminal apps of the session, want 1", n)
 	}
+	// A replica takes no list of ingress frontends: the column default stays.
+	if n := w.count(t, `SELECT count(*) FROM sessions WHERE id = $1 AND ingress_on_app_start`, id); n != 1 {
+		t.Errorf("%d sessions with ingress_on_app_start, want 1", n)
+	}
 }
 
 // A replica of an owner who is a member of the project and has no link to the resource group is

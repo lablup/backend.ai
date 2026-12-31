@@ -108,6 +108,9 @@ type CreateInput struct {
 	// (ImageCommand); nil is false. It is for an interactive session, and a startup command is
 	// run instead of it.
 	RunsImageCommand *bool
+	// IngressFrontends are the ingress gateway groups of apps of the main kernel. Nil, left
+	// out, and an empty list, no address when an app is started, are apart.
+	IngressFrontends []AppFrontendInput
 	// SessionTemplateID is the template the API fills the input with (sessiontemplateapi.Apply)
 	// before the store runs; the store never sees it.
 	SessionTemplateID *uuid.UUID
@@ -182,6 +185,9 @@ func (in CreateInput) validate(refusal func(name string) string) error {
 	}
 	if len(in.Dependencies) > MaxBulkItems || len(in.AgentIDs) > MaxBulkItems {
 		return invalid(op, "too many dependencies or agents")
+	}
+	if err := validateFrontends(in.IngressFrontends); err != nil {
+		return err
 	}
 	groups, err := in.Groups()
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 )
 
 // Project is the resolver for the project field.
@@ -42,6 +43,48 @@ func (r *deploymentGroupComponentResolver) ModelDeployment(ctx context.Context, 
 		return nil, nil
 	}
 	return linkedNode[*gen.ModelDeployment](ctx, r.Resolver, modelDeploymentTypeName, *obj.ModelDeploymentID)
+}
+
+// CreateDeploymentGroup is the resolver for the createDeploymentGroup field.
+func (r *mutationResolver) CreateDeploymentGroup(ctx context.Context, input gen.CreateDeploymentGroupInput) (*gen.DeploymentGroup, error) {
+	in, err := deploymentGroupCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentGroupWritten(r.Deployments.CreateDeploymentGroup(ctx, in))
+}
+
+// AddDeploymentGroupComponent is the resolver for the addDeploymentGroupComponent field.
+func (r *mutationResolver) AddDeploymentGroupComponent(ctx context.Context, id uuid.UUID, input gen.AddDeploymentGroupComponentInput) (*gen.DeploymentGroup, error) {
+	component, err := deploymentGroupComponentInput(input.ProjectID, *input.Component)
+	if err != nil {
+		return nil, err
+	}
+	return deploymentGroupWritten(r.Deployments.AddDeploymentGroupComponent(ctx, deployment.AddDeploymentGroupComponentInput{
+		GroupID: deploymentGroupID(id), Component: component,
+	}))
+}
+
+// RemoveDeploymentGroupComponent is the resolver for the removeDeploymentGroupComponent field.
+func (r *mutationResolver) RemoveDeploymentGroupComponent(ctx context.Context, id uuid.UUID, name string) (*gen.DeploymentGroup, error) {
+	return deploymentGroupWritten(r.Deployments.RemoveDeploymentGroupComponent(ctx, deployment.RemoveDeploymentGroupComponentInput{
+		GroupID: deploymentGroupID(id), Name: name,
+	}))
+}
+
+// TerminateDeploymentGroup is the resolver for the terminateDeploymentGroup field.
+func (r *mutationResolver) TerminateDeploymentGroup(ctx context.Context, id uuid.UUID) (*gen.DeploymentGroup, error) {
+	return deploymentGroupWritten(r.Deployments.TerminateDeploymentGroup(ctx, deploymentGroupID(id)))
+}
+
+// PartialBulkTerminateDeploymentGroup is the resolver for the partialBulkTerminateDeploymentGroup field.
+func (r *mutationResolver) PartialBulkTerminateDeploymentGroup(ctx context.Context, input gen.PartialBulkTerminateDeploymentGroupInput) (*gen.PartialBulkDeploymentGroupPayload, error) {
+	return deploymentGroupBulkTerminate(ctx, r.Deployments, input.Ids)
+}
+
+// PurgeDeploymentGroup is the resolver for the purgeDeploymentGroup field.
+func (r *mutationResolver) PurgeDeploymentGroup(ctx context.Context, id uuid.UUID) (*gen.DeploymentGroup, error) {
+	return deploymentGroupWritten(r.Deployments.PurgeDeploymentGroup(ctx, deploymentGroupID(id)))
 }
 
 // DeploymentGroup is the resolver for the deploymentGroup field.

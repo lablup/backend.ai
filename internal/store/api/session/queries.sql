@@ -4,7 +4,7 @@ INSERT INTO sessions (
     session_group_id, resource_group_id, project_id, user_id, tag, batch_timeout_sec,
     requested_starts_at, state, callback_url, network_type, network_id,
     agent_selection_policy, handler_options, interpolation, use_sudo,
-    recipe_revision_id, recipe_configuration_id, recipe_changed_fields,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields, ingress_on_app_start,
     desired_state, state_changed_at, updated_at
 )
 VALUES (
@@ -12,7 +12,7 @@ VALUES (
     sqlc.narg(session_group_id), @resource_group_id, @project_id, @user_id, sqlc.narg(tag), sqlc.narg(batch_timeout_sec),
     sqlc.narg(requested_starts_at), 'pending', sqlc.narg(callback_url), sqlc.narg(network_type), sqlc.narg(network_id),
     @agent_selection_policy, @handler_options::jsonb, sqlc.narg(interpolation)::jsonb, @use_sudo,
-    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[],
+    sqlc.narg(recipe_revision_id), sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[], @ingress_on_app_start,
     'running', now(), now()
 )
 RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
@@ -385,7 +385,7 @@ GROUP BY k.session_id, t.slot_name
 ORDER BY k.session_id, t.slot_name;
 
 -- name: ListSessionApps :many
-SELECT session_id, name, protocol, port
+SELECT session_id, name, protocol, port, ingress_gateway_group_id
 FROM session_apps
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, port, name;
@@ -494,6 +494,11 @@ WHERE kd.id = ANY(@ids::uuid[]);
 INSERT INTO session_apps (session_id, name, protocol, port)
 SELECT @session_id, (@names::text[])[i], (@protocols::text[])[i], (@ports::integer[])[i]
 FROM generate_series(1, cardinality(@names::text[])) AS i;
+
+-- name: SetSessionAppGroup :exec
+UPDATE session_apps
+SET ingress_gateway_group_id = @ingress_gateway_group_id
+WHERE session_id = @session_id AND name = @name;
 
 -- name: GetMainKernel :one
 SELECT k.id
