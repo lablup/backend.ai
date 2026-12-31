@@ -34,21 +34,21 @@ func (s *Store) notFound(op errcode.Operation) error {
 // lockTarget keeps a purge of a deployment or ingress target from running while an offer of it
 // is written, so the purge sees the share and removes it with its node. An ingress that is gone
 // is not found, and one whose deletion is wanted is a conflict. Other targets take no lock.
-func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID, op errcode.Operation) error {
+func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
 	switch target.Type {
 	case (entity.DeploymentKind{}).Type():
 		_, err := s.q.LockSharedDeployment(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
-		return db.TranslateError(err, entityshare.Type(), op)
+		return db.TranslateError(err, entityshare.Type(), errcode.Create)
 	case (ingress.Kind{}).Type():
 		rows, err := s.q.LockSharedIngress(ctx, tx, entity.NewID[ingress.Kind](target.UUID))
 		if err != nil {
-			return db.TranslateError(err, entityshare.Type(), op)
+			return db.TranslateError(err, entityshare.Type(), errcode.Create)
 		}
 		if len(rows) == 0 {
-			return s.notFound(op)
+			return s.notFound(errcode.Create)
 		}
 		if rows[0] {
-			return s.conflict(op, "the deletion of the ingress is wanted")
+			return s.conflict(errcode.Create, "the deletion of the ingress is wanted")
 		}
 	}
 	return nil
@@ -117,7 +117,7 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	if err := s.lockTarget(ctx, tx, in.Target, errcode.Create); err != nil {
+	if err := s.lockTarget(ctx, tx, in.Target); err != nil {
 		return entityshare.EntityShare{}, err
 	}
 	p, err := s.recipientOf(ctx, tx, in.Recipient)
@@ -362,7 +362,7 @@ func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transiti
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), t.code)
 	}
 	cur := shareOf(row)
-	w := respondWrite{s: s, id: id, target: cur.Target, t: t}
+	w := respondWrite{s: s, id: id, t: t}
 	switch {
 	case cur.Recipient != nil:
 		w.recipient = *cur.Recipient
@@ -453,7 +453,6 @@ func refused(err error) bool {
 type respondWrite struct {
 	s         *Store
 	id        entity.EntityShareID
-	target    entity.RuntimeID
 	recipient entity.RuntimeID
 	// email is the address of a share offered to one; recipient is then the acting user.
 	email *string
@@ -468,12 +467,6 @@ func (w respondWrite) AuditDetail() string { return "entity share " + w.id.Strin
 
 func (w respondWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
 	if w.email != nil {
-		// The accept of a share offered to an address checks the target as the offer to a user does.
-		if w.t.effect == effectShare {
-			if err := w.s.lockTarget(ctx, tx, w.target, w.t.code); err != nil {
-				return entityshare.EntityShare{}, err
-			}
-		}
 		if err := w.s.lockEmailRecipient(ctx, tx, w); err != nil {
 			return entityshare.EntityShare{}, err
 		}
@@ -559,8 +552,9 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.Ent
 }
 
 // claim names the user that accepts as the recipient of a share offered to an email address
-// and drops the address. A user that owns the target, or has a pending or accepted share of
-// it, is a conflict.
+// and drops the address. A user that owns the target, or has an accepted share of it or a
+// pending one within its time, is a conflict. A pending share of the user past its expiry is
+// canceled first: it holds the one live share of the user and the target.
 func (s *Store) claim(ctx context.Context, tx pgx.Tx, cur entityshare.EntityShare, a answer) (entityshare.EntityShare, error) {
 	user, code := *a.recipient, a.t.code
 	scope, err := s.graphScope(ctx, tx, user, code)
@@ -582,8 +576,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, cur entityshare.EntityShar
 	if err != nil {
 		return cur, db.TranslateError(err, entityshare.Type(), code)
 	}
-	if len(live) > 0 {
-		return cur, s.conflict(code, shared)
+	for _, r := range live {
+		old := shareOf(r)
+		if !old.Expired(s.now()) {
+			return cur, s.conflict(code, shared)
+		}
+		if _, err := s.q.SetEntityShareStatus(ctx, tx, sqlgen.SetEntityShareStatusParams{ID: old.ID, Status: string(entityshare.StatusCanceled)}); err != nil {
+			return cur, db.TranslateError(err, entityshare.Type(), code)
+		}
 	}
 	row, err := s.q.ClaimEntityShare(ctx, tx, sqlgen.ClaimEntityShareParams{ID: cur.ID, UserID: user.UUID})
 	if db.UniqueViolated(err) {

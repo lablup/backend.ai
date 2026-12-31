@@ -7,9 +7,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 // offerByEmail offers the target to the address and returns the id of the share and the body
@@ -37,19 +38,27 @@ func (f *accessTokenFixture) answerShare(api, user, verb, id string) reply {
 		`{"query":"mutation($id: UUID!) { `+verb+`EntityShare(id: $id) { entityId status } }","variables":{"id":"`+id+`"}}`)
 }
 
-// userWithEmail makes a user of the name with the address.
+// userWithEmail makes a user of the name with the address and the roles a user of this test
+// needs: the answer of its shares, its own reads and the folders of its personal project.
+// newUser gives the ingresses of that project.
 func (f *accessTokenFixture) userWithEmail(name, email string) {
 	f.t.Helper()
 	f.newUser(name)
 	f.exec(`UPDATE users SET email = $2 WHERE id = $1`, f.users[name].UUID(), email)
-	f.auth[name] = requestctx.ActorUser{ID: f.users[name], Role: rbac.User}
+	id := f.users[name]
+	seed.NewRole(f.t, f.rows.pool, seed.Role{Scope: id.Runtime(), Users: []entity.UserID{id}, Grants: []seed.Grant{
+		{On: entityshare.Type(), Perm: rbac.PermissionUpdate}, {On: entity.UserKind{}.Type(), Perm: rbac.PermissionRead},
+	}})
+	personal := entity.NewID[entity.ProjectKind](f.rows.scan(`SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'`, id.UUID()))
+	seed.NewRole(f.t, f.rows.pool, seed.Role{Scope: personal.Runtime(), Users: []entity.UserID{id},
+		Grants: []seed.Grant{{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead}}})
 }
 
 func (f *accessTokenFixture) newFolder() string {
 	f.t.Helper()
 	id := f.rows.scan(`INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
 		VALUES ('shared-folder', $1, '/mnt/shared', 'user:x', 'general', false, 'rw', 'ready') RETURNING id`, f.project.UUID())
-	f.rows.provision(entity.RuntimeID{Type: "vfolder", UUID: id}, f.project)
+	f.rows.provision(entity.RuntimeID{Type: entity.VFolderKind{}.Type(), UUID: id}, f.project)
 	return id.String()
 }
 

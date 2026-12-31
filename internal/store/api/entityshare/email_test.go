@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 )
 
 const invited = "ES-Recipient@Example.com"
@@ -35,7 +36,7 @@ func (f *fixture) verified(t *testing.T) {
 	exec(t, f.pool, `UPDATE users SET email_verified = true WHERE id = $1`, f.recipient.UUID())
 }
 
-// row is the status, the recipient type and the address of every share, and the number of the
+// state is the status, the recipient type and the address of every share, and the number of the
 // edges of the permission graph.
 func (f *fixture) state(t *testing.T) string {
 	t.Helper()
@@ -175,19 +176,103 @@ func TestEmailShareOfAnOwnedTargetIsAConflict(t *testing.T) {
 	}
 }
 
-func TestEmailShareOfAnIngressBeingDeletedIsNotAccepted(t *testing.T) {
+// The accept of a share of an ingress whose deletion is wanted is that of a share to a user
+// (TestAnIngressBeingDeletedTakesNoOffer).
+func TestEmailShareOfAnIngressBeingDeletedIsAccepted(t *testing.T) {
 	f := newFixture(t)
 	f.verified(t)
 	dep, project := f.insertDeployment(t, "ready")
 	ing := f.ingressOfBackend(t, project, dep, backend{})
 	share := f.invite(t, ing, invited)
 	exec(t, f.pool, `UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, ing.UUID)
-	ctx := actorCtx(f.recipient, rbac.User)
-	if _, err := f.store.Accept(ctx, share.ID); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("Accept = %v, want Conflict", err)
+	got, err := f.store.Accept(actorCtx(f.recipient, rbac.User), share.ID)
+	if err != nil || got.Status != entityshare.StatusAccepted {
+		t.Fatalf("Accept = %+v, %v", got, err)
 	}
-	if _, err := f.store.Reject(ctx, share.ID); err != nil {
-		t.Fatalf("Reject: %v", err)
+}
+
+func TestEmailShareOfAPurgedTargetIsNotFound(t *testing.T) {
+	f := newFixture(t)
+	f.verified(t)
+	dep, _ := f.insertDeployment(t, "terminated")
+	share := f.invite(t, dep, invited)
+	if _, err := deploymentstoretest.New(t, f.pool).Purge(actorCtx(f.sharer, rbac.Superadmin), entity.NewID[entity.DeploymentKind](dep.UUID)); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	ctx := actorCtx(f.recipient, rbac.User)
+	if _, err := f.store.Accept(ctx, share.ID); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Accept = %v, want NotFound", err)
+	}
+	if _, err := f.store.Reject(ctx, share.ID); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Reject = %v, want NotFound", err)
+	}
+}
+
+func TestEmailShareIsAcceptedBesideAnExpiredShareOfTheUser(t *testing.T) {
+	f := newFixture(t)
+	f.verified(t)
+	old := f.offer(t, nil)
+	exec(t, f.pool, `UPDATE entity_shares SET expires_at = now() - interval '1 hour' WHERE id = $1`, old.ID.UUID())
+	share := f.invite(t, f.vfolder, invited)
+	got, err := f.store.Accept(actorCtx(f.recipient, rbac.User), share.ID)
+	if err != nil || got.ID != share.ID || got.Status != entityshare.StatusAccepted {
+		t.Fatalf("Accept = %+v, %v", got, err)
+	}
+	var status string
+	if err := f.pool.QueryRow(t.Context(), `SELECT status FROM entity_shares WHERE id = $1`, old.ID.UUID()).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != string(entityshare.StatusCanceled) || !f.canRead(t, f.recipient) {
+		t.Errorf("expired share %q, read %t, want canceled and true", status, f.canRead(t, f.recipient))
+	}
+}
+
+// A change of the account that commits between the decision and the write of an accept is seen
+// by the write: it waits for the row of the account and decides again.
+func TestEmailShareIsNotAcceptedWhenTheAccountChangesBeforeTheWrite(t *testing.T) {
+	for name, change := range map[string]string{
+		"email":    `UPDATE users SET email = 'changed@example.com' WHERE id = $1`,
+		"verified": `UPDATE users SET email_verified = false WHERE id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.verified(t)
+			share := f.invite(t, f.vfolder, invited)
+			before := f.state(t)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			hold, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback(context.WithoutCancel(ctx)) }()
+			if _, err := hold.Exec(ctx, change, f.recipient.UUID()); err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			var acceptErr error
+			var done atomic.Bool
+			func() {
+				defer wg.Wait()
+				defer func() { _ = hold.Commit(ctx) }()
+				wg.Go(func() {
+					defer done.Store(true)
+					_, acceptErr = f.store.Accept(actorCtx(f.recipient, rbac.User), share.ID)
+				})
+				for waiting := 0; waiting == 0 && !done.Load(); {
+					err := f.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			}()
+			if !errors.Is(acceptErr, errcode.NotFound) {
+				t.Fatalf("Accept = %v, want NotFound", acceptErr)
+			}
+			if got := f.state(t); got != before {
+				t.Errorf("state = %q, want %q", got, before)
+			}
+		})
 	}
 }
 

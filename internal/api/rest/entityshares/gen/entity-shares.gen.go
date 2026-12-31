@@ -629,7 +629,7 @@ type ServerInterface interface {
 	// GetEntityShare Get a entity share.
 	// (GET /v2/entity-shares/{entity_share_id})
 	GetEntityShare(w http.ResponseWriter, r *http.Request, entityShareId openapi_types.UUID)
-	// AcceptEntityShare Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller already has a pending or accepted share of the entity or owns it.
+	// AcceptEntityShare Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
 	// (POST /v2/entity-shares/{entity_share_id}/accept)
 	AcceptEntityShare(w http.ResponseWriter, r *http.Request, entityShareId openapi_types.UUID)
 	// CancelEntityShare Cancel a share the caller offered. Only a pending share is canceled. The caller needs the soft delete permission on the share.
@@ -1520,7 +1520,7 @@ type StrictServerInterface interface {
 	// GetEntityShare Get a entity share.
 	// (GET /v2/entity-shares/{entity_share_id})
 	GetEntityShare(ctx context.Context, request GetEntityShareRequestObject) (GetEntityShareResponseObject, error)
-	// AcceptEntityShare Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller already has a pending or accepted share of the entity or owns it.
+	// AcceptEntityShare Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
 	// (POST /v2/entity-shares/{entity_share_id}/accept)
 	AcceptEntityShare(ctx context.Context, request AcceptEntityShareRequestObject) (AcceptEntityShareResponseObject, error)
 	// CancelEntityShare Cancel a share the caller offered. Only a pending share is canceled. The caller needs the soft delete permission on the share.
