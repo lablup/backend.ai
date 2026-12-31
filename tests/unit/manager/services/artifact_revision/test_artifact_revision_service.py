@@ -1575,13 +1575,13 @@ class TestCancelImportAction:
             background_task_manager=MagicMock(),
         )
 
-    async def test_pulling_state_resets_and_returns_data(
+    async def test_cancels_and_returns_data(
         self,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
         mock_revision_ops: MagicMock,
     ) -> None:
-        """PULLING state resets + returns revision data"""
+        """Cancels the import and returns the revision as it is afterwards"""
         now = datetime.now(UTC)
         revision_id = uuid.uuid4()
         reset_revision = ArtifactRevisionData(
@@ -1598,46 +1598,16 @@ class TestCancelImportAction:
             verification_result=None,
         )
 
-        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
+        mock_artifact_repository.cancel_artifact_revision_import = AsyncMock()
         mock_revision_ops.get_field = AsyncMock(return_value=reset_revision)
 
         action = CancelImportAction(artifact_revision_id=ArtifactRevisionID(revision_id))
         result = await service.cancel_import(action)
 
         assert result.result == reset_revision
-        mock_artifact_repository.reset_artifact_revision_status.assert_called_once_with(revision_id)
-
-    async def test_available_state_still_resets(
-        self,
-        service: ArtifactRevisionService,
-        mock_artifact_repository: MagicMock,
-        mock_revision_ops: MagicMock,
-    ) -> None:
-        """AVAILABLE state also calls reset (service doesn't check state)"""
-        now = datetime.now(UTC)
-        revision_id = uuid.uuid4()
-        revision = ArtifactRevisionData(
-            id=ArtifactRevisionID(revision_id),
-            artifact_id=ArtifactID(uuid.uuid4()),
-            version="main",
-            readme="",
-            size=100,
-            status=ArtifactStatus.AVAILABLE,
-            remote_status=None,
-            created_at=now,
-            updated_at=now,
-            digest=None,
-            verification_result=None,
+        mock_artifact_repository.cancel_artifact_revision_import.assert_called_once_with(
+            revision_id
         )
-
-        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
-        mock_revision_ops.get_field = AsyncMock(return_value=revision)
-
-        action = CancelImportAction(artifact_revision_id=ArtifactRevisionID(revision_id))
-        result = await service.cancel_import(action)
-
-        assert result.result == revision
-        mock_artifact_repository.reset_artifact_revision_status.assert_called_once_with(revision_id)
 
 
 class TestAssociateWithStorageAction:
