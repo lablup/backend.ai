@@ -78,8 +78,8 @@ func TestCreateMakesNoFrontendForAFirstPortThatIsNotHTTP(t *testing.T) {
 	}
 }
 
-// A domain or a project that may not use the default group of the setting takes no deployment
-// with an HTTP port.
+// A create is refused when the project may not use a group its list names. A create with no list
+// takes the default authenticated group.
 func TestAGroupTheProjectMayNotUse(t *testing.T) {
 	e := newEnv(t)
 	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations r USING ingress_gateway_groups g

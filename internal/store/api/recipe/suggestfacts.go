@@ -621,7 +621,7 @@ func (s *Store) suggestIngressGroups(ctx context.Context, tx pgx.Tx, out *sugges
 // suggestDefaultGroup reads whether the create can make the frontend of a list not written
 // (createFrontend of the deployment store).
 func (s *Store) suggestDefaultGroup(ctx context.Context, tx pgx.Tx, out *suggestFacts, domain entity.DomainID) error {
-	id, found, err := ingressuse.Current(ctx, tx, string(ingressgatewaygroup.PurposeOf(false)))
+	id, found, err := ingressuse.Current(ctx, tx, string(ingressgatewaygroup.PurposeAuthenticated))
 	if err != nil {
 		return err
 	}

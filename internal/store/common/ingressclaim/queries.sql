@@ -130,7 +130,7 @@ CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_g
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND g.id IS NOT NULL;
 
 -- name: LockClaimBackend :one
-SELECT port
+SELECT id
 FROM ingress_backends
 WHERE id = @id::uuid
 FOR UPDATE;

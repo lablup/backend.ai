@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 const clearClaimPrevious = `-- name: ClearClaimPrevious :many
@@ -770,17 +771,17 @@ func (q *Queries) LockAddressFrontends(ctx context.Context, db DBTX, ids []uuid.
 }
 
 const lockClaimBackend = `-- name: LockClaimBackend :one
-SELECT port
+SELECT id
 FROM ingress_backends
 WHERE id = $1::uuid
 FOR UPDATE
 `
 
-func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (pgtype.Int4, error) {
+func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (ingressfrontend.BackendID, error) {
 	row := db.QueryRow(ctx, lockClaimBackend, id)
-	var port pgtype.Int4
-	err := row.Scan(&port)
-	return port, err
+	var id_2 ingressfrontend.BackendID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockClaimDeployment = `-- name: LockClaimDeployment :one
