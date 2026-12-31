@@ -8,10 +8,6 @@ import aiohttp
 from huggingface_hub import (
     HfApi,
     hf_hub_url,
-    list_models,
-    list_repo_files,
-    list_repo_refs,
-    model_info,
 )
 from huggingface_hub.errors import (
     GatedRepoError,
@@ -57,8 +53,9 @@ class HuggingFaceClient:
             args: Client configuration arguments
         """
         self._token = args.token
-        self._endpoint = args.endpoint
-        self._api = HfApi(token=args.token, endpoint=args.endpoint)
+        # huggingface.co answers 404 to a path that starts with `//`.
+        self._endpoint = args.endpoint.rstrip("/") if args.endpoint is not None else None
+        self._api = HfApi(token=args.token, endpoint=self._endpoint)
 
     async def scan_models(
         self, limit: int, sort: ModelSortKey, search: str | None = None
@@ -79,7 +76,7 @@ class HuggingFaceClient:
             return await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: list(
-                    list_models(
+                    self._api.list_models(
                         search=search,
                         sort=sort.value,
                         direction=-1,  # Descending order
@@ -102,8 +99,13 @@ class HuggingFaceClient:
             List of revision names
         """
         try:
+<<<<<<< HEAD
             refs = await asyncio.get_event_loop().run_in_executor(
                 None, lambda: list_repo_refs(model_id, token=self._token)
+=======
+            refs = await run_in_executor_with_context(
+                None, lambda: self._api.list_repo_refs(model_id, token=self._token)
+>>>>>>> 59395d5748b (fix(BAI-3512): send every HuggingFace request to the configured endpoint (#18476))
             )
             revisions = set()
             for branch in refs.branches:
@@ -136,8 +138,13 @@ class HuggingFaceClient:
         model_id = model.model_id
         revision = model.resolve_revision(ArtifactRegistryType.HUGGINGFACE)
         try:
+<<<<<<< HEAD
             return await asyncio.get_event_loop().run_in_executor(
                 None, lambda: model_info(model_id, revision=revision, token=self._token)
+=======
+            return await run_in_executor_with_context(
+                None, lambda: self._api.model_info(model_id, revision=revision, token=self._token)
+>>>>>>> 59395d5748b (fix(BAI-3512): send every HuggingFace request to the configured endpoint (#18476))
             )
         except Exception as e:
             raise HuggingFaceAPIError(f"Failed to get model info for {model}: {e!s}") from e
@@ -154,8 +161,13 @@ class HuggingFaceClient:
         model_id = model.model_id
         revision = model.resolve_revision(ArtifactRegistryType.HUGGINGFACE)
         try:
+<<<<<<< HEAD
             result = await asyncio.get_event_loop().run_in_executor(
                 None, lambda: model_info(model_id, revision=revision, token=self._token)
+=======
+            result = await run_in_executor_with_context(
+                None, lambda: self._api.model_info(model_id, revision=revision, token=self._token)
+>>>>>>> 59395d5748b (fix(BAI-3512): send every HuggingFace request to the configured endpoint (#18476))
             )
             return result.sha
         except Exception as e:
@@ -173,8 +185,14 @@ class HuggingFaceClient:
         model_id = model.model_id
         revision = model.resolve_revision(ArtifactRegistryType.HUGGINGFACE)
         try:
+<<<<<<< HEAD
             return await asyncio.get_event_loop().run_in_executor(
                 None, lambda: list_repo_files(model_id, revision=revision, token=self._token)
+=======
+            return await run_in_executor_with_context(
+                None,
+                lambda: self._api.list_repo_files(model_id, revision=revision, token=self._token),
+>>>>>>> 59395d5748b (fix(BAI-3512): send every HuggingFace request to the configured endpoint (#18476))
             )
         except Exception as e:
             raise HuggingFaceAPIError(f"Failed to list files for {model}: {e!s}") from e
