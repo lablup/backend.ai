@@ -387,7 +387,7 @@ class ArtifactRevisionService:
         return DisassociateWithStorageActionResult(result=result)
 
     async def cancel_import(self, action: CancelImportAction) -> CancelImportActionResult:
-        await self._artifact_repository.reset_artifact_revision_status(action.artifact_revision_id)
+        await self._artifact_repository.cancel_artifact_revision_import(action.artifact_revision_id)
         revision_data = await self._revision_ops.get_field(
             ArtifactRevisionQuerier(revision_id=action.artifact_revision_id)
         )
