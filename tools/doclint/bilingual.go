@@ -125,8 +125,55 @@ func checkAddedKorean(sc *scope) ([]string, error) {
 	return problems, nil
 }
 
+// bodyAfterFrontMatter returns the document without its front matter, and whether it has one.
+func bodyAfterFrontMatter(doc string) (string, bool) {
+	const open, end = "---\n", "\n---\n"
+	if !strings.HasPrefix(doc, open) {
+		return doc, false
+	}
+	// The search starts at the newline of the opening line, so an empty front matter closes.
+	rest := doc[len(open)-1:]
+	at := strings.Index(rest, end)
+	if at < 0 {
+		return doc, false
+	}
+	return rest[at+len(end):], true
+}
+
+// frontMatterOnly reports whether a modified English document leaves nothing to translate: its
+// translation has no front matter, and the body after the front matter is the same byte for byte.
+func frontMatterOnly(sc *scope, path, partner string) (bool, error) {
+	before, after := "HEAD", ""
+	if !sc.staged {
+		base, err := git(sc.root, "merge-base", sc.base, "HEAD")
+		if err != nil {
+			return false, err
+		}
+		before, after = strings.TrimSpace(base), "HEAD"
+	}
+	old, err := git(sc.root, "show", before+":./"+path)
+	if err != nil {
+		return false, err
+	}
+	current, err := git(sc.root, "show", after+":./"+path)
+	if err != nil {
+		return false, err
+	}
+	translation, err := sc.read(partner)
+	if err != nil {
+		return false, err
+	}
+	if _, has := bodyAfterFrontMatter(string(translation)); has {
+		return false, nil
+	}
+	oldBody, _ := bodyAfterFrontMatter(old)
+	currentBody, _ := bodyAfterFrontMatter(current)
+	return oldBody == currentBody, nil
+}
+
 // checkPairUpdates requires both files of a pair to change together. A newly added .ko.md is
-// exempt, since it translates an English file that does not change.
+// exempt, since it translates an English file that does not change. So is an English file whose
+// change is in its front matter only (frontMatterOnly).
 func checkPairUpdates(sc *scope) ([]string, error) {
 	pathspec := sc.pathspec(sc.spec.Documents.Extension)
 	changedList, err := gitLines(sc.root, "diff", "--name-only", sc.diffRange(), "--", pathspec)
@@ -136,6 +183,14 @@ func checkPairUpdates(sc *scope) ([]string, error) {
 	addedList, err := gitLines(sc.root, "diff", "--name-only", "--diff-filter=A", sc.diffRange(), "--", pathspec)
 	if err != nil {
 		return nil, err
+	}
+	modifiedList, err := gitLines(sc.root, "diff", "--name-only", "--diff-filter=M", sc.diffRange(), "--", pathspec)
+	if err != nil {
+		return nil, err
+	}
+	modified := map[string]bool{}
+	for _, path := range modifiedList {
+		modified[path] = true
 	}
 	changed := map[string]bool{}
 	for _, path := range changedList {
@@ -161,6 +216,15 @@ func checkPairUpdates(sc *scope) ([]string, error) {
 			}
 		}
 		if !changed[partner] {
+			if modified[path] && !strings.HasSuffix(path, sc.spec.Documents.TranslationSuffix) {
+				same, err := frontMatterOnly(sc, path, partner)
+				if err != nil {
+					return nil, err
+				}
+				if same {
+					continue
+				}
+			}
 			problems = append(problems, fmt.Sprintf("%s: changed without %s", path, partner))
 		}
 	}

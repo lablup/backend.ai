@@ -417,6 +417,63 @@ func TestCheckBilingualBase(t *testing.T) {
 	}
 }
 
+func TestCheckBilingualFrontMatterOnly(t *testing.T) {
+	const front = "---\nsources:\n  - a\n---\n"
+	const narrowed = "---\nsources:\n  - a/b.go\n---\n"
+	const body = "\n# A\n\nLine.\n"
+	const changedBody = "\n# A\n\nLine!\n"
+	const oneSide = "doc.md: changed without doc.ko.md\n"
+	tests := []struct {
+		name string
+		ko   string
+		doc  string
+		want string
+	}{
+		{"front matter only", "# 가\n", narrowed + body, ""},
+		{"front matter removed", "# 가\n", body, ""},
+		{"body only", "# 가\n", front + changedBody, oneSide},
+		{"front matter and body", "# 가\n", narrowed + changedBody, oneSide},
+		{"empty line added to the body", "# 가\n", narrowed + body + "\n", oneSide},
+		{"translation with a front matter", front + "# 가\n", narrowed + body, oneSide},
+	}
+	for _, tt := range tests {
+		for _, mode := range []struct {
+			name  string
+			flags []string
+		}{{"staged", []string{"--staged"}}, {"base", []string{"--base", "base"}}} {
+			t.Run(tt.name+" "+mode.name, func(t *testing.T) {
+				root := newRepo(t)
+				writeFile(t, root, "doc.md", front+body)
+				writeFile(t, root, "doc.ko.md", tt.ko)
+				gitIn(t, root, "add", ".")
+				gitIn(t, root, "commit", "-q", "-m", "base")
+				gitIn(t, root, "tag", "base")
+				writeFile(t, root, "doc.md", tt.doc)
+				gitIn(t, root, "add", ".")
+				if mode.name == "base" {
+					gitIn(t, root, "commit", "-q", "-m", "change")
+				}
+				out, failed := runCheck(t, root, append([]string{"--only", "bilingual"}, mode.flags...)...)
+				if out != tt.want || failed != (tt.want != "") {
+					t.Fatalf("failed=%v out=%q, want %q", failed, out, tt.want)
+				}
+			})
+		}
+	}
+	t.Run("added English document", func(t *testing.T) {
+		root := newRepo(t)
+		writeFile(t, root, "doc.ko.md", "# 가\n")
+		gitIn(t, root, "add", ".")
+		gitIn(t, root, "commit", "-q", "-m", "base")
+		writeFile(t, root, "doc.md", front+body)
+		gitIn(t, root, "add", ".")
+		out, failed := runCheck(t, root, "--only", "bilingual", "--staged")
+		if out != oneSide || !failed {
+			t.Fatalf("failed=%v out=%q, want %q", failed, out, oneSide)
+		}
+	})
+}
+
 func TestCheckFrontmatter(t *testing.T) {
 	const valid = "---\nname: sample\ntype: guide\ndescription: A sample.\nscope: src\ngenerated:\n  by: human:x\n  at: 2026-01-02\nkeywords: [a, b]\n---\n\n# Body\n\n[ok](other.md) [bad](missing.md) [web](https://x.y) [anchor](#top)\n"
 	tests := []struct {
