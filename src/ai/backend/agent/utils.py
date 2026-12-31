@@ -158,11 +158,18 @@ async def ensure_krunner_extractor_image(docker: Docker) -> None:
     with lzma.open(str(archive), "rb") as reader:
         image_tar = reader.read()
     proc = await asyncio.create_subprocess_exec(
-        "docker", "load", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL
+        "docker",
+        "load",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
-    await proc.communicate(input=image_tar)
+    _, stderr = await proc.communicate(input=image_tar)
     if proc.returncode != 0:
-        raise AgentInitializationError("Failed to load the krunner extractor image")
+        raise AgentInitializationError(
+            "Failed to load the krunner extractor image "
+            f"(exit code {proc.returncode}): {stderr.decode(errors='replace').strip()}"
+        )
 
 
 def update_nested_dict(dest: MutableMapping[str, Any], additions: Mapping[str, Any]) -> None:
