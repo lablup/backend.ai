@@ -227,6 +227,33 @@ class TestValkeyArtifactDownloadTrackingClient:
         assert file_data.current_bytes == 300
         assert file_data.error_message == error_msg
 
+    @pytest.mark.parametrize("current_bytes", [300, 1000])
+    async def test_failed_file_stays_failed_until_init(
+        self,
+        valkey_client_with_cleanup: ValkeyArtifactDownloadTrackingClient,
+        current_bytes: int,
+    ) -> None:
+        """The final update of a failed download does not erase its error"""
+        client = valkey_client_with_cleanup
+        model_id = f"test-model-{random.randint(1000, 9999)}"
+
+        await client.init_artifact_download(model_id, "main", [("a.bin", 1000)])
+        await client.update_file_progress(
+            model_id, "main", "a.bin", current_bytes, 1000, error_message="Connection timeout"
+        )
+        await client.update_file_progress(
+            model_id, "main", "a.bin", current_bytes, 1000, success=current_bytes >= 1000
+        )
+        failed = await client.get_file_progress(model_id, "main", "a.bin")
+        assert failed is not None
+        assert (failed.success, failed.error_message) == (False, "Connection timeout")
+
+        await client.init_artifact_download(model_id, "main", [("a.bin", 1000)])
+        await client.update_file_progress(model_id, "main", "a.bin", 1000, 1000, success=True)
+        retried = await client.get_file_progress(model_id, "main", "a.bin")
+        assert retried is not None
+        assert (retried.success, retried.error_message) == (True, None)
+
     async def test_file_progress_ttl_preservation(
         self,
         valkey_client_with_cleanup: ValkeyArtifactDownloadTrackingClient,
