@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from ai.backend.common.artifact_storage import AbstractStorage
 from ai.backend.common.data.storage.registries.types import ModelTarget
 from ai.backend.common.data.storage.types import ArtifactStorageImportStep
 from ai.backend.storage.config.unified import VFSStorageConfig
@@ -23,7 +24,7 @@ class TestArchiveWithoutVerifyStep:
 
     @pytest.fixture
     def storage_pool(self, tmp_path: Path) -> StoragePool:
-        storages = {}
+        storages: dict[str, AbstractStorage] = {}
         for name in ("download", "archive"):
             (tmp_path / name).mkdir()
             config = VFSStorageConfig.model_validate({"base-path": str(tmp_path / name)})
