@@ -36,8 +36,13 @@ from ai.backend.common.dto.manager.artifact.response import (
 )
 from ai.backend.common.dto.storage.request import GetVerificationResultReq
 from ai.backend.common.dto.storage.response import GetVerificationResultResponse
+from ai.backend.common.exception import BackendAIError
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.rest.artifact.converters import artifact_to_dto, revision_to_dto
+from ai.backend.manager.errors.artifact import (
+    ArtifactImportBadRequestError,
+    ArtifactRevisionImportInProgressError,
+)
 from ai.backend.manager.models.artifact.updaters import ArtifactUpdater
 from ai.backend.manager.services.artifact.actions.update import UpdateArtifactAction
 from ai.backend.manager.services.artifact.revision.actions.approve import (
@@ -202,17 +207,22 @@ class ArtifactHandler:
         # Process each artifact revision sequentially
         # TODO: Optimize with asyncio.gather() for parallel processing
         force = body.parsed.options.force if body.parsed.options is not None else False
+        rejected: list[BackendAIError] = []
         for artifact_revision_id in body.parsed.artifact_revision_ids:
             # When using VFolderStorage (vfolder_id provided), store at root path
             storage_prefix = "/" if body.parsed.vfolder_id else None
-            action_result = await self._artifact_revision.import_revision.run(
-                ImportArtifactRevisionAction(
-                    artifact_revision_id=ArtifactRevisionID(artifact_revision_id),
-                    vfolder_id=body.parsed.vfolder_id,
-                    storage_prefix=storage_prefix,
-                    force=force,
+            try:
+                action_result = await self._artifact_revision.import_revision.run(
+                    ImportArtifactRevisionAction(
+                        artifact_revision_id=ArtifactRevisionID(artifact_revision_id),
+                        vfolder_id=body.parsed.vfolder_id,
+                        storage_prefix=storage_prefix,
+                        force=force,
+                    )
                 )
-            )
+            except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError) as e:
+                rejected.append(e)
+                continue
             imported_revisions.append(action_result.result)
             tasks.append(
                 ArtifactRevisionImportTaskDTO(
@@ -222,6 +232,9 @@ class ArtifactHandler:
                     artifact_revision=revision_to_dto(action_result.result),
                 )
             )
+
+        if rejected:
+            raise rejected[0]
 
         resp = ImportArtifactsResponse(tasks=tasks)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=resp)
