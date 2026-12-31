@@ -157,7 +157,9 @@ func TestDeleteIngresses(t *testing.T) {
 	}
 	e.exec(`INSERT INTO entity_labels (entity_type, entity_id, key, value) VALUES ('ingress', $1, 'k', 'v')`, id)
 	err = dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-		if err := e.writer.DeleteFrontends(t.Context(), tx, in.Target); err != nil {
+		_, err := tx.Exec(t.Context(), `DELETE FROM ingress_frontends WHERE ingress_id IN
+			(SELECT id FROM ingresses WHERE entity_id = $1)`, in.Target.UUID)
+		if err != nil {
 			return err
 		}
 		return e.writer.DeleteIngresses(t.Context(), tx, in.Target.Type, []uuid.UUID{in.Target.UUID})

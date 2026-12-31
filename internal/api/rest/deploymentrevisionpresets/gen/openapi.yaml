@@ -507,7 +507,7 @@ components:
       description: The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontend'
           nullable: true
@@ -533,7 +533,7 @@ components:
       description: The values a deployment created from the preset starts with.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100
@@ -1001,7 +1001,7 @@ components:
       description: The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingress_frontends` and `revision_history_limit` sent as `null` are cleared.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created.
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100

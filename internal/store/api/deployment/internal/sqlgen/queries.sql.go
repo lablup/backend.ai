@@ -2316,33 +2316,6 @@ func (q *Queries) ListRuntimeVariantPresetsOf(ctx context.Context, db DBTX, ids 
 	return items, nil
 }
 
-const listServingReplicaRevisions = `-- name: ListServingReplicaRevisions :many
-SELECT DISTINCT r.revision_id
-FROM replicas r
-WHERE r.deployment_id = $1 AND r.state = 'running' AND r.traffic = 'active'
-`
-
-// The revisions of the replicas of the deployment that take requests.
-func (q *Queries) ListServingReplicaRevisions(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]uuid.NullUUID, error) {
-	rows, err := db.Query(ctx, listServingReplicaRevisions, deploymentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.NullUUID{}
-	for rows.Next() {
-		var revision_id uuid.NullUUID
-		if err := rows.Scan(&revision_id); err != nil {
-			return nil, err
-		}
-		items = append(items, revision_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockAutoScalingRule = `-- name: LockAutoScalingRule :one
 SELECT r.id, r.deployment_id, r.min_threshold, r.max_threshold, r.step_size, r.cooldown_seconds, r.min_replicas,
     r.max_replicas, r.metric_preset_id, r.created_at, r.updated_at, r.last_triggered_at

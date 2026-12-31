@@ -52,7 +52,7 @@ func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator)
 
 // CreateModelDeployment makes a model deployment with its first model revision.
 func (h *Handler) CreateModelDeployment(ctx context.Context, req gen.CreateModelDeploymentRequestObject) (gen.CreateModelDeploymentResponseObject, error) {
-	in, err := createInput(*req.Body)
+	in, err := CreateInput(*req.Body)
 	if err != nil {
 		return nil, err
 	}

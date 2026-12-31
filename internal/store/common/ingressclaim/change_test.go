@@ -233,40 +233,6 @@ func TestSetTargetPort(t *testing.T) {
 	}
 }
 
-func TestDeleteFrontends(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	web, vpn := e.group("web"), e.group("vpn")
-	move := e.frontend(e.input(web), vpn)
-	if err := e.regroup(move); err != nil {
-		t.Fatal(err)
-	}
-	kept := e.frontend(e.input(web), vpn).Frontend
-	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, move.Frontend)
-	e.exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('t'), now())`, move.Frontend)
-	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return e.writer.DeleteFrontends(t.Context(), tx, move.Target)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The token is of the ingress, which stays.
-	if n := e.count(`SELECT count(*) FROM ingress_access_tokens`); n != 1 || len(e.held(move.Frontend)) != 0 {
-		t.Fatalf("tokens = %d and held %v, want the token and nothing held", n, e.held(move.Frontend))
-	}
-	if n := e.count(`SELECT count(*) FROM ingress_frontends WHERE id = $1`, kept); n != 1 {
-		t.Fatal("the frontend of another target is gone")
-	}
-	// The node of the target goes once its ingresses are deleted.
-	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return e.writer.DeleteIngresses(t.Context(), tx, move.Target.Type, []uuid.UUID{move.Target.UUID})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.exec(`DELETE FROM virtual_entities WHERE entity_type = 'deployment' AND entity_id = $1`, move.Target.UUID)
-}
-
 func TestAllowed(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -366,59 +332,6 @@ func TestRegroupWaitsForTheOldGroup(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The frontends of a target are locked in the order of their ids, so that a writer that locks
-// them in that order does not deadlock with their removal.
-func TestDeleteFrontendsInTheOrderOfTheirIDs(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	// The frontend with the lower id is after the other one in the indexes and in the table.
-	other, a := e.group("other"), e.group("a")
-	in := e.input(a)
-	low, err := e.create(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	in.Group = other
-	high, err := e.create(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.rewrite(low, e.group("third"), a)
-	lock := func(id uuid.UUID) func(pgx.Tx) error {
-		return func(tx pgx.Tx) error {
-			_, err := tx.Exec(t.Context(), `SELECT FROM ingress_frontends WHERE id = $1 FOR UPDATE`, id)
-			return err
-		}
-	}
-	err = e.race(race{
-		first: lock(low),
-		second: func() error {
-			return dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return e.writer.DeleteFrontends(t.Context(), tx, in.Target) })
-		},
-		then: lock(high),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-// rewrite moves the frontend to another group and back, which puts its row and its index
-// entries after those written before.
-func (e *env) rewrite(id uuid.UUID, through, group entity.RuntimeID) {
-	e.t.Helper()
-	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
-		for _, g := range []entity.RuntimeID{through, group} {
-			if _, err := tx.Exec(e.t.Context(), `UPDATE ingress_frontends SET ingress_gateway_group_id = $2 WHERE id = $1`, id, g.UUID); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		e.t.Fatal(err)
 	}
 }
 

@@ -84,45 +84,6 @@ func (q *Queries) DeleteClaimIngress(ctx context.Context, db DBTX, id uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
-const deleteClaimTargetFrontends = `-- name: DeleteClaimTargetFrontends :many
-WITH locked AS MATERIALIZED (
-    SELECT f.id
-    FROM ingress_frontends f
-    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
-    WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
-    ORDER BY f.id
-    FOR UPDATE OF f)
-DELETE FROM ingress_frontends
-WHERE id IN (SELECT id FROM locked)
-RETURNING ingress_id::uuid AS ingress_id
-`
-
-type DeleteClaimTargetFrontendsParams struct {
-	EntityType string
-	EntityID   uuid.UUID
-}
-
-// The rows are locked in the order of their ids, as every write of several frontends locks them.
-func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg DeleteClaimTargetFrontendsParams) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, deleteClaimTargetFrontends, arg.EntityType, arg.EntityID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var ingress_id uuid.UUID
-		if err := rows.Scan(&ingress_id); err != nil {
-			return nil, err
-		}
-		items = append(items, ingress_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteReleasedClaimFrontend = `-- name: DeleteReleasedClaimFrontend :many
 DELETE FROM ingress_frontends
 WHERE id = $1::uuid AND state = 'releasing'
@@ -562,6 +523,48 @@ func (q *Queries) ListClaimSessionGroups(ctx context.Context, db DBTX, sessionId
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClaimTargetBackends = `-- name: ListClaimTargetBackends :many
+SELECT b.port,
+       EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id AND f.state <> 'releasing')::boolean AS addressed
+FROM ingress_backends b
+JOIN ingresses i ON i.id = b.ingress_id
+WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
+  AND i.desired_state IS DISTINCT FROM 'purged'
+ORDER BY b.port NULLS FIRST
+`
+
+type ListClaimTargetBackendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+type ListClaimTargetBackendsRow struct {
+	Port      pgtype.Int4
+	Addressed bool
+}
+
+// The backends of the ingresses of the target that are not wanted purged, and whether each has
+// a frontend that is not being released.
+func (q *Queries) ListClaimTargetBackends(ctx context.Context, db DBTX, arg ListClaimTargetBackendsParams) ([]ListClaimTargetBackendsRow, error) {
+	rows, err := db.Query(ctx, listClaimTargetBackends, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimTargetBackendsRow{}
+	for rows.Next() {
+		var i ListClaimTargetBackendsRow
+		if err := rows.Scan(&i.Port, &i.Addressed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

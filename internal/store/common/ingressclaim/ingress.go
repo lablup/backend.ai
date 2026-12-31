@@ -32,6 +32,34 @@ func (w *Writer) DeleteIngresses(ctx context.Context, tx pgx.Tx, typ entity.Type
 	return w.purgeIngresses(ctx, tx, ids)
 }
 
+// Backend is the backend of one ingress of a target.
+type Backend struct {
+	// Port is the port of a deployment. Nil is the first port of each revision.
+	Port *int32
+	// Addressed reports a frontend that is not being released.
+	Addressed bool
+}
+
+// Backends returns the backends of the ingresses of the target, those of an ingress whose
+// deletion is wanted left out, in the order of their ports, the first port first. It takes no
+// lock: the caller holds the row lock of the target, which every write of its frontends holds.
+func (w *Writer) Backends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) ([]Backend, error) {
+	rows, err := w.q.ListClaimTargetBackends(ctx, tx, sqlgen.ListClaimTargetBackendsParams{
+		EntityType: string(target.Type), EntityID: target.UUID,
+	})
+	if err != nil {
+		return nil, db.TranslateError(err, target.Type, errcode.Read)
+	}
+	out := make([]Backend, len(rows))
+	for i, r := range rows {
+		out[i] = Backend{Addressed: r.Addressed}
+		if r.Port.Valid {
+			out[i].Port = &r.Port.Int32
+		}
+	}
+	return out, nil
+}
+
 // Released is what ReleaseTarget changed of the ingresses, for the history (RecordRelease).
 type Released struct {
 	// Requested are those newly wanted purged, the removed ones included.

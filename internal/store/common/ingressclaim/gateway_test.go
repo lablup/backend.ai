@@ -155,8 +155,7 @@ func TestClosingThePreviousAddressLeavesTheNewGateway(t *testing.T) {
 	regroup(web)
 	e.wantScopes("move of an unwritten address", ingress, webGateway)
 
-	// A second frontend of an ingress there is changes the position, and the removal of every
-	// frontend leaves no ingress gateway.
+	// A second frontend of an ingress there is changes the position.
 	more := in
 	more.Group = vpn
 	if !e.marked(func(ctx context.Context, tx pgx.Tx) error {
@@ -166,10 +165,6 @@ func TestClosingThePreviousAddressLeavesTheNewGateway(t *testing.T) {
 		t.Error("a second frontend did not change the position")
 	}
 	e.wantScopes("second frontend", ingress, webGateway, vpnGateway)
-	for range 2 {
-		e.marked(func(ctx context.Context, tx pgx.Tx) error { return e.writer.DeleteFrontends(ctx, tx, in.Target) })
-		e.wantScopes("delete of the frontends", ingress)
-	}
 }
 
 func TestRemovingFrontendsLeavesTheGateways(t *testing.T) {

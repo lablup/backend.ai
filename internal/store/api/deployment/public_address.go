@@ -2,7 +2,6 @@ package deploymentstore
 
 import (
 	"context"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -64,17 +63,6 @@ func (s *Store) publishedRoute(ctx context.Context, tx pgx.Tx, op errcode.Operat
 		return routeOf{}, err
 	}
 	return routeOfPublications(id, of), nil
-}
-
-// activationRoute is publishedRoute as an activation judges it: a releasing frontend does not
-// open the deployment.
-func (s *Store) activationRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
-	of, err := s.publicationsByID(ctx, tx, op, id)
-	if err != nil {
-		return routeOf{}, err
-	}
-	live := slices.DeleteFunc(of, func(p ingressfrontend.Publication) bool { return p.Releasing })
-	return routeOfPublications(id, live), nil
 }
 
 func (s *Store) publicationsByID(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) ([]ingressfrontend.Publication, error) {
