@@ -55,6 +55,22 @@ func (h *Handler) CreateDeploymentIngress(ctx context.Context, req gen.CreateDep
 	return gen.CreateDeploymentIngress201JSONResponse(ingressResponse(v)), nil
 }
 
+// CreateSessionIngress creates an ingress of an app of a session with its ingress frontends.
+func (h *Handler) CreateSessionIngress(ctx context.Context, req gen.CreateSessionIngressRequestObject) (gen.CreateSessionIngressResponseObject, error) {
+	in := ingressfrontend.CreateSessionIngressInput{SessionID: entity.NewID[entity.SessionKind](req.SessionId), AppName: req.Body.AppName}
+	if list := req.Body.Frontends; list != nil {
+		in.Frontends = make([]ingressfrontend.CreateInput, 0, len(*list))
+		for _, f := range *list {
+			in.Frontends = append(in.Frontends, createInput(f))
+		}
+	}
+	v, err := h.ops.CreateSessionIngress(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateSessionIngress201JSONResponse(ingressResponse(v)), nil
+}
+
 // CreateIngressFrontend adds an ingress frontend to an ingress.
 func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngressFrontendRequestObject) (gen.CreateIngressFrontendResponseObject, error) {
 	in := createInput(*req.Body)

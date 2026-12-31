@@ -74,6 +74,9 @@ ORDER BY p.deployment_revision_id, p.position;
 -- name: GetProjectOfDeployment :one
 SELECT project_id FROM deployments WHERE id = @id;
 
+-- name: GetProjectOfSession :one
+SELECT project_id::uuid AS project_id FROM sessions WHERE id = @id::uuid;
+
 -- name: ListBackendPortsOfDeployment :many
 -- The ports of the deployment that have an ingress, null for the first port.
 SELECT port

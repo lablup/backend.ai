@@ -1,6 +1,7 @@
 // Package ingressclaim creates the ingress backend and the ingress frontend of an app of a session
 // or a deployment, and holds the name and port of the address (BEP-1092). A backend is created with
 // its ingress, an entity with a node in the permission graph, which the package writes through row. It also
+// makes the ingress of an app of a session that has none (CreateAppIngress),
 // moves a frontend to another group, changes the name and port of a frontend, releases one, changes
 // the port of a backend of a deployment, makes the frontends of deployments pending, closes the previous address
 // of a frontend, records the state a write of an address leaves a frontend in, reads the backends of a target without those of an

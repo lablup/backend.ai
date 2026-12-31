@@ -247,6 +247,20 @@ input CreateDeploymentIngressInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of an app of a session.
+"""
+input CreateSessionIngressInput {
+  """
+  Name of an HTTP app of the session.
+  """
+  appName: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
+  """
+  frontends: [CreateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,dive")
+}
+
+"""
 Added in 27.01.0. Input for updating an ingress frontend of a session or a deployment. A field left out keeps its value.
 """
 input UpdateIngressFrontendInput {
@@ -291,6 +305,10 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving `targetPort` out and naming the first port are the same port. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
   """
   createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Create an ingress of an HTTP app of a session with its ingress frontends, waiting to be applied. The caller needs the update permission of the session and the create permission of an ingress in its project. All ingress frontends are made or none is. An app that has an ingress, one with no ingress frontend included, answers a conflict. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a session that has ended or is being terminated answers a conflict without it; a stopped session takes the ingress. An app the session does not have, a TCP app, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice and a session that is a replica of a deployment answer a bad request.
+  """
+  createSessionIngress(sessionId: UUID!, input: CreateSessionIngressInput!): Ingress!
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a session or a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a second ingress frontend of the app or port in the ingress gateway group, answer a conflict whose `extensions.errors` names the field. A session that has ended or is being terminated, a terminating deployment and an ingress being deleted answer a conflict; a stopped session takes the ingress frontend. For a deployment, a port of the ingress the active revision no longer has answers a bad request. So do a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and a session that is a replica of a deployment.
   """

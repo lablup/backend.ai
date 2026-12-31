@@ -58,6 +58,17 @@ func ingressFrontendCreate(of uuid.UUID, in gen.CreateIngressFrontendInput) ingr
 	return out
 }
 
+func sessionIngressCreate(of uuid.UUID, in gen.CreateSessionIngressInput) ingressfrontend.CreateSessionIngressInput {
+	out := ingressfrontend.CreateSessionIngressInput{SessionID: entity.NewID[entity.SessionKind](of), AppName: in.AppName}
+	if in.Frontends != nil {
+		out.Frontends = make([]ingressfrontend.CreateInput, 0, len(in.Frontends))
+		for _, f := range in.Frontends {
+			out.Frontends = append(out.Frontends, ingressFrontendInput(*f))
+		}
+	}
+	return out
+}
+
 func ingressFrontendInput(in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	out := ingressfrontend.CreateInput{
 		GroupID:   ingressGatewayGroupID(in.IngressGatewayGroupID),
@@ -96,7 +107,7 @@ func ingressFrontendInputError(err error) error {
 			if rest, ok := strings.CutPrefix(fields[i].Path, "ingress_frontends"); ok {
 				fields[i].Path = "ingressFrontends" + strings.Replace(rest, ".app_name", ".appName", 1)
 			}
-			for _, names := range [][2]string{{"ingress_gateway_group_id", "ingressGatewayGroupId"}, {"target_port", "targetPort"}} {
+			for _, names := range [][2]string{{"ingress_gateway_group_id", "ingressGatewayGroupId"}, {"target_port", "targetPort"}, {"app_name", "appName"}} {
 				if head, ok := strings.CutSuffix(fields[i].Path, names[0]); ok {
 					fields[i].Path = head + names[1]
 				}

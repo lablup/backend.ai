@@ -192,6 +192,43 @@ func (q *Queries) GetClaimFrontendBackend(ctx context.Context, db DBTX, id uuid.
 	return i, err
 }
 
+const getClaimSessionApp = `-- name: GetClaimSessionApp :one
+SELECT a.protocol,
+       COALESCE(a.ingress_gateway_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS saved_group,
+       COALESCE(b.ingress_id, '00000000-0000-0000-0000-000000000000')::uuid AS ingress,
+       (i.desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purging
+FROM session_apps a
+LEFT JOIN ingress_backends b
+    ON b.entity_type = 'session' AND b.entity_id = a.session_id AND b.app_name = a.name AND b.port IS NULL
+LEFT JOIN ingresses i ON i.id = b.ingress_id
+WHERE a.session_id = $1::uuid AND a.name = $2
+`
+
+type GetClaimSessionAppParams struct {
+	SessionID uuid.UUID
+	Name      string
+}
+
+type GetClaimSessionAppRow struct {
+	Protocol   string
+	SavedGroup uuid.UUID
+	Ingress    uuid.UUID
+	Purging    bool
+}
+
+// An app of a session, the group saved for it and the ingress it has, each nil when there is none.
+func (q *Queries) GetClaimSessionApp(ctx context.Context, db DBTX, arg GetClaimSessionAppParams) (GetClaimSessionAppRow, error) {
+	row := db.QueryRow(ctx, getClaimSessionApp, arg.SessionID, arg.Name)
+	var i GetClaimSessionAppRow
+	err := row.Scan(
+		&i.Protocol,
+		&i.SavedGroup,
+		&i.Ingress,
+		&i.Purging,
+	)
+	return i, err
+}
+
 const getDeploymentTargetScopes = `-- name: GetDeploymentTargetScopes :one
 SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id, owner_id::uuid AS user_id
 FROM deployments

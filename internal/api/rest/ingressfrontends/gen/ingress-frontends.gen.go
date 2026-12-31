@@ -183,6 +183,15 @@ type CreateIngressFrontendInput struct {
 	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
 }
 
+// CreateSessionIngressInput Input for creating an ingress of an app of a session.
+type CreateSessionIngressInput struct {
+	// AppName Name of an HTTP app of the session.
+	AppName string `json:"app_name" validate:"min=1,max=256"`
+
+	// Frontends The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
+	Frontends *[]CreateIngressFrontendInput `json:"frontends" validate:"omitnil,min=1,max=100,dive"`
+}
+
 // DateTimeFilter Filter for datetime fields supporting range and equality operations.
 type DateTimeFilter struct {
 	// After After this datetime (exclusive)
@@ -809,6 +818,9 @@ type SearchIngressesOfProjectJSONRequestBody = SearchIngressesOfProjectInput
 // SearchIngressFrontendsOfSessionJSONRequestBody defines body for SearchIngressFrontendsOfSession for application/json ContentType.
 type SearchIngressFrontendsOfSessionJSONRequestBody = SearchIngressFrontendsOfSessionInput
 
+// CreateSessionIngressJSONRequestBody defines body for CreateSessionIngress for application/json ContentType.
+type CreateSessionIngressJSONRequestBody = CreateSessionIngressInput
+
 // SearchIngressesOfSessionJSONRequestBody defines body for SearchIngressesOfSession for application/json ContentType.
 type SearchIngressesOfSessionJSONRequestBody = SearchIngressesOfSessionInput
 
@@ -865,6 +877,9 @@ type ServerInterface interface {
 	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
+	// CreateSessionIngress Create an ingress of an HTTP app of a session with its ingress frontends, all or none. The caller needs the update permission of the session and the create permission of an ingress in its project.
+	// (POST /v2/sessions/{session_id}/ingresses)
+	CreateSessionIngress(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 	// SearchIngressesOfSession Search the ingresses of a session. The caller needs the read permission of the session; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingresses/search)
 	SearchIngressesOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
@@ -1309,6 +1324,32 @@ func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfSession(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// CreateSessionIngress operation middleware
+func (siw *ServerInterfaceWrapper) CreateSessionIngress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSessionIngress(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchIngressesOfSession operation middleware
 func (siw *ServerInterfaceWrapper) SearchIngressesOfSession(w http.ResponseWriter, r *http.Request) {
 
@@ -1472,6 +1513,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingresses/search", wrapper.SearchIngressesOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingresses", wrapper.CreateSessionIngress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingresses/search", wrapper.SearchIngressesOfSession)
 
 	return m
@@ -2493,6 +2535,85 @@ func (response SearchIngressFrontendsOfSession403ApplicationProblemPlusJSONRespo
 	return err
 }
 
+type CreateSessionIngressRequestObject struct {
+	SessionId openapi_types.UUID `json:"session_id"`
+	Body      *CreateSessionIngressJSONRequestBody
+}
+
+type CreateSessionIngressResponseObject interface {
+	VisitCreateSessionIngressResponse(w http.ResponseWriter) error
+}
+
+type CreateSessionIngress201JSONResponse Ingress
+
+func (response CreateSessionIngress201JSONResponse) VisitCreateSessionIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionIngress400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSessionIngress400ApplicationProblemPlusJSONResponse) VisitCreateSessionIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionIngress403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSessionIngress403ApplicationProblemPlusJSONResponse) VisitCreateSessionIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionIngress404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSessionIngress404ApplicationProblemPlusJSONResponse) VisitCreateSessionIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionIngress409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSessionIngress409ApplicationProblemPlusJSONResponse) VisitCreateSessionIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchIngressesOfSessionRequestObject struct {
 	SessionId openapi_types.UUID `json:"session_id"`
 	Body      *SearchIngressesOfSessionJSONRequestBody
@@ -2597,6 +2718,9 @@ type StrictServerInterface interface {
 	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfSession(ctx context.Context, request SearchIngressFrontendsOfSessionRequestObject) (SearchIngressFrontendsOfSessionResponseObject, error)
+	// CreateSessionIngress Create an ingress of an HTTP app of a session with its ingress frontends, all or none. The caller needs the update permission of the session and the create permission of an ingress in its project.
+	// (POST /v2/sessions/{session_id}/ingresses)
+	CreateSessionIngress(ctx context.Context, request CreateSessionIngressRequestObject) (CreateSessionIngressResponseObject, error)
 	// SearchIngressesOfSession Search the ingresses of a session. The caller needs the read permission of the session; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingresses/search)
 	SearchIngressesOfSession(ctx context.Context, request SearchIngressesOfSessionRequestObject) (SearchIngressesOfSessionResponseObject, error)
@@ -3168,6 +3292,39 @@ func (sh *strictHandler) SearchIngressFrontendsOfSession(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchIngressFrontendsOfSessionResponseObject); ok {
 		if err := validResponse.VisitSearchIngressFrontendsOfSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSessionIngress operation middleware
+func (sh *strictHandler) CreateSessionIngress(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID) {
+	var request CreateSessionIngressRequestObject
+
+	request.SessionId = sessionId
+
+	var body CreateSessionIngressJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSessionIngress(ctx, request.(CreateSessionIngressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSessionIngress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSessionIngressResponseObject); ok {
+		if err := validResponse.VisitCreateSessionIngressResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

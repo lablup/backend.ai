@@ -893,6 +893,55 @@ func UnmarshalCreateIngressFrontendInput(ctx context.Context, raw any) (CreateIn
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputCreateSessionIngressInput(ctx context.Context, obj any) (CreateSessionIngressInput, error) {
+	var it CreateSessionIngressInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"appName", "frontends"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "appName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appName"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AppName = data
+		case "frontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("frontends"))
+			data, err := ec.unmarshalOCreateIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressFrontendInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Frontends = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateSessionIngressInput unmarshals raw into the CreateSessionIngressInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateSessionIngressInput(ctx context.Context, raw any) (CreateSessionIngressInput, error) {
+	var out CreateSessionIngressInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateSessionIngressInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Context, obj any) (IngressFrontendFilter, error) {
 	var it IngressFrontendFilter
 	if obj == nil {
@@ -1538,6 +1587,11 @@ func (ec *executionContext) unmarshalNCreateIngressFrontendInput2ᚖgithubᚗcom
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNCreateSessionIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateSessionIngressInput(ctx context.Context, v any) (CreateSessionIngressInput, error) {
+	res, err := ec.unmarshalInputCreateSessionIngressInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendᚄ(ctx context.Context, sel ast.SelectionSet, v []*IngressFrontend) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -1593,6 +1647,23 @@ func (ec *executionContext) unmarshalNMoveIngressFrontendInput2githubᚗcomᚋla
 func (ec *executionContext) unmarshalNUpdateIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressFrontendInput(ctx context.Context, v any) (UpdateIngressFrontendInput, error) {
 	res, err := ec.unmarshalInputUpdateIngressFrontendInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOCreateIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressFrontendInputᚄ(ctx context.Context, v any) ([]*CreateIngressFrontendInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*CreateIngressFrontendInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNCreateIngressFrontendInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressFrontendInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalOIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontend(ctx context.Context, sel ast.SelectionSet, v *IngressFrontend) graphql.Marshaler {

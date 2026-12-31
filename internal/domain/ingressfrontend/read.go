@@ -131,6 +131,16 @@ type CreateIngressInput struct {
 	Frontends []CreateInput
 }
 
+// CreateSessionIngressInput is a new ingress of an app of a session.
+type CreateSessionIngressInput struct {
+	SessionID entity.SessionID
+	AppName   string
+	// Frontends are its addresses, each in a group of its own. Nil is one in the group saved for
+	// the app, or in the default authenticated group when none is saved. Their IngressID is not
+	// read.
+	Frontends []CreateInput
+}
+
 // UpdateInput is a change of the name and port of a frontend of a session or a deployment.
 type UpdateInput struct {
 	ID ingressfrontend.FrontendID

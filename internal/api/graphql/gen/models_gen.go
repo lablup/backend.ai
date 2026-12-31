@@ -5031,6 +5031,14 @@ type CreateSessionGroupInput struct {
 	PlacementEnforcement SessionGroupPlacementEnforcement `json:"placementEnforcement"`
 }
 
+// Added in 27.01.0. Input for creating an ingress of an app of a session.
+type CreateSessionIngressInput struct {
+	// Name of an HTTP app of the session.
+	AppName string `json:"appName" validate:"min=1,max=256"`
+	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
+	Frontends []*CreateIngressFrontendInput `json:"frontends,omitempty" validate:"omitnil,min=1,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
 type CreateSessionInput struct {
 	// UUID of the project. It must be `READY`.
@@ -5057,7 +5065,7 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
-	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards.
 	IngressFrontends []*SessionIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
 	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`

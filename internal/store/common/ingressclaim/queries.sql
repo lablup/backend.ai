@@ -469,3 +469,15 @@ FROM (SELECT ingress_id, ingress_gateway_id FROM wanted EXCEPT SELECT ingress_id
 UNION ALL
 SELECT r.ingress_id::uuid, r.ingress_gateway_id::uuid, false::boolean
 FROM (SELECT ingress_id, ingress_gateway_id FROM held EXCEPT SELECT ingress_id, ingress_gateway_id FROM wanted) AS r;
+
+-- name: GetClaimSessionApp :one
+-- An app of a session, the group saved for it and the ingress it has, each nil when there is none.
+SELECT a.protocol,
+       COALESCE(a.ingress_gateway_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS saved_group,
+       COALESCE(b.ingress_id, '00000000-0000-0000-0000-000000000000')::uuid AS ingress,
+       (i.desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purging
+FROM session_apps a
+LEFT JOIN ingress_backends b
+    ON b.entity_type = 'session' AND b.entity_id = a.session_id AND b.app_name = a.name AND b.port IS NULL
+LEFT JOIN ingresses i ON i.id = b.ingress_id
+WHERE a.session_id = @session_id::uuid AND a.name = @name;

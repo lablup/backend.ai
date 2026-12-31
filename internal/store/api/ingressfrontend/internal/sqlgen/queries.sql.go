@@ -68,6 +68,17 @@ func (q *Queries) GetProjectOfDeployment(ctx context.Context, db DBTX, id entity
 	return project_id, err
 }
 
+const getProjectOfSession = `-- name: GetProjectOfSession :one
+SELECT project_id::uuid AS project_id FROM sessions WHERE id = $1::uuid
+`
+
+func (q *Queries) GetProjectOfSession(ctx context.Context, db DBTX, id uuid.UUID) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, getProjectOfSession, id)
+	var project_id uuid.UUID
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
 const hasFrontendOfPort = `-- name: HasFrontendOfPort :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
