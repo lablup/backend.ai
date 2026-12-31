@@ -132,6 +132,37 @@ func TestCreateRefusesAPresetThatNamesOneAddressTwice(t *testing.T) {
 	}
 }
 
+// A preset with an item on the first port by no number and one by its number is refused whatever
+// the groups, naming the preset, or the recipe for the list of a recipe; a second request is
+// refused the same and nothing is left.
+func TestCreateRefusesTheFirstPortWithAndWithoutItsNumber(t *testing.T) {
+	e := newEnv(t)
+	public, authenticated := e.defaultGroupOf(t, "public"), e.defaultGroupOf(t, "authenticated")
+	port := int32(8000)
+	list := []deployment.ComponentFrontend{{GroupID: public}, {GroupID: authenticated, TargetPort: &port}}
+	preset := e.modelInput(t)
+	e.listedPreset(t, &preset, list)
+	recipe := e.modelInput(t)
+	recipe.Name, recipe.RecipeFrontends = "of-a-recipe", list
+	for field, in := range map[string]deployment.CreateInput{"initial_revision.revision_preset_id": preset, "recipe": recipe} {
+		for range 2 {
+			_, err := e.store.CreateModel(e.admin, in, noFile())
+			var ec *errcode.Error
+			var fields entityext.FieldErrors
+			if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput || !errors.As(err, &fields) || fields[0].Path != field {
+				t.Errorf("%s: fields = %+v, %v", field, fields, err)
+			}
+		}
+	}
+	c := e.world().ModelComponent(t, "model")
+	e.listedPreset(t, &c.Create, list)
+	_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", c), modelFiles("model"))
+	wantPresetRefusal(t, "component", err)
+	if n := e.count(t, `SELECT count(*) FROM deployments`) + e.groupRows(t); n != 0 {
+		t.Fatalf("%d rows are left", n)
+	}
+}
+
 // A component whose preset names its first port twice in one group is refused, naming the preset
 // of the component.
 func TestAComponentRefusesAPresetThatNamesOneAddressTwice(t *testing.T) {
@@ -205,7 +236,7 @@ func wantPresetRefusal(t *testing.T, name string, err error) {
 func TestAComponentIsStoredWithTheListOfItsPreset(t *testing.T) {
 	e := newEnv(t)
 	public := e.defaultGroupOf(t, "public")
-	port := int32(8000)
+	port := int32(9100) // not the first port, which the list names with no port
 	lists := map[string][]deployment.ComponentFrontend{
 		"listed":        {{GroupID: public}, {GroupID: e.ingressGatewayGroup(t, "authenticated", true), TargetPort: &port}},
 		"none":          {},

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -23,7 +24,7 @@ func TestServerStartsADeploymentFromARecipe(t *testing.T) {
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: entity.NewID[entity.ProjectKind](w.Project).Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
 		Grants: []seed.Grant{
-			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 		},
@@ -191,7 +192,7 @@ func TestServerTellsWhyARecipeStartIsRefused(t *testing.T) {
 	// The user creates deployments and does not update them.
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: entity.NewID[entity.ProjectKind](w.Project).Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
-		Grants: []seed.Grant{{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}},
+		Grants: []seed.Grant{{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate}},
 	})
 	made := e.post("user", "/v2/deployments", map[string]any{
 		"project_id": w.Project, "resource_group_id": w.Group, "name": "theirs", "initial_revision": revision,
@@ -234,7 +235,7 @@ func newWrittenEnv(t *testing.T) writtenEnv {
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: entity.NewID[entity.ProjectKind](w.Project).Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
 		Grants: []seed.Grant{
-			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 		},

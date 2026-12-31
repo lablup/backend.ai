@@ -63,6 +63,9 @@
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
 //     checked by deployment.Activation against the served revision.
+//   - A create of a deployment, a model deployment or a component of a deployment group needs
+//     the CREATE of an ingress in the project unless its list of ingress frontends is empty,
+//     whether or not it makes one.
 //   - A create of a deployment whose first revision has an HTTP or preopen route port makes one
 //     ingress frontend (BEP-1092) in the default ingress gateway group of OpenToPublic, and an
 //     update of OpenToPublic moves the same frontend to the other default group. The domain and
@@ -88,8 +91,9 @@
 //     none for an empty list. A preset that specifies none leaves it to the default above. An
 //     item with no target port is on RoutePort, else on the first port of each revision, and is
 //     left out when that port is not HTTP. A group the domain and the project do not both allow,
-//     a listed port that is not an HTTP port of the revision and two items on one port and
-//     group refuse the create, naming `initial_revision.revision_preset_id`. The list applies at
+//     a listed port that is not an HTTP port of the revision, two items on one port and group
+//     and, with no RoutePort, an item with no target port beside one with the number of the
+//     first port refuse the create, naming `initial_revision.revision_preset_id`. The list applies at
 //     the create.
 //   - A write that takes values from a revision preset holds its row FOR SHARE, so that the
 //     row and its lists are of one write of the preset. It takes it before any group lock.
