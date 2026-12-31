@@ -1,6 +1,7 @@
 // Package schema holds the table and column names of the migrations as constants.
 // tables.go is generated from `migrations/*.sql` and the column types of `sqlc.yaml`; do
-// not edit it. A new migration changes it through `go generate ./...`.
+// not edit it. A new migration changes it through `go generate ./...`, which also writes
+// table_hashes.txt, the hash of the definition of every table.
 //
 // A table constant is its name in CamelCase (`Domains`) and a column constant is
 // `<Table><Column>` (`DomainsName`). A column constant is a Col[T], which carries the
@@ -12,7 +13,7 @@ package schema
 
 import "strings"
 
-//go:generate go run github.com/lablup/backend.ai/tools/dbschema -migrations ../../../../migrations -sqlc ../../../../sqlc.yaml -out tables.go
+//go:generate go run github.com/lablup/backend.ai/tools/dbschema -migrations ../../../../migrations -sqlc ../../../../sqlc.yaml -out tables.go -hashes table_hashes.txt
 
 // Table is a table name.
 type Table string
