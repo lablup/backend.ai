@@ -163,11 +163,13 @@ func TestAFullNameOverTheColumnIsCut(t *testing.T) {
 }
 
 func TestACreatedUserTakesTheTemplateRoleAndTheNameOfTheAccount(t *testing.T) {
-	got, err := creator().NewUser(identity("alice", "alice@corp.example"))
+	i := identity("alice", "alice@corp.example")
+	i.Profile.EmailVerified = true
+	got, err := creator().NewUser(i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Active: true, EmailVerified: true}
+	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Active: true, EmailVerified: true, EmailOwnershipVerified: true}
 	if got != want {
 		t.Fatalf("NewUser = %+v, want %+v", got, want)
 	}
@@ -179,7 +181,7 @@ func TestACreatedUserMayLogInWhenTheIdPDoesNotVerifyTheEmail(t *testing.T) {
 	i := identity("alice", "alice@corp.example")
 	i.Profile.EmailVerified = false
 	got, err := creator().NewUser(i)
-	if err != nil || !got.EmailVerified {
+	if err != nil || !got.EmailVerified || got.EmailOwnershipVerified {
 		t.Fatalf("NewUser = %+v, %v; want a verified email", got, err)
 	}
 	p := creator()
