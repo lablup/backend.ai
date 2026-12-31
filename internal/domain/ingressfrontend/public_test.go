@@ -30,6 +30,7 @@ func TestPublicAddressOf(t *testing.T) {
 	public := func(p ingressfrontend.Publication) ingressfrontend.Publication { p.Public = true; return p }
 	releasing := func(p ingressfrontend.Publication) ingressfrontend.Publication { p.Releasing = true; return p }
 	standard := func(p ingressfrontend.Publication) ingressfrontend.Publication { p.Default = true; return p }
+	was := func(p ingressfrontend.Publication) ingressfrontend.Publication { p.PreviousPublic = true; return p }
 	for _, c := range []struct {
 		name string
 		in   []ingressfrontend.Publication
@@ -53,6 +54,9 @@ func TestPublicAddressOf(t *testing.T) {
 		{name: "the lowest id", in: []ingressfrontend.Publication{publication(2, "b"), publication(1, "a")}, url: "a"},
 		{name: "a releasing one is left out", in: []ingressfrontend.Publication{releasing(publication(1, "a")), public(publication(2, "b"))},
 			open: true, url: "b"},
+		{name: "an open previous public address", in: []ingressfrontend.Publication{was(publication(1, "a"))}, open: true, url: "a"},
+		{name: "a previous public address does not order", in: []ingressfrontend.Publication{
+			was(publication(1, "a")), public(standard(publication(2, "b")))}, open: true, url: "a"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := ingressfrontend.PublicAddressOf(c.in)
@@ -68,5 +72,24 @@ func TestPublicAddressOf(t *testing.T) {
 				t.Errorf("open %v port %d url %q, want %v %d %q", got.OpenToPublic, port, url, c.open, c.port, c.url)
 			}
 		})
+	}
+}
+
+// The writes of a deployment start from the current groups, and an open previous address changes
+// neither them nor the frontend an address and a token are of.
+func TestAPreviousPublicAddress(t *testing.T) {
+	moved := publication(1, "a")
+	moved.PreviousPublic = true
+	other := publication(2, "b")
+	other.Public, other.Default = true, true
+	if ingressfrontend.InPublicGroup([]ingressfrontend.Publication{moved}) {
+		t.Error("InPublicGroup of a previous public address alone = true")
+	}
+	if !ingressfrontend.InPublicGroup([]ingressfrontend.Publication{moved, other}) {
+		t.Error("InPublicGroup with a frontend in a public group = false")
+	}
+	got, ok := ingressfrontend.PublicFrontendOf([]ingressfrontend.Publication{other, moved})
+	if !ok || got.ID != moved.ID {
+		t.Errorf("PublicFrontendOf = %v, %v; want the authenticated frontend", got.ID, ok)
 	}
 }

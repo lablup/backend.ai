@@ -21,6 +21,10 @@ type Publication struct {
 	Position *int32
 	// Public reports a frontend in an ingress gateway group of the public purpose.
 	Public bool
+	// PreviousPublic reports a previous address in a group of the public purpose that is still
+	// open: the frontend has a URL and the worker has not closed that address. It does not
+	// order the frontends.
+	PreviousPublic bool
 	// Default reports a frontend in the default group of its purpose.
 	Default   bool
 	Releasing bool
@@ -30,7 +34,8 @@ type Publication struct {
 
 // PublicAddress is what a deployment shows of its ingress frontends.
 type PublicAddress struct {
-	// OpenToPublic reports a frontend in a public group, a releasing one included.
+	// OpenToPublic reports a frontend in a public group or with an open previous address of
+	// one, a releasing one included.
 	OpenToPublic bool
 	// Port is the port of the backend URL is of.
 	Port *int32
@@ -40,11 +45,19 @@ type PublicAddress struct {
 // PublicAddressOf picks the public address of a deployment from its frontends: the port and the
 // URL are those of PublicFrontendOf.
 func PublicAddressOf(frontends []Publication) PublicAddress {
-	out := PublicAddress{OpenToPublic: slices.ContainsFunc(frontends, func(f Publication) bool { return f.Public })}
+	open := func(f Publication) bool { return f.Public || f.PreviousPublic }
+	out := PublicAddress{OpenToPublic: slices.ContainsFunc(frontends, open)}
 	if first, ok := PublicFrontendOf(frontends); ok {
 		out.Port, out.URL = first.Port, first.URL
 	}
 	return out
+}
+
+// InPublicGroup reports a frontend that is in a group of the public purpose now, a releasing one
+// included: the public setting the writes of a deployment start from. An open previous address
+// does not count.
+func InPublicGroup(frontends []Publication) bool {
+	return slices.ContainsFunc(frontends, func(f Publication) bool { return f.Public })
 }
 
 // PublicFrontendOf picks the frontend the public address of a deployment is of, leaving out the

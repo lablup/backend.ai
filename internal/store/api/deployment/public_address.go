@@ -40,22 +40,10 @@ func publicationsOf(of []ingressaddress.Frontend) []ingressfrontend.Publication 
 	for i, f := range of {
 		out[i] = ingressfrontend.Publication{
 			ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
-			Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
+			Public: f.Public, PreviousPublic: f.PreviousPublic, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
 		}
 	}
 	return out
-}
-
-// activationRoute is publishedRoute as an activation judges it: a releasing frontend does not
-// open the deployment.
-func (s *Store) activationRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
-	frontends, err := s.addresses.Frontends(ctx, tx, []uuid.UUID{id.UUID()})
-	if err != nil {
-		return routeOf{}, db.TranslateError(err, deployment.Type(), op)
-	}
-	live := slices.DeleteFunc(publicationsOf(frontends[id.UUID()]), func(p ingressfrontend.Publication) bool { return p.Releasing })
-	address := ingressfrontend.PublicAddressOf(live)
-	return routeOf{dep: id, open: address.OpenToPublic, port: address.Port}, nil
 }
 
 // published is publish of one deployment.
@@ -67,12 +55,36 @@ func (s *Store) published(ctx context.Context, tx pgx.Tx, op errcode.Operation, 
 	return items[0], nil
 }
 
-// publishedRoute is the public setting and the chosen port of a deployment as it is read, which
-// the writes start from. A deployment with no frontend is private with no chosen port.
+// publishedRoute is the public setting and the chosen port the writes start from: whether a
+// frontend is in a public group now, so that an open previous address does not count, and the
+// port a deployment is read with. A deployment with no frontend is private with no chosen port.
 func (s *Store) publishedRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
-	d, err := s.published(ctx, tx, op, deployment.Deployment{ID: id})
+	of, err := s.publicationsByID(ctx, tx, op, id)
 	if err != nil {
 		return routeOf{}, err
 	}
-	return routeOf{dep: id, open: d.OpenToPublic, port: d.RoutePort}, nil
+	return routeOfPublications(id, of), nil
+}
+
+// activationRoute is publishedRoute as an activation judges it: a releasing frontend does not
+// open the deployment.
+func (s *Store) activationRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
+	of, err := s.publicationsByID(ctx, tx, op, id)
+	if err != nil {
+		return routeOf{}, err
+	}
+	live := slices.DeleteFunc(of, func(p ingressfrontend.Publication) bool { return p.Releasing })
+	return routeOfPublications(id, live), nil
+}
+
+func (s *Store) publicationsByID(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) ([]ingressfrontend.Publication, error) {
+	frontends, err := s.addresses.Frontends(ctx, tx, []uuid.UUID{id.UUID()})
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), op)
+	}
+	return publicationsOf(frontends[id.UUID()]), nil
+}
+
+func routeOfPublications(id entity.DeploymentID, of []ingressfrontend.Publication) routeOf {
+	return routeOf{dep: id, open: ingressfrontend.InPublicGroup(of), port: ingressfrontend.PublicAddressOf(of).Port}
 }

@@ -94,8 +94,10 @@
 //     frontends (ingressfrontend.PublicAddressOf), with one statement for all the deployments of
 //     an answer. The reader needs no permission on a frontend. The openToPublic and url filters
 //     hold on the frontends too (openToPublicCond, urlCond); url matches any address, not the one
-//     a deployment shows. An activation and an update check and write the frontend from the same
-//     values, so that a deployment with no frontend is private with no chosen port to them. A
+//     a deployment shows. OpenToPublic counts an open previous public address too. An activation
+//     and an update check and write the frontend from its current group alone
+//     (ingressfrontend.InPublicGroup) and the same port, so that a deployment with no frontend is
+//     private with no chosen port to them. A
 //     create takes its input, and an update wakes the worker by the route the frontends say.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).

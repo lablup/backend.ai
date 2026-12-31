@@ -15,10 +15,12 @@ import (
 const listDeploymentFrontends = `-- name: ListDeploymentFrontends :many
 SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.port, p.position,
        (g.purpose = 'public')::boolean AS public, g.is_default,
-       (f.state = 'releasing')::boolean AS releasing, f.url
+       (f.state = 'releasing')::boolean AS releasing, f.url,
+       (f.url IS NOT NULL AND COALESCE(pg.purpose = 'public', false))::boolean AS previous_public
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
+LEFT JOIN ingress_gateway_groups pg ON pg.id = f.previous_ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 LEFT JOIN deployment_revision_ports p
@@ -27,15 +29,16 @@ WHERE b.entity_type = 'deployment' AND b.entity_id = ANY($1::uuid[])
 `
 
 type ListDeploymentFrontendsRow struct {
-	DeploymentID uuid.UUID
-	ID           uuid.UUID
-	IngressID    uuid.UUID
-	Port         pgtype.Int4
-	Position     pgtype.Int4
-	Public       bool
-	IsDefault    bool
-	Releasing    bool
-	Url          pgtype.Text
+	DeploymentID   uuid.UUID
+	ID             uuid.UUID
+	IngressID      uuid.UUID
+	Port           pgtype.Int4
+	Position       pgtype.Int4
+	Public         bool
+	IsDefault      bool
+	Releasing      bool
+	Url            pgtype.Text
+	PreviousPublic bool
 }
 
 // The ingress frontends of the deployments of ids. position is the place of the port of the
@@ -59,6 +62,7 @@ func (q *Queries) ListDeploymentFrontends(ctx context.Context, db DBTX, ids []uu
 			&i.IsDefault,
 			&i.Releasing,
 			&i.Url,
+			&i.PreviousPublic,
 		); err != nil {
 			return nil, err
 		}
