@@ -18,15 +18,16 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// MoveFrontend moves a frontend of a deployment to another ingress gateway group with the UPDATE
-// of its ingress, and makes it pending with the id and the URL it has. The tokens are of the
-// ingress and stay. The previous address is held until the worker closes it
-// (ingressclaim.Writer.Regroup). A name that breaks the rules, a port outside the pool, a group the
-// domain and the project of the deployment do not both allow, a port of the ingress the active
-// revisions do not have and a frontend of a session are invalid input. A revision whose ports are
-// pending is not checked for the port. A terminating deployment, an ingress whose deletion is wanted, a releasing
-// frontend, the group the frontend is in, a name or a strict port in use and a group that has a
-// frontend of the port are a conflict.
+// MoveFrontend moves a frontend of a session or a deployment to another ingress gateway group
+// with the UPDATE of its ingress, and makes it pending with the id and the URL it has. The tokens
+// are of the ingress and stay. The previous address is held until the worker closes it
+// (ingressclaim.Writer.Regroup). A name that breaks the rules, a port outside the pool, a group
+// the domain and the project of the target do not both allow and a session that is a replica are
+// invalid input. So is a port of the ingress of a deployment that the active revisions do not
+// have; a revision whose ports are pending is not checked for the port. A session that has ended
+// or is being terminated, a terminating deployment, an ingress whose deletion is wanted, a
+// releasing frontend, the group the frontend is in, a name or a strict port in use and a group
+// that has a frontend of the app or port are a conflict.
 func (s *Store) MoveFrontend(ctx context.Context, in ingressfrontend.MoveInput) (ingressfrontend.FrontendInfo, error) {
 	return s.pend(pipeline.Write(ctx, s.env, moveWrite{s: s, in: in}))
 }
@@ -50,15 +51,15 @@ func (w moveWrite) AuditDetail() string {
 
 func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
 	var none ingressfrontend.FrontendInfo
-	// The lock of the deployment orders the moves of its frontends, so the group read below holds.
-	locked, err := w.s.lockDeploymentTarget(ctx, tx, w.in.ID, errcode.Update)
+	// The lock of the target orders the moves of its frontends, so the group read below holds.
+	locked, err := w.s.lockTargetOfFrontend(ctx, tx, w.in.ID, errcode.Update)
 	if err != nil {
 		return none, err
 	}
-	if err := deployment.CheckUpdatable(locked.desired); err != nil {
+	if err := locked.checkAddressable(errcode.Update); err != nil {
 		return none, err
 	}
-	cur, err := w.s.written(ctx, tx, w.in.ID, errcode.Update)
+	cur, err := w.s.written(ctx, tx, locked, w.in.ID)
 	if err != nil {
 		return none, err
 	}
@@ -69,23 +70,13 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (in
 		return none, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), errcode.Update, errcode.Conflict).
 			WithMsg("the ingress frontend is in the ingress gateway group already")
 	}
-	serving, err := w.s.revisionPorts(ctx, tx, locked.revisions)
-	if err != nil {
-		return none, err
+	// The ports of the revisions are of deployments.
+	if !locked.isSession() {
+		if err := w.checkPort(ctx, tx, locked, cur.TargetPort); err != nil {
+			return none, err
+		}
 	}
-	// The address exists already, so a revision whose ports are not filled yet does not refuse
-	// its move.
-	serving = slices.DeleteFunc(serving, deployment.RevisionPorts.PortPending)
-	others, err := otherPortForms(errcode.Update, cur.TargetPort, serving)
-	if err != nil {
-		return none, err
-	}
-	err = w.s.checkOtherForm(ctx, tx, otherForm{op: errcode.Update, deployment: locked.target.UUID,
-		forms: others, group: w.in.GroupID})
-	if err != nil {
-		return none, err
-	}
-	// The frontends of deployments are HTTP.
+	// The frontends of the apps of sessions and of deployments are HTTP.
 	err = w.s.claim.Regroup(ctx, tx, ingressclaim.Regroup{
 		Target: locked.target, Frontend: w.in.ID.UUID(), Group: w.in.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 		Subdomain: w.in.Subdomain, Port: w.in.Port, Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
@@ -94,7 +85,24 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (in
 	if err != nil {
 		return none, err
 	}
-	return w.s.written(ctx, tx, w.in.ID, errcode.Update)
+	return w.s.written(ctx, tx, locked, w.in.ID)
+}
+
+// checkPort checks the port of the frontend of a deployment in the new group.
+func (w moveWrite) checkPort(ctx context.Context, tx pgx.Tx, locked lockedTarget, port *int) error {
+	serving, err := w.s.revisionPorts(ctx, tx, locked.revisions)
+	if err != nil {
+		return err
+	}
+	// The address exists already, so a revision whose ports are not filled yet does not refuse
+	// its move.
+	serving = slices.DeleteFunc(serving, deployment.RevisionPorts.PortPending)
+	others, err := otherPortForms(errcode.Update, port, serving)
+	if err != nil {
+		return err
+	}
+	return w.s.checkOtherForm(ctx, tx, otherForm{op: errcode.Update, deployment: locked.target.UUID,
+		forms: others, group: w.in.GroupID})
 }
 
 // lockIngress locks the ingress and refuses one whose deletion is wanted.

@@ -23,21 +23,22 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// CreateFrontend adds a frontend to an ingress of a deployment with the UPDATE of the ingress,
-// pending and with no URL. A group the domain and the project of the deployment do not both
-// allow, a port of the ingress the active revisions do not have as an HTTP port, an active revision
-// with no ports for an ingress with no port and an ingress of a session are invalid input. A terminating deployment, an ingress whose deletion is wanted, a name or a
-// strict port in use and a second frontend of the port in the group are a conflict. A frontend
-// of the first port of an active revision and one of the ingress with no port count as the same
-// port.
+// CreateFrontend adds a frontend to an ingress of a session or a deployment with the UPDATE of
+// the ingress, pending and with no URL. A group the domain and the project of the target do not
+// both allow and a session that is a replica are invalid input. For a deployment, so are a port of
+// the ingress the active revisions do not have as an HTTP port and an active revision with no
+// ports for an ingress with no port. A session that has ended or is being terminated, a
+// terminating deployment, an ingress whose deletion is wanted, a name or a strict port in use and
+// a second frontend of the app or port in the group are a conflict. A frontend of the first port
+// of an active revision and one of the ingress with no port count as the same port.
 func (s *Store) CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error) {
 	return s.pend(pipeline.Write(ctx, s.env, createWrite{s: s, in: in}))
 }
 
-// pend wakes the deployment worker after a committed write that left a frontend pending.
+// pend wakes the worker of the target after a committed write that left a frontend pending.
 func (s *Store) pend(v ingressfrontend.FrontendInfo, err error) (ingressfrontend.FrontendInfo, error) {
 	if err == nil {
-		s.wakeup.Notify(deployment.Type())
+		s.wakeup.Notify(v.Target.Type)
 	}
 	return v, err
 }
@@ -68,14 +69,14 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return ingressfrontend.FrontendInfo{}, err
 	}
 	id, err := w.s.claim.Create(ctx, tx, ingressclaim.Input{
-		Target: backend.target, TargetPort: backend.port, Group: w.in.GroupID.Runtime(),
+		Target: backend.target, AppName: backend.app, TargetPort: backend.port, Group: w.in.GroupID.Runtime(),
 		Protocol: ingressclaim.ProtocolHTTP, Subdomain: w.in.Subdomain, Port: w.in.Port,
 		Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement), IngressID: w.in.IngressID.UUID(),
 	})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
 	}
-	items, err := w.s.byID(ctx, tx, entity.DeploymentKind{}.Type(), []ingressfrontendid.FrontendID{entity.NewFieldID[ingressfrontendid.Kind](id)})
+	items, err := w.s.byID(ctx, tx, backend.target.Type, []ingressfrontendid.FrontendID{entity.NewFieldID[ingressfrontendid.Kind](id)})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
 	}
@@ -85,9 +86,11 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return items[0], nil
 }
 
-// backendOfIngress is the target and the target port of an ingress.
+// backendOfIngress is the target and the app or the target port of an ingress.
 type backendOfIngress struct {
 	target entity.RuntimeID
+	// app is nil for a deployment.
+	app *string
 	// port is nil for the first port of the revision, and for a session.
 	port *int
 }
@@ -102,30 +105,29 @@ func (s *Store) backendOfIngress(ctx context.Context, tx pgx.Tx, id ingress.Ingr
 		return backendOfIngress{}, errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.NotFound)
 	}
 	out := backendOfIngress{target: entity.RuntimeID{Type: entity.Type(rows[0].EntityType), UUID: rows[0].EntityID}}
+	if rows[0].AppName.Valid {
+		out.app = &rows[0].AppName.String
+	}
 	if rows[0].TargetPort.Valid {
 		out.port = new(int(rows[0].TargetPort.Int32))
 	}
 	return out, nil
 }
 
-// lockIngress locks the deployment and then the ingress and checks that the ingress can take a
+// lockIngress locks the target and then the ingress and checks that the ingress can take a
 // frontend in the group. The backend it returns is read under the locks: a change of the route
-// port of the deployment changes the port of the backend.
+// port of a deployment changes the port of the backend.
 func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngress, error) {
-	typ, op := deployment.Type(), errcode.Create
+	op := errcode.Create
 	backend, err := w.s.backendOfIngress(ctx, tx, w.in.IngressID)
 	if err != nil {
 		return backend, err
 	}
-	if backend.target.Type != typ {
-		return backend, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), op, errcode.InvalidInput).
-			WithMsg("the ingress is not one of a deployment")
-	}
-	cur, err := w.s.q.LockDeploymentOfFrontend(ctx, tx, entity.NewID[entity.DeploymentKind](backend.target.UUID))
+	locked, err := w.s.lockTarget(ctx, tx, backend.target, op)
 	if err != nil {
-		return backend, db.TranslateError(err, typ, op)
+		return backend, err
 	}
-	if err := deployment.CheckUpdatable(deployment.DesiredState(cur.DesiredState)); err != nil {
+	if err := locked.checkAddressable(op); err != nil {
 		return backend, err
 	}
 	purged, err := w.s.q.LockIngressOfFrontend(ctx, tx, w.in.IngressID.UUID())
@@ -135,12 +137,16 @@ func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngre
 	case purged:
 		return backend, errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.Conflict).WithMsg("the ingress is being deleted")
 	}
+	// The ports of the revisions are of deployments.
+	if locked.isSession() {
+		return backend, nil
+	}
 	// The first read named the target, which does not change; the port may have.
 	backend, err = w.s.backendOfIngress(ctx, tx, w.in.IngressID)
 	if err != nil {
 		return backend, err
 	}
-	serving, err := w.s.revisionPorts(ctx, tx, []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID})
+	serving, err := w.s.revisionPorts(ctx, tx, locked.revisions)
 	if err != nil {
 		return backend, err
 	}
