@@ -60,6 +60,11 @@ func Merge(in MergeInput) (Merged, error) {
 	if err != nil {
 		return Merged{}, err
 	}
+	listedOver := false
+	if in.ListsFrontends {
+		listedOver = dropRoutePort(recipeLayers)
+		dropRoutePort(layers)
+	}
 	recipe, err := m.build(recipeLayers, nil)
 	if err != nil {
 		return Merged{}, err
@@ -84,6 +89,10 @@ func Merge(in MergeInput) (Merged, error) {
 			return Merged{}, err
 		}
 		out.Changed = changedFields(before, after, layers[len(layers)-1])
+	}
+	if listedOver {
+		out.Changed = append(out.Changed, "routePort")
+		slices.Sort(out.Changed)
 	}
 	for _, name := range slices.Sorted(maps.Keys(final.applied)) {
 		if !recipe.holds(final.applied[name], values[name]) {
@@ -199,11 +208,20 @@ func (m merger) layers(settings ...Settings) ([]tree, error) {
 				delete(out[i], key)
 			}
 		}
-		if m.in.ListsFrontends {
-			delete(out[i], "routePort")
-		}
 	}
 	return out, nil
+}
+
+// dropRoutePort removes the route port from the layers and reports whether one of them had it.
+func dropRoutePort(layers []tree) bool {
+	found := false
+	for _, layer := range layers {
+		if _, ok := layer["routePort"]; ok {
+			delete(layer, "routePort")
+			found = true
+		}
+	}
+	return found
 }
 
 // canonical writes a merged tree in the form of checked settings, so that two merges compare.

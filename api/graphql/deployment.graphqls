@@ -1022,7 +1022,7 @@ input DeploymentIngressFrontendInput {
 }
 
 """
-Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
   """
