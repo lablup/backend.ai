@@ -29,6 +29,10 @@ type Frontend struct {
 	URL *string
 }
 
+// AddressSource is what a frontend is written from, as far as the frontend says it, and its state.
+// PreviousSubdomain is empty with no previous address to keep open.
+type AddressSource = sqlgen.AddressSourceRow
+
 // Reader reads the ingress frontends of deployments.
 type Reader struct {
 	q *sqlgen.Queries
@@ -55,6 +59,19 @@ func (r *Reader) Frontends(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID)
 		out[row.DeploymentID] = append(out[row.DeploymentID], f)
 	}
 	return out, nil
+}
+
+// AddressSource reads what the frontend of a deployment is written from. ok is false for a
+// frontend that is gone or releasing.
+func (r *Reader) AddressSource(ctx context.Context, db sqlgen.DBTX, frontend uuid.UUID) (AddressSource, bool, error) {
+	rows, err := r.q.AddressSource(ctx, db, frontend)
+	if err != nil {
+		return AddressSource{}, false, fmt.Errorf("read the frontend: %w", err)
+	}
+	if len(rows) == 0 {
+		return AddressSource{}, false, nil
+	}
+	return rows[0], true, nil
 }
 
 func int4(v pgtype.Int4) *int32 {

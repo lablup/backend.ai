@@ -509,6 +509,13 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: a machine imports only reconcile and domain; it calls its store through an interface it defines
+        worker-appwrite:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/appwrite/**
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/worker/machines
+              desc: the app address writer does not import a machine; the app injects it into the Machines
         worker-storageproxyclient:
           list-mode: lax
           files:

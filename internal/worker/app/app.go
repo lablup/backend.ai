@@ -26,6 +26,7 @@ import (
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	"github.com/lablup/backend.ai/internal/worker/appwrite"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
@@ -481,7 +482,11 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.kernels, deps.health = router, router
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
 		addresses := environment.NewAppAddressRouter(c.environments.registry)
-		deps.labels, deps.addresses, deps.webUIOrigins = addresses, addresses, c.gatewayConfig.WebUIOrigins
+		writer, err := appwrite.New(appwrite.Options{Addresses: addresses, WebUIOrigins: c.gatewayConfig.WebUIOrigins})
+		if err != nil {
+			return nil, err
+		}
+		deps.labels, deps.addresses = addresses, writer
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
 		if err := registerReleasedFrontends(rec, releasedFrontendDeps{pool: pool, runtimes: envRegistry, wake: wake, opts: c.released}); err != nil {

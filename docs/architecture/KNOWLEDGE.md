@@ -374,6 +374,8 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
+The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
+
 ## Each part has its documents and checks
 
 Go through the row of the part you change from the left: whether it differs from the design, whether it follows the code rules, whether the checks pass.

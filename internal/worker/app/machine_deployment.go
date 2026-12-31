@@ -41,7 +41,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	deployments, err := deploymentmachine.New(store, deploymentmachine.Options{Addresses: d.addresses, WebUIOrigins: d.webUIOrigins})
+	deployments, err := deploymentmachine.New(store, deploymentmachine.Options{AddressWriter: d.addresses})
 	if err != nil {
 		return err
 	}

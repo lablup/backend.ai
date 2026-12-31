@@ -1,11 +1,9 @@
 package deploymentmachine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -87,41 +85,16 @@ func transitions() []transition {
 	}
 }
 
-// defaultAddressRereadAfter is the default of Options.AddressRereadAfter. A cluster answers for
-// a written route within seconds.
-const defaultAddressRereadAfter = 250 * time.Millisecond
-
-// defaultAddressRereadFor is the default of Options.AddressRereadFor. It is half of the default
-// time of one write of an address, which the writes and the reads take the rest of.
-const defaultAddressRereadFor = 5 * time.Second
-
-// Options are what the Machine calls outside the database. With no Addresses no address is
+// Options are what the Machine calls outside the database. With no AddressWriter no address is
 // written.
 type Options struct {
-	Addresses Addresses
-	// WebUIOrigins are the origins the addresses of authenticated use allow.
-	WebUIOrigins []string
-	// AddressRereadAfter is the wait before a written address the cluster has not answered for is
-	// read again. Each later wait is twice the one before. Zero means 250ms.
-	AddressRereadAfter time.Duration
-	// AddressRereadFor is the most the waits of one write add up to, within the time of the
-	// write (the store's Options.AddressTimeout). Zero means 5s.
-	AddressRereadFor time.Duration
+	AddressWriter appaddress.Writer
 }
 
 // New returns the Machine on store.
 func New(store Store, opts Options) (*Machine, error) {
-	switch {
-	case store == nil:
+	if store == nil {
 		return nil, errors.New("deployment machine: store is required")
-	case opts.AddressRereadAfter < 0:
-		return nil, errors.New("deployment machine: the wait before an address is read again is negative")
-	case opts.AddressRereadFor < 0:
-		return nil, errors.New("deployment machine: the time an address is read again for is negative")
-	}
-	reread := rereads{
-		after: cmp.Or(opts.AddressRereadAfter, defaultAddressRereadAfter),
-		total: cmp.Or(opts.AddressRereadFor, defaultAddressRereadFor),
 	}
 	m := &Machine{store: store}
 	for _, t := range transitions() {
@@ -132,10 +105,10 @@ func New(store Store, opts Options) (*Machine, error) {
 		shift{store: store},
 		rollback{store: store},
 	}
-	if opts.Addresses != nil {
+	if opts.AddressWriter != nil {
 		for _, from := range []deployment.State{deployment.StateReady, deployment.StateDeploying, deployment.StateRollingBack} {
 			m.actions = append(m.actions,
-				writeAddress{store: store, addresses: opts.Addresses, origins: opts.WebUIOrigins, reread: reread, from: from})
+				writeAddress{store: store, writer: opts.AddressWriter, from: from})
 		}
 	}
 	if store.HasMetrics() {

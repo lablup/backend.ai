@@ -17,7 +17,7 @@ boxes:
     calls: [store-api, old-auth, old-providers]
   - id: machines
     label: {en: "Machines", ko: "Machine"}
-    packages: ["worker/machines/**"]
+    packages: ["worker/machines/**", worker/appwrite]
     servers: [worker]
     imports: [reconcile, domain, domain-common]
     calls: [store-worker, old-runtime, old-clients, old-providers]
