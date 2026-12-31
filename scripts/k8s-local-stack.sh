@@ -23,7 +23,8 @@
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
 #   1. k8s-local.sh up and proxy-up, and the service account token of the cluster
-#   2. the kernel image (busybox, `sleep infinity`) loaded into the cluster
+#   2. the kernel image (busybox: `httpd` on the ports 8000 and 8001, then `sleep infinity`) loaded
+#      into the cluster
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
@@ -53,7 +54,8 @@
 #                            the Gateway (default 18443)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
-#                            cluster; the image runs `sleep infinity` (default busybox:1.37)
+#                            cluster; the image runs `httpd` and `sleep infinity`, so the base
+#                            needs `sh`, `hostname` and busybox `httpd` (default busybox:1.37)
 #   BAI_LOCAL_ENTRYPOINT     1 builds the entrypoint image (build-entrypoint-image.sh), loads it into
 #                            the cluster and sets it as the `entrypoint_image` of the execution
 #                            environment, so a kernel Pod runs the kernel entrypoint and not the
@@ -89,10 +91,12 @@ namespace=bai-kernel
 # them; it is not the default GPU driver of the runtime.
 gpu_driver=gpu.example.com
 mount_path=/home/work/data
-# The ports the kernel image serves its Pod name on, for the addresses of a session.
+# The ports the kernel image serves "<host name> <port>" on, for the addresses of a session.
 app_ports=(8000 8001)
-# The domain of the public ingress gateway group of the smoke, resolved by curl --connect-to.
-wildcard_domain=pub.bai-local.test
+# The host name of the Pod of the main kernel of a session.
+main_hostname=main1
+# The domain of the public ingress gateway groups of the smoke, resolved by curl --connect-to.
+wildcard_base=pub.bai-local.test
 setup_email=setup@example.com
 user_email=admin@example.com
 api=http://127.0.0.1:$manager_port/api/v2
@@ -187,12 +191,15 @@ preflight() {
 	done
 }
 
-# start_one starts the binary in the background with its log and pid file.
+# start_one starts the binary in the background with its log and pid file. Job control gives it a
+# process group of its own, so a Ctrl-C of the script does not stop it.
 start_one() {
 	local name=$1
 	shift
-	nohup "$bin_dir/$name" "$@" >"$stack_dir/$name.log" 2>&1 &
+	set -m
+	nohup "$bin_dir/$name" "$@" </dev/null >"$stack_dir/$name.log" 2>&1 &
 	echo $! >"$stack_dir/$name.pid"
+	set +m
 }
 
 wait_for() {
@@ -242,7 +249,7 @@ build_binaries() {
 
 # build_kernel_image builds the kernel image and loads it into the cluster. The image stands for
 # the kernel entrypoint (BEP-1090): it runs BACKENDAI_STARTUP_COMMAND when the Pod has one (a
-# batch session) and keeps running otherwise. It also serves a page with its host name on the
+# batch session) and keeps running otherwise. It also serves "<host name> <port>" on each of the
 # app_ports, as a server of a user on a preopen port does.
 build_kernel_image() {
 	docker build -q -t "$kernel_image" --build-arg "BASE=$kernel_base" --build-arg "APP_PORTS=${app_ports[*]}" - >/dev/null <<'EOF'
@@ -250,7 +257,7 @@ ARG BASE
 FROM ${BASE}
 ARG APP_PORTS
 ENV APP_PORTS=${APP_PORTS}
-CMD ["sh", "-c", "mkdir -p /tmp/www; hostname >/tmp/www/index.html; for port in $APP_PORTS; do httpd -p $port -h /tmp/www; done; if [ -n \"$BACKENDAI_STARTUP_COMMAND\" ]; then exec sh -c \"$BACKENDAI_STARTUP_COMMAND\"; fi; exec sleep infinity"]
+CMD ["sh", "-c", "mkdir -p /tmp/www; for port in $APP_PORTS; do mkdir -p /tmp/www/$port; echo \"$(hostname) $port\" >/tmp/www/$port/index.html; httpd -p $port -h /tmp/www/$port; done; if [ -n \"$BACKENDAI_STARTUP_COMMAND\" ]; then exec sh -c \"$BACKENDAI_STARTUP_COMMAND\"; fi; exec sleep infinity"]
 EOF
 	kind load docker-image "$kernel_image" --name "$cluster" >/dev/null
 }
@@ -317,7 +324,7 @@ id_of() {
 
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id
+	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_cmd
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
@@ -363,9 +370,13 @@ configure() {
 	# node in the permission graph, so a plain user still gets image_create_forbidden.
 	registry=$(call_api "$token" POST /container-registries 201 '{"registry_name":"bai-local","url":"http://localhost","type":"local"}' | id_of)
 	namespace_id=$(call_api "$token" POST /container-registry-namespaces 201 "$(jq -n --arg r "$registry" '{registry_id: $r, namespace: "", is_global: true}')" | id_of)
-	sql <<EOF
-INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels)
-VALUES ('$kernel_image', '$kernel_image', 'x', 'bai-local', '$namespace_id', '$arch', repeat('a', 72), 1, 'COMPUTE', '{}');
+	# The command of the image is saved, so that a kernel of the entrypoint image runs it when the
+	# create asks for it (runs_image_command).
+	image_cmd=$(docker image inspect --format '{{json .Config.Cmd}}' "$kernel_image")
+	sql -v image_cmd="$image_cmd" <<EOF
+INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
+VALUES ('$kernel_image', '$kernel_image', 'x', 'bai-local', '$namespace_id', '$arch', repeat('a', 72), 1, 'COMPUTE', '{}',
+	'{}', ARRAY(SELECT jsonb_array_elements_text(:'image_cmd'::jsonb)));
 EOF
 	{
 		printf 'BAI_LOCAL_PROJECT_ID=%s\n' "$project"
@@ -589,19 +600,50 @@ smoke_isolation_off=
 # a command substitution would drop what they add to the lists above.
 created_id=
 
-# smoke_cleanup ends what a failed run left: it switches the network isolation on again, terminates
-# the deployments and the sessions, leaves the joined projects, purges the networks, then deletes and
-# purges the vfolders. Errors are ignored. With no Manager it only prints what is left: every request
-# and wait would fail.
+# The ingress gateway and group of a smoke run that are not purged yet, and the suffix of the Gateway
+# and Secret of the run that are not deleted yet.
+smoke_gateway=
+smoke_gateway_group=
+smoke_gateway_objects=
+
+# purged asks the purge of the path ($1).
+purged() {
+	[ "$(curl_api "$token" POST "$1/purge")" = 200 ]
+}
+
+# delete_gateway_objects deletes the Gateway and the Secret of the run and the certificate files.
+delete_gateway_objects() {
+	[ -n "$smoke_gateway_objects" ] || return 0
+	kc delete gateway "bai-smoke-$smoke_gateway_objects" -n "$namespace" --ignore-not-found >/dev/null || return 1
+	kc delete secret "bai-smoke-tls-$smoke_gateway_objects" -n "$namespace" --ignore-not-found >/dev/null || return 1
+	rm -f "$stack_dir/gateway.key" "$stack_dir/gateway.crt" "$stack_dir/address.body"
+	smoke_gateway_objects=
+}
+
+# smoke_cleanup ends what a failed run left: it starts the worker when a run left none, switches the
+# network isolation on again, terminates the deployments and the sessions, leaves the joined
+# projects, purges the networks, deletes and purges the vfolders, then purges the ingress gateway and
+# group and deletes their Gateway and Secret. Errors are ignored. With no Manager it only prints what
+# is left of the API and deletes the objects of the cluster.
 smoke_cleanup() {
 	local id ids left
 	stop_forward
 	left="isolation-off:$smoke_isolation_off deployments:$smoke_deployments sessions:$smoke_sessions"
 	left="$left projects:$smoke_joined_projects networks:$smoke_networks vfolders:$smoke_vfolders"
+	left="$left ingress-gateway:$smoke_gateway ingress-gateway-group:$smoke_gateway_group"
 	ids="$smoke_isolation_off$smoke_deployments$smoke_sessions$smoke_joined_projects$smoke_networks$smoke_vfolders"
-	[ -n "${ids// /}" ] || return 0
+	ids="$ids$smoke_gateway$smoke_gateway_group"
 	if ! pid_running manager; then
-		echo "smoke: the manager is not running, nothing is cleaned up; left: $left" >&2
+		[ -z "${ids// /}" ] || echo "smoke: the manager is not running, the API is not cleaned up; left: $left" >&2
+		delete_gateway_objects || true
+		return 0
+	fi
+	if ! pid_running worker; then
+		echo "smoke: starting the worker again" >&2
+		(start_worker) || true
+	fi
+	if [ -z "${ids// /}" ]; then
+		delete_gateway_objects || true
 		return 0
 	fi
 	echo "smoke: cleaning up: $left" >&2
@@ -635,6 +677,14 @@ smoke_cleanup() {
 		curl_api "$token" POST "/vfolders/$id/delete" >/dev/null || true
 		curl_api "$token" POST "/vfolders/$id/purge" >/dev/null || true
 	done
+	# The frontends of an ended session are removed about a minute after its end.
+	if [ -n "$smoke_gateway" ]; then
+		poll_quiet 150 purged "/ingress-gateways/$smoke_gateway" || true
+	fi
+	if [ -n "$smoke_gateway_group" ]; then
+		poll_quiet 30 purged "/ingress-gateway-groups/$smoke_gateway_group" || true
+	fi
+	delete_gateway_objects || true
 }
 
 poll_quiet() {
@@ -1096,14 +1146,16 @@ kernel_ids() {
 }
 
 # left_of prints what the cluster still holds of a session and its kernels: the Pods, the Jobs, the
-# claims, the PodGroup and the environ Secrets. It prints nothing when everything is gone.
+# claims, the PodGroup and the environ Secrets. It prints nothing when everything is gone, and a line
+# for a lookup that failed.
 left_of() {
-	local session=$1 kernel
+	local session=$1 kernel groups
 	shift
-	kc get pods,jobs,resourceclaims,podgroups -n "$namespace" -l "backend.ai/session-id=$session" -o name 2>/dev/null || true
-	kc get podgroups -n "$namespace" -o name 2>/dev/null | grep -F "/$session" || true
+	kc get pods,jobs,resourceclaims,podgroups -n "$namespace" -l "backend.ai/session-id=$session" -o name 2>/dev/null || echo "lookup failed"
+	groups=$(kc get podgroups -n "$namespace" -o name 2>/dev/null) || echo "lookup failed"
+	grep -F "/$session" <<<"$groups" || true
 	for kernel in "$@"; do
-		kc get secret "env-$kernel" -n "$namespace" -o name 2>/dev/null || true
+		kc get secret "env-$kernel" -n "$namespace" --ignore-not-found -o name 2>/dev/null || echo "lookup failed"
 	done
 }
 
@@ -1330,14 +1382,17 @@ address_status() {
 		-o "$stack_dir/address.body" -w '%{http_code}' "https://$1.$wildcard_domain/" 2>/dev/null || true
 }
 
+# address_is succeeds when the address of the subdomain ($1) answers the status ($2) and, with a
+# port ($3), the body the main kernel serves on it.
 address_is() {
-	[ "$(address_status "$1")" = "$2" ]
+	[ "$(address_status "$1")" = "$2" ] || return 1
+	[ -z "${3:-}" ] || [ "$(cat "$stack_dir/address.body")" = "$main_hostname $3" ]
 }
 
-# wait_address waits until the address of the subdomain ($1) answers the status ($2) and prints it.
+# wait_address waits until address_is succeeds and prints the answer.
 wait_address() {
 	local from=$SECONDS
-	poll_until "the address $1 to answer $2" "${3:-60}" address_is "$1" "$2"
+	poll_until "the address $1 to answer $2${3:+ with the body of the port $3}" 60 address_is "$@"
 	echo "  GET https://$1.$wildcard_domain/ -> $2 after $((SECONDS - from))s$([ "$2" != 200 ] || printf ', body %s' "$(cat "$stack_dir/address.body")")"
 }
 
@@ -1355,12 +1410,18 @@ print_address_objects() {
 	echo "  $1: HTTPRoutes [$(address_routes)] Services [$(address_services)]"
 }
 
+# object_gone succeeds when the lookup of the kind ($1) and name ($2) succeeds and finds nothing.
+object_gone() {
+	local found
+	found=$(kc get "$1" "$2" -n "$namespace" --ignore-not-found -o name) && [ -z "$found" ]
+}
+
 route_gone() {
-	! kc get httproute "app-$1" -n "$namespace" >/dev/null 2>&1 && kc get httproutes -n "$namespace" >/dev/null
+	object_gone httproute "app-$1"
 }
 
 session_service_gone() {
-	! kc get service "sn-$1" -n "$namespace" >/dev/null 2>&1 && kc get services -n "$namespace" >/dev/null
+	object_gone service "sn-$1"
 }
 
 # frontend_of prints the id of the ingress frontend of the session ($1) of the app ($2).
@@ -1380,6 +1441,7 @@ address_session() {
 	body=$(session_body "$name" "" | jq --arg g "$group" --arg a "$sub_a" --arg b "$sub_b" \
 		--argjson pa "${app_ports[0]}" --argjson pb "${app_ports[1]}" \
 		'.preopen_ports = [$pa, $pb]
+		 | .runs_image_command = true
 		 | .ingress_frontends = [{app_name: ($pa | tostring), ingress_gateway_group_id: $g, subdomain: $a},
 		                         {app_name: ($pb | tostring), ingress_gateway_group_id: $g, subdomain: $b}]')
 	id=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the session $name with addresses"
@@ -1390,21 +1452,28 @@ address_session() {
 }
 
 # wait_address_end waits until the HTTPRoutes of the frontends and the Service of the ended session
-# ($1) are gone, and checks that it took the grace time of the release job. Args: session id, time of
-# the end request in SECONDS, subdomain of each port, frontend ids.
+# ($1) are gone, and checks that they stayed for the grace time of the release job, one minute from
+# the end. The end is seen here up to a poll (one second and a request, longer on a loaded machine)
+# after it happened, so the bound is 50 seconds: 10 are left for that, and a delete without the grace
+# time comes within a pass of the job (15 seconds). Args: session id, time of the end request in
+# SECONDS, subdomain of each port, frontend ids.
 wait_address_end() {
-	local session=$1 from=$2 sub_a=$3 sub_b=$4 id took
+	local session=$1 from=$2 sub_a=$3 sub_b=$4 id ended took
 	shift 4
 	poll_until "the session $session to be terminated" 90 state_is "/sessions/$session" terminated
+	ended=$SECONDS
 	smoke_sessions=${smoke_sessions/ $session/}
+	echo "  terminated $((ended - from))s after the end request"
 	print_address_objects "right after the end"
 	for id in "$@"; do
 		poll_until "the HTTPRoute app-$id to be deleted" 120 route_gone "$id"
+		took=$((SECONDS - ended))
+		[ "$took" -ge 50 ] || smoke_fail "the HTTPRoute app-$id of $session was gone ${took}s after the end, before the grace time"
 	done
 	poll_until "the Service sn-$session to be deleted" 120 session_service_gone "$session"
-	took=$((SECONDS - from))
-	[ "$took" -ge 55 ] || smoke_fail "the routes and the Service of $session were gone after ${took}s, before the grace time"
-	print_address_objects "${took}s after the end request"
+	took=$((SECONDS - ended))
+	[ "$took" -ge 50 ] || smoke_fail "the Service of $session was gone ${took}s after the end, before the grace time"
+	print_address_objects "${took}s after the end"
 	wait_address "$sub_a" 404
 	wait_address "$sub_b" 404
 }
@@ -1414,23 +1483,27 @@ wait_address_end() {
 # stopped, one is released alone, the end of the session deletes the routes and the Service and frees
 # the names, and the same after a forced end with the worker killed and started again.
 smoke_session_address() {
-	local sfx=$1 envoy domain environment group gateway name sub_a sub_b session route_a route_b from svc
+	local sfx=$1 envoy domain environment group gateway name sub_a sub_b session route_a route_b from svc kernels
+	local object=bai-smoke-$1 secret=bai-smoke-tls-$1
+	# Every name holds the suffix, so what a failed run left does not stop the next one.
+	wildcard_domain=$sfx.$wildcard_base
+	smoke_gateway_objects=$sfx
 	echo "session addresses:"
 	(umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$wildcard_domain" \
 		-addext "subjectAltName=DNS:*.$wildcard_domain" -keyout "$stack_dir/gateway.key" -out "$stack_dir/gateway.crt" 2>/dev/null) ||
 		smoke_fail "make the certificate of the Gateway"
-	kc create secret tls bai-smoke-tls -n "$namespace" --cert "$stack_dir/gateway.crt" --key "$stack_dir/gateway.key" \
+	kc create secret tls "$secret" -n "$namespace" --cert "$stack_dir/gateway.crt" --key "$stack_dir/gateway.key" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc apply -f - >/dev/null <<EOF
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
-metadata: {name: bai-smoke-public, namespace: $namespace}
+metadata: {name: $object, namespace: $namespace}
 spec:
   gatewayClassName: eg
   listeners:
-    - {name: https, protocol: HTTPS, port: 443, tls: {certificateRefs: [{name: bai-smoke-tls}]}}
+    - {name: https, protocol: HTTPS, port: 443, tls: {certificateRefs: [{name: $secret}]}}
 EOF
-	envoy=gateway.envoyproxy.io/owning-gateway-name=bai-smoke-public
+	envoy=gateway.envoyproxy.io/owning-gateway-name=$object
 	poll_until "the Deployment of the Gateway" 90 kc_has deployment -n envoy-gateway-system -l "$envoy"
 	kc wait --for=condition=Available deployment -n envoy-gateway-system -l "$envoy" --timeout=180s >/dev/null
 	svc=$(kc get service -n envoy-gateway-system -l "$envoy" -o jsonpath='{.items[0].metadata.name}')
@@ -1443,9 +1516,11 @@ EOF
 	environment=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
 	group=$(call_api "$token" POST /ingress-gateway-groups 201 "$(jq -n --arg n "smoke-public-$sfx" --arg d "$wildcard_domain" \
 		'{name: $n, purpose: "public", network: "external", wildcard_domain: $d}')" | id_of) || smoke_fail "create the ingress gateway group"
-	gateway=$(call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" \
-		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: "bai-smoke-public"}}')" | id_of) ||
+	smoke_gateway_group=$group
+	gateway=$(call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" --arg o "$object" \
+		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: $o}}')" | id_of) ||
 		smoke_fail "create the ingress gateway"
+	smoke_gateway=$gateway
 	call_api "$token" POST /domain-ingress-gateway-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, ingress_gateway_group_id: $g}')" >/dev/null ||
 		smoke_fail "allow the group for the domain"
 	call_api "$token" POST /project-ingress-gateway-groups/link 200 "$(jq -n --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$group" '{project_id: $p, ingress_gateway_group_id: $g}')" >/dev/null ||
@@ -1461,8 +1536,8 @@ EOF
 	route_a=$(frontend_of "$session" "${app_ports[0]}")
 	route_b=$(frontend_of "$session" "${app_ports[1]}")
 	print_address_objects "session $session, frontends $route_a $route_b"
-	wait_address "$sub_a" 200
-	wait_address "$sub_b" 200
+	wait_address "$sub_a" 200 "${app_ports[0]}"
+	wait_address "$sub_b" 200 "${app_ports[1]}"
 	from=$SECONDS
 	call_api "$token" POST "/sessions/$session/stop" 202 >/dev/null || smoke_fail "stop the session"
 	poll_until "the session to be stopped" 90 state_is "/sessions/$session" stopped
@@ -1474,8 +1549,8 @@ EOF
 	call_api "$token" POST "/sessions/$session/start" 202 >/dev/null || smoke_fail "start the session"
 	poll_until "the session to be running again" 90 state_is "/sessions/$session" running
 	echo "  running again after $((SECONDS - from))s"
-	wait_address "$sub_a" 200
-	wait_address "$sub_b" 200
+	wait_address "$sub_a" 200 "${app_ports[0]}"
+	wait_address "$sub_b" 200 "${app_ports[1]}"
 
 	echo "2. the release of one address deletes its HTTPRoute alone"
 	from=$SECONDS
@@ -1486,7 +1561,7 @@ EOF
 	kc get httproute "app-$route_b" -n "$namespace" >/dev/null || smoke_fail "the HTTPRoute of the other address is gone"
 	kc get service "sn-$session" -n "$namespace" >/dev/null || smoke_fail "the Service of the session is gone"
 	wait_address "$sub_a" 404
-	wait_address "$sub_b" 200
+	wait_address "$sub_b" 200 "${app_ports[1]}"
 
 	echo "3. the end of the session deletes the routes left and its Service, and frees the names"
 	from=$SECONDS
@@ -1495,8 +1570,8 @@ EOF
 	address_session "$name" "$sub_a" "$sub_b" "$group"
 	session=$created_id
 	echo "  a session named $name with the subdomains $sub_a and $sub_b is made again: $session"
-	wait_address "$sub_a" 200
-	wait_address "$sub_b" 200
+	wait_address "$sub_a" 200 "${app_ports[0]}"
+	wait_address "$sub_b" 200 "${app_ports[1]}"
 
 	echo "4. a forced end with the worker killed and started again right after it"
 	route_a=$(frontend_of "$session" "${app_ports[0]}")
@@ -1511,11 +1586,14 @@ EOF
 	start_worker
 	echo "  the worker was killed and started again $((SECONDS - from))s after the end request"
 	wait_address_end "$session" "$from" "$sub_a" "$sub_b" "$route_a" "$route_b"
-	poll_until "the Pods, the PodGroup and the Secrets of $session to be gone" 60 nothing_left_of "$session" "$(kernel_ids "$session")"
+	kernels=$(kernel_ids "$session")
+	[ -n "$kernels" ] || smoke_fail "the session $session has no kernel"
+	# shellcheck disable=SC2086
+	poll_until "the Pods, the PodGroup and the Secrets of $session to be gone" 60 nothing_left_of "$session" $kernels
 	address_session "$name" "$sub_a" "$sub_b" "$group"
 	session=$created_id
 	echo "  a session named $name with the subdomains $sub_a and $sub_b is made again: $session"
-	wait_address "$sub_a" 200
+	wait_address "$sub_a" 200 "${app_ports[0]}"
 	route_a=$(frontend_of "$session" "${app_ports[0]}")
 	route_b=$(frontend_of "$session" "${app_ports[1]}")
 	from=$SECONDS
@@ -1523,11 +1601,11 @@ EOF
 	wait_address_end "$session" "$from" "$sub_a" "$sub_b" "$route_a" "$route_b"
 
 	call_api "$token" POST "/ingress-gateways/$gateway/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway"
+	smoke_gateway=
 	call_api "$token" POST "/ingress-gateway-groups/$group/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway group"
+	smoke_gateway_group=
 	stop_forward
-	kc delete gateway bai-smoke-public -n "$namespace" >/dev/null
-	kc delete secret bai-smoke-tls -n "$namespace" >/dev/null
-	rm -f "$stack_dir/gateway.key" "$stack_dir/gateway.crt" "$stack_dir/address.body"
+	delete_gateway_objects || smoke_fail "delete the Gateway and its Secret"
 	echo "session addresses: ok"
 }
 

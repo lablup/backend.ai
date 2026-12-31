@@ -188,7 +188,7 @@ func TestAForcedOrCancelledEndIsFinishedByAWorkerStartedAgain(t *testing.T) {
 				e.waitState(e.id, "stopped")
 			})
 			e.exec(`UPDATE sessions SET state = 'pending' WHERE id = $1`, e.id)
-			// Before the worker runs: its first scan would otherwise start the pending session.
+			// Before the worker runs: its first scan would otherwise stop the pending session.
 			e.setDesired(e.id, "terminated", false)
 			e.run(func() { e.waitState(e.id, "cancelled") })
 		},
