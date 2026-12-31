@@ -408,6 +408,9 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	}
 	if req.HealthCheck != nil {
 		c.ReadinessProbe = appProbe(*req.HealthCheck)
+		if p.delayedCheck {
+			c.ReadinessProbe.InitialDelaySeconds = probeSeconds(req.HealthCheck.InitialDelay)
+		}
 	}
 	return c
 }
@@ -425,14 +428,14 @@ func imageArgs(req session.KernelRequest) []string {
 	return args
 }
 
-// appProbe is the readiness probe of the application of a kernel.
+// appProbe is the readiness probe of the application of a kernel. It starts at once: the
+// InitialDelay of the health check is not a wait before the first check.
 func appProbe(h session.HealthCheck) *corev1.Probe {
 	return &corev1.Probe{
-		ProbeHandler:        corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(h.Port), Path: h.Path}},
-		InitialDelaySeconds: probeSeconds(h.InitialDelay),
-		PeriodSeconds:       probeSeconds(h.Interval),
-		TimeoutSeconds:      probeSeconds(h.MaxWaitTime),
-		FailureThreshold:    h.MaxRetries,
+		ProbeHandler:     corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(h.Port), Path: h.Path}},
+		PeriodSeconds:    probeSeconds(h.Interval),
+		TimeoutSeconds:   probeSeconds(h.MaxWaitTime),
+		FailureThreshold: h.MaxRetries,
 	}
 }
 

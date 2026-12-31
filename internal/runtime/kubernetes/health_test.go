@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -15,7 +16,7 @@ import (
 
 func withHealthCheck(r *session.KernelRequest) {
 	r.HealthCheck = &session.HealthCheck{
-		Port: 8000, Path: "/health", Interval: 10, MaxRetries: 3, InitialDelay: 60, MaxWaitTime: 1.5, ExpectedStatusCode: 200,
+		Port: 8000, Path: "/health", Interval: 10, MaxRetries: 3, InitialDelay: 1800, MaxWaitTime: 1.5, ExpectedStatusCode: 200,
 	}
 }
 
@@ -41,8 +42,8 @@ func TestOnlyAKernelWithAHealthCheckHasTheProbeOfItsApplication(t *testing.T) {
 		t.Errorf("without a health check readiness %+v startup %+v, want the TCP readiness probe alone", plain.ReadinessProbe, plain.StartupProbe)
 	}
 	want := &corev1.Probe{
-		ProbeHandler:        corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(8000), Path: "/health"}},
-		InitialDelaySeconds: 60, PeriodSeconds: 10, TimeoutSeconds: 2, FailureThreshold: 3,
+		ProbeHandler:  corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt32(8000), Path: "/health"}},
+		PeriodSeconds: 10, TimeoutSeconds: 2, FailureThreshold: 3,
 	}
 	if !reflect.DeepEqual(checked.ReadinessProbe, want) {
 		t.Errorf("readiness = %+v, want %+v", checked.ReadinessProbe, want)
@@ -136,5 +137,51 @@ func TestAnObjectMadeWithoutTheHealthCheckIsNotAConflict(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The hashes an earlier version, which delayed the first check by the initial delay, gave the Pod
+// and the Job of earlierRequest with the health check.
+const (
+	delayedCheckPodHash = "c25e6b4da337d8e95d64629e309bb66c70dcc8af77c66370b15b413a2e295d2c"
+	delayedCheckJobHash = "b5a3089dacee07f47b59f96dfb70948083d0c09c3af84abd26828fe9c1c73d53"
+)
+
+func TestAnObjectWithADelayedHealthCheckIsNotAConflict(t *testing.T) {
+	for name, tc := range map[string]struct {
+		command string
+		kind    session.Kind
+		job     bool
+	}{
+		"pod": {kind: session.KindInteractive},
+		"job": {command: "python main.py", kind: session.KindBatch, job: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, withEntrypoint)
+			req := earlierRequest(e, tc.command, tc.kind)
+			withHealthCheck(&req)
+			if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+			}
+			meta := func(hash string) metav1.ObjectMeta {
+				return metav1.ObjectMeta{Name: req.Name, Namespace: testNamespace, Annotations: map[string]string{kubernetes.AnnotationHash: hash}}
+			}
+			var err error
+			if tc.job {
+				_, err = e.client.BatchV1().Jobs(testNamespace).Create(t.Context(), &batchv1.Job{ObjectMeta: meta(delayedCheckJobHash)}, metav1.CreateOptions{})
+			} else {
+				_, err = e.client.CoreV1().Pods(testNamespace).Create(t.Context(), &corev1.Pod{ObjectMeta: meta(delayedCheckPodHash)}, metav1.CreateOptions{})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Errorf("CreateKernel = %+v, %v, want accepted", reply, err)
+			}
+			req.Image += "-other"
+			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+				t.Errorf("CreateKernel with another image = %+v, %v, want a spec conflict", reply, err)
+			}
+		})
 	}
 }
