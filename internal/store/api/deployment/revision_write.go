@@ -156,6 +156,10 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	preset := presetSlots{types: map[string]entity.ResourceSlotTypeID{}}
 	values := map[entity.RuntimeVariantPresetID]string{}
 	if in.PresetID != nil {
+		// Before any group lock, the order an update of the preset takes them.
+		if err := s.q.LockRevisionPreset(ctx, tx, *in.PresetID); err != nil {
+			return v, db.TranslateError(err, typ, op)
+		}
 		p, found, err := db.Optional(s.q.GetRevisionPreset(ctx, tx, *in.PresetID))
 		switch {
 		case err != nil:

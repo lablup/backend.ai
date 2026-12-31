@@ -779,7 +779,7 @@ type PartialBulkUpdateModelCardItemInput struct {
 
 // PresetDeploymentDefaults The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// IngressFrontends Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none.
+	// IngressFrontends Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends *[]PresetIngressFrontend `json:"ingress_frontends"`
 
 	// ReplicaCount Number of replicas.

@@ -3,6 +3,7 @@ package deploymentrevisionpresetstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deploymentrevisionpreset/internal/sqlgen"
@@ -178,33 +180,27 @@ func (s *Store) replaceChildren(ctx context.Context, tx pgx.Tx, w children) erro
 	return nil
 }
 
-// insertIngressFrontends writes the ingress frontends of a preset, each of a group that exists.
-// Whether a domain and a project may use a group is checked when a deployment is created.
+// insertIngressFrontends writes the ingress frontends of a preset, each in its own statement so
+// that the foreign key of a group that does not exist names its item. Whether a domain and a
+// project may use a group is checked when a deployment is created.
 func (s *Store) insertIngressFrontends(ctx context.Context, tx pgx.Tx, w children) error {
-	if len(w.frontends) == 0 {
-		return nil
-	}
-	ids := make([]uuid.UUID, len(w.frontends))
-	ports := make([]int32, len(w.frontends))
-	groups := map[uuid.UUID]bool{}
+	const groupKey = "fk_deployment_revision_preset_ingress_frontends_group_id"
 	for i, f := range w.frontends {
-		ids[i] = f.GroupID.UUID()
-		groups[ids[i]] = true
+		p := sqlgen.CreateDeploymentRevisionPresetIngressFrontendParams{
+			PresetID: w.id, Position: int32(i + 1), IngressGatewayGroupID: f.GroupID}
 		if f.TargetPort != nil {
-			ports[i] = *f.TargetPort
+			p.TargetPort = pgtype.Int4{Int32: *f.TargetPort, Valid: true}
 		}
-	}
-	n, err := s.q.CountIngressGatewayGroups(ctx, tx, ids)
-	if err != nil {
-		return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op)
-	}
-	if int(n) != len(groups) {
-		return errcode.NewEntity(deploymentrevisionpreset.Type(), w.op, errcode.InvalidInput).WithMsg("an ingress gateway group does not exist")
-	}
-	err = s.q.CreateDeploymentRevisionPresetIngressFrontends(ctx, tx, sqlgen.CreateDeploymentRevisionPresetIngressFrontendsParams{
-		PresetID: w.id, TargetPorts: ports, IngressGatewayGroupIds: ids})
-	if err != nil {
-		return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op)
+		err := s.q.CreateDeploymentRevisionPresetIngressFrontend(ctx, tx, p)
+		if db.ForeignKeyViolated(err, groupKey) {
+			const msg = "the ingress gateway group does not exist"
+			path := fmt.Sprintf("deployment_defaults.ingress_frontends[%d]", i)
+			return errors.Join(db.TranslateErrorMsg(err, deploymentrevisionpreset.Type(), w.op, map[string]string{groupKey: msg}),
+				entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
+		}
+		if err != nil {
+			return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op)
+		}
 	}
 	return nil
 }

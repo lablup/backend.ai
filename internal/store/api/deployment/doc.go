@@ -91,8 +91,12 @@
 //     none for an empty list. A preset that specifies none leaves it to the default above. An
 //     item with no target port is on RoutePort, else on the first port of each revision, and is
 //     left out when that port is not HTTP. A group the domain and the project do not both allow,
-//     a purged one included, and a listed port that is not an HTTP port of the revision refuse
-//     the create, naming `initial_revision.revision_preset_id`.
+//     a listed port that is not an HTTP port of the revision and two items on one port and
+//     group refuse the create, naming `initial_revision.revision_preset_id`. The list applies at
+//     the create: a later activation of a deployment with no frontend makes one in the default
+//     authenticated group.
+//   - A write that takes values from a revision preset holds its row FOR SHARE, so that the
+//     row and its lists are of one write of the preset. It takes it before any group lock.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The OpenToPublic, RoutePort and URL a deployment is read with come from its ingress gateway

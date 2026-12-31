@@ -359,6 +359,25 @@ func TestPurge(t *testing.T) {
 		t.Errorf("Purge of a group with an ingress gateway = %v, want Conflict", err)
 	}
 	e.exec(t, `DELETE FROM ingress_gateways`)
+	// The preset row names no runtime variant and no image.
+	preset := uuid.Must(uuid.NewV7())
+	err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO deployment_revision_presets (id, runtime_variant_id, name, rank, image_id, resource_opts, ingress_frontends_specified)
+			VALUES ($1, gen_random_uuid(), 'p', 1, gen_random_uuid(), '{}', true)`, preset)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, ingress_gateway_group_id)
+		VALUES ($1, 1, $2)`, preset, group.ID.UUID())
+	if _, err := e.store.Purge(e.admin, group.ID); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("Purge of a group a preset lists = %v, want Conflict", err)
+	}
+	e.exec(t, `DELETE FROM deployment_revision_presets WHERE id = $1`, preset)
 
 	// The graph rows that name the node of the group, on either side.
 	graphRows := func() int {

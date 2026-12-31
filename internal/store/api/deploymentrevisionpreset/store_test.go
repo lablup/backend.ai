@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -211,8 +212,11 @@ func TestThePresetKeepsItsIngressFrontends(t *testing.T) {
 
 	missing := createInput(f, "frontends-missing")
 	missing.Defaults.IngressFrontends = []deploymentrevisionpreset.IngressFrontend{{GroupID: entity.NewID[ingressgatewaygroupentity.Kind](uuid.Must(uuid.NewV7()))}}
-	if _, err := e.store.Create(e.admin, missing); !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("a group that does not exist = %v, want InvalidInput", err)
+	missing.Defaults.IngressFrontends = append([]deploymentrevisionpreset.IngressFrontend{{GroupID: id}}, missing.Defaults.IngressFrontends...)
+	_, err = e.store.Create(e.admin, missing)
+	var fields entityext.FieldErrors
+	if !errors.Is(err, errcode.InvalidInput) || !errors.As(err, &fields) || fields[0].Path != "deployment_defaults.ingress_frontends[1]" {
+		t.Fatalf("a group that does not exist = %+v, %v", fields, err)
 	}
 }
 

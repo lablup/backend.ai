@@ -134,6 +134,12 @@ func UniqueViolated(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == sqlstateUnique
 }
 
+// ForeignKeyViolated reports whether err is a violation of the foreign key constraint.
+func ForeignKeyViolated(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlstateForeignKey && pgErr.ConstraintName == constraint
+}
+
 // Deadlocked reports whether err is the error of a statement or commit the database ended to
 // break a deadlock. The transaction can be run again from its start.
 func Deadlocked(err error) bool {

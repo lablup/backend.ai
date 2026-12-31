@@ -467,7 +467,7 @@ type PartialBulkUpdateDeploymentRevisionPresetItemInput struct {
 
 // PresetDeploymentDefaults The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// IngressFrontends Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none.
+	// IngressFrontends Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends *[]PresetIngressFrontend `json:"ingress_frontends"`
 
 	// ReplicaCount Number of replicas.
@@ -485,7 +485,7 @@ type PresetDeploymentDefaults struct {
 
 // PresetDeploymentDefaultsInput The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence.
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends *[]PresetIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// ReplicaCount Number of replicas, 0 or more. Default 1.
@@ -725,7 +725,7 @@ type UpdateDeploymentRevisionPresetInput struct {
 
 // UpdatePresetDeploymentDefaultsInput The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingress_frontends` and `revision_history_limit` sent as `null` are cleared.
 type UpdatePresetDeploymentDefaultsInput struct {
-	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified.
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends patch.Value[[]PresetIngressFrontendInput] `json:"ingress_frontends,omitzero" validate:"omitnil,max=100,dive"`
 
 	// ReplicaCount Number of replicas, 0 or more.

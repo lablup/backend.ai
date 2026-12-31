@@ -369,7 +369,7 @@ func (c createSpec) createFromPreset(ctx context.Context, tx pgx.Tx, d deploymen
 			items[i].TargetPort = int(*f.TargetPort)
 		}
 	}
-	return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: items, serving: serving})
+	return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: items, serving: serving, preset: true})
 }
 
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }

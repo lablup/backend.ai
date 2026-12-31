@@ -112,16 +112,9 @@ ORDER BY deployment_revision_preset_id, position;
 DELETE FROM deployment_revision_preset_ingress_frontends
 WHERE deployment_revision_preset_id = @preset_id;
 
--- name: CreateDeploymentRevisionPresetIngressFrontends :exec
--- A target port of 0 is stored as NULL.
+-- name: CreateDeploymentRevisionPresetIngressFrontend :exec
 INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, target_port, ingress_gateway_group_id)
-SELECT @preset_id, i, NULLIF((@target_ports::int[])[i], 0), (@ingress_gateway_group_ids::uuid[])[i]
-FROM generate_series(1, cardinality(@ingress_gateway_group_ids::uuid[])) AS i;
-
--- name: CountIngressGatewayGroups :one
-SELECT count(*)
-FROM ingress_gateway_groups
-WHERE id = ANY(@ids::uuid[]);
+VALUES (@preset_id, @position, sqlc.narg(target_port), @ingress_gateway_group_id);
 
 -- name: ListResourceSlotTypes :many
 SELECT id, slot_name

@@ -43123,7 +43123,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with. T
 """
 type PresetDeploymentDefaults {
   """
-  Ingress frontends of the deployment. ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none.
+  Ingress frontends of the deployment. ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
   ingressFrontends: [PresetIngressFrontend!]
   """
@@ -43149,7 +43149,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `openToPublic` + "`" + ` of a create of a deployment takes precedence.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `openToPublic` + "`" + ` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
   ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
@@ -43175,7 +43175,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with, f
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and ` + "`" + `null` + "`" + ` makes it not specified.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and ` + "`" + `null` + "`" + ` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
   ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
@@ -49334,7 +49334,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """

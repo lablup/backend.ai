@@ -2651,6 +2651,17 @@ func (q *Queries) LockReplicaGroupForWeight(ctx context.Context, db DBTX, id uui
 	return i, err
 }
 
+const lockRevisionPreset = `-- name: LockRevisionPreset :exec
+SELECT 1 FROM deployment_revision_presets p WHERE p.id = $1 FOR SHARE
+`
+
+// Holds the preset until the end of the transaction: an update or a purge of it waits, so the
+// row and the rows of its lists are read as of one write.
+func (q *Queries) LockRevisionPreset(ctx context.Context, db DBTX, id entity.DeploymentPresetID) error {
+	_, err := db.Exec(ctx, lockRevisionPreset, id)
+	return err
+}
+
 const lockStartRecipe = `-- name: LockStartRecipe :one
 SELECT r.deleted_at
 FROM recipes r

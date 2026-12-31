@@ -10,9 +10,10 @@
 //   - PublicSearch reads the whole table after the READ decision on the public scope.
 //   - AvailableSearch reads the presets whose slots meet the requirements of a model card, after
 //     the READ decision on the public scope and on the model card.
-//   - A group of an ingress frontend exists when it is written and has no foreign key, so that
-//     a purge of the group is not refused; a create of a deployment refuses it. A frontend is a
-//     target port and a group, no name and no port of the address.
+//   - An ingress frontend is a target port and a group, no name and no port of the address. Its
+//     group has a foreign key: a write that names a group that does not exist is InvalidInput
+//     naming the item, and a purge of a listed group is a conflict. The list applies when a
+//     deployment is created.
 //   - Purge and PartialBulkPurge delete the row in the request; the slots, the values and the
 //     ingress frontends go with it.
 package deploymentrevisionpresetstore

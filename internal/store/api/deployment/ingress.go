@@ -12,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -66,10 +67,13 @@ type listedFrontends struct {
 	dep     entity.DeploymentID
 	items   []deployment.FrontendInput
 	serving []deployment.RevisionPorts
+	// preset marks the list of a preset: a refusal names the preset, not the item.
+	preset bool
 }
 
 // createListed makes the frontends of a list; a target port of 0, which only a list of a
-// preset has, is the first port of each revision. A refusal names the place of its item in the list.
+// preset has, is the first port of each revision. A refusal names the place of its item in the list,
+// or the preset.
 // They are claimed in the order of their group ids, the order a write of two groups locks them,
 // so that neither such a write nor a create with the same items in another order deadlocks
 // with this one.
@@ -85,11 +89,15 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 		if f.TargetPort != 0 {
 			port = &f.TargetPort
 		}
-		_, err := s.claim.Create(ctx, tx, ingressclaim.Input{
+		in := ingressclaim.Input{
 			Target: l.dep.Runtime(), TargetPort: port, Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
 			Path: deployment.FrontendPath(i),
-		})
+		}
+		if l.preset {
+			in.Path, in.WholePath = presetRefusalPath, true
+		}
+		_, err := s.claim.Create(ctx, tx, in)
 		if err != nil {
 			return err
 		}
@@ -151,12 +159,18 @@ type presetList struct {
 }
 
 // presetFrontends returns the frontends a deployment is made with from the list of its preset,
-// and refuses a group the domain and the project do not both allow and a port of an item that
-// is not an HTTP port of the revision. An item with no port is on the route port, and is left
-// out when that port, or the first one, is not HTTP. The result is not nil.
+// and refuses a group the domain and the project do not both allow, a port of an item that is
+// not an HTTP port of the revision and two items on one port and group. An item with no port is
+// on the route port, and is left out when that port, or the first one, is not HTTP. The result
+// is not nil.
 func (s *Store) presetFrontends(ctx context.Context, tx pgx.Tx, l presetList) ([]deployment.ComponentFrontend, error) {
 	path := l.path + presetRefusalPath
 	out := []deployment.ComponentFrontend{}
+	type address struct {
+		port  int32
+		group ingressgatewaygroupentity.IngressGatewayGroupID
+	}
+	seen := map[address]bool{}
 	for _, f := range l.items {
 		use := l.use
 		use.Group = f.GroupID.Runtime()
@@ -172,9 +186,29 @@ func (s *Store) presetFrontends(ctx context.Context, tx pgx.Tx, l presetList) ([
 		} else if l.routePort != nil {
 			f.TargetPort = l.routePort
 		}
+		at := address{port: firstPort(l.serving), group: f.GroupID}
+		if f.TargetPort != nil {
+			at.port = *f.TargetPort
+		}
+		if seen[at] {
+			const msg = "the preset names a port and an ingress gateway group more than once for the ports of the revision"
+			return nil, errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).WithMsg(msg).
+				Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
+		}
+		seen[at] = true
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// firstPort is the first port of the revision, and 0 when it is not known.
+func firstPort(serving []deployment.RevisionPorts) int32 {
+	for _, r := range serving {
+		if p, _ := r.RoutePort(nil); p != nil {
+			return p.Port
+		}
+	}
+	return 0
 }
 
 // componentAddresses is what the frontends of the deployment of a component are settled from.

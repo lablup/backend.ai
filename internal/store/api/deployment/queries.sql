@@ -179,6 +179,11 @@ FROM agents i
 WHERE i.id = ANY(@ids::uuid[]) AND i.resource_group_id <> @resource_group_id
 ORDER BY i.id;
 
+-- name: LockRevisionPreset :exec
+-- Holds the preset until the end of the transaction: an update or a purge of it waits, so the
+-- row and the rows of its lists are read as of one write.
+SELECT 1 FROM deployment_revision_presets p WHERE p.id = @id FOR SHARE;
+
 -- name: GetRevisionPreset :one
 SELECT p.runtime_variant_id, p.image_id, p.cluster_mode, p.cluster_size, p.resource_opts, p.startup_command,
     p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.ingress_frontends_specified, p.revision_history_limit,

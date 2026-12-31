@@ -2,8 +2,7 @@
 -- target port and an ingress gateway group each, instead of the public setting. An open preset
 -- takes the default public group and a closed one the default authenticated one, on no chosen
 -- port. A preset with no setting is not specified. With no default group of a setting the file
--- stops. The group of a frontend has no foreign key: a purge of the group is not refused, and a
--- creation from the preset is.
+-- stops. A purge of a group a preset lists is refused.
 
 -- +goose Up
 
@@ -15,8 +14,13 @@ CREATE TABLE public.deployment_revision_preset_ingress_frontends (
     CONSTRAINT pk_deployment_revision_preset_ingress_frontends PRIMARY KEY (deployment_revision_preset_id, position),
     CONSTRAINT fk_deployment_revision_preset_ingress_frontends_preset_id FOREIGN KEY (deployment_revision_preset_id)
         REFERENCES public.deployment_revision_presets(id) ON DELETE CASCADE,
+    CONSTRAINT fk_deployment_revision_preset_ingress_frontends_group_id FOREIGN KEY (ingress_gateway_group_id)
+        REFERENCES public.ingress_gateway_groups(id),
     CONSTRAINT ck_deployment_revision_preset_ingress_frontends_target_port CHECK (target_port BETWEEN 1 AND 65535)
 );
+
+CREATE INDEX ix_deployment_revision_preset_ingress_frontends_group_id
+    ON public.deployment_revision_preset_ingress_frontends USING btree (ingress_gateway_group_id);
 
 ALTER TABLE public.deployment_revision_presets ADD COLUMN ingress_frontends_specified boolean NOT NULL DEFAULT false;
 

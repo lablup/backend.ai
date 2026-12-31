@@ -14,19 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
-const countIngressGatewayGroups = `-- name: CountIngressGatewayGroups :one
-SELECT count(*)
-FROM ingress_gateway_groups
-WHERE id = ANY($1::uuid[])
-`
-
-func (q *Queries) CountIngressGatewayGroups(ctx context.Context, db DBTX, ids []uuid.UUID) (int64, error) {
-	row := db.QueryRow(ctx, countIngressGatewayGroups, ids)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countModelCardRequirements = `-- name: CountModelCardRequirements :one
 SELECT count(*)
 FROM model_card_resource_requirements
@@ -160,21 +147,25 @@ func (q *Queries) CreateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 	return i, err
 }
 
-const createDeploymentRevisionPresetIngressFrontends = `-- name: CreateDeploymentRevisionPresetIngressFrontends :exec
+const createDeploymentRevisionPresetIngressFrontend = `-- name: CreateDeploymentRevisionPresetIngressFrontend :exec
 INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, target_port, ingress_gateway_group_id)
-SELECT $1, i, NULLIF(($2::int[])[i], 0), ($3::uuid[])[i]
-FROM generate_series(1, cardinality($3::uuid[])) AS i
+VALUES ($1, $2, $3, $4)
 `
 
-type CreateDeploymentRevisionPresetIngressFrontendsParams struct {
-	PresetID               entity.DeploymentPresetID
-	TargetPorts            []int32
-	IngressGatewayGroupIds []uuid.UUID
+type CreateDeploymentRevisionPresetIngressFrontendParams struct {
+	PresetID              entity.DeploymentPresetID
+	Position              int32
+	TargetPort            pgtype.Int4
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
 }
 
-// A target port of 0 is stored as NULL.
-func (q *Queries) CreateDeploymentRevisionPresetIngressFrontends(ctx context.Context, db DBTX, arg CreateDeploymentRevisionPresetIngressFrontendsParams) error {
-	_, err := db.Exec(ctx, createDeploymentRevisionPresetIngressFrontends, arg.PresetID, arg.TargetPorts, arg.IngressGatewayGroupIds)
+func (q *Queries) CreateDeploymentRevisionPresetIngressFrontend(ctx context.Context, db DBTX, arg CreateDeploymentRevisionPresetIngressFrontendParams) error {
+	_, err := db.Exec(ctx, createDeploymentRevisionPresetIngressFrontend,
+		arg.PresetID,
+		arg.Position,
+		arg.TargetPort,
+		arg.IngressGatewayGroupID,
+	)
 	return err
 }
 
