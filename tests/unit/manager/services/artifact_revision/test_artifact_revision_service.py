@@ -7,6 +7,7 @@ Includes tests for ArtifactService methods that deal with revisions.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -21,6 +22,7 @@ from ai.backend.common.data.artifact.types import (
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.common.dto.storage.request import VFSDeleteFileReq
 from ai.backend.common.exception import StorageNamespaceNotFoundError
+from ai.backend.manager.clients.artifact_registry.reservoir_client import ReservoirRegistryClient
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -916,8 +918,43 @@ class TestImportArtifactRevisionAction:
         mock_artifact_repository.update_artifact_revision_status.assert_not_called()
 
     @pytest.fixture
+    def mock_remote_client(self) -> Iterator[MagicMock]:
+        """The remote Reservoir, on which the revision is AVAILABLE"""
+        client = MagicMock(spec=ReservoirRegistryClient)
+        self._set_remote_status(client, ArtifactStatus.AVAILABLE)
+        with patch(
+            "ai.backend.manager.services.artifact_revision.service.ReservoirRegistryClient",
+            return_value=client,
+        ):
+            yield client
+
+    def _set_remote_status(self, client: MagicMock, status: ArtifactStatus) -> None:
+        progress = ArtifactRevisionDownloadProgress(progress=None, status=status.value)
+        client.get_download_progress.return_value.download_progress.local = progress
+
+    @pytest.mark.parametrize("remote_status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_revision_still_importing_on_the_remote_is_rejected(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_background_task_manager: MagicMock,
+        mock_remote_client: MagicMock,
+        reservoir_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+        remote_status: ArtifactStatus,
+    ) -> None:
+        self._set_remote_status(mock_remote_client, remote_status)
+        revision = reservoir_import_started_first_by_another_request.revision
+
+        with pytest.raises(ArtifactRevisionImportInProgressError):
+            await service.import_revision(ImportArtifactRevisionAction(revision.id))
+
+        mock_background_task_manager.start.assert_not_called()
+        mock_artifact_repository.update_artifact_revision_status.assert_not_called()
+
+    @pytest.fixture
     def reservoir_import_started_first_by_another_request(
         self,
+        mock_remote_client: MagicMock,
         mock_artifact_repository: MagicMock,
         mock_reservoir_repository: MagicMock,
         mock_object_storage_repository: MagicMock,
@@ -976,6 +1013,7 @@ class TestImportArtifactRevisionAction:
 
     async def test_reservoir_import_request_failure_sets_status_to_failed(
         self,
+        mock_remote_client: MagicMock,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
         mock_reservoir_repository: MagicMock,
