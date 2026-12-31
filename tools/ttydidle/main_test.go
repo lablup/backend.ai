@@ -52,6 +52,9 @@ func terminalServer(t *testing.T, drop bool) string {
 }
 
 func TestInputAfterTheIdleTimeGetsItsAnswer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for real time")
+	}
 	if err := run(t.Context(), options{url: terminalServer(t, false), idle: 50 * time.Millisecond}); err != nil {
 		t.Fatal(err)
 	}

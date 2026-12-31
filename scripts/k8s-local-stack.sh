@@ -1647,12 +1647,11 @@ EOF
 }
 
 # close_public_gateway purges the gateway and group of open_public_gateway, stops the forward and
-# deletes the Gateway and its Secret. The purge waits until the frontends of the ended sessions are
-# gone, about a minute after their end.
+# deletes the Gateway and its Secret. The frontends of the ended sessions must be released before.
 close_public_gateway() {
-	poll_until "the ingress gateway to be purged" 150 purged "/ingress-gateways/$smoke_gateway"
+	call_api "$token" POST "/ingress-gateways/$smoke_gateway/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway"
 	smoke_gateway=
-	poll_until "the ingress gateway group to be purged" 30 purged "/ingress-gateway-groups/$smoke_gateway_group"
+	call_api "$token" POST "/ingress-gateway-groups/$smoke_gateway_group/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway group"
 	smoke_gateway_group=
 	stop_forward
 	delete_gateway_objects || smoke_fail "delete the Gateway and its Secret"
@@ -1801,6 +1800,21 @@ app_answers() {
 	[ "$(address_status "$1" "$2")" = 200 ] && jq -e "$3" "$stack_dir/address.body"
 }
 
+# frontends_released succeeds when the session ($1) has no ingress frontend left.
+frontends_released() {
+	call_api "$token" POST "/sessions/$1/ingress-frontends/search" 200 '{}' | jq -e '.items | length == 0'
+}
+
+# end_app_session terminates the session ($1) of app_session and waits until its addresses are
+# released, about a minute after its end.
+end_app_session() {
+	local session=$1
+	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
+	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
+	poll_until "the addresses of the session to be released" 150 frontends_released "$session"
+}
+
 # smoke_apps starts Jupyter and the terminal of a session of the Jupyter image and reaches both at
 # their addresses.
 smoke_apps() {
@@ -1823,9 +1837,7 @@ smoke_apps() {
 	grep -q ttyd "$stack_dir/address.body" || smoke_fail "the page at the address of ttyd is not of ttyd"
 	echo "  GET / of ttyd -> 200, the page of ttyd"
 
-	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
-	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
-	smoke_sessions=${smoke_sessions/ $session/}
+	end_app_session "$session"
 	close_public_gateway
 	echo "apps of a session: ok"
 }
@@ -1844,9 +1856,7 @@ smoke_terminal() {
 	poll_until "ttyd to answer at its address" 60 app_answers "$app_subdomain" /token 'has("token")'
 	go -C "$repo_root" run ./tools/ttydidle -url "wss://$app_subdomain.$wildcard_domain/ws" \
 		-connect "127.0.0.1:$gateway_port" -ca "$stack_dir/gateway.crt" || smoke_fail "the terminal did not stay"
-	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
-	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
-	smoke_sessions=${smoke_sessions/ $session/}
+	end_app_session "$session"
 	close_public_gateway
 	echo "terminal with no input: ok"
 }
