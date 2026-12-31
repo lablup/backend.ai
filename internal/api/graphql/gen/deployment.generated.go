@@ -5321,7 +5321,7 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentInput(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "deployingTimeoutSeconds", "agentSelectionPolicy"}
+	fieldsInOrder := [...]string{"name", "tags", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "deployingTimeoutSeconds", "agentSelectionPolicy"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -5342,20 +5342,6 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentInput(ctx context.Cont
 				return it, err
 			}
 			it.Tags = data
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.OpenToPublic = data
-		case "routePort":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("routePort"))
-			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RoutePort = graphql.OmittableOf(data)
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)

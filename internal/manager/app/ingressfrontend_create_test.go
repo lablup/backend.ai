@@ -267,7 +267,7 @@ func TestAnAddDuringAChangeOfTheRoutePortGoesToTheNamedIngress(t *testing.T) {
 }
 
 // An ingress with no port takes no address while the first port of an active revision is not
-// HTTP or the revision has no port, as openToPublic and routePort refuse it.
+// HTTP or the revision has no port.
 func TestServerRefusesAnAddressOfAFirstPortThatCannotTakeIt(t *testing.T) {
 	for what, ports := range map[string][]int{"a TCP first port": {5900}, "a revision with no port": nil} {
 		f := newIngressFrontendFixture(t)

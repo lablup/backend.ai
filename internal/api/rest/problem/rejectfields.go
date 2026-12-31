@@ -18,7 +18,8 @@ import (
 // Removed are the fields a request body does not take, of the requests of Method.
 type Removed struct {
 	Method string
-	// Path, when not empty, limits the check to the requests of that path.
+	// Path, when not empty, limits the check to the requests of that path. A segment `{name}`
+	// stands for any one segment.
 	Path    string
 	Message string
 	Fields  []string
@@ -34,7 +35,7 @@ type Removed struct {
 func RejectFields(r Removed) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.Method != r.Method || (r.Path != "" && req.URL.Path != r.Path) {
+			if req.Method != r.Method || !r.covers(req.URL.Path) {
 				next.ServeHTTP(w, req)
 				return
 			}
@@ -51,6 +52,16 @@ func RejectFields(r Removed) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, req)
 		})
 	}
+}
+
+// covers reports whether the check applies to the requests of path.
+func (r Removed) covers(path string) bool {
+	if r.Path == "" {
+		return true
+	}
+	return slices.EqualFunc(strings.Split(r.Path, "/"), strings.Split(path, "/"), func(want, got string) bool {
+		return want == got || got != "" && strings.HasPrefix(want, "{") && strings.HasSuffix(want, "}")
+	})
 }
 
 // refuse returns the error of a body that names a field of r, and nil for any other.

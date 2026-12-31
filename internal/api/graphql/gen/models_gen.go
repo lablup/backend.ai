@@ -5599,7 +5599,7 @@ type Deployment struct {
 	ReplicaCount int `json:"replicaCount"`
 	// Number of replicas auto scaling wants. `null` is `replicaCount`.
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
-	// Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. A deployment with no ingress frontend is `false`.
 	OpenToPublic bool `json:"openToPublic"`
 	// The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
 	RoutePort *int `json:"routePort,omitempty"`
@@ -18690,10 +18690,6 @@ type UpdateDeploymentInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
-	OpenToPublic *bool `json:"openToPublic,omitempty"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
-	RoutePort graphql.Omittable[*int] `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Deployment strategy.

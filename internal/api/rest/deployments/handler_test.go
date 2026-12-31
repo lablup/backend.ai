@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -301,20 +303,6 @@ func TestRoutePort(t *testing.T) {
 	if status, got := do(t, http.MethodGet, url, nil); status != http.StatusOK || got["route_port"] != nil {
 		t.Fatalf("get with none chosen = %d %v", status, got)
 	}
-	for _, body := range []map[string]any{{"route_port": 8001}, {"route_port": nil}, {"name": "x"}} {
-		if status, got := do(t, http.MethodPatch, url, body); status != http.StatusOK {
-			t.Fatalf("update %v = %d %v", body, status, got)
-		}
-	}
-	if v, ok := ops.updated[0].Input.RoutePort.Get(); !ok || v != 8001 {
-		t.Errorf("chosen = %v %v", v, ok)
-	}
-	if !ops.updated[1].Input.RoutePort.IsNull() || !ops.updated[2].Input.RoutePort.IsOmitted() {
-		t.Errorf("null and left out = %+v %+v", ops.updated[1].Input.RoutePort, ops.updated[2].Input.RoutePort)
-	}
-	if status, _ := do(t, http.MethodPatch, url, map[string]any{"route_port": 70000}); status != http.StatusBadRequest {
-		t.Errorf("out of range = %d, want 400", status)
-	}
 	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments", map[string]any{
 		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web",
 		"ingress_frontends": []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": uuid.Must(uuid.NewV7())}},
@@ -322,5 +310,47 @@ func TestRoutePort(t *testing.T) {
 	})
 	if status != http.StatusCreated || len(ops.created[0].Frontends) != 1 || ops.created[0].Frontends[0].TargetPort != 8000 {
 		t.Fatalf("create = %d %v", status, got)
+	}
+}
+
+func (f *fakeOps) UpdateGroupWeight(_ context.Context, id deployment.ReplicaGroupID, _ int32) (deployment.Group, error) {
+	return deployment.Group{ID: id}, nil
+}
+
+// The updates answer bad request to the public setting and the port of the route, which the
+// decoder would drop, and take the other fields. Another resource of the tag is not judged.
+func TestUpdateRefusesTheRemovedInputs(t *testing.T) {
+	srv, ops := newServer(t)
+	base := srv.URL + "/api/v2/deployments"
+	for _, in := range []map[string]any{
+		{"open_to_public": true}, {"open_to_public": false}, {"open_to_public": nil},
+		{"route_port": 8001}, {"route_port": nil}, {"Open_To_Public": false},
+	} {
+		in["name"] = "x"
+		status, got := do(t, http.MethodPatch, base+"/"+ops.row.ID.String(), in)
+		if status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(got), "moveIngressFrontend") {
+			t.Errorf("update %v = %d %v", in, status, got)
+		}
+		bulk := map[string]any{"items": []any{map[string]any{"id": ops.row.ID.String(), "input": in}}}
+		status, got = do(t, http.MethodPost, base+"/partial-bulk-update", bulk)
+		if status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(got), "items[0].input.") {
+			t.Errorf("bulk update %v = %d %v", in, status, got)
+		}
+	}
+	if len(ops.updated) != 0 {
+		t.Fatalf("updated = %+v", ops.updated)
+	}
+	name := map[string]any{"name": "x"}
+	if status, got := do(t, http.MethodPatch, base+"/"+ops.row.ID.String(), name); status != http.StatusOK {
+		t.Fatalf("update = %d %v", status, got)
+	}
+	bulk := map[string]any{"items": []any{map[string]any{"id": ops.row.ID.String(), "input": name}}}
+	if status, got := do(t, http.MethodPost, base+"/partial-bulk-update", bulk); status != http.StatusOK || len(ops.updated) != 2 {
+		t.Fatalf("bulk update = %d %v", status, got)
+	}
+	group := srv.URL + "/api/v2/replica-groups/" + uuid.Must(uuid.NewV7()).String()
+	body := map[string]any{"traffic_weight": 1, "route_port": 8001, "open_to_public": false}
+	if status, got := do(t, http.MethodPatch, group, body); status != http.StatusAccepted {
+		t.Errorf("replica group = %d %v", status, got)
 	}
 }

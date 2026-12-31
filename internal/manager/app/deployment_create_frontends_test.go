@@ -235,19 +235,22 @@ func TestServerCreatesADeploymentWithIngressFrontends(t *testing.T) {
 		require.Equal(t, c.want, e.frontends(e.gqlCreated(createModelDeploymentMutation, "createModelDeployment", graphql)), "graphql "+name)
 	}
 
-	// A change of the public setting or the port takes a deployment with exactly one address.
-	for name, c := range map[string]struct {
-		list []any
-		open bool
-	}{"no-address": {[]any{}, true}, "two-addresses": {[]any{item(8000, e.public), item(9000, e.public)}, false}} {
-		body := e.deploymentBody("update-" + name)
-		body["ingress_frontends"] = c.list
-		id := e.restCreated("/v2/deployments", body)
-		for _, in := range []map[string]any{{"open_to_public": c.open}, {"route_port": 9000}} {
-			r := as(t, "user").do(http.MethodPatch, e.base+app.APIPrefix+"/v2/deployments/"+id, e.text(in))
-			wantStatus(t, name, r, http.StatusConflict)
-		}
+	// The update takes neither the public setting nor the port of the route, and a change of
+	// another field leaves the addresses.
+	body := e.deploymentBody("updated")
+	body["ingress_frontends"] = []any{item(8000, e.public)}
+	id := e.restCreated("/v2/deployments", body)
+	before := e.frontends(id)
+	patch := func(in map[string]any) reply {
+		return as(t, "user").do(http.MethodPatch, e.base+app.APIPrefix+"/v2/deployments/"+id, e.text(in))
 	}
+	for _, in := range []map[string]any{{"open_to_public": false}, {"open_to_public": nil}, {"route_port": nil}} {
+		wantStatus(t, "update", patch(in), http.StatusBadRequest)
+		bulk := map[string]any{"items": []any{map[string]any{"id": id, "input": in}}}
+		wantStatus(t, "bulk update", e.post("user", "/v2/deployments/partial-bulk-update", bulk), http.StatusBadRequest)
+	}
+	wantStatus(t, "name", patch(map[string]any{"name": "renamed"}), http.StatusOK)
+	require.Equal(t, before, e.frontends(id))
 }
 
 // A create that a frontend refuses names the field of the item and leaves nothing.

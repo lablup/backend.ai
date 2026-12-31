@@ -113,20 +113,6 @@ func deploymentUpdateInput(in gen.UpdateDeploymentInput) (deployment.UpdateInput
 	if in.Tags != nil {
 		out.Tags = patch.Set(in.Tags)
 	}
-	if in.OpenToPublic != nil {
-		out.OpenToPublic = patch.Set(*in.OpenToPublic)
-	}
-	if v, ok := in.RoutePort.ValueOK(); ok {
-		if v == nil {
-			out.RoutePort = patch.Null[int32]()
-		} else {
-			port, err := deploymentapi.Int32(errcode.Update, "routePort", *v)
-			if err != nil {
-				return deployment.UpdateInput{}, err
-			}
-			out.RoutePort = patch.Set(port)
-		}
-	}
 	if in.ReplicaCount != nil {
 		v, err := deploymentapi.Int32(errcode.Update, "replicaCount", *in.ReplicaCount)
 		if err != nil {
