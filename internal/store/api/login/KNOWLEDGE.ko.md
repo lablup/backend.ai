@@ -1,0 +1,8 @@
+# login store
+
+로그인 경로와 로그인 실패 기록을 다룹니다. 여러 package 에 걸친 배경은 [store 배치](../../KNOWLEDGE.ko.md) 에 있습니다.
+
+## 로그인은 gate 없이 증명하고 실패는 제한한다
+
+- login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
+- 로그인 실패는 `login_failures`(credential 실패는 `(provider_slug, login_name, client_ip)` 마다, 2단계 실패는 `(user_id, client_ip)` 마다 센다. row 는 실패 횟수와 그 횟수를 잊는 시각을 가진다)에 둔다. main 은 같은 값을 세션 저장소의 `login_history_<name>` 키에 두고, 한도는 10회, 차단은 1200초다(`loginfailure.Default`). 한도에 이르는 실패부터 `expires_at` 까지 차단하고, 차단 중의 실패는 차단을 늘리지 않는다. login method instance 의 group claim 값은 JSON column 이 아니라 `auth_provider_project_relations` 에서 project 에 대응한다. v2 manager 에는 login 경로가 없어 `loginfailurestore.Store`(`Check`, `RecordFailure`, `Clear`, 각각 `loginfailure.Key` 를 받는다)를 호출하는 곳이 아직 없다.

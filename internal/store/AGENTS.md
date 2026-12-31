@@ -2,6 +2,12 @@
 
 The layout and the design background are in `KNOWLEDGE.md`. This document lists only the rules to keep and the tool that checks each one.
 
+## Documents
+
+| Rule | Check |
+|---|---|
+| Do not add content about one entity or one package to `KNOWLEDGE.md`. Write it in the `KNOWLEDGE.md` of that package, with the package in its `sources` | review |
+
 ## Layout
 
 | Rule | Check |

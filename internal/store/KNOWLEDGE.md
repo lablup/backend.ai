@@ -1,24 +1,19 @@
 ---
 name: store-layout
 type: design-rationale
-description: The store layout (api, worker, common), the pipeline steps, the capability bundles, the row interfaces of standard, common/row and where implementations live
+description: The store layout (api, worker, common), the capability bundles, the row interfaces and the rules that span packages
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
+keywords: [store/api, store/worker, store/common, capability, row, search, history, purge, row.Conflict, common/row]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
-  - internal/store/api/history
-  - internal/store/api/pipeline
   - internal/store/api/rbac
-  - internal/store/api/search
-  - internal/store/api/standard
   - internal/store/api/writepos
   - internal/store/common
   - internal/store/worker/history
   - internal/store/worker/lease
   - internal/store/worker/listen
   - internal/domain/capability
-  - internal/domain/errcode
   - internal/domain/gpufit
   - internal/domain/lifecycle
   - internal/domain/query
@@ -38,13 +33,41 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-31
+  at: 2027-01-01
 status: draft
 ---
 
 # store layout
 
 The store is split by the server that uses it. A package only the Manager api uses is under `store/api`, one only the Manager worker uses is under `store/worker`, and one both servers use is under `store/common`.
+
+## Content of one package is in the document of that package
+
+| Document | Content |
+|---|---|
+| [`api/pipeline`](api/pipeline/KNOWLEDGE.md) | How `store/api/pipeline` runs a read and a write of the API server. |
+| [`api/search`](api/search/KNOWLEDGE.md) | What `store/api/search` asks of an entity store that declares its order and filter fields. |
+| [`api/standard`](api/standard/KNOWLEDGE.md) | How `store/api/standard` runs the common operations of an entity. |
+| [`api/deployment`](api/deployment/KNOWLEDGE.md) | The stores of a deployment and of a deployment group, on the API server and the worker. |
+| [`api/resourcegroup`](api/resourcegroup/KNOWLEDGE.md) | The purge, update and search of a resource group. |
+| [`api/appconfig`](api/appconfig/KNOWLEDGE.md) | The three entities of app config in one package. |
+| [`api/errorlog`](api/errorlog/KNOWLEDGE.md) | The store of error logs. |
+| [`api/containerregistry`](api/containerregistry/KNOWLEDGE.md) | The stores of a container registry server and its namespaces. |
+| [`api/image`](api/image/KNOWLEDGE.md) | The writes of the images table. |
+| [`api/recipe`](api/recipe/KNOWLEDGE.md) | The store of recipes and what a purge leaves of them. |
+| [`api/user`](api/user/KNOWLEDGE.md) | The create and update of a user. |
+| [`api/history`](api/history/KNOWLEDGE.md) | The history search of the API server. |
+| [`api/sessiontemplate`](api/sessiontemplate/KNOWLEDGE.md) | The purge and update of a session template. |
+| [`api/login`](api/login/KNOWLEDGE.md) | The login path and the record of failed logins. |
+| [`api/artifactstorage`](api/artifactstorage/KNOWLEDGE.md) | The default mark of artifact storages. |
+| [`api/authprovider`](api/authprovider/KNOWLEDGE.md) | The store of login method instances. |
+| [`api/metricchart`](api/metricchart/KNOWLEDGE.md) | The locks of a metric chart write. |
+| [`worker/domain`](worker/domain/KNOWLEDGE.md) | The worker store of the domain purge. |
+| [`worker/agent`](worker/agent/KNOWLEDGE.md) | How a report of an execution environment changes agents. |
+| [`worker/session`](worker/session/KNOWLEDGE.md) | The placement of sessions and the replica sessions of a deployment. |
+| [`common/db`](common/db/KNOWLEDGE.md) | The error translation of `store/common/db`. |
+| [`domain/errcode`](../domain/errcode/KNOWLEDGE.md) | The codes of `domain/errcode` a store answers with. |
+| [`common/migrate`](common/migrate/KNOWLEDGE.md) | How `store/common/migrate` applies migrations and takes over a database of main. |
 
 ## The three parts do not import each other
 
@@ -197,72 +220,7 @@ The store is split by the server that uses it. A package only the Manager api us
 
 ## pipeline runs steps before and after the body
 
-![pipeline](docs/pipeline.svg)
-
-| Step | write | read |
-|---|---|---|
-| caller | Actor, request id, client IP, action id | Actor |
-| guard | Rejects an empty or repeated input before the transaction | Same |
-| position | Records the write position after the commit, and the permission position when the permission graph changed | None |
-| tx | Primary, READ COMMITTED | Pool chosen by the write positions, REPEATABLE READ READ ONLY |
-| audit | Sets the change mark, runs the inner steps in a savepoint and records the result as an audit row | None |
-| gate | Decides the `rbac.Requirement` | Same |
-
-- The step list is fixed inside pipeline.
-- A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change. The relation of an entity the same write creates (`row.LinkCreated`) does not raise it.
-- In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
-- `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first, unless the writer is `pipeline.IDOrdered`: its rows run in the order of their ids, as the worker, which is not rerun, locks them (artifact revision import and cleanup). The import locks the artifact `FOR SHARE`, so it may deadlock with a bulk write of artifacts; the rerun ends that. Two bulk writes lock the items they share in the same order.
-  - The answer keeps the request order, and the audit entries are recorded in it after every item ran. The time of an entry is when its item ran, so a list by time shows the entries in the order the items ran.
-  - An item type whose body locks what one of its ids names puts that id first (`datasource.AgentPair` has the agent first: a link change locks its agent).
-  - An item sees the writes of the items before it in this order, not in request order: a body does not rely on where its item is in the request.
-  - The order covers the items and, unless the writer is `IDOrdered`, the owner of a field row only. Another row an item locks, and the writes inside one item, keep their own order.
-- A write transaction that ends in a deadlock (SQLSTATE `40P01`, `db.Deadlocked`) runs again from its start: `DeadlockOptions` of `pipeline.Env`, three runs by default with a short random wait, none after the request context ends. Other errors run once.
-  - Every run starts from the same state, so the answer and the audit entry are those of the last run. A run that is rerun records no entry; the last run records and answers as a single run does.
-  - A deadlocked item of a bulk write reruns all the items, not only that item. In the last run it is the failure of that item.
-  - A body may run more than once: it keeps nothing of an earlier run (a field or a captured slice it appends to is reset at the start of `Write`) and does nothing outside the transaction.
-
-```go
-func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
-func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
-func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
-func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
-func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
-func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error)
-func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
-func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
-func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
-func Authorize[T any](ctx context.Context, env Env, a Authorizer[T]) (T, error)
-func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
-func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, error)
-
-type Writer[T any] interface {
-	Requirement() rbac.Requirement
-	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
-}
-```
-
-| `rbac.Requirement` | Decides |
-|---|---|
-| `SingleRequirement` | One id |
-| `GlobalRequirement` | Global |
-| `ScopeRequirement` | Every scope. One scope that `Op` does not pass rejects all |
-| `RelationRequirement` | Both ends of a relation |
-| `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
-| `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows, and a zero `Global` has no fallback |
-| `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput`. With `Read` set, a caller that may read every rejected owner gets `Forbidden`, which tells that the row exists (the issue and the purge of an ingress access token, the add, the update and the release of an ingress frontend, the create of an ingress of a deployment). An operation with `SelfOnly` passes only the owner itself and a superadmin (metric charts) |
-| `FieldOwnerCandidatesRequirement` | The bit on any one candidate owner of a field row that has several, or else the global READ of the field rows. `FieldOwnerResolver` reads the candidates before the gate. A caller that passes neither gets `InvalidInput`; one that passes the global READ gets the `NotFound` of a missing row |
-| `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
-| `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
-| `MonitorReadRequirement` | The role superadmin or monitor, for a READ only. Does not read the permission graph. Not an option of `AnyOfRequirement` |
-| `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
-| `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
-| `NestedRequirement` | Each parent, each end. `ReadNestedSessions` and `ReadNestedReadable` decide the ends (sessions, ingresses) by a condition of the statement, not by their ids |
-| `rbac.BulkOp` of `ReadReadable` | The entities the caller may read in a top-level search with no parent scope. A superadmin and a monitor read every entity (`Gate.Unrestricted`); any other caller reads the ids of `Candidates` that `Gate.Bulk` allows. No readable entity is an empty result, not a refusal. `Candidates` must be a bounded set (the gate decides every one): for a large table list the ids page by page and narrow them with the filter of the search |
-| `Candidates` of `Authorize` | The candidates decided one by one when the `Requirement` is rejected. Over `MaxDecided` the call is `InvalidInput`; over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over |
-
-- `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate); one that answers the request reads the public scope only, and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. `ReadPublic` is also the read of the server with no acting user and the read before an operation that names its requirement or references. The route of a read before the login is listed in the `openPaths()` of the slot of the entity by method and full path with the `/api` prefix, and `newHandler` serves it without authentication (`middleware.Open(...).Except(Authenticate)`); an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
-- A read of a catalog open to everyone (a metric preset, the names of the data sources and the like) is `pipeline.ReadSignedIn` or `ReadSignedInBulk`: an actor passes, with no permission graph and no audit entry. A standard operation (get, bulk get, search) goes through `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch`. Only a catalog with no owner, no scope and no permission type uses them.
-- `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
+The steps and the requirements are in the [pipeline document](api/pipeline/KNOWLEDGE.md).
 
 ## The condition of the readable sessions and ingresses
 
@@ -270,20 +228,9 @@ type Writer[T any] interface {
 - A list of ingresses or of their fields filtered by the READ of the caller takes `search.ReadableEntity` (`pipeline.ReadNestedReadable`). It reads no ingress id first. The ingresses a project owns are `search.OwnedBy`, which leaves out those shared with it.
 - The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
 
-## An owned deployment is decided by the permission on `deployment`
+## An offer locks the row of its target
 
-- A model deployment has no graph node and no permission type of its own (BEP-1092). The node, the permission type and the share cap are those of the `deployment` of the same id, so every path that decides a deployment or a field of it needs no rule for the owner.
-- A model operation names the `deployment` type and the id of the deployment. Its audit records, labels and shares are those of the deployment. Its id type is `entity.DeploymentID` and its errors are of the `deployment` type.
 - An offer of a `deployment` or an `ingress` locks its row `FOR SHARE`. A purge of it waits for the offer to commit and removes the share with its node. An offer of an ingress that is already purged is not found.
-- A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision.
-- `0114_model_deployments_as_deployments.sql` moved the nodes, shares, labels, fields, audit records and permission bits of the type `model_deployment` to `deployment`. It takes the graph edges of the `model_deployment` node, which decided, and removes those only the `deployment` node held. The test is `store/common/migrate/model_deployments_as_deployments_test.go`.
-
-## Rows of a deployment group
-
-- Deleting a group row removes its components and their dependencies by cascade (`migrations/0089_deployment_groups.sql`). The access tokens of the dependencies are deleted first in the same transaction, as they are when a component is deleted. The purge of a project and of a user waits while a group row is left.
-- The foreign key of `depends_on_component_id` is checked at the commit. An immediate check can fail in the middle of the cascade of a group delete. The delete of a component another depends on therefore fails at the commit, not at the statement, so a request is rejected with 409 only if the store reads the dependencies before it deletes.
-- `store/common/migrate/deployment_groups_test.go` checks the constraints and the cascade.
-- `ready_at` of a component records that it was ready once (`migrations/0092_deployment_group_component_ready_at.sql`). In a `creating` and a `ready` group the dependency timeout applies only to a component that never was (`store/worker/deploymentgroup/doc.go`).
 
 ## The API calls a store through capability bundles
 
@@ -322,12 +269,6 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities. It has no permission type (`session_read_test.go` of `store/api/history` and `store/api/auditlog`, `store/common/migrate/dangling_field_permissions_test.go`, `full_apply_test.go`).
 - The interface of `api/<entity>api` embeds only the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 - Each relation has its own store. The entity store returns the relation store (`domainstore.Store.Registries`), and the relation store implements `Linker` and the searches of the relation. The API takes the interfaces of the entity and of the relation apart (`domainapi.Stores`).
-- An entity with no soft delete does not implement `standard.Lifetime`.
-- The termination request of an entity with no soft delete is a temporary exception of `deployment` until `standard` has a function for it. A `pipeline.Writer` type in its store writes `desired_state` and calls the history record and the wakeup directly. When `standard` has the function, switch to it.
-- An order field on a nullable column maps it with `search.NullableCol`; with `search.Col` a descending order puts the NULL rows first.
-- A store test checks the index of each order field with `searchtest.CheckOrderIndexes` and leaves no field out. A new order field comes with its index in a migration.
-- A store declares the column of each filter field in a `search.FilterSpec` built in its constructor, which turns the filter with its And, Or and Not into a `Cond`; `searchtest.CheckFilterColumns` checks the declaration without a database (`storagegroupstore`). A declaration with a limit that differs per request (the readable ids of a relation filter) is built per request (`agentstore`).
-- The check tells a column that may be NULL from one that may not only when the case uses a not operator (`NotEquals`): with `Equals`, `Match` and `MatchNullable` make the same SQL.
 
 ## An entity implements one set of row interfaces
 
@@ -345,36 +286,15 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - A public method of an entity store is one line that calls standard. Create and the aggregate still call `pipeline` and `row` from the entity store.
 - `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
-- An `Edit` whose update changes other entities too implements `pipeline.AuditTargeter`, and `standard.Update` adds them to the audit entry. Such an `Edit` value is built for one update. The ingress gateway group, which moves the default mark, is one.
-- The immediate purge of an entity with no state is `standard.PurgeNow` and `PartialBulkPurgeNow`. Only an entity whose gate is decided by its own id (`Ops().Purge`) uses it; an entity decided by its owner (entitylabel) does not. The entity implements `Immediate` (`Rows` with `Lock` and `PurgeRow`) and sets `standard.Env.Graph` (when it is nil, an Internal error that carries the operation of `Ops().Purge` or `PartialBulkPurge`). `Lock` is a query that reads with `FOR UPDATE`, so the settings stores add one. The delete statement of `PurgeRow` is wrapped with `db.TranslateError(err, type, errcode.Purge)` so a foreign key violation is a Conflict. The row lock, the delete (`row.Purge`) and the graph teardown run in one transaction and the deleted row is returned. An id that does not exist is NotFound for a request the gate passed, and a user without permission gets Forbidden whether or not the id exists. An update or a purge of an entity with an id whose gate is the global gate (`GlobalRequirement`) cannot use `standard.Update` or `standard.PurgeNow`, because both use the `SingleRequirement` of the id. Such a write implements `pipeline.Writer` itself.
-- When the `Searchable` of an entity that has child tables implements `Filler` (`Fill(ctx, tx, items)`) too, `GlobalSearch` calls it once with the items of a page that is not empty. `Fill` reads the child rows once, sets them on the items and changes neither their order nor their count. The `Rows.Read` of Get, BulkGet and ReadNested does not call `Fill`, so it fills the children itself. Assert the implementation in a test with a local `var _ standard.Filler[T] = ...` (the lint rule bans a package-level var).
-- When `Rows` also implements `BulkRows` (`ReadMany(ctx, tx, ids, op)`), `standard.BulkGet` reads the ids of a request at once. An id it does not return is read with `Read`, so its error is that of a single read. Other `Rows` are read one `Read` for each id.
-- standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
-- The operations of standard are checked in `store/api/standard` on the test table `widgets`, with no entity package (`widget_test.go`); depguard rejects one in the test files of `standard`, `pipeline` and `search`.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - The global search of an entity that has a child table read with each row (`image_resource_limits`) is a `Searchable` with a `Filler`, run through standard. A search that is not global (scope, public, list under a parent) has no counterpart in standard, so it is a `pipeline` read type that fills the child rows of a page with one more statement.
-- An update takes the row lock before it reads the values it derives from (`images.accelerators` from the labels), and a request that a restricting foreign key would keep in `purging` (a purge request on an image a deployment revision preset refers to) is a conflict under the same lock.
-- A namespace scan writes `images.entrypoint` and `images.cmd` from the image config on every upsert. NULL is a value not read (no scan yet, or one that cannot be kept); an image that has no command holds an empty array.
-- The store test of an entity calls `searchtest.CheckOrderIndexes` with `SpecOf` of `export_test.go`, so each order field has an index. The check only reads query plans, so it runs on the shared read-only database (`dbtest.ReadOnly`) too, as the domain store test does.
-- A test that puts a namespace in `purging` also sets `desired_state = 'purged'`: `ck_container_registry_namespaces_purge_request` rejects a `purging` row without it.
-- A scoped search checks the permission first and then that every namespace of the request exists (not found otherwise), so a rejected request does not tell whether a namespace exists.
-- An entity with no soft delete (the container registry server) implements `Rows`, `Edit` and `Searchable` and not `Lifetime`. Its purge request has no `standard` function, so the store does not provide it yet.
 - A create of a child row whose parent has a state (a container registry namespace under a server) reads the parent under a share lock in a `row.Precondition`: a missing parent is not found, and one whose purge is requested or under way is a conflict.
-- A create of a project or a user recipe holds its creator `FOR KEY SHARE`, then reads the state of the project or the user `FOR SHARE` in a `row.Precondition`, so a soft delete of the scope and the create take turns. A recipe create locks the rows the revision names `FOR KEY SHARE`, table by table in the order of their ids (runtime variants, runtime variant presets, images, vfolders, device models), before it writes the rows that refer to them, and rejects a row that does not exist with the item that names it.
 - A check that needs a value of another row (the type of the server for a namespace) runs in the `row.Precondition` of the create, and in `Update` of the `row.Updater` for an update, which reads that row in the same transaction.
-- `searchtest.CheckOrderIndexes` checks the order fields of an entity store; the order by `url` of the container registry server is served by `container_registries(url, id)`.
 - The default search of an entity with a purge request (`state = ready` when the filter names no state) still returns a row whose `desired_state` is `purged` and whose `state` is `ready`. It drops out of the result when the worker sets `purging`.
 - A user or a project that is not stateless is deleted and purged by the worker, like a domain. A delete of a personal project and a purge request of a personal project that has an owner are conflicts the update statement rejects. The user store takes a `user.PasswordHasher` in `Deps` (`PBKDF2Hasher`: `pbkdf2_sha256$<rounds>$<salt>$<hash>`, 600000 rounds, 32-byte salt, hex, as the Python manager) and writes `users.password` NULL for a create with no password. A user create also inserts the personal project of the user (`project.PersonalName`, the default policies of a project) in the same transaction.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
-- The entities of one app config topic share a package (`store/api/appconfig`, `domain/appconfig`): app config definition, allow list item and fragment. One store type serves each entity.
-- The filter conversion of the error log uses a function with a type parameter (`valueCond`), not function values, to turn the equality, inequality and membership operators of a column into conditions.
 - An empty `AND`, `OR` or `NOT` list of a filter sets no condition: the conversion and the store both skip it. An empty filter on an integer column (`rank: {}`, `requestStatus: {}`) is `InvalidInput`.
 - An integer input (`rank`, `requestStatus`) is range checked to 32 bits by the API conversion layer (`appconfigapi.Rank`, `errorlogapi.RequestStatus`) before it reaches a store; a value outside is `InvalidInput`.
-- The audit target of a write that creates a field (an error log) is the owner of its requirement. The entry of a successful write, single or bulk item, names each entity once, so naming the same entity through `AuditTargets` adds no record.
-- A fragment create by name with no definition of that name is `InvalidInput` (400), a wrong reference in the body. The lookup is `:many` so that no row does not become `NotFound`.
-- An allow list item create with a definition id that does not exist is `InvalidInput` (400) through the foreign key violation.
-- A fragment create for a definition with no allow list item answers `InvalidInput` with a message.
-- The merged read of app configs (`ReadMerged`) asks the gate in the user scope of the requester through `pipeline.Read` and reads from the standby. The read that needs no login (`ReadPublic`) implements the `PublicReader` of `pipeline.ReadPublic` itself. A public row has a NULL scope id, so the statement of `PublicSearch` (a scope id equal to the public singleton) does not match it, and the read is a merge query of the public fragments only.
 - The scoped searches of the fragment and the error log call `pipeline.Read` directly because `standard` has no scoped search. The global search is `standard.GlobalSearch`, and the fragment fills the name of its definition through `Filler`. The scoped search of the fragment builds its scope condition and its scope type condition from the `Granted.Scopes` the gate passed. The requirement of the error log (`FieldRequirement`) puts no scope in `Granted`, so the owner named in the requirement is the condition of its search. The `BulkGet` of the error log (the GraphQL node loader) finds the owner user of each log in the transaction with `BulkFieldOwners` and asks the gate for its READ; a missing id has the zero `RuntimeID` as its owner, and a log with no owner user is its own owner (the field type of the error log).
 - A table with revision numbers (auto generated file, bootstrap script) takes the number as `COALESCE(MAX(revision_number), 0) + 1` after it locks the file row, and a revision is never updated.
 
@@ -392,64 +312,9 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The Step decides the failure content of each fact and passes it to the store operation, and the store writes it for the rows it could not move. `from_state` and `to_state` of a failure row are both the state when the transition was tried. For a row that waits, such as for its children, it writes nothing, since the wait is not a failure (the Step result `Wait`).
 - Only when a Step did not commit (an error, a panic) or returned a wrong result does the Reconciler record the failures of the batch through `store/worker/history` at once, in a separate transaction. It passes `domain/worker.FailureRecord` (the target and the failure), and the record has no condition.
 - A write of a worker store does not check the lease term, except `ReportFromEnvironment` of `store/worker/agent`, which reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder. It is the one read of the `leases` table outside `store/worker/lease`. `agents.execution_environment_id` is `ON DELETE RESTRICT`: an environment that an agent names cannot be purged. `DeleteRemovedEnvironmentLeases` of `store/worker/lease` parses the environment id out of the lease name, so that its `NOT EXISTS` uses the primary key of `execution_environments`; the prefix match on the lease name scans `leases`, which the query marks with `@sqlc-vet-disable`.
-- The advisory lock of the scheduler orders placements only. The order of the waiting sessions of one scan does not come from it: the schedule transition is `Ordered` (`domain/worker.Transition`), so the Reconciler applies them as one batch and scans again after it. A placement locks the picked agent `FOR SHARE`: it conflicts with a move and with a change of `schedulable`, not with other shared locks or a foreign key check. A changed agent leaves the session `pending`.
-- `ReportFromEnvironment` puts an agent of a cluster with a node label key in the group that selects its value. No group: a new agent is not made, a known one stays.
-- The group is read with a `FOR SHARE` lock. A change of its cluster waits for the report and then sees the agent, or commits first and leaves the report without a group.
-- `ReportFromEnvironment` does not move an agent that runs a kernel of an unfinished session, as the move of the API server does without `force`. The row lock is that of the update of the reported columns. A designation alone does not hold the agent.
 - A forced move locks the agent and then the sessions, a placement the sessions and then the agent, so the two can deadlock on a pending session that designates the agent. When the database ends the move, its transaction runs again (the pipeline section) and succeeds after the placement; when it ends the placement, the placement runs again next cycle.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.
-- The history search of the API server (`store/api/history`) reads `runtime_observations` as well as `transition_history` and merges the two newest first. An observation is a record of the category `observed_state`: `to_state` is its state, `from_state` the state of the previous observation of the same external object, and it has no actor. A condition on the actor or `from_state` excludes the observations. An offset page reads both tables down to the end of the page, so `Options.MaxOffset` bounds the offset. A category condition that selects one table reads that table only. A cursor page orders the items of both tables by `(created_at, id)`, newest first.
-- A session template (`store/api/sessiontemplate`) has no desired state, so its purge deletes the row at once (`standard.PurgeNow`) and only a soft deleted template is purged. Its kernel groups, environment, resource slots and mounts are rows of child tables that an update replaces as a whole.
-- An update of a deleted session template is answered with the conflict of `lifecycle.Conflicts.Update`, `the session template is deleted`.
-- A table that reaches the worker store through a foreign key of another table is not named by the domain purge query. The `networks` table belongs to a project, so the domain purge reads its projects only.
 - A user and a project have an owner: the purge of the domain (and of the owner of a personal project, the user) writes `desired_state` `purged` to a child in `ready` or `deleted`. The Machine moves a `ready` child with the Step `begin_purge` from `ready` (`lifecycle.OwnedTransitions`), which also sets `deleted_at`. The Action `request_children` of the domain and of the user writes that request, with a `desired_state` history row for each child, while the purge waits for the children it names (`WithChildren`). `request_children` wakes the Machine of the requested child type through `wakeup.Notifier` after the commit (the loop of a Machine wakes its own type only).
-- A recipe has the scope `public`, `project` or `user` (`scope_type`). The purge of a user deletes the recipes of the user scope; a public or project recipe the user made stays with no `creator_id` (`migrations/0101_recipes.sql`).
-- A reference of a recipe does not reject a purge. The foreign keys of `recipe_references` are `ON DELETE SET NULL`, so deleting an image, runtime variant, preset or vfolder keeps the row and its kind and empties the reference, and `updated_at` and the device supports of the recipe stay. An empty reference is a deleted reference; for a vfolder it is an input with no default.
-- A workload (`sessions`, `deployment_revisions`, `model_revisions`) stores the revision and the configuration of the recipe it started from and the names of the fields the user changed (`migrations/0104_workload_recipe.sql`).
-- The two references are both set or both empty (`MATCH FULL`). A purge of the recipe empties the two references and keeps the names. The migration of a deployment to a model deployment copies the three; the session of a replica takes none.
 - A purge deletes the children it owns: the session groups, session templates, recipes, vfolder auto mounts and auto generated files of the user or the project, each with its node (`graph.Teardown`), and the app config fragments of a user (the foreign key to `virtual_entities` is not CASCADE), its keypairs and its error logs. The bootstrap scripts go with the row by foreign key. `WithChildren` names the children another entity purges (deployments, sessions, vfolders, model cards, networks, the personal project) and a user or a project whose session group a replica group of another deployment names (`replica_groups.session_group_id` is RESTRICT).
-- A user create runs in one transaction: the row, the node, the preset roles, the auto_assign roles of the user, domain and public scopes, the personal project (name `project.PersonalName`, then `-2` to `-999`, then the user id) with the user as owner, the join of every model-store project of the domain and `projectIds` (duplicates once, a personal project left out; order: project not found 404, the gate `project.JoinOperation` on `projectIds` only, other domain 400, `project.CheckJoin` 409; `ProvisionGlobal` of the project node before the join), and the READ share of the resource policy and storage policy of the user and of its personal project. A project create shares the policies of the project the same way. An update that changes a policy moves that share, and one that sets a password deletes the `login_sessions` of the user. A non-superadmin that updates itself gets 403 (`updateMyUser`).
-- Follow-up: an update of `domainId` is rejected with 400, and a domain create does not create its model-store project, so a user create in such a domain joins no model-store project.
 - `users.resource_policy` and `projects.resource_policy` are the name columns of main. `0054_nullable_legacy_policy_columns.sql` makes them nullable, so the v2 stores do not fill them (`users.sudo_session_enabled`, `projects.total_resource_slots` and `projects.allowed_vfolder_hosts` are filled with constants). The last migration of the policy area drops the two columns.
-- The failed logins are in `login_failures` (a credential failure is counted for each `(provider_slug, login_name, client_ip)` and a second factor failure for each `(user_id, client_ip)`; a row holds the failure count and the time the count is forgotten). main keeps the same values in the session store under `login_history_<name>`, with the limit 10 failures and the block 1200 seconds (`loginfailure.Default`). The block lasts from the failure that reaches the limit until `expires_at`, and a failure while blocked does not extend it. The values of the group claim of a login method instance map to projects in `auth_provider_project_relations`, not in a JSON column. The v2 manager has no login path, so nothing calls `loginfailurestore.Store` (`Check`, `RecordFailure`, `Clear`, each by a `loginfailure.Key`) yet.
 - A worker store write that must not roll back the rest of a batch when one row fails or is rejected (the write of an artifact revision, the creation of a replica and its session, the report of an artifact registry scan, the reservation and move of a session) runs in a savepoint. The row that failed is rolled back, its failure goes to the parent or to a failure row, and the rest commits.
-- The worker store makes the session of a replica of a deployment in the transaction of the deployment store (`workersession.ReplicaSessions`, the implementation of `workerdeployment.Sessions`). The session rules are the same `domain/session` functions as the API server uses: the plan (`CreateInput.Resolve`) and the GPU slot conversion (`cuda.shares` and `cuda.device` into `cuda.mem` and the number of devices), the presence of the required slots (not a required slot asked as 0, which the API create rejects, so that a deployment made before that rule keeps its replicas), the state of the image, the mount destinations and the agents of the resource group. It merges the profiles in the order of the API (the project, the personal values of the owner, the user, the domain, the resource group) and checks that the project is ready and in the domain of the owner and that the project and the domain may use the resource group and that the owner is a member of the project (the user needs no assignment of its own). A session create and the effective limits read the same condition: the group is active and assigned to the project and its domain, and the owner of the session is a member of the project. `Project.usableResourceGroups` (`SearchUsable`) reads the same condition without the membership of the owner and needs the READ of the project of the caller. The default order is `created_at` descending, not `is_default DESC, name` as the session create picks: the default group is read with the `is_default` filter. A `cuda_devices` of the revision above 0 is passed as the `cuda.device` input. It reads `shmem` from the `resource_opts` of the revision and rejects any other key. It checks no permission (the deployment was made under the permission of its creator) and checks the resource policies against the pending sessions with `session.CheckPolicies`; the limits of the running sessions are kept by the scheduler. A request a rule rejects is returned as `Rejected` and writes no row. The session is `session_type=inference` and is linked to its replica by `sessions.replica_id`. The permission graph node and the first history rows are written as the create of the API server does, and a session of more than one kernel owns a network of the `network_driver` of its resource group too (with no driver it logs a Warn line and makes none). It makes and resets the user directory rows of the project `.local` vfolders it mounts as the API does. When the session create of the API changes, change `ReplicaSessions` too. A scale takes the locks of the owner, the project and the domain of every group that creates a replica in one sorted call (the same key as the API create). The resource options (`resource_opts`) are checked when a revision or a preset is validated and again on the revision made from a preset, which rejects any key other than `shmem` and any value that is not a size with a 400, so a preset made before the rule is rejected when a revision is created from it. The creation of a replica session is not audited; the requests that create and scale the deployment are.
-- A Step of `store/worker/deployment` serves its candidates (`ids` NULL, the backoff of its phase, a limit) and the check in the transaction (the ids of the batch, no backoff) with one query whose state and condition are literals, so the partial indexes of the state serve it.
-- A rollout does not move to the next ratio, and does not end a replica group a switch or a rollback dropped, while an ingress frontend is `pending`.
-- `ingressclaim.Writer.RecordTrafficApplied` stores in `deployments.traffic_applied_at` when none was pending any more after the write of the ratio: the later of the write and the last change of the state of a frontend. The write of a ratio (`PendRatio`), the record of the addresses (`RecordAddresses`) and the release of a frontend (`ReleaseFrontend`) call it under the same lock of the deployment as the writes of a ratio, which take their time with `clock_timestamp()` after the lock.
-- `traffic_applied_at` is on the deployment, not on the group: a lock of a group after the frontends deadlocks with a write that locks a group and then pends the frontends.
-- `store/worker/revisionports` fills the ports and the health check of the model revisions with no port. In one transaction it locks the deployment and then the revision, writes only when the revision has no port. Workers that run at the same time write a revision once.
-- `common/migrate.Open` opens the database for `Up` and logs the NOTICEs of a migration at info with the text in the field `detail`. The log goes to `slog.Default()`.
-
-## An entity with no state purges at once
-
-The purge of an entity with no `state` (the resource group) follows the `Immediate` row of `internal/store/api/AGENTS.md`. Below are the conflict checks of the resource group.
-
-- A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
-- `resource_groups.network_driver` (nullable, 1 to 64 characters, `^[a-z0-9][a-z0-9._-]*$`) is the name of the default network driver. The resource group API sets it on create, changes it on update and clears it with null. A session of a resource group with none makes no network of its own. Only the format of the name is checked, and the current Kubernetes runtime does not look at the driver. A session that joins a network with `network_id` does not check that the driver matches, and the driver of a network is fixed at the create. A multi-kernel volatile session that is created with no network because the driver is missing logs one Warn line (the session is not rejected).
-- A change of `scheduling_profile_id` or `session_profile_id` needs the superadmin. The update write of the resource group store adds a `SuperadminRequirement` to `References()` (it does not use `standard.Update`). A bulk write has no references, so an item that sets one of the fields runs as an update of its own and the other items run as one bulk write. When the foundation gets item references for a `BulkWriter` (a rejected item is a rejection in the bulk record of that item), `PartialBulkUpdate` returns to one `WriteBulk`.
-- The response of a purge is the deleted row alone. The API does not read derived values (`resourceInfo`) for it, because the row is gone and the acting user may not read it.
-- `session_templates.resource_group_id` has no index. The purge check of that table is its own query with `/* @sqlc-vet-disable */`, so the other conflicts stay under the seq scan check. Remove the mark when the index exists. A template with `state='deleted'` also blocks the purge.
-- An index serves the order fields of the resource group search (`created_at`, `name`). `searchtest.CheckOrderIndexes` checks it.
-- The relation search specs of the resource group (domain, project, user, storage volume) have no `OrderMap`, so the default order is the key ascending and `CheckOrderIndexes` is not called for them.
-- The purge conflict checks are tested against the database for an agent, a deployment revision and a session template. The deployment revision test inserts the revision row alone with the foreign keys off, because the check reads only the `resource_group_id` column.
-- The mark column that limits a default to one (`artifact_storages.is_default`) is guarded by a partial unique index. A create or an update that sets the mark first clears the former mark in the same transaction, and the index rejects the one that sets the mark at the same time in another transaction as a conflict.
-- A BulkWriter whose item learns an audit target in its body (a storage that lost the mark another item took) implements `pipeline.BulkAuditTargeter`. Its targets are added to the audit targets of the item, as `AuditTargeter` does for a single write, and `bulk_test.go` tests it.
-- The `settings` column of `auth_providers` is `entityext.Settings` through an override in `sqlc.yaml`, as for the notification channels, and `store/common/schema/tables.go` is generated from it.
-- `db.TranslateErrorMsg` is `db.TranslateError` that gives a foreign key violation of a write the message of its constraint, so a create or an update says which id names a row that does not exist (the login method instance uses it for a project, a domain and a resource policy). `errors_test.go` tests it without a database, with a `pgconn.PgError` built by hand.
-- The login store (`store/api/login`) has no gate: a credential, a challenge or the session cookie proves the request. A challenge is found by the hash of its text and the hash of the login-start cookie together and is deleted when used, so a wrong cookie leaves it. `errcode.TooManyRequests` (429) is the answer to a login key over the failure limit.
-- `errcode.Unavailable` (503) is a feature the installation has not set up (a metric query with no metric data source), or an outside service a request cannot be served without for now (the read of the model definition file from the Storage Proxy in the creation of a model deployment, BEP-1104); `errcode.BadGateway` (502) is another outside service that did not answer or failed.
-- `errcode.Reason` is the message of an error without its code, for an answer that lists the errors of several choices (the configurations a recipe start leaves out).
-- `errcode.During` gives an error the operation of the request, for a check that several operations share.
-- `db.TranslateErrorMsgs` gives a not-null violation the message of its column (`Messages.NotNull`, keyed by table and column), so a create whose value comes from a default row that does not exist names the missing value.
-- `db.TranslateError` gives a CHECK a message by the suffix of its name: `_settings_object` and `_settings_size`, and `_config_object` and `_config_size` of a `config` column (`data_sources.config`).
-- `metric_charts.target_id` has no foreign key: a chart stays when its target is purged. A create locks the `users` row `FOR NO KEY UPDATE` before it counts, so concurrent creates do not pass the limit per user. Every write of a chart locks the `users` row before the chart row (`FOR SHARE` except the create), the order of the purge of a user (`users`, then the cascade).
-
-## The time a migration applied has no zone
-
-- `public.goose_db_version.tstamp` is a `timestamp` in the time zone of the session that applied the migration. A later migration that compares it with a row time reads it as UTC less 14 hours, the largest offset east of UTC, so no row written after that migration is left out (`0143_drop_deployment_access_tokens.sql`).
-
-## The takeover of a database of main runs before goose
-
-- goose creates its version table outside its session lock (`HasPending`), so `store/common/migrate` takes the same lock and decides before it calls goose. A rejected run creates no goose table.
-- The takeover and goose each take the lock. The two waits share `--lock-wait`. The lock is tried every 5 s, so together they can exceed it by 5 s, and by less than 10 s when it is not a multiple of 5 s.
