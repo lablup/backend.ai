@@ -51,6 +51,13 @@ type SuperadminRequirement struct {
 	Op SuperadminOp
 }
 
+// MonitorReadRequirement needs the role superadmin or monitor, for a READ. It does not read the
+// permission graph: a role that holds every bit on the global singleton is still refused. An
+// operation of another permission is rejected.
+type MonitorReadRequirement struct {
+	Op MonitorReadOp
+}
+
 // AnyOfRequirement passes when any option passes, tried in order. An option is a Single,
 // Global, Scope, Relation or Superadmin requirement: a refusal of an option moves on to the
 // next, and any other error stops. When every option refuses, the error is the refusal of the
@@ -99,14 +106,16 @@ func (r FieldRequirement) Operation() Operation {
 	return r.Owners[0].Op.Operation
 }
 
-func (r SuperadminRequirement) Operation() Operation { return r.Op.Operation }
-func (r AnyOfRequirement) Operation() Operation      { return r.Op }
-func (r FieldOwnerRequirement) Operation() Operation { return r.Op.Operation }
+func (r SuperadminRequirement) Operation() Operation  { return r.Op.Operation }
+func (r MonitorReadRequirement) Operation() Operation { return r.Op.Operation }
+func (r AnyOfRequirement) Operation() Operation       { return r.Op }
+func (r FieldOwnerRequirement) Operation() Operation  { return r.Op.Operation }
 
 // Operation is the read of one candidate, the operation an error of the requirement names.
 func (r FieldOwnerCandidatesRequirement) Operation() Operation { return r.Op.Operation }
 
 func (SuperadminRequirement) requirement()           {}
+func (MonitorReadRequirement) requirement()          {}
 func (AnyOfRequirement) requirement()                {}
 func (FieldOwnerRequirement) requirement()           {}
 func (FieldOwnerCandidatesRequirement) requirement() {}

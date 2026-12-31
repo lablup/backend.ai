@@ -24,6 +24,7 @@
 | `BulkReader`, `NestedReader`, `NestedSessionReader`, `NestedReadableReader` | `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadNestedReadable` |
 | `ScopeEachReader` | `ReadScopeEach`, `ReadUnder` |
 | `ReadableReader` | `ReadReadable` |
+| `Authorizer` (a query of an outside store) | `Authorize` |
 | `StreamReader` (the CSV export) | `ReadStream` |
 | `SignedInReader`, `SignedInBulkReader` (reads of a catalog with no permission) | `ReadSignedIn`, `ReadSignedInBulk` |
 
@@ -56,6 +57,7 @@
 | `ReadSignedIn`, `ReadSignedInBulk` | caller → guard (READ only; no item and an item twice are `InvalidInput` for the bulk) → tx (read target) → body (the bulk reads each item in its own savepoint). No gate and no audit entry: the read of a catalog with no permission |
 | `ReadUnder` | `ReadScopeEach` of one parent, the list field under a parent: an empty page when the gate rejects the parent. It names exactly one parent and runs no References |
 | `ReadReadable` | caller → tx (read target) → `Gate.Unrestricted`, else `Gate.Bulk` over the `Candidates` → body with the readable ids. No parent and no audit entry; no readable id is an empty answer |
+| `Authorize` | acting user → READ check → tx (read target) → decision of the requirement (a rejection decides each candidate) → body. No audit entry |
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry (the exceptions to steps 1 and 5). The history rows the body writes name the worker and are the trace |
 | `WriteAsWorker` callers | a request that proves itself in the body (the secret of a webhook); a manager command that proves itself by its access to the database (`manager seed apply`, `manager token issue`, no HTTP path) |
@@ -79,6 +81,7 @@
 | `FieldOwnerCandidatesRequirement` (read only) | `Bulk` on the candidate owners the reader resolves: one allowed passes, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the row exists or not | none |
 | `BulkRequirement` `BulkEntities` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
 | `BulkRequirement` `BulkRelations` | `Bulk`: each end of each pair; a pair with a denied end is a failure | one row per pair with no entity and no type, naming the two ends as scopes (`relation`) |
+| `MonitorReadRequirement` (read only) | `MonitorRead`: a superadmin and a monitor. The permission graph is not read | none |
 | `ScopeEachRequirement` (read only) | `ScopeEach`: each parent is a scope that needs the bit of the child type. A parent that is not allowed is not an error: its list is `Empty` | none |
 | `ScopeEachRequirement` body | runs once with the passed parents in `Granted.Scopes`, and its condition comes from them only. A parent named twice is `InvalidInput`; no parent is an empty result | none |
 | `NestedRequirement` (read only) | `Bulk`: each parent, then each of `Targets` of the rows under the allowed parents (skipped for a superadmin, and for a monitor on a READ). The body runs once with the readable ends | none |

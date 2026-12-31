@@ -44,6 +44,7 @@ type PermissionReader interface {
 //	Membership              govern: the project holds the bit for the user entity type
 //	Global                  govern on the global singleton; a monitor passes a read
 //	Superadmin              the role superadmin, no bits; no other role passes
+//	MonitorRead             the role superadmin or monitor, no bits, a READ only
 //
 // An operation on the public singleton is a Scope decision on PublicID.
 //
@@ -237,6 +238,16 @@ func (g *Gate) Superadmin(ctx context.Context, op rbac.SuperadminOp) error {
 		return err
 	}
 	return refuseUnless(op.Operation, p.Role == rbac.Superadmin)
+}
+
+// MonitorRead decides a READ only a superadmin and a monitor may run. It does not read the
+// permission graph, and an operation of another permission is refused for every role.
+func (g *Gate) MonitorRead(ctx context.Context, op rbac.MonitorReadOp) error {
+	p, err := g.actingUser(ctx, op.Operation)
+	if err != nil {
+		return err
+	}
+	return refuseUnless(op.Operation, op.Permission == rbac.PermissionRead && passesAll(p, op.Operation))
 }
 
 // governCheck is an operation and the scopes it needs the bit in.

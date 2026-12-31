@@ -72,6 +72,9 @@ type (
 	MembershipOp struct{ Operation }
 	// SuperadminOp is an operation only a superadmin may run, whatever bits a role holds.
 	SuperadminOp struct{ Operation }
+	// MonitorReadOp is a READ only a superadmin and a monitor may run, whatever bits a role
+	// holds.
+	MonitorReadOp struct{ Operation }
 )
 
 // BulkDecision splits the entities of a bulk operation into those the acting user may
