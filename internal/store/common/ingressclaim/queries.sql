@@ -405,3 +405,25 @@ SELECT i.id::uuid AS id
 FROM ingresses i
 WHERE i.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = i.id)
 ORDER BY i.id;
+
+-- name: ListClaimIngressGroups :many
+-- The current and previous groups of the frontends of the ingress.
+SELECT g.id::uuid AS id
+FROM ingress_frontends f
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
+WHERE f.ingress_id = @ingress_id::uuid AND g.id IS NOT NULL;
+
+-- name: ReleaseClaimIngressFrontends :exec
+-- The rows are locked in the order of their ids, as every write of several frontends locks them.
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.ingress_id = @ingress_id::uuid AND f.state <> 'releasing'
+    ORDER BY f.id
+    FOR NO KEY UPDATE)
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id IN (SELECT id FROM locked);

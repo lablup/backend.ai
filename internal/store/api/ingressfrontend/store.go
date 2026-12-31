@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -32,6 +33,7 @@ type Deps struct {
 type Store struct {
 	env      pipeline.Env
 	claim    *ingressclaim.Writer
+	history  *history.Writer
 	wakeup   standard.Waker
 	q        *sqlgen.Queries
 	spec     *search.Spec
@@ -79,6 +81,7 @@ func New(d Deps) (*Store, error) {
 	}
 	return &Store{
 		claim:    claim,
+		history:  history.New(),
 		wakeup:   d.Wakeup,
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		q:        sqlgen.New(),

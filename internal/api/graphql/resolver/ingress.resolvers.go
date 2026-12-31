@@ -54,6 +54,15 @@ func (r *ingressGatewayGroupResolver) Ingresses(ctx context.Context, obj *gen.In
 	return ingressPage(res), nil
 }
 
+// PurgeIngress is the resolver for the purgeIngress field.
+func (r *mutationResolver) PurgeIngress(ctx context.Context, id uuid.UUID) (*gen.Ingress, error) {
+	v, err := r.Frontends.PurgeIngress(ctx, entity.NewID[ingress.Kind](id))
+	if err != nil {
+		return nil, err
+	}
+	return ingressNode(v), nil
+}
+
 // Ingresses is the resolver for the ingresses field.
 func (r *projectResolver) Ingresses(ctx context.Context, obj *gen.Project, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
 	in, err := ingressSearch(ctx, ingressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})

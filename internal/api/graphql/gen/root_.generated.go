@@ -2503,6 +2503,7 @@ type ComplexityRoot struct {
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
+		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
 		PurgeIngressFrontend                         func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGateway                          func(childComplexity int, id uuid.UUID) int
@@ -17572,6 +17573,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeImage(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngress":
+		if e.ComplexityRoot.Mutation.PurgeIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeIngressAccessToken == nil {
 			break
@@ -49686,6 +49698,13 @@ extend type Session {
   Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Delete an ingress. Its ingress frontends become ` + "`" + `RELEASING` + "`" + `, and it is deleted with its access tokens and shares once their addresses are closed. One with no ingress frontend is deleted at once and answered as it was. A request for an ingress being deleted succeeds. The caller needs the delete permission on the ingress. An ingress with an access token that a dependency of a deployment group uses answers a conflict.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }
 
 extend type Query {
