@@ -165,3 +165,19 @@ JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
+
+-- name: SelectGraphNodes :many
+SELECT id
+FROM virtual_entities
+WHERE entity_type = @entity_type AND entity_id = ANY(@entity_ids::uuid[]);
+
+-- name: UpsertMemberMemberships :many
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT @scope_node_id::uuid, m, false FROM unnest(@member_node_ids::uuid[]) AS m
+ON CONFLICT (virtual_entity_id, member_entity_id) DO UPDATE SET capped = false
+RETURNING id;
+
+-- name: InsertMemberBindings :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT m, @scope_node_id::uuid, NULL FROM unnest(@member_node_ids::uuid[]) AS m
+ON CONFLICT DO NOTHING;

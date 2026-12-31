@@ -50,7 +50,7 @@ func (r ingressGatewayRows) Lock(ctx context.Context, tx pgx.Tx, id ingressgatew
 	if err != nil {
 		return ingressgateway.IngressGateway{}, err
 	}
-	if err := r.s.q.LockIngressGatewayGroupOfPurge(ctx, tx, cur.IngressGatewayGroupID); err != nil {
+	if err := r.s.q.LockIngressGatewayGroupAgainstClaims(ctx, tx, cur.IngressGatewayGroupID); err != nil {
 		return ingressgateway.IngressGateway{}, db.TranslateError(err, ingressgateway.Type(), op)
 	}
 	got, err := r.s.q.LockIngressGateway(ctx, tx, id)

@@ -12,18 +12,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const clearClaimPrevious = `-- name: ClearClaimPrevious :execrows
+const clearClaimPrevious = `-- name: ClearClaimPrevious :many
 UPDATE ingress_frontends
 SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL, updated_at = now()
 WHERE id = $1::uuid AND previous_ingress_gateway_group_id IS NOT NULL
+RETURNING ingress_id::uuid AS ingress_id
 `
 
-func (q *Queries) ClearClaimPrevious(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
-	result, err := db.Exec(ctx, clearClaimPrevious, id)
+// No row for a frontend with no previous address.
+func (q *Queries) ClearClaimPrevious(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, clearClaimPrevious, id)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var ingress_id uuid.UUID
+		if err := rows.Scan(&ingress_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ingress_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const countClaimGroupHolders = `-- name: CountClaimGroupHolders :one
@@ -70,17 +84,30 @@ func (q *Queries) DeleteClaimIngress(ctx context.Context, db DBTX, id uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
-const deleteReleasedClaimFrontend = `-- name: DeleteReleasedClaimFrontend :execrows
+const deleteReleasedClaimFrontend = `-- name: DeleteReleasedClaimFrontend :many
 DELETE FROM ingress_frontends
 WHERE id = $1::uuid AND state = 'releasing'
+RETURNING ingress_id::uuid AS ingress_id
 `
 
-func (q *Queries) DeleteReleasedClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
-	result, err := db.Exec(ctx, deleteReleasedClaimFrontend, id)
+func (q *Queries) DeleteReleasedClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, deleteReleasedClaimFrontend, id)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var ingress_id uuid.UUID
+		if err := rows.Scan(&ingress_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ingress_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteUnusedPortClaims = `-- name: DeleteUnusedPortClaims :exec
@@ -114,19 +141,35 @@ func (q *Queries) DeleteUnusedSubdomainClaims(ctx context.Context, db DBTX, ingr
 	return err
 }
 
-const deleteUnwrittenClaimFrontends = `-- name: DeleteUnwrittenClaimFrontends :exec
+const deleteUnwrittenClaimFrontends = `-- name: DeleteUnwrittenClaimFrontends :many
 DELETE FROM ingress_frontends f
 WHERE f.id = ANY($1::uuid[])
   AND NOT EXISTS (
       SELECT 1 FROM runtime_objects o
       WHERE o.target_type = 'ingress_frontend' AND o.target_id = f.id)
+RETURNING f.ingress_id::uuid AS ingress_id
 `
 
 // A frontend is written outside once an external object is registered for it in
 // runtime_objects. The names, ports and logins go with the row.
-func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
-	_, err := db.Exec(ctx, deleteUnwrittenClaimFrontends, ids)
-	return err
+func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, deleteUnwrittenClaimFrontends, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var ingress_id uuid.UUID
+		if err := rows.Scan(&ingress_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ingress_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getClaimFrontendBackend = `-- name: GetClaimFrontendBackend :one
@@ -257,7 +300,7 @@ SELECT n.id, b.ingress_id, $1::uuid,
        COALESCE($2::text, replace(n.id::text, '-', '')), $3::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
 JOIN ingress_backends b ON b.id = $4::uuid
-RETURNING id::uuid AS id, subdomain
+RETURNING id::uuid AS id, ingress_id::uuid AS ingress_id, subdomain
 `
 
 type InsertClaimFrontendParams struct {
@@ -269,6 +312,7 @@ type InsertClaimFrontendParams struct {
 
 type InsertClaimFrontendRow struct {
 	ID        uuid.UUID
+	IngressID uuid.UUID
 	Subdomain string
 }
 
@@ -281,7 +325,7 @@ func (q *Queries) InsertClaimFrontend(ctx context.Context, db DBTX, arg InsertCl
 		arg.IngressBackendID,
 	)
 	var i InsertClaimFrontendRow
-	err := row.Scan(&i.ID, &i.Subdomain)
+	err := row.Scan(&i.ID, &i.IngressID, &i.Subdomain)
 	return i, err
 }
 
@@ -365,6 +409,64 @@ func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBa
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClaimGatewayChanges = `-- name: ListClaimGatewayChanges :many
+WITH wanted AS (
+    SELECT n.id AS ingress_id, g.id AS ingress_gateway_id
+    FROM ingresses n
+    JOIN ingress_frontends f ON f.ingress_id = n.id
+    CROSS JOIN LATERAL (VALUES (f.ingress_gateway_group_id),
+        (CASE WHEN f.url IS NOT NULL THEN f.previous_ingress_gateway_group_id END)) AS u(group_id)
+    LEFT JOIN deployments d ON n.entity_type = 'deployment' AND d.id = n.entity_id
+    LEFT JOIN sessions s ON n.entity_type = 'session' AND s.id = n.entity_id
+    JOIN resource_groups rg ON rg.id = COALESCE(d.resource_group_id, s.resource_group_id)
+    JOIN ingress_gateways g ON g.ingress_gateway_group_id = u.group_id
+        AND g.execution_environment_id = rg.execution_environment_id AND g.kind = 'kubernetes'
+    WHERE n.id = ANY($1::uuid[])
+), held AS (
+    SELECT e.entity_id AS ingress_id, sc.entity_id AS ingress_gateway_id
+    FROM virtual_entities e
+    JOIN entity_memberships m ON m.member_entity_id = e.id AND NOT m.capped
+    JOIN virtual_entities sc ON sc.id = m.virtual_entity_id AND sc.entity_type = 'ingress_gateway'
+    WHERE e.entity_type = 'ingress' AND e.entity_id = ANY($1::uuid[])
+)
+SELECT a.ingress_id::uuid AS ingress_id, a.ingress_gateway_id::uuid AS ingress_gateway_id, true::boolean AS added
+FROM (SELECT ingress_id, ingress_gateway_id FROM wanted EXCEPT SELECT ingress_id, ingress_gateway_id FROM held) AS a
+UNION ALL
+SELECT r.ingress_id::uuid, r.ingress_gateway_id::uuid, false::boolean
+FROM (SELECT ingress_id, ingress_gateway_id FROM held EXCEPT SELECT ingress_id, ingress_gateway_id FROM wanted) AS r
+`
+
+type ListClaimGatewayChangesRow struct {
+	IngressID        uuid.UUID
+	IngressGatewayID uuid.UUID
+	Added            bool
+}
+
+// The ingress gateway scopes to add to (added) and to take from the ingresses of ingress_ids. An
+// ingress is in the scope of each kubernetes ingress gateway, in the cluster of the resource group
+// of its target, of a group a frontend of it uses: the current one, of a releasing frontend too,
+// and the previous one while the frontend has a url. SearchIngressesOfGateway reads by the same
+// rule.
+func (q *Queries) ListClaimGatewayChanges(ctx context.Context, db DBTX, ingressIds []uuid.UUID) ([]ListClaimGatewayChangesRow, error) {
+	rows, err := db.Query(ctx, listClaimGatewayChanges, ingressIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimGatewayChangesRow{}
+	for rows.Next() {
+		var i ListClaimGatewayChangesRow
+		if err := rows.Scan(&i.IngressID, &i.IngressGatewayID, &i.Added); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -944,7 +1046,7 @@ func (q *Queries) MarkClaimIngressesPurged(ctx context.Context, db DBTX, ids []u
 	return items, nil
 }
 
-const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
+const moveClaimFrontend = `-- name: MoveClaimFrontend :one
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
     subdomain = $2::text,
@@ -966,6 +1068,7 @@ SET ingress_gateway_group_id = $1::uuid,
     changed_at = now(),
     updated_at = now()
 WHERE id = $4::uuid
+RETURNING ingress_id::uuid AS ingress_id
 `
 
 type MoveClaimFrontendParams struct {
@@ -978,14 +1081,16 @@ type MoveClaimFrontendParams struct {
 // The previous address is the first one: it is set when there is none, kept by a later move and
 // cleared by a move back to it. The url stays, open until the worker writes the new one. Every
 // expression reads the row before the update.
-func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) error {
-	_, err := db.Exec(ctx, moveClaimFrontend,
+func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, moveClaimFrontend,
 		arg.IngressGatewayGroupID,
 		arg.Subdomain,
 		arg.Port,
 		arg.ID,
 	)
-	return err
+	var ingress_id uuid.UUID
+	err := row.Scan(&ingress_id)
+	return ingress_id, err
 }
 
 const nextFreePort = `-- name: NextFreePort :one

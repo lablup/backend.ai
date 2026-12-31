@@ -30,7 +30,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
 | `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup`, except the first record of Create until Create moves to `standard` | review |
 | A read writes no audit row and no write position. The exception is an export (`pipeline.ReadStream`): after its last flush it writes one audit entry and records the write position of that write | the read step list of `pipeline`, tests |
-| An ingress gateway write locks the ingress gateway group, then the execution environment, then the ingress gateway, then its frontends (`store/api/ingressgateway`). A purge locks the group `FOR NO KEY UPDATE`, which a write of a new frontend (the group `FOR SHARE` first) waits for | tests |
+| A gateway create locks the execution environment, then the group, then frontends; an update the group (shared) first. A create and a purge lock the group `FOR NO KEY UPDATE`, which a new frontend (the group `FOR SHARE`) waits for | tests |
 
 ## Worker store
 
@@ -86,6 +86,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `ingressclaim` creates an ingress with its backend and writes its graph node through `row` (`row.Graph`). The retention of sessions calls `DeleteIngresses` before it removes the node of a session. The purge of a deployment that still has an ingress is a conflict | tests |
 | `ingressclaim` locks the ingress gateway group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
+| A change of frontends or previous addresses goes through `ingressclaim`, which syncs the ingress gateway scopes under the lock of the target or the backend. `ClosePrevious` takes no group lock: a registration pends the frontends before it reads them | tests |
 | `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | review |
 | `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`), and deletes the backends last: the session lock orders it with `Create` | tests |
 | A writer of an external object of a frontend registers it in `runtime_objects` with the target `ingress_frontend` and the frontend id, under the row lock of the session | review |

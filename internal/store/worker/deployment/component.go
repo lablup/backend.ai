@@ -192,8 +192,9 @@ func (c *ComponentDeployments) frontends(ctx context.Context, tx pgx.Tx, spec de
 
 // createFrontends makes the ingress frontends of the deployment.
 func (w *componentDeployment) createFrontends(ctx context.Context, tx pgx.Tx) error {
+	made := &ingressclaim.NewIngresses{}
 	for _, f := range w.frontends {
-		in := ingressclaim.Input{Target: w.id.Runtime(), Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP}
+		in := ingressclaim.Input{Target: w.id.Runtime(), Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP, Made: made}
 		if p := f.TargetPort; p != nil {
 			port := int(*p)
 			in.TargetPort = &port

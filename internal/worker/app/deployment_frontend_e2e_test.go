@@ -14,6 +14,7 @@ import (
 func (h *harness) frontend(dep uuid.UUID) uuid.UUID {
 	ingress := h.scan(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id)
 		INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) SELECT entity_type, entity_id, id FROM i RETURNING ingress_id`, dep)
+	h.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress', $1)`, ingress)
 	return h.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
 		VALUES ($1, gen_random_uuid(), $2, 443) RETURNING id`, ingress, "a"+tail())
 }

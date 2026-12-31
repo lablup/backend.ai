@@ -194,6 +194,51 @@ func (q *Queries) IngressGatewayHasFrontends(ctx context.Context, db DBTX, arg I
 	return exists, err
 }
 
+const listIngressesOfNewIngressGateway = `-- name: ListIngressesOfNewIngressGateway :many
+SELECT DISTINCT f.ingress_id::uuid AS id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE (f.ingress_gateway_group_id = $1
+        OR (f.previous_ingress_gateway_group_id = $1::uuid AND f.url IS NOT NULL))
+  AND (EXISTS (
+          SELECT 1 FROM sessions s
+          JOIN resource_groups g ON g.id = s.resource_group_id
+          WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = $2::uuid)
+    OR EXISTS (
+          SELECT 1 FROM deployments d
+          JOIN resource_groups g ON g.id = d.resource_group_id
+          WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = $2::uuid))
+`
+
+type ListIngressesOfNewIngressGatewayParams struct {
+	IngressGatewayGroupID  ingressgatewaygroup.IngressGatewayGroupID
+	ExecutionEnvironmentID uuid.UUID
+}
+
+// The ingresses an ingress gateway of the group in the execution environment takes into its scope,
+// by the rule of ingressclaim (ListClaimGatewayChanges): a frontend of the group, a releasing one
+// included, or a previous address of it while the frontend has a url, on a target whose resource
+// group is of the execution environment.
+func (q *Queries) ListIngressesOfNewIngressGateway(ctx context.Context, db DBTX, arg ListIngressesOfNewIngressGatewayParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listIngressesOfNewIngressGateway, arg.IngressGatewayGroupID, arg.ExecutionEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockIngressGateway = `-- name: LockIngressGateway :one
 SELECT id, ingress_gateway_group_id, execution_environment_id, kind, settings, gateway_namespace, gateway_name, created_at, updated_at
 FROM ingress_gateways
@@ -238,17 +283,18 @@ func (q *Queries) LockIngressGatewayCluster(ctx context.Context, db DBTX, id ent
 	return i, err
 }
 
-const lockIngressGatewayGroupOfPurge = `-- name: LockIngressGatewayGroupOfPurge :exec
+const lockIngressGatewayGroupAgainstClaims = `-- name: LockIngressGatewayGroupAgainstClaims :exec
 SELECT id
 FROM ingress_gateway_groups
 WHERE id = $1
 FOR NO KEY UPDATE
 `
 
-// It also blocks a claim of an address in the group, which locks the group FOR SHARE, so no
-// ingress frontend is added between the check and the delete.
-func (q *Queries) LockIngressGatewayGroupOfPurge(ctx context.Context, db DBTX, id ingressgatewaygroup.IngressGatewayGroupID) error {
-	_, err := db.Exec(ctx, lockIngressGatewayGroupOfPurge, id)
+// The lock of a create and of a purge. It also blocks a claim of an address in the group, which
+// locks the group FOR SHARE: no ingress frontend is added between the check of a purge and its
+// delete, and a create adds to its scope every ingress that uses the group.
+func (q *Queries) LockIngressGatewayGroupAgainstClaims(ctx context.Context, db DBTX, id ingressgatewaygroup.IngressGatewayGroupID) error {
+	_, err := db.Exec(ctx, lockIngressGatewayGroupAgainstClaims, id)
 	return err
 }
 
@@ -260,9 +306,10 @@ WHERE id = $1
 FOR SHARE
 `
 
-// The lock order of the ingress gateway writes is the ingress gateway group, then the execution environment, then
-// the ingress gateway, then the ingress frontends.
-// The lock of a create and of an update. It blocks an update and a purge of the ingress gateway group.
+// A create locks the execution environment, then the ingress gateway group, then the ingress frontends. An update
+// locks the group, the environment, the ingress gateway, then the frontends; its group lock is shared, so no claim
+// waits for it.
+// The lock of an update. It blocks an update and a purge of the ingress gateway group.
 func (q *Queries) LockIngressGatewayGroupOfWrite(ctx context.Context, db DBTX, id ingressgatewaygroup.IngressGatewayGroupID) error {
 	_, err := db.Exec(ctx, lockIngressGatewayGroupOfWrite, id)
 	return err

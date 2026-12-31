@@ -163,8 +163,10 @@ func (a *addressed) publish(purpose, domain string) (uuid.UUID, uuid.UUID) {
 }
 
 func (a *addressed) ingressGateway(group uuid.UUID) uuid.UUID {
-	return a.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+	id := a.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ($1, $2, 'kubernetes', 'bai', $3) RETURNING id`, group, a.cluster, "gw"+tail())
+	a.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress_gateway', $1)`, id)
+	return id
 }
 
 func (a *addressed) extAuthz(ingressGateway uuid.UUID, state string) {
