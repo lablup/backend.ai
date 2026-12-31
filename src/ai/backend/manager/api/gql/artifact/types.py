@@ -128,7 +128,6 @@ from ai.backend.manager.data.artifact.types import (
     ArtifactStatus,
     ArtifactType,
 )
-from ai.backend.manager.errors.artifact_registry import ArtifactRegistryNotFoundError
 from ai.backend.manager.models.artifact_revision.conditions import ArtifactRevisionConditions
 
 
@@ -136,20 +135,19 @@ async def get_registry_url(
     data_loaders: DataLoaders,
     registry_id: uuid.UUID,
     registry_type: ArtifactRegistryType,
-) -> str:
-    """Get the URL for a registry based on its type."""
+) -> str | None:
+    """Get the URL for a registry based on its type.
+
+    None when this site does not have the registry, such as the source registry of a remote
+    Reservoir or a deleted one.
+    """
     match registry_type:
         case ArtifactRegistryType.HUGGINGFACE:
             hf_registry = await data_loaders.huggingface_registry_loader.load(registry_id)
-            if hf_registry is None:
-                raise ArtifactRegistryNotFoundError(f"HuggingFace registry {registry_id} not found")
-            return hf_registry.url
+            return hf_registry.url if hf_registry is not None else None
         case ArtifactRegistryType.RESERVOIR:
             reservoir_registry = await data_loaders.reservoir_registry_loader.load(registry_id)
-            if reservoir_registry is None:
-                raise ArtifactRegistryNotFoundError(f"Reservoir registry {registry_id} not found")
-            return reservoir_registry.endpoint
-    raise ArtifactRegistryNotFoundError(f"Unknown registry type: {registry_type}")
+            return reservoir_registry.endpoint if reservoir_registry is not None else None
 
 
 @gql_pydantic_type(
@@ -783,7 +781,9 @@ class ArtifactRevision(PydanticNodeMixin[ArtifactRevisionNode]):
         return Artifact.from_pydantic(to_artifact_gql_node(artifact_node, registry_url, source_url))
 
 
-def to_artifact_gql_node(node: ArtifactNode, registry_url: str, source_url: str) -> ArtifactGQLNode:
+def to_artifact_gql_node(
+    node: ArtifactNode, registry_url: str | None, source_url: str | None
+) -> ArtifactGQLNode:
     """Build an ArtifactGQLNode DTO from an ArtifactNode and resolved registry URLs."""
     return ArtifactGQLNode(
         id=node.id,
