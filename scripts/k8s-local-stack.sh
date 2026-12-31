@@ -8,24 +8,30 @@
 # Subcommands:
 #   up           bring everything up and print the API address and the token of the user
 #   down         stop the processes, remove the container and its volume, the kernel image, the
-#                entrypoint image, the Storage Proxy and the cluster, and delete the state directory
+#                Jupyter image, the entrypoint image, the Storage Proxy and the cluster, and delete
+#                the state directory
 #   status       print what runs
 #   env          print the API address and the user token as shell variables
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
 #                sessions, a deployment of two
-#                replicas (scaled to one and terminated) and the public addresses of sessions, with
-#                curl and the token; exit non-zero on a failure
+#                replicas (scaled to one and terminated), the public addresses of sessions and the
+#                apps Jupyter and ttyd started through the API, with curl and the token; exit
+#                non-zero on a failure
 #   smoke-address  run the public addresses of sessions alone
+#   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
+#                input gets its response; takes about 6 minutes and is not part of smoke
 #   logs <name>  print a log: manager, worker
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
 #   1. k8s-local.sh up and proxy-up, and the service account token of the cluster
 #   2. the kernel image (busybox; its command runs `httpd` on the ports 8000 and 8001, then
-#      `sleep infinity`) and the entrypoint image (build-entrypoint-image.sh) loaded into the
-#      cluster. A kernel Pod runs the kernel entrypoint of the latter (BEP-1090)
+#      `sleep infinity`), the Jupyter image (python slim and jupyterlab, with the labels and the
+#      service definition of the app `jupyter`) and the entrypoint image
+#      (build-entrypoint-image.sh) loaded into the cluster. A kernel Pod runs the kernel
+#      entrypoint of the last one (BEP-1090)
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
@@ -35,7 +41,8 @@
 #      credential and the execution environment of the cluster, the resource groups default and
 #      kernel-b (the nodes of one node label value each), the project, the user admin@example.com (a
 #      superadmin), the container registry and its global namespace; by SQL
-#      the storage volume and the image row of the kernel image (no API registers them)
+#      the storage volume and the image rows of the kernel and the Jupyter image (no API registers
+#      them)
 #   8. the worker, and `manager token issue` for admin@example.com
 # A plain user cannot create a session: the image row made by SQL has no node in the permission
 # graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
@@ -88,6 +95,12 @@ kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 db_name=bai-local-db-$cluster
 kernel_image=bai-local-kernel-$cluster:1
 entrypoint_image=bai-local-entrypoint-$cluster:1
+jupyter_image=bai-local-jupyter-$cluster:1
+# python:3.13-slim, the index of its architectures.
+jupyter_base=python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+jupyterlab_version=4.7.0
+# The port of the app `jupyter` of the Jupyter image.
+jupyter_port=8888
 namespace=bai-kernel
 # The driver and the DeviceClass of the fake GPU of k8s-local.sh. The execution environment names
 # them; it is not the default GPU driver of the runtime.
@@ -101,6 +114,10 @@ app_ports=(8000 8001)
 main_hostname=main1
 # The domain of the public ingress gateway groups of the smoke, resolved by curl --connect-to.
 wildcard_base=pub.bai-local.test
+# The resources of a session of the Jupyter image: the server does not start in the 30 seconds of an
+# app start with those of the other sessions.
+jupyter_cpu=1
+jupyter_mem=536870912
 setup_email=setup@example.com
 user_email=admin@example.com
 api=http://127.0.0.1:$manager_port/api/v2
@@ -116,7 +133,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|logs <manager|worker>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-terminal|logs <manager|worker>" >&2
 	exit 2
 }
 
@@ -265,6 +282,41 @@ EOF
 	kind load docker-image "$kernel_image" --name "$cluster" >/dev/null
 }
 
+# build_jupyter_image builds the Jupyter image and loads it into the cluster. Its labels declare the
+# app `jupyter`, and its service definition starts JupyterLab on the port with no token and no
+# password: the address of the smoke is public.
+build_jupyter_image() {
+	docker build -q -t "$jupyter_image" --build-arg "BASE=$jupyter_base" --build-arg "VERSION=$jupyterlab_version" \
+		--build-arg "PORT=$jupyter_port" - >/dev/null <<'EOF'
+ARG BASE
+FROM ${BASE}
+ARG VERSION
+ARG PORT
+RUN pip install --no-cache-dir "jupyterlab==${VERSION}"
+LABEL ai.backend.service-ports="jupyter:http:${PORT}" ai.backend.runtime-path="/usr/local/bin/python"
+COPY <<'JSON' /etc/backend.ai/service-defs/jupyter.json
+{
+  "prestart": [
+    {
+      "action": "write_tempfile",
+      "args": {
+        "body": [
+          "c.ServerApp.ip = '0.0.0.0'\n",
+          "c.ServerApp.port = {ports[0]}\n",
+          "c.IdentityProvider.token = ''\n"
+        ]
+      },
+      "ref": "jupyter_cfg"
+    }
+  ],
+  "command": ["{runtime_path}", "-m", "jupyterlab", "--no-browser", "--config", "{jupyter_cfg}"]
+}
+JSON
+CMD ["sleep", "infinity"]
+EOF
+	kind load docker-image "$jupyter_image" --name "$cluster" >/dev/null
+}
+
 # build_entrypoint_image builds the entrypoint image for the architecture of the nodes and loads it
 # into the cluster.
 build_entrypoint_image() {
@@ -347,9 +399,26 @@ shared_data_gid() {
 	fi
 }
 
+# register_image makes the row of a docker image of the cluster and prints its id. The labels and the
+# CMD of the image are saved, so that a session gets the apps of the labels and a kernel runs the
+# command when the create asks for it (runs_image_command). No ENTRYPOINT is saved: the images have
+# none. Args: image, namespace id, architecture.
+register_image() {
+	local image=$1 namespace_id=$2 arch=$3 labels cmd
+	labels=$(docker image inspect --format '{{json .Config.Labels}}' "$image")
+	cmd=$(docker image inspect --format '{{json .Config.Cmd}}' "$image")
+	sql -v labels="$labels" -v cmd="$cmd" <<EOF
+INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
+VALUES ('$image', '$image', 'x', 'bai-local', '$namespace_id', '$arch', repeat('a', 72), 1, 'COMPUTE',
+	COALESCE(NULLIF(:'labels', 'null'), '{}')::json,
+	'{}', ARRAY(SELECT jsonb_array_elements_text(:'cmd'::jsonb)))
+RETURNING id;
+EOF
+}
+
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_cmd data_gid
+	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_id jupyter_image_id data_gid
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
@@ -395,20 +464,15 @@ configure() {
 	# node in the permission graph, so a plain user still gets image_create_forbidden.
 	registry=$(call_api "$token" POST /container-registries 201 '{"registry_name":"bai-local","url":"http://localhost","type":"local"}' | id_of)
 	namespace_id=$(call_api "$token" POST /container-registry-namespaces 201 "$(jq -n --arg r "$registry" '{registry_id: $r, namespace: "", is_global: true}')" | id_of)
-	# The ENTRYPOINT (none) and the CMD of the image are saved, so that a kernel runs the command
-	# when the create asks for it (runs_image_command).
-	image_cmd=$(docker image inspect --format '{{json .Config.Cmd}}' "$kernel_image")
-	sql -v image_cmd="$image_cmd" <<EOF
-INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
-VALUES ('$kernel_image', '$kernel_image', 'x', 'bai-local', '$namespace_id', '$arch', repeat('a', 72), 1, 'COMPUTE', '{}',
-	'{}', ARRAY(SELECT jsonb_array_elements_text(:'image_cmd'::jsonb)));
-EOF
+	image_id=$(register_image "$kernel_image" "$namespace_id" "$arch")
+	jupyter_image_id=$(register_image "$jupyter_image" "$namespace_id" "$arch")
 	{
 		printf 'BAI_LOCAL_PROJECT_ID=%s\n' "$project"
 		printf 'BAI_LOCAL_USER_ID=%s\n' "$user"
 		printf 'BAI_LOCAL_RESOURCE_GROUP_ID=%s\n' "$group"
 		printf 'BAI_LOCAL_RESOURCE_GROUP_B_ID=%s\n' "$group_b"
-		printf 'BAI_LOCAL_IMAGE_ID=%s\n' "$(sql -c "SELECT id FROM images WHERE name = '$kernel_image'")"
+		printf 'BAI_LOCAL_IMAGE_ID=%s\n' "$image_id"
+		printf 'BAI_LOCAL_JUPYTER_IMAGE_ID=%s\n' "$jupyter_image_id"
 	} >"$stack_dir/ids.env"
 }
 
@@ -477,6 +541,7 @@ up() {
 	# it valid for the days the stack runs.
 	(umask 077 && BAI_K8S_TOKEN_TTL=${BAI_K8S_TOKEN_TTL:-720h} "$k8s_local" env >"$stack_dir/k8s.env")
 	build_kernel_image
+	build_jupyter_image
 	build_entrypoint_image
 	start_db
 	build_binaries
@@ -515,6 +580,9 @@ down() {
 	fi
 	if docker image inspect "$kernel_image" >/dev/null 2>&1; then
 		docker rmi "$kernel_image" >/dev/null
+	fi
+	if docker image inspect "$jupyter_image" >/dev/null 2>&1; then
+		docker rmi "$jupyter_image" >/dev/null
 	fi
 	if docker image inspect "$entrypoint_image" >/dev/null 2>&1; then
 		docker rmi "$entrypoint_image" >/dev/null
@@ -622,6 +690,8 @@ smoke_isolation_off=
 # The id the last isolation_session or isolation_network made. They set it instead of printing it:
 # a command substitution would drop what they add to the lists above.
 created_id=
+# The name of the address of the app the last start_app started.
+app_subdomain=
 
 # The ingress gateway and group of a smoke run that are not purged yet, and the suffix of the Gateway
 # and Secret of the run that are not deleted yet.
@@ -825,6 +895,7 @@ smoke() {
 	smoke_cluster "groups-$sfx" groups
 	smoke_deployment "deploy-$sfx"
 	smoke_session_address "$sfx"
+	smoke_apps "apps-$sfx"
 	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
 }
 
@@ -1425,11 +1496,11 @@ stop_forward() {
 	forward_pid=
 }
 
-# address_status asks the address of the subdomain ($1) through the Gateway, keeps the body in
-# $stack_dir/address.body and prints the status (000 with no answer).
+# address_status asks the path ($2, / when left out) of the address of the subdomain ($1) through the
+# Gateway, keeps the body in $stack_dir/address.body and prints the status (000 with no answer).
 address_status() {
 	curl -sS --connect-timeout 5 --max-time 10 --cacert "$stack_dir/gateway.crt" --connect-to "::127.0.0.1:$gateway_port" \
-		-o "$stack_dir/address.body" -w '%{http_code}' "https://$1.$wildcard_domain/" 2>/dev/null || true
+		-o "$stack_dir/address.body" -w '%{http_code}' "https://$1.$wildcard_domain${2:-/}" 2>/dev/null || true
 }
 
 # address_is succeeds when the address of the subdomain ($1) answers the status ($2) and, with a
@@ -1528,17 +1599,15 @@ wait_address_end() {
 	wait_address "$sub_b" 404
 }
 
-# smoke_session_address checks the public addresses of sessions on a public ingress gateway group and
-# a Gateway with a self-signed certificate: the addresses answer, answer 503 while the session is
-# stopped, one is released alone, the end of the session deletes the routes and the Service and frees
-# the names, and the same after a forced end with the worker killed and started again.
-smoke_session_address() {
-	local sfx=$1 envoy domain environment group gateway name sub_a sub_b session route_a route_b from svc kernels
+# open_public_gateway makes a Gateway with a self-signed certificate, forwards the gateway port to
+# it, and makes a public ingress gateway group of its domain that the domain and the project of the
+# stack may use. It sets wildcard_domain and smoke_gateway_group. Args: the suffix of the run.
+open_public_gateway() {
+	local sfx=$1 envoy domain environment group gateway svc
 	local object=bai-smoke-$1 secret=bai-smoke-tls-$1
 	# Every name holds the suffix, so what a failed run left does not stop the next one.
 	wildcard_domain=$sfx.$wildcard_base
 	smoke_gateway_objects=$sfx
-	echo "session addresses:"
 	(umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$wildcard_domain" \
 		-addext "subjectAltName=DNS:*.$wildcard_domain" -keyout "$stack_dir/gateway.key" -out "$stack_dir/gateway.crt" 2>/dev/null) ||
 		smoke_fail "make the certificate of the Gateway"
@@ -1575,6 +1644,28 @@ EOF
 		smoke_fail "allow the group for the domain"
 	call_api "$token" POST /project-ingress-gateway-groups/link 200 "$(jq -n --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$group" '{project_id: $p, ingress_gateway_group_id: $g}')" >/dev/null ||
 		smoke_fail "allow the group for the project"
+}
+
+# close_public_gateway purges the gateway and group of open_public_gateway, stops the forward and
+# deletes the Gateway and its Secret. The frontends of the ended sessions must be released before.
+close_public_gateway() {
+	call_api "$token" POST "/ingress-gateways/$smoke_gateway/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway"
+	smoke_gateway=
+	call_api "$token" POST "/ingress-gateway-groups/$smoke_gateway_group/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway group"
+	smoke_gateway_group=
+	stop_forward
+	delete_gateway_objects || smoke_fail "delete the Gateway and its Secret"
+}
+
+# smoke_session_address checks the public addresses of sessions on a public ingress gateway group and
+# a Gateway with a self-signed certificate: the addresses answer, answer 503 while the session is
+# stopped, one is released alone, the end of the session deletes the routes and the Service and frees
+# the names, and the same after a forced end with the worker killed and started again.
+smoke_session_address() {
+	local sfx=$1 group name sub_a sub_b session route_a route_b from kernels
+	echo "session addresses:"
+	open_public_gateway "$sfx"
+	group=$smoke_gateway_group
 
 	name=addr-$sfx
 	sub_a=a-$sfx
@@ -1650,13 +1741,124 @@ EOF
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the last session"
 	wait_address_end "$session" "$from" "$sub_a" "$sub_b" "$route_a" "$route_b"
 
-	call_api "$token" POST "/ingress-gateways/$gateway/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway"
-	smoke_gateway=
-	call_api "$token" POST "/ingress-gateway-groups/$group/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway group"
-	smoke_gateway_group=
-	stop_forward
-	delete_gateway_objects || smoke_fail "delete the Gateway and its Secret"
+	close_public_gateway
 	echo "session addresses: ok"
+}
+
+# --- smoke: the apps of a session ---
+
+# app_session creates a session of the Jupyter image whose apps jupyter and ttyd take their address in
+# the ingress gateway group when they are started, waits for it to run and sets created_id. Args:
+# name, ingress gateway group.
+app_session() {
+	local name=$1 group=$2 body id
+	body=$(session_body "$name" "" | jq --arg i "$BAI_LOCAL_JUPYTER_IMAGE_ID" --arg g "$group" \
+		--arg c "$jupyter_cpu" --arg m "$jupyter_mem" \
+		'.image_id = $i
+		 | .resources = [{slot_name: "cpu", quantity: $c}, {slot_name: "mem", quantity: $m}]
+		 | .ingress_frontends = [{app_name: "jupyter", ingress_gateway_group_id: $g},
+		                         {app_name: "ttyd", ingress_gateway_group_id: $g}]')
+	id=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the session $name"
+	smoke_sessions="$smoke_sessions $id"
+	poll_until "the session $name to be running" 120 state_is "/sessions/$id" running
+	created_id=$id
+}
+
+# app_request_done succeeds when the request ($2) of an app of the session ($1) succeeded or failed.
+app_request_done() {
+	call_api "$token" POST "/sessions/$1/apps/requests/search" 200 '{}' |
+		jq -e --arg r "$2" '.items[] | select(.id == $r) | .status == "succeeded" or .status == "failed"'
+}
+
+# app_frontend prints the field ($3) of the applied ingress frontend of the app ($2) of the session
+# ($1), and fails without one.
+app_frontend() {
+	call_api "$token" POST "/sessions/$1/ingress-frontends/search" 200 '{}' |
+		jq -er --arg a "$2" --arg f "$3" '.items[] | select(.app_name == $a and .state == "applied") | .[$f]'
+}
+
+# start_app starts the app ($2) of the session ($1) through the API, which makes its ingress, and
+# sets app_subdomain to the name of its address.
+start_app() {
+	local session=$1 app=$2 request from=$SECONDS
+	call_api "$token" POST "/sessions/$session/ingress-frontends/search" 200 '{}' |
+		jq -e --arg a "$app" 'all(.items[]; .app_name != $a)' >/dev/null || smoke_fail "the app $app has an address before its start"
+	request=$(call_api "$token" POST "/sessions/$session/apps/start" 202 "$(jq -n --arg n "$app" '{name: $n}')" | id_of) ||
+		smoke_fail "request the start of $app"
+	poll_until "the start of $app to end" 90 app_request_done "$session" "$request"
+	call_api "$token" POST "/sessions/$session/apps/requests/search" 200 '{}' |
+		jq -e --arg r "$request" '.items[] | select(.id == $r) | .status == "succeeded"' >/dev/null ||
+		smoke_fail "the start of $app failed: $(jq -r --arg r "$request" '.items[] | select(.id == $r) | .error_message // ""' "$stack_dir/last.json")"
+	poll_until "the address of $app to be applied" 60 app_frontend "$session" "$app" subdomain
+	app_subdomain=$(app_frontend "$session" "$app" subdomain)
+	echo "  $app started and its address applied after $((SECONDS - from))s: https://$app_subdomain.$wildcard_domain/"
+}
+
+# app_answers succeeds when the path ($2) of the address of the subdomain ($1) answers 200 with a body
+# the jq filter ($3) accepts.
+app_answers() {
+	[ "$(address_status "$1" "$2")" = 200 ] && jq -e "$3" "$stack_dir/address.body"
+}
+
+# frontends_released succeeds when the session ($1) has no ingress frontend left.
+frontends_released() {
+	call_api "$token" POST "/sessions/$1/ingress-frontends/search" 200 '{}' | jq -e '.items | length == 0'
+}
+
+# end_app_session terminates the session ($1) of app_session and waits until its addresses are
+# released, about a minute after its end.
+end_app_session() {
+	local session=$1
+	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
+	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
+	poll_until "the addresses of the session to be released" 150 frontends_released "$session"
+}
+
+# smoke_apps starts Jupyter and the terminal of a session of the Jupyter image and reaches both at
+# their addresses.
+smoke_apps() {
+	local sfx=$1 session
+	echo "apps of a session:"
+	open_public_gateway "$sfx"
+	app_session "apps-$sfx" "$smoke_gateway_group"
+	session=$created_id
+
+	start_app "$session" jupyter
+	# The path needs a login, so its answer also tells that no token is asked.
+	poll_until "Jupyter to answer at its address" 60 app_answers "$app_subdomain" /api/status 'has("started")'
+	echo "  GET /api/status -> 200 $(jq -c '{started, kernels}' "$stack_dir/address.body")"
+	[ "$(address_status "$app_subdomain" /api)" = 200 ] || smoke_fail "GET /api of Jupyter did not answer 200"
+	echo "  GET /api -> 200 $(jq -c . "$stack_dir/address.body")"
+
+	start_app "$session" ttyd
+	poll_until "ttyd to answer at its address" 60 app_answers "$app_subdomain" /token 'has("token")'
+	[ "$(address_status "$app_subdomain")" = 200 ] || smoke_fail "GET / of ttyd did not answer 200"
+	grep -q ttyd "$stack_dir/address.body" || smoke_fail "the page at the address of ttyd is not of ttyd"
+	echo "  GET / of ttyd -> 200, the page of ttyd"
+
+	end_app_session "$session"
+	close_public_gateway
+	echo "apps of a session: ok"
+}
+
+# smoke_terminal starts the terminal of a session and keeps its websocket with no input (tools/ttydidle).
+smoke_terminal() {
+	local sfx session
+	smoke_setup
+	require go
+	sfx=$(date +%s)-$RANDOM
+	echo "terminal with no input:"
+	open_public_gateway "$sfx"
+	app_session "terminal-$sfx" "$smoke_gateway_group"
+	session=$created_id
+	start_app "$session" ttyd
+	poll_until "ttyd to answer at its address" 60 app_answers "$app_subdomain" /token 'has("token")'
+	go -C "$repo_root" run ./tools/ttydidle -url "wss://$app_subdomain.$wildcard_domain/ws" \
+		-connect "127.0.0.1:$gateway_port" -ca "$stack_dir/gateway.crt" || smoke_fail "the terminal did not stay"
+	end_app_session "$session"
+	close_public_gateway
+	echo "terminal with no input: ok"
 }
 
 # kc_has succeeds when the get names an object.
@@ -1677,6 +1879,7 @@ env) print_env ;;
 token) new_token ;;
 smoke) smoke ;;
 smoke-address) smoke_address ;;
+smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
 	case "$2" in
