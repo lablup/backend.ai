@@ -225,45 +225,25 @@ func (q *Queries) ListFrontendRevisionPorts(ctx context.Context, db DBTX, revisi
 	return items, nil
 }
 
-const listIngressFrontendTargetsOfGroup = `-- name: ListIngressFrontendTargetsOfGroup :many
-SELECT DISTINCT b.entity_type, b.entity_id
-FROM ingress_frontends f
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
-WHERE f.ingress_gateway_group_id = $1
-`
-
-type ListIngressFrontendTargetsOfGroupRow struct {
-	EntityType string
-	EntityID   uuid.UUID
-}
-
-func (q *Queries) ListIngressFrontendTargetsOfGroup(ctx context.Context, db DBTX, ingressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID) ([]ListIngressFrontendTargetsOfGroupRow, error) {
-	rows, err := db.Query(ctx, listIngressFrontendTargetsOfGroup, ingressGatewayGroupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListIngressFrontendTargetsOfGroupRow{}
-	for rows.Next() {
-		var i ListIngressFrontendTargetsOfGroupRow
-		if err := rows.Scan(&i.EntityType, &i.EntityID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listIngressFrontendsByID = `-- name: ListIngressFrontendsByID :many
 SELECT f.id, f.ingress_id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
        b.entity_type, b.entity_id, b.app_name, b.port AS target_port,
-       f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at
+       f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at,
+       COALESCE(i.id, '00000000-0000-0000-0000-000000000000')::uuid AS gateway_id,
+       COALESCE(i.kind, '')::text AS gateway_kind,
+       COALESCE(i.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS gateway_environment_id,
+       COALESCE(pg.id, '00000000-0000-0000-0000-000000000000')::uuid AS previous_group_id,
+       COALESCE(pg.name, '')::text AS previous_group_name, COALESCE(pg.purpose, '')::text AS previous_purpose,
+       COALESCE(f.previous_subdomain, '')::text AS previous_subdomain, COALESCE(f.previous_port, 0)::integer AS previous_port
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
+LEFT JOIN deployments d ON b.entity_type = 'deployment' AND d.id = b.entity_id
+LEFT JOIN sessions s ON b.entity_type = 'session' AND s.id = b.entity_id
+LEFT JOIN resource_groups rg ON rg.id = COALESCE(d.resource_group_id, s.resource_group_id)
+LEFT JOIN ingress_gateways i ON i.ingress_gateway_group_id = f.ingress_gateway_group_id
+    AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
+LEFT JOIN ingress_gateway_groups pg ON pg.id = f.previous_ingress_gateway_group_id AND f.url IS NOT NULL
 WHERE f.id = ANY($1::uuid[])
 `
 
@@ -286,8 +266,20 @@ type ListIngressFrontendsByIDRow struct {
 	ChangedAt             pgtype.Timestamptz
 	CreatedAt             pgtype.Timestamptz
 	UpdatedAt             pgtype.Timestamptz
+	GatewayID             uuid.UUID
+	GatewayKind           string
+	GatewayEnvironmentID  uuid.UUID
+	PreviousGroupID       uuid.UUID
+	PreviousGroupName     string
+	PreviousPurpose       string
+	PreviousSubdomain     string
+	PreviousPort          int32
 }
 
+// The gateway_ columns are the ingress gateway the frontend uses, chosen as the worker does
+// (AddressTarget of store/worker/deployment); gateway_kind is empty with none. The previous_
+// columns are the previous address while it is open, that of a frontend with a url;
+// previous_group_name is empty with none.
 func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListIngressFrontendsByIDRow, error) {
 	rows, err := db.Query(ctx, listIngressFrontendsByID, ids)
 	if err != nil {
@@ -316,45 +308,18 @@ func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []u
 			&i.ChangedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GatewayID,
+			&i.GatewayKind,
+			&i.GatewayEnvironmentID,
+			&i.PreviousGroupID,
+			&i.PreviousGroupName,
+			&i.PreviousPurpose,
+			&i.PreviousSubdomain,
+			&i.PreviousPort,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listIngressFrontendsOfGroupTargets = `-- name: ListIngressFrontendsOfGroupTargets :many
-SELECT f.id
-FROM ingress_frontends f
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
-JOIN unnest($1::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
-JOIN unnest($2::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
-WHERE f.ingress_gateway_group_id = $3
-`
-
-type ListIngressFrontendsOfGroupTargetsParams struct {
-	EntityTypes           []string
-	EntityIds             []uuid.UUID
-	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
-}
-
-func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBTX, arg ListIngressFrontendsOfGroupTargetsParams) ([]ingressfrontend.FrontendID, error) {
-	rows, err := db.Query(ctx, listIngressFrontendsOfGroupTargets, arg.EntityTypes, arg.EntityIds, arg.IngressGatewayGroupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ingressfrontend.FrontendID{}
-	for rows.Next() {
-		var id ingressfrontend.FrontendID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

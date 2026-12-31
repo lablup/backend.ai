@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
@@ -245,6 +246,27 @@ func TestPorts(t *testing.T) {
 		if _, err := e.create(in); !errors.Is(err, errcode.InvalidInput) {
 			t.Fatalf("%s port outside the pool = %v, want invalid input", protocol.name, err)
 		}
+	}
+}
+
+// With WholePath a conflict names Path itself, not a field under it.
+func TestAConflictNamesTheWholePath(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	group := e.group("web")
+	name := "taken"
+	in := e.input(group)
+	in.Subdomain = &name
+	if _, err := e.create(in); err != nil {
+		t.Fatal(err)
+	}
+	const preset = "initial_revision.revision_preset_id"
+	again := e.input(group)
+	again.Subdomain, again.Path, again.WholePath = &name, preset, true
+	_, err := e.create(again)
+	var fields entityext.FieldErrors
+	if !errors.Is(err, errcode.Conflict) || !errors.As(err, &fields) || fields[0].Path != preset {
+		t.Fatalf("fields = %+v, %v", fields, err)
 	}
 }
 

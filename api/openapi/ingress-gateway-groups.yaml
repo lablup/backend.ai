@@ -722,7 +722,7 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "The group is a default one, or an ingress frontend or an ingress gateway of it remains."
+          description: "The group is a default one, an ingress frontend or an ingress gateway of it remains, or a deployment revision preset lists it."
       summary: "Delete an ingress gateway group for good, with its relations to domains and projects."
       tags:
       - ingress-gateway-groups

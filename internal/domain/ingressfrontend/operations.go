@@ -66,12 +66,9 @@ func PurgeIngressOperation() rbac.SingleOp {
 	}}
 }
 
-// The operations of the reads of the frontends. A frontend is a field of the session or the
-// deployment of its backend, so the READ of that target decides.
+// The operations of the reads of the frontends. A frontend is read with the READ of its ingress.
 
-// GetOperation is the get of one frontend by id. The type of the target is not known before the
-// row is read, so the operation names the field type; the gate decides the READ of the target
-// whatever its type is.
+// GetOperation is the get of one frontend by id: the READ of its ingress.
 func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
 		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionRead,
@@ -80,16 +77,16 @@ func GetOperation() rbac.SingleOp {
 }
 
 // SearchOfTargetOperation is the search of the frontends of one session or deployment of the
-// type target.
-func SearchOfTargetOperation(target entity.Type) rbac.SingleOp {
-	return rbac.SingleOp{Operation: rbac.Operation{
+// type target: the READ of the target, then of each ingress.
+func SearchOfTargetOperation(target entity.Type) rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
 		EntityType: target, Permission: rbac.PermissionRead,
 		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
 	}}
 }
 
-// SearchOfGroupOperation is the search of the frontends of one ingress gateway group: the READ of the
-// group, then of each target.
+// SearchOfGroupOperation is the search of the frontends of one ingress gateway group: the READ of
+// the group, then of each ingress.
 func SearchOfGroupOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: rbac.Operation{
 		EntityType: ingressgatewaygroup.Kind{}.Type(), Permission: rbac.PermissionRead,
@@ -98,7 +95,7 @@ func SearchOfGroupOperation() rbac.BulkOp {
 }
 
 // SearchOfProjectOperation is the search of the frontends of the sessions and deployments of one
-// project: the READ of the project, then of each target.
+// project: the READ of the project, then of each ingress.
 func SearchOfProjectOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: rbac.Operation{
 		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,

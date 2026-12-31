@@ -360,7 +360,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """

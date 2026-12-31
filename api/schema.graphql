@@ -938,7 +938,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -7170,7 +7169,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -7784,7 +7783,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -10782,7 +10781,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -13638,7 +13636,7 @@ input IngressFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 """
 type IngressFrontend {
   """
@@ -13717,6 +13715,14 @@ type IngressFrontend {
   Time the ingress frontend was last updated.
   """
   updatedAt: DateTime!
+  """
+  The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+  """
+  ingressGateway: IngressFrontendIngressGateway
+  """
+  The previous address that is still open. null when none is.
+  """
+  previousAddress: IngressFrontendPreviousAddress
 }
 
 """
@@ -13737,6 +13743,24 @@ input IngressFrontendFilter {
   Purpose of the ingress gateway group.
   """
   ingressGatewayGroupPurpose: IngressGatewayGroupPurposeEnumFilter = null
+}
+
+"""
+Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+"""
+type IngressFrontendIngressGateway {
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
 }
 
 """
@@ -13761,6 +13785,32 @@ type IngressFrontendPage {
   Number of ingress frontends that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+"""
+type IngressFrontendPreviousAddress {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the ingress gateway group.
+  """
+  ingressGatewayGroupName: String!
+  """
+  How the requests of the apps of the ingress gateway group are admitted.
+  """
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
+  """
+  Name of the address under the domain of the ingress gateway group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
 }
 
 """
@@ -20909,9 +20959,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with. T
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. `null` is `false` at creation.
+  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -20935,9 +20985,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -20954,6 +21004,34 @@ input PresetDeploymentDefaultsInput {
   Settings of the strategy, validated against the strategy. At most 8192 bytes.
   """
   strategySettings: JSON = null
+}
+
+"""
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -32378,13 +32456,13 @@ input UpdateNotificationRuleInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. `null` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more.
   """
@@ -34923,7 +35001,7 @@ extend type Agent {
 
 extend type Deployment {
   """
-  Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -34972,7 +35050,7 @@ extend type IngressGateway {
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -35880,7 +35958,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """
@@ -37158,7 +37236,7 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -37765,7 +37843,7 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission on its ingress.
   """
   ingressFrontend(id: UUID!): IngressFrontend
 }
@@ -38717,7 +38795,7 @@ extend type Query {
 
 extend type Session {
   """
-  Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }

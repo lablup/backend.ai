@@ -300,7 +300,7 @@ func page(res query.Result[ingressfrontend.FrontendInfo]) gen.IngressFrontendPag
 }
 
 func response(v ingressfrontend.FrontendInfo) gen.IngressFrontend {
-	return gen.IngressFrontend{
+	out := gen.IngressFrontend{
 		Id:                         v.ID.UUID(),
 		IngressId:                  v.IngressID.UUID(),
 		EntityType:                 string(v.Target.Type),
@@ -320,4 +320,14 @@ func response(v ingressfrontend.FrontendInfo) gen.IngressFrontend {
 		CreatedAt:                  v.CreatedAt,
 		UpdatedAt:                  v.UpdatedAt,
 	}
+	if g := v.Gateway; g != nil {
+		out.IngressGateway = &gen.IngressFrontendIngressGateway{Id: g.ID.UUID(), Kind: g.Kind, ExecutionEnvironmentId: g.EnvironmentID.UUID()}
+	}
+	if p := v.Previous; p != nil {
+		out.PreviousAddress = &gen.IngressFrontendPreviousAddress{
+			IngressGatewayGroupId: p.IngressGatewayGroupID.UUID(), IngressGatewayGroupName: p.GroupName,
+			IngressGatewayGroupPurpose: gen.IngressGatewayGroupPurpose(p.Purpose), Subdomain: p.Subdomain, Port: p.Port,
+		}
+	}
+	return out
 }

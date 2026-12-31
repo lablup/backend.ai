@@ -189,12 +189,36 @@ components:
       - id
       - input
       type: object
+    PresetIngressFrontendInput:
+      description: An ingress frontend of the values of a deployment preset.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        target_port:
+          description: 'Port of the deployment. Left out is the `route_port` of the request, and with none the first port of each revision.'
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=65535
+      required:
+      - ingress_gateway_group_id
+      type: object
     PresetDeploymentDefaultsInput:
       description: The values a deployment created from the preset starts with.
       properties:
-        open_to_public:
-          description: Whether the deployment is open to the public.
-          type: boolean
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontendInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
         replica_count:
           description: Number of replicas, 0 or more. Default 1.
           minimum: 0
@@ -325,13 +349,18 @@ components:
           x-omitzero: true
       type: object
     UpdatePresetDeploymentDefaultsInput:
-      description: 'The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `open_to_public` and `revision_history_limit` sent as `null` are cleared.'
+      description: 'The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingress_frontends` and `revision_history_limit` sent as `null` are cleared.'
       properties:
-        open_to_public:
-          description: 'Whether the deployment is open to the public. `null` clears it.'
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontendInput'
+          maxItems: 100
           nullable: true
-          type: boolean
-          x-go-type: 'patch.Value[bool]'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
+          x-go-type: 'patch.Value[[]PresetIngressFrontendInput]'
           x-go-type-import:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true

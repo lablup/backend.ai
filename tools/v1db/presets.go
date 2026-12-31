@@ -230,11 +230,15 @@ func (p v1RevisionPreset) rows(rank int) []row {
 		"strategy": strategy, "strategy_settings": settings, "model_definition": p.set["model_definition"],
 		"startup_command": p.set["startup_command"], "bootstrap_script": p.set["bootstrap_script"], "description": p.set["description"],
 		"cluster_mode": "single-node", "cluster_size": 1, "resource_opts": values{}, "environ": values{}, "replica_count": 1,
-		"open_to_public": nil, "revision_history_limit": nil,
+		"ingress_frontends_specified": false, "revision_history_limit": nil,
 	}
 	for k, x := range p.set {
 		v[k] = x
-		if k == "environ" || k == "cluster_size" || k == "replica_count" || k == "open_to_public" {
+		// 0146 makes a list of one frontend of the setting.
+		if k == "open_to_public" {
+			after["ingress_frontends_specified"] = true
+		}
+		if k == "environ" || k == "cluster_size" || k == "replica_count" {
 			after[k] = x
 		}
 	}
@@ -248,7 +252,24 @@ func (p v1RevisionPreset) rows(rank int) []row {
 	}
 	label := "revision preset " + id
 	rows := []row{{name: label, table: "deployment_revision_presets", values: v, want: []want{found}}}
+	if public, ok := p.set["open_to_public"].(bool); ok && !p.gone() {
+		rows[0].want = append(rows[0].want, pvFrontend(id, public))
+	}
 	return append(rows, pvPublicRows(label, pvRevisionScope, id, gone)...)
+}
+
+// pvFrontend is the ingress frontend 0146 makes of the public setting of the preset id.
+func pvFrontend(id string, public bool) want {
+	purpose := "authenticated"
+	if public {
+		purpose = "public"
+	}
+	return want{
+		table: "deployment_revision_preset_ingress_frontends", key: values{"deployment_revision_preset_id": id, "position": 1},
+		values: values{"target_port": nil, "ingress_gateway_group_id": ref{
+			table: "ingress_gateway_groups", column: "id", key: values{"purpose": purpose, "is_default": true},
+		}},
+	}
 }
 
 // pvZeroSlot is a slot type a preset asks none of. v1 takes a quantity of 0.

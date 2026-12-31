@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 // ClusterMode is the cluster mode of a preset, as the database stores it.
@@ -37,11 +38,21 @@ type Value struct {
 	Value                  string
 }
 
+// IngressFrontend is an ingress frontend a deployment created from the preset has. A preset is
+// used more than once, so it holds no name and no port of the address.
+type IngressFrontend struct {
+	// TargetPort is the port of the deployment; nil is the route port of the request, and with
+	// none the first port of each revision.
+	TargetPort *int32
+	GroupID    ingressgatewaygroupentity.IngressGatewayGroupID
+}
+
 // Defaults are the values a deployment created from the preset starts with.
 type Defaults struct {
-	// OpenToPublic is nil when the preset leaves it to the deployment (false at creation).
-	OpenToPublic *bool
-	ReplicaCount int32
+	// IngressFrontends are the addresses of the deployment. Nil, not specified, is one in the
+	// default authenticated group on the first port; empty is none.
+	IngressFrontends []IngressFrontend
+	ReplicaCount     int32
 	// RevisionHistoryLimit is nil when the preset leaves it to the deployment (10 at creation).
 	RevisionHistoryLimit *int32
 	Strategy             string
