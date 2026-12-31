@@ -32,6 +32,7 @@ import (
 	containerregistrynamespacescansgen "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespacescans/gen"
 	credentialsgen "github.com/lablup/backend.ai/internal/api/rest/credentials/gen"
 	datasourcesgen "github.com/lablup/backend.ai/internal/api/rest/datasources/gen"
+	deploymentgroupsgen "github.com/lablup/backend.ai/internal/api/rest/deploymentgroups/gen"
 	deploymentrevisionpresetsgen "github.com/lablup/backend.ai/internal/api/rest/deploymentrevisionpresets/gen"
 	deploymentsgen "github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	devicemodelsgen "github.com/lablup/backend.ai/internal/api/rest/devicemodels/gen"
@@ -124,6 +125,7 @@ func restServers() map[string]reflect.Type {
 		"containerregistrynamespacescans": reflect.TypeFor[containerregistrynamespacescansgen.StrictServerInterface](),
 		"credentials":                     reflect.TypeFor[credentialsgen.StrictServerInterface](),
 		"datasources":                     reflect.TypeFor[datasourcesgen.StrictServerInterface](),
+		"deploymentgroups":                reflect.TypeFor[deploymentgroupsgen.StrictServerInterface](),
 		"deploymentrevisionpresets":       reflect.TypeFor[deploymentrevisionpresetsgen.StrictServerInterface](),
 		"deployments":                     reflect.TypeFor[deploymentsgen.StrictServerInterface](),
 		"devicemodels":                    reflect.TypeFor[devicemodelsgen.StrictServerInterface](),
