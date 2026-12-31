@@ -15,6 +15,26 @@ import (
 // upStatements parses the Up section of every `*.sql` file of fsys, in name order, and calls
 // fn with each statement.
 func upStatements(fsys fs.FS, fn func(stmt *pg.Node) error) error {
+	return upFiles(fsys, func(file upFile) error {
+		for _, raw := range file.stmts {
+			if err := fn(raw.GetStmt()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// upFile is the parsed Up section of a migration file. A statement location is an offset
+// into src.
+type upFile struct {
+	name  string
+	src   string
+	stmts []*pg.RawStmt
+}
+
+// upFiles parses the Up section of every `*.sql` file of fsys, in name order.
+func upFiles(fsys fs.FS, fn func(file upFile) error) error {
 	names, err := fs.Glob(fsys, "*.sql")
 	if err != nil {
 		return err
@@ -24,18 +44,17 @@ func upStatements(fsys fs.FS, fn func(stmt *pg.Node) error) error {
 		return fmt.Errorf("no migration file")
 	}
 	for _, name := range names {
-		src, err := fs.ReadFile(fsys, name)
+		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			return err
 		}
-		tree, err := pgquery.Parse(upSection(string(src)))
+		src := upSection(string(data))
+		tree, err := pgquery.Parse(src)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		for _, raw := range tree.GetStmts() {
-			if err := fn(raw.GetStmt()); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
+		if err := fn(upFile{name: name, src: src, stmts: tree.GetStmts()}); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
 	return nil
