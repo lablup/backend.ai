@@ -520,3 +520,12 @@ func (a *AppAddressRouter) DeleteAppServices(ctx context.Context, env *entity.Ex
 	}
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppServices(ctx, groups) })
 }
+
+// DeleteSessionAppService deletes the Service of the apps of the session in the environment env.
+// A nil env in a worker with no default runtime has none, as with DeleteAppRoute.
+func (a *AppAddressRouter) DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error {
+	if env == nil && a.reg.Loaded() && a.reg.def == nil {
+		return nil
+	}
+	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteSessionAppService(ctx, session) })
+}

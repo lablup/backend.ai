@@ -65,7 +65,7 @@ type AppAddressRuntime interface {
 	// leave a backend out, delete the routes of its frontends first, then write the address of
 	// every other frontend of the deployment or session. AllowedOrigins of a frontend of a public
 	// group is empty. With Address.Session, every backend of the session is given on each write and
-	// names its port; DeleteAppServices does not delete the Service of the session.
+	// names its port; DeleteSessionAppService deletes the Service of the session.
 	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
 	// DeleteAppRoute deletes the routes of the frontend, the one of its previous address too. An
 	// absent one is success.
@@ -76,6 +76,9 @@ type AppAddressRuntime interface {
 	// DeleteAppServices deletes the Services of the replica groups. Call it only for a group no
 	// route sends to. An absent one is success.
 	DeleteAppServices(ctx context.Context, groups []appaddress.Group) error
+	// DeleteSessionAppService deletes the Service of the apps of the session. Call it only for a
+	// finished session with no route left. An absent one is success.
+	DeleteSessionAppService(ctx context.Context, session entity.SessionID) error
 	// ObserveAppAddress returns how far the route of the frontend is applied and why it is not.
 	ObserveAppAddress(ctx context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
 	// LabelReplica sets the replica group of a replica and whether it receives requests. An

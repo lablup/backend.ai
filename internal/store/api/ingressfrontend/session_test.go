@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
 // sessionAddress is a session of the project with the ingress of one app and a frontend of it in
@@ -179,5 +180,36 @@ func TestWritesOfASharedSessionIngress(t *testing.T) {
 	}
 	if _, err := e.store.PurgeFrontend(e.user, a.frontend); err != nil {
 		t.Fatalf("PurgeFrontend with the UPDATE shared = %v", err)
+	}
+}
+
+// endedSessions judges a session in the state terminated as ended.
+type endedSessions struct{}
+
+func (endedSessions) Ended(_ entity.Type, state string) bool { return state == "terminated" }
+
+func TestTheIngressOfAnEndedSessionIsNotFoundAfterItsAddressIsClosed(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a := e.sessionAddress(e.sessionWritable(), "ended", "releasing")
+	e.exec(`UPDATE sessions SET state = 'terminated', terminated_at = now() WHERE id = @id`, pgx.NamedArgs{"id": a.session.UUID()})
+	e.f.Provision(a.ingress.Runtime(), e.project.Runtime())
+	if _, err := e.store.GetIngress(e.admin, a.ingress); err != nil {
+		t.Fatalf("GetIngress before the address is closed: %v", err)
+	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = pgx.BeginFunc(e.admin, e.pool, func(tx pgx.Tx) error {
+		_, err := claim.RemoveReleased(e.admin, tx, a.frontend.UUID(), endedSessions{})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.store.GetIngress(e.admin, a.ingress); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("GetIngress after the address is closed = %v, want not found", err)
 	}
 }
