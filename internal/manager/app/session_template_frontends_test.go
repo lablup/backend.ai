@@ -192,15 +192,24 @@ func TestServerRejectsIngressFrontendsOfATemplate(t *testing.T) {
 			e.text(map[string]any{"ingress_frontends": items})), http.StatusBadRequest)
 	}
 	for _, key := range []string{"subdomain", "port", "portEnforcement"} {
-		// gqlgen answers a variable with an unknown field with 422.
-		r := e.post("user", "/admin/gql", map[string]any{
-			"query": `mutation ($id: UUID!, $input: UpdateSessionTemplateInput!) { updateSessionTemplate(id: $id, input: $input) { name } }`,
-			"variables": map[string]any{"id": id, "input": map[string]any{"ingressFrontends": []any{
-				map[string]any{"appName": "web", "ingressGatewayGroupId": e.allowed, key: nil},
-			}}},
-		})
-		wantStatus(t, key, r, http.StatusUnprocessableEntity)
-		require.Contains(t, e.text(r.body), key)
+		// The variable validation of gqlparser answers an unknown member with 422, before gqlgen
+		// reads the input.
+		list := []any{map[string]any{"appName": "web", "ingressGatewayGroupId": e.allowed, key: nil}}
+		for mutation, variables := range map[string]map[string]any{
+			`mutation ($input: CreateSessionTemplateInput!) { createSessionTemplate(input: $input) { name } }`: {
+				"input": map[string]any{
+					"name": "rejected", "sessionType": "INTERACTIVE", "clusterMode": "SINGLE_NODE",
+					"kernelGroups": []any{map[string]any{"role": "main", "replicaCount": 1}}, "ingressFrontends": list,
+				},
+			},
+			`mutation ($id: UUID!, $input: UpdateSessionTemplateInput!) { updateSessionTemplate(id: $id, input: $input) { name } }`: {
+				"id": id, "input": map[string]any{"ingressFrontends": list},
+			},
+		} {
+			r := e.post("user", "/admin/gql", map[string]any{"query": mutation, "variables": variables})
+			wantStatus(t, key, r, http.StatusUnprocessableEntity)
+			require.Contains(t, e.text(r.body), key)
+		}
 	}
 	require.Equal(t, stored, e.listed(id))
 	require.Equal(t, count, e.templates())

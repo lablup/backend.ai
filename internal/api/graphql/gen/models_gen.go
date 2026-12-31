@@ -5161,7 +5161,7 @@ type CreateSessionTemplateInput struct {
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 	// UUIDs of the agents to name.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
-	// Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. `null` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
+	// Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. `null` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
 	IngressFrontends []*SessionTemplateIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// The kernel groups. At least one.
 	KernelGroups []*SessionTemplateKernelGroupInput `json:"kernelGroups" validate:"min=1,unique=Role,dive"`
@@ -17347,7 +17347,7 @@ type SessionTemplate struct {
 	DesignatedAgents []*Agent `json:"designatedAgents"`
 	// Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
 	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
-	// Ingress gateway groups of apps of the main kernel of the sessions. `null` is not specified, and an empty list is no address for any app.
+	// Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions. `null` is not specified, and an empty list is no address for any app.
 	IngressFrontends []*SessionTemplateIngressFrontend `json:"ingressFrontends,omitempty"`
 	// The kernel groups of the template.
 	KernelGroups []*SessionTemplateKernelGroup `json:"kernelGroups"`
@@ -19396,7 +19396,7 @@ type UpdateSessionTemplateInput struct {
 	ResourceGroupID graphql.Omittable[*uuid.UUID] `json:"resourceGroupId,omitempty"`
 	// UUIDs of the agents to name.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
-	// Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+	// Added in 27.01.0. Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
 	IngressFrontends graphql.Omittable[[]*SessionTemplateIngressFrontendInput] `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// The kernel groups. At least one.
 	KernelGroups []*SessionTemplateKernelGroupInput `json:"kernelGroups,omitempty" validate:"omitnil,min=1,unique=Role,dive"`

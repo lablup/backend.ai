@@ -66183,7 +66183,7 @@ type SessionTemplate implements Node {
   """
   designatedAgentIds: [UUID!]!
   """
-  Ingress gateway groups of apps of the main kernel of the sessions. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app.
+  Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app.
   """
   ingressFrontends: [SessionTemplateIngressFrontend!]
   """
@@ -66487,7 +66487,7 @@ input CreateSessionTemplateInput {
   """
   agentIds: [UUID!] = null
   """
-  Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
+  Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
   """
   ingressFrontends: [SessionTemplateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
@@ -66525,7 +66525,7 @@ input UpdateSessionTemplateInput {
   """
   agentIds: [UUID!] = null
   """
-  Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, ` + "`" + `null` + "`" + ` makes it not specified, and a list replaces it, an empty one being no address for any app.
+  Added in 27.01.0. Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, ` + "`" + `null` + "`" + ` makes it not specified, and a list replaces it, an empty one being no address for any app.
   """
   ingressFrontends: [SessionTemplateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
