@@ -68,6 +68,9 @@
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
 - The gate forms beyond the requirements below (any of several requirements, references, a superadmin gate of a field, field rows named by id alone, a read before the login) are in `pipeline/AGENTS.md`.
+- A function that uses an entry with no permission decision is listed with its reason in `tools/lint/rules/ungatedentry_exceptions.go`.
+  - The `bai` analyzer `ungatedentry` rejects a use that is not in the list and an item that is no longer used.
+  - A function that gives the body it receives to the entry is listed with `forwards`, and so are its callers.
 - guard rejects an empty or repeated input before the transaction, with no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
 
 | Requirement (`domain/rbac`) | Gate | Audit rows of a write (`action_kind`) |
