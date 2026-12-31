@@ -61,6 +61,8 @@ log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-u
 
 
 _DOWNLOAD_PROGRESS_UPDATE_INTERVAL: Final[int] = 30
+# A connection without data for this long is dropped, and the download resumes on a new one.
+_DOWNLOAD_SOCK_READ_TIMEOUT: Final[float] = 300.0
 _PROBE_HEAD_BASE_HEADER: Final[dict[str, str]] = {"Accept-Encoding": "identity"}
 
 _DOWNLOAD_RETRIABLE_ERROR = (
@@ -184,7 +186,7 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
         Stream bytes from `url`.
         """
         self._session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=None, sock_read=None),
+            timeout=aiohttp.ClientTimeout(total=None, sock_read=_DOWNLOAD_SOCK_READ_TIMEOUT),
             auto_decompress=False,
             raise_for_status=True,
         )
