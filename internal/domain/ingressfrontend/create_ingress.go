@@ -23,22 +23,37 @@ func FrontendPath(index int) string {
 // ValidateCreateIngress checks the target port, the number of the frontends and that no group is
 // named twice.
 func ValidateCreateIngress(in CreateIngressInput) error {
-	invalid := func(path, msg string) error {
-		return errcode.NewEntity(ingress.Kind{}.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg).
-			Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
-	}
 	if p := in.TargetPort; p != nil && (*p < 1 || *p > maxTargetPort) {
-		return invalid("target_port", fmt.Sprintf("targetPort is 1 to %d", maxTargetPort))
+		return invalidIngress("target_port", fmt.Sprintf("targetPort is 1 to %d", maxTargetPort))
 	}
-	if len(in.Frontends) == 0 || len(in.Frontends) > maxNewFrontends {
-		return invalid("frontends", fmt.Sprintf("name 1 to %d frontends", maxNewFrontends))
+	return validateNewFrontends(in.Frontends)
+}
+
+// ValidateCreateSessionIngress checks the frontends of the ingress when they are given.
+func ValidateCreateSessionIngress(in CreateSessionIngressInput) error {
+	if in.Frontends == nil {
+		return nil
 	}
-	seen := make(map[ingressgatewaygroup.IngressGatewayGroupID]bool, len(in.Frontends))
-	for i, f := range in.Frontends {
+	return validateNewFrontends(in.Frontends)
+}
+
+// validateNewFrontends checks the number of the frontends and that no group is named twice.
+func validateNewFrontends(frontends []CreateInput) error {
+	if len(frontends) == 0 || len(frontends) > maxNewFrontends {
+		return invalidIngress("frontends", fmt.Sprintf("name 1 to %d frontends", maxNewFrontends))
+	}
+	seen := make(map[ingressgatewaygroup.IngressGatewayGroupID]bool, len(frontends))
+	for i, f := range frontends {
 		if seen[f.GroupID] {
-			return invalid(FrontendPath(i)+".ingress_gateway_group_id", "an ingress gateway group is named twice")
+			return invalidIngress(FrontendPath(i)+".ingress_gateway_group_id", "an ingress gateway group is named twice")
 		}
 		seen[f.GroupID] = true
 	}
 	return nil
+}
+
+// invalidIngress is the invalid input of the field at path of a create of an ingress.
+func invalidIngress(path, msg string) error {
+	return errcode.NewEntity(ingress.Kind{}.Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg).
+		Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
 }

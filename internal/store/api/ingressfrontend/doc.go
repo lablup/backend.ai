@@ -13,7 +13,12 @@
 // then each ingress gateway group in the order of their ids. A deployment the caller may not
 // read answers as a missing one.
 //
-// CreateIngress, CreateFrontend, UpdateFrontend and MoveFrontend leave frontends pending and wake
+// CreateSessionIngress makes the ingress of an app of a session that has none, through
+// ingressclaim.Writer.CreateAppIngress. It asks the UPDATE of the session and the CREATE of an
+// ingress in its project, and locks the session, which makes one of two creates for an app
+// succeed. A session the caller may not read answers as a missing one.
+//
+// CreateIngress, CreateSessionIngress, CreateFrontend, UpdateFrontend and MoveFrontend leave frontends pending and wake
 // the worker of the target, session or deployment, after the commit; an UpdateFrontend that writes
 // nothing does not.
 // PurgeFrontend does not: the releasing frontends are read by the periodic job

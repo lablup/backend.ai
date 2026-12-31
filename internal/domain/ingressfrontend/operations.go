@@ -26,6 +26,15 @@ func CreateIngressOperation() rbac.SingleOp {
 	}}
 }
 
+// CreateSessionIngressOperation is the create of an ingress of a session as the session decides
+// it: its UPDATE. session.CreateIngressOperation is the other half.
+func CreateSessionIngressOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.SessionKind{}.Type(), Permission: rbac.PermissionUpdate,
+		ActionName: "create_session_ingress", CodeOperation: errcode.Create,
+	}}
+}
+
 // AddToIngressOperation is the UPDATE of the ingress of the first port, which a create of an
 // ingress of a deployment with no target port adds its addresses to.
 func AddToIngressOperation() rbac.SingleOp {

@@ -18,6 +18,7 @@ import (
 // the failures of each.
 type Ops interface {
 	CreateIngress(ctx context.Context, in ingressfrontend.CreateIngressInput) (ingressfrontend.Ingress, error)
+	CreateSessionIngress(ctx context.Context, in ingressfrontend.CreateSessionIngressInput) (ingressfrontend.Ingress, error)
 	PurgeIngress(ctx context.Context, id ingress.IngressID) (ingressfrontend.Ingress, error)
 	CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error)
 	UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error)

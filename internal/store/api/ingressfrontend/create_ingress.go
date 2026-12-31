@@ -197,7 +197,7 @@ func (w ingressWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		}
 		frontends = append(frontends, id)
 	}
-	return w.read(ctx, tx, frontends[0])
+	return w.s.ingressOfNewFrontend(ctx, tx, deployment.Type(), frontends[0])
 }
 
 // lockDeployment locks the deployment, checks that it can take an ingress of the port and
@@ -296,17 +296,17 @@ func ingressConflict(msg string) error {
 	return errcode.NewEntity(ingress.Kind{}.Type(), errcode.Create, errcode.Conflict).WithMsg(msg)
 }
 
-// read reads the new ingress by one of its frontends.
-func (w ingressWrite) read(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) (ingressfrontend.Ingress, error) {
+// ingressOfNewFrontend reads the new ingress of a target of the type by one of its frontends.
+func (s *Store) ingressOfNewFrontend(ctx context.Context, tx pgx.Tx, target entity.Type, frontend uuid.UUID) (ingressfrontend.Ingress, error) {
 	id := entity.NewFieldID[ingressfrontendid.Kind](frontend)
-	items, err := w.s.byID(ctx, tx, deployment.Type(), []ingressfrontendid.FrontendID{id})
+	items, err := s.byID(ctx, tx, target, []ingressfrontendid.FrontendID{id})
 	if err != nil {
 		return ingressfrontend.Ingress{}, err
 	}
 	if len(items) == 0 {
 		return ingressfrontend.Ingress{}, errcode.NewEntity(ingress.Kind{}.Type(), errcode.Create, errcode.Internal).WithMsg("the new row is not read")
 	}
-	return ingressRows{s: w.s}.Read(ctx, tx, items[0].IngressID, errcode.Create)
+	return ingressRows{s: s}.Read(ctx, tx, items[0].IngressID, errcode.Create)
 }
 
 // groupOrder is the indexes of items by group id, the order a write of two groups locks them.

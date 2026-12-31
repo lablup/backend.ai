@@ -2320,6 +2320,7 @@ type ComplexityRoot struct {
 		CreateSSHKey                                 func(childComplexity int, input CreateSSHKeyInput) int
 		CreateSession                                func(childComplexity int, input CreateSessionInput) int
 		CreateSessionGroup                           func(childComplexity int, input CreateSessionGroupInput) int
+		CreateSessionIngress                         func(childComplexity int, sessionID uuid.UUID, input CreateSessionIngressInput) int
 		CreateSessionTemplate                        func(childComplexity int, input CreateSessionTemplateInput) int
 		CreateSystemSessionEnviron                   func(childComplexity int, input CreateSystemSessionEnvironInput) int
 		CreateUser                                   func(childComplexity int, input CreateUserInput) int
@@ -15264,6 +15265,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSessionGroup(childComplexity, args["input"].(CreateSessionGroupInput)), true
+	case "Mutation.createSessionIngress":
+		if e.ComplexityRoot.Mutation.CreateSessionIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createSessionIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateSessionIngress(childComplexity, args["sessionId"].(uuid.UUID), args["input"].(CreateSessionIngressInput)), true
 	case "Mutation.createSessionTemplate":
 		if e.ComplexityRoot.Mutation.CreateSessionTemplate == nil {
 			break
@@ -33521,6 +33533,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateSSHKeyInput", ec.unmarshalInputCreateSSHKeyInput),
 			graphql.NewInputUnmarshaler("CreateSchedulingProfileInput", ec.unmarshalInputCreateSchedulingProfileInput),
 			graphql.NewInputUnmarshaler("CreateSessionGroupInput", ec.unmarshalInputCreateSessionGroupInput),
+			graphql.NewInputUnmarshaler("CreateSessionIngressInput", ec.unmarshalInputCreateSessionIngressInput),
 			graphql.NewInputUnmarshaler("CreateSessionInput", ec.unmarshalInputCreateSessionInput),
 			graphql.NewInputUnmarshaler("CreateSessionKernelGroupInput", ec.unmarshalInputCreateSessionKernelGroupInput),
 			graphql.NewInputUnmarshaler("CreateSessionProfileInput", ec.unmarshalInputCreateSessionProfileInput),
@@ -49894,6 +49907,20 @@ input CreateDeploymentIngressInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of an app of a session.
+"""
+input CreateSessionIngressInput {
+  """
+  Name of an HTTP app of the session.
+  """
+  appName: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
+  """
+  frontends: [CreateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,min=1,max=100,dive")
+}
+
+"""
 Added in 27.01.0. Input for updating an ingress frontend of a session or a deployment. A field left out keeps its value.
 """
 input UpdateIngressFrontendInput {
@@ -49938,6 +49965,10 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. With ` + "`" + `targetPort` + "`" + ` left out and an ingress of the first port there, the ingress frontends are added to it: the one with no target port, else the one of the number of the first port. The caller needs the update permission of the deployment, and the create permission of an ingress in its project for a new ingress or else the update permission of the ingress added to. All ingress frontends are made or none is. A ` + "`" + `targetPort` + "`" + ` that has an ingress, one with no ingress frontend included, answers a conflict; the number of the first port and an ingress with no target port are the same port. A second ingress frontend of the port in an ingress gateway group, an ingress being deleted and two ingresses of two first ports answer a conflict too. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
   """
   createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Create an ingress of an HTTP app of a session with its ingress frontends, waiting to be applied. The caller needs the update permission of the session and the create permission of an ingress in its project. All ingress frontends are made or none is. An app that has an ingress, one with no ingress frontend included, answers a conflict. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and a session that has ended or is being terminated answers a conflict without it; a stopped session takes the ingress. An app the session does not have, a TCP app, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice and a session that is a replica of a deployment answer a bad request. So does leaving ` + "`" + `frontends` + "`" + ` out for an app with no saved ingress gateway group when there is no default authenticated one, naming ` + "`" + `appName` + "`" + `.
+  """
+  createSessionIngress(sessionId: UUID!, input: CreateSessionIngressInput!): Ingress!
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a session or a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + `, and a second ingress frontend of the app or port in the ingress gateway group, answer a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A session that has ended or is being terminated, a terminating deployment and an ingress being deleted answer a conflict; a stopped session takes the ingress frontend. For a deployment, a port of the ingress the active revision no longer has answers a bad request. So do a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and a session that is a replica of a deployment.
   """
@@ -67603,7 +67634,7 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
   """
-  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + `. Left out or ` + "`" + `null` + "`" + ` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With ` + "`" + `recipe` + "`" + `, left out or ` + "`" + `null` + "`" + ` takes the list of the recipe, and a list, an empty one too, replaces it.
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + `. Left out or ` + "`" + `null` + "`" + ` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With ` + "`" + `recipe` + "`" + `, left out or ` + "`" + `null` + "`" + ` takes the list of the recipe, and a list, an empty one too, replaces it.
   """
   ingressFrontends: [SessionIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """

@@ -78,6 +78,9 @@ FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id;
 
+-- name: GetProjectOfSession :one
+SELECT project_id::uuid AS project_id FROM sessions WHERE id = @id::uuid;
+
 -- name: ListBackendsOfDeployment :many
 -- The ingresses of the deployment and their ports, null for the first port.
 SELECT ingress_id, port
