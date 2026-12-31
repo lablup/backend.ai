@@ -22,6 +22,8 @@ const (
 	MaxBootstrapScriptLength = 65536
 	MaxKernelGroups          = 16
 	MaxAgents                = 100
+	MaxIngressFrontends      = 100
+	MaxAppNameLength         = 256
 	// MaxBulkItems is the number of items a partial bulk operation takes at most.
 	MaxBulkItems = 100
 	// MainRole is the role of the group every template has once.
@@ -44,6 +46,8 @@ type CreateInput struct {
 	ResourceGroupID *entity.ResourceGroupID
 	AgentIDs        []entity.AgentID
 	KernelGroups    []KernelGroup
+	// IngressFrontends is nil when the input does not specify them.
+	IngressFrontends []IngressFrontend
 }
 
 // Validate checks what the input alone shows. What needs the database (the references and the
@@ -65,11 +69,15 @@ func (in CreateInput) Validate() error {
 	if err := checkAgents(op, in.AgentIDs); err != nil {
 		return err
 	}
+	if err := checkFrontends(op, in.IngressFrontends); err != nil {
+		return err
+	}
 	return CheckKernelGroups(op, in.KernelGroups)
 }
 
 // UpdateInput is the input of an update: a field left out stays. A null tag or resource group
-// is cleared, and KernelGroups, when given, replaces every group.
+// is cleared, and KernelGroups, when given, replaces every group. A list of IngressFrontends
+// replaces the stored one, and null makes the template not specify them.
 type UpdateInput struct {
 	Name            *string
 	SessionType     *string
@@ -78,14 +86,15 @@ type UpdateInput struct {
 	ResourceGroupID patch.Value[entity.ResourceGroupID]
 	AgentIDs        []entity.AgentID
 	// SetAgents tells that AgentIDs is given, an empty list included.
-	SetAgents    bool
-	KernelGroups []KernelGroup
+	SetAgents        bool
+	KernelGroups     []KernelGroup
+	IngressFrontends patch.Value[[]IngressFrontend]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.Name == nil && in.SessionType == nil && in.ClusterMode == nil && in.Tag.IsOmitted() &&
-		in.ResourceGroupID.IsOmitted() && !in.SetAgents && in.KernelGroups == nil
+		in.ResourceGroupID.IsOmitted() && !in.SetAgents && in.KernelGroups == nil && in.IngressFrontends.IsOmitted()
 }
 
 // NamesReferences reports whether the input names an entity the acting user has to be able to
@@ -127,6 +136,11 @@ func (in UpdateInput) Validate() error {
 	}
 	if err := checkAgents(op, in.AgentIDs); err != nil {
 		return err
+	}
+	if list, ok := in.IngressFrontends.Get(); ok {
+		if err := checkFrontends(op, list); err != nil {
+			return err
+		}
 	}
 	if in.KernelGroups != nil {
 		return CheckKernelGroups(op, in.KernelGroups)
@@ -171,6 +185,28 @@ func checkTag(op errcode.Operation, tag *string) error {
 func checkAgents(op errcode.Operation, ids []entity.AgentID) error {
 	if len(ids) > MaxAgents {
 		return invalid(op, fmt.Sprintf("%d agents, over the limit %d", len(ids), MaxAgents))
+	}
+	return nil
+}
+
+// checkFrontends checks that each item names an app and a group, and each app once. Whether
+// a session has the app is checked when one is created.
+func checkFrontends(op errcode.Operation, list []IngressFrontend) error {
+	if len(list) > MaxIngressFrontends {
+		return invalid(op, fmt.Sprintf("%d ingress frontends, over the limit %d", len(list), MaxIngressFrontends))
+	}
+	seen := make(map[string]struct{}, len(list))
+	for i, f := range list {
+		if n := utf8.RuneCountInString(f.AppName); n < 1 || n > MaxAppNameLength {
+			return invalid(op, fmt.Sprintf("ingressFrontends.%d: appName has %d characters, outside 1 to %d", i, n, MaxAppNameLength))
+		}
+		if f.GroupID == nil {
+			return invalid(op, fmt.Sprintf("ingressFrontends.%d: an ingress gateway group is required", i))
+		}
+		if _, ok := seen[f.AppName]; ok {
+			return invalid(op, fmt.Sprintf("ingressFrontends.%d: app %s is named twice", i, f.AppName))
+		}
+		seen[f.AppName] = struct{}{}
 	}
 	return nil
 }

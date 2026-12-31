@@ -5065,7 +5065,7 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
-	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With `recipe`, left out or `null` takes the list of the recipe, and a list, an empty one too, replaces it.
+	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With `recipe` or `sessionTemplateId`, left out or `null` takes the list of the recipe or the template, and a list, an empty one too, replaces it.
 	IngressFrontends []*SessionIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
 	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`
@@ -5169,6 +5169,8 @@ type CreateSessionTemplateInput struct {
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 	// UUIDs of the agents to name.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
+	// Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. `null` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
+	IngressFrontends []*SessionTemplateIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// The kernel groups. At least one.
 	KernelGroups []*SessionTemplateKernelGroupInput `json:"kernelGroups" validate:"min=1,unique=Role,dive"`
 }
@@ -17353,6 +17355,8 @@ type SessionTemplate struct {
 	DesignatedAgents []*Agent `json:"designatedAgents"`
 	// Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (`designatedAgents` leaves them out).
 	DesignatedAgentIds []uuid.UUID `json:"designatedAgentIds"`
+	// Added in 27.01.0. Ingress gateway groups of apps of the main kernel of the sessions. `null` is not specified, and an empty list is no address for any app.
+	IngressFrontends []*SessionTemplateIngressFrontend `json:"ingressFrontends,omitempty"`
 	// The kernel groups of the template.
 	KernelGroups []*SessionTemplateKernelGroup `json:"kernelGroups"`
 	// The labels on the entity.
@@ -17391,6 +17395,22 @@ type SessionTemplateFilter struct {
 	State     *SessionTemplateStateEnumFilter `json:"state,omitempty"`
 	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
 	UpdatedAt *DateTimeFilter                 `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. The ingress gateway group a session template names for an app.
+type SessionTemplateIngressFrontend struct {
+	// Name of the app.
+	AppName string `json:"appName"`
+	// UUID of the ingress gateway group. `null` when the group was deleted; a session is not created from such a template.
+	IngressGatewayGroupID *uuid.UUID `json:"ingressGatewayGroupId,omitempty"`
+}
+
+// Added in 27.01.0. The ingress gateway group of an app of a session template. A template holds no name and no port of the address.
+type SessionTemplateIngressFrontendInput struct {
+	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+	AppName string `json:"appName" validate:"min=1,max=256"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 }
 
 // Added in 27.01.0. The settings of one role of a session template.
@@ -19380,6 +19400,8 @@ type UpdateSessionTemplateInput struct {
 	ResourceGroupID graphql.Omittable[*uuid.UUID] `json:"resourceGroupId,omitempty"`
 	// UUIDs of the agents to name.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
+	// Added in 27.01.0. Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+	IngressFrontends graphql.Omittable[[]*SessionTemplateIngressFrontendInput] `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// The kernel groups. At least one.
 	KernelGroups []*SessionTemplateKernelGroupInput `json:"kernelGroups,omitempty" validate:"omitnil,min=1,unique=Role,dive"`
 }

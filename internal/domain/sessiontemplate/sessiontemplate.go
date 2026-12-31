@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 )
 
@@ -48,6 +49,13 @@ type KernelGroup struct {
 	Mounts          []Mount
 }
 
+// IngressFrontend is the ingress gateway group a template names for an app of the main kernel
+// of its sessions. GroupID is nil when the group was deleted; an input always names one.
+type IngressFrontend struct {
+	AppName string
+	GroupID *ingressgatewaygroup.IngressGatewayGroupID
+}
+
 // SessionTemplate is a session template as the layers exchange it.
 type SessionTemplate struct {
 	ID              entity.SessionTemplateID
@@ -61,10 +69,13 @@ type SessionTemplate struct {
 	ResourceGroupID *entity.ResourceGroupID
 	AgentIDs        []entity.AgentID
 	KernelGroups    []KernelGroup
-	State           lifecycle.State
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       *time.Time
+	// IngressFrontends is nil when the template does not specify them. An empty list is apart
+	// from that: no address is made for any app of its sessions.
+	IngressFrontends []IngressFrontend
+	State            lifecycle.State
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
 }
 
 // The session types and the cluster modes a template holds, as the database stores them.

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -208,6 +209,9 @@ type CreateSessionTemplateInput struct {
 
 	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
 	ClusterMode ClusterMode `json:"cluster_mode"`
+
+	// IngressFrontends Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. A template holds no name and no port of the address: an item with any other property is rejected. Left out is not specified. An empty list is kept apart from it: no address is made for any app of a session. The apps are checked when a session is created, not here.
+	IngressFrontends *[]SessionTemplateIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// KernelGroups The kernel groups. At least one.
 	KernelGroups []SessionTemplateKernelGroupInput `json:"kernel_groups" validate:"min=1,unique=Role,dive"`
@@ -493,6 +497,9 @@ type SessionTemplate struct {
 	// Id UUID of the session template.
 	Id openapi_types.UUID `json:"id"`
 
+	// IngressFrontends Ingress gateway groups of apps. `null` is not specified, and an empty list is no address for any app.
+	IngressFrontends *[]SessionTemplateIngressFrontend `json:"ingress_frontends"`
+
 	// KernelGroups The kernel groups of the template.
 	KernelGroups []SessionTemplateKernelGroup `json:"kernel_groups"`
 
@@ -575,6 +582,18 @@ type SessionTemplateFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	UserId *UUIDFilter `json:"user_id,omitempty"`
 }
+
+// SessionTemplateIngressFrontend The ingress gateway group a session template names for an app.
+type SessionTemplateIngressFrontend struct {
+	// AppName Name of the app.
+	AppName string `json:"app_name"`
+
+	// IngressGatewayGroupId UUID of the ingress gateway group. `null` when the group was deleted; a session is not created from such a template.
+	IngressGatewayGroupId *openapi_types.UUID `json:"ingress_gateway_group_id"`
+}
+
+// SessionTemplateIngressFrontendInput The ingress gateway group of an app of a session template. It takes no other property.
+type SessionTemplateIngressFrontendInput = sessiontemplateapi.IngressFrontendInput
 
 // SessionTemplateKernelGroup The settings of one role of a session template.
 type SessionTemplateKernelGroup struct {
@@ -877,6 +896,9 @@ type UpdateSessionTemplateInput struct {
 
 	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
 	ClusterMode *ClusterMode `json:"cluster_mode,omitempty"`
+
+	// IngressFrontends Ingress gateway groups of apps, at most 100, each app once, with no other property. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+	IngressFrontends patch.Value[[]SessionTemplateIngressFrontendInput] `json:"ingress_frontends,omitzero" validate:"omitnil,max=100,dive"`
 
 	// KernelGroups The kernel groups. At least one.
 	KernelGroups *[]SessionTemplateKernelGroupInput `json:"kernel_groups,omitempty" validate:"omitnil,min=1,unique=Role,dive"`

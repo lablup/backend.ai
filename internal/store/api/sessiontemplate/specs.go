@@ -31,11 +31,12 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (sessiontemplate.Sess
 	created, err := c.s.q.CreateSessionTemplate(ctx, tx, sqlgen.CreateSessionTemplateParams{
 		Name: c.in.Name, DomainID: c.domain, ProjectID: c.in.ProjectID, UserID: c.owner,
 		SessionType: c.in.SessionType, ClusterMode: c.in.ClusterMode, Tag: textOf(c.in.Tag), ResourceGroupID: c.in.ResourceGroupID,
+		IngressFrontendsSpecified: c.in.IngressFrontends != nil,
 	})
 	if err != nil {
 		return sessiontemplate.SessionTemplate{}, db.TranslateError(err, sessiontemplate.Type(), op)
 	}
-	if err := (children{s: c.s, op: op, id: created.ID, agents: c.in.AgentIDs, groups: c.in.KernelGroups}).insert(ctx, tx); err != nil {
+	if err := (children{s: c.s, op: op, id: created.ID, agents: c.in.AgentIDs, groups: c.in.KernelGroups, frontends: c.in.IngressFrontends}).insert(ctx, tx); err != nil {
 		return sessiontemplate.SessionTemplate{}, db.TranslateError(err, sessiontemplate.Type(), op)
 	}
 	return c.s.withChildren(ctx, tx, toTemplate(tplRow(created)), op)
@@ -53,8 +54,8 @@ func (createSpec) CreatedIn(t sessiontemplate.SessionTemplate) []entity.RuntimeI
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the fields a user edits. Kernel groups and agents that are
-// given replace the current ones.
+// updateSpec is the row.Updater of the fields a user edits. Kernel groups, agents and ingress
+// frontends that are given replace the current ones.
 type updateSpec struct {
 	s  *Store
 	id entity.SessionTemplateID
@@ -67,7 +68,10 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[sessiont
 	p := sqlgen.UpdateSessionTemplateParams{
 		ID: u.id, Name: textOf(in.Name), SessionType: textOf(in.SessionType), ClusterMode: textOf(in.ClusterMode),
 		ClearTag: in.Tag.IsNull(), ClearResourceGroup: in.ResourceGroupID.IsNull(),
+		SetIngressFrontends: !in.IngressFrontends.IsOmitted(),
 	}
+	frontends, listsFrontends := in.IngressFrontends.Get()
+	p.IngressFrontendsSpecified = listsFrontends
 	if t, ok := in.Tag.Get(); ok {
 		p.Tag = pgtype.Text{String: t, Valid: true}
 	}
@@ -91,11 +95,16 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[sessiont
 			return row.Updated[sessiontemplate.SessionTemplate]{}, db.TranslateError(err, sessiontemplate.Type(), op)
 		}
 	}
+	if p.SetIngressFrontends {
+		if err := u.s.q.DeleteTemplateFrontends(ctx, tx, u.id); err != nil {
+			return row.Updated[sessiontemplate.SessionTemplate]{}, db.TranslateError(err, sessiontemplate.Type(), op)
+		}
+	}
 	var agents []entity.AgentID
 	if in.SetAgents {
 		agents = in.AgentIDs
 	}
-	if err := (children{s: u.s, op: op, id: u.id, agents: agents, groups: in.KernelGroups}).insert(ctx, tx); err != nil {
+	if err := (children{s: u.s, op: op, id: u.id, agents: agents, groups: in.KernelGroups, frontends: frontends}).insert(ctx, tx); err != nil {
 		return row.Updated[sessiontemplate.SessionTemplate]{}, db.TranslateError(err, sessiontemplate.Type(), op)
 	}
 	t, err := u.s.withChildren(ctx, tx, toTemplate(tplRow(r)), op)

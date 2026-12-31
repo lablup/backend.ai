@@ -91,6 +91,14 @@ components:
           type: array
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
+        ingress_frontends:
+          description: 'Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. A template holds no name and no port of the address: an item with any other property is rejected. Left out is not specified. An empty list is kept apart from it: no address is made for any app of a session. The apps are checked when a session is created, not here.'
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontendInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
         kernel_groups:
           description: The kernel groups. At least one.
           items:
@@ -454,6 +462,12 @@ components:
           description: UUID of the session template.
           format: uuid
           type: string
+        ingress_frontends:
+          description: Ingress gateway groups of apps. `null` is not specified, and an empty list is no address for any app.
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontend'
+          nullable: true
+          type: array
         kernel_groups:
           description: The kernel groups of the template.
           items:
@@ -551,6 +565,43 @@ components:
         user_id:
           $ref: '#/components/schemas/UUIDFilter'
       type: object
+    SessionTemplateIngressFrontend:
+      description: The ingress gateway group a session template names for an app.
+      properties:
+        app_name:
+          description: Name of the app.
+          type: string
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group. `null` when the group was deleted; a session is not created from such a template.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - app_name
+      type: object
+    SessionTemplateIngressFrontendInput:
+      description: The ingress gateway group of an app of a session template. It takes no other property.
+      properties:
+        app_name:
+          description: 'Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.'
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+        - app_name
+        - ingress_gateway_group_id
+      type: object
+      x-go-type: sessiontemplateapi.IngressFrontendInput
+      x-go-type-import:
+        path: github.com/lablup/backend.ai/internal/api/sessiontemplateapi
     SessionTemplateKernelGroup:
       description: The settings of one role of a session template.
       properties:
@@ -1099,6 +1150,20 @@ components:
           type: array
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
+        ingress_frontends:
+          description: Ingress gateway groups of apps, at most 100, each app once, with no other property. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontendInput'
+          maxItems: 100
+          nullable: true
+          type: array
+          x-go-type: patch.Value[[]SessionTemplateIngressFrontendInput]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
+          x-omitzero: true
         kernel_groups:
           description: The kernel groups. At least one.
           items:

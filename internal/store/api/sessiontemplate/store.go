@@ -113,6 +113,9 @@ func toTemplate(r tplRow) sessiontemplate.SessionTemplate {
 	if r.DeletedAt.Valid {
 		t.DeletedAt = &r.DeletedAt.Time
 	}
+	if r.IngressFrontendsSpecified {
+		t.IngressFrontends = []sessiontemplate.IngressFrontend{}
+	}
 	return t
 }
 
@@ -122,7 +125,7 @@ func searchColumns() []schema.AnyCol {
 		schema.SessionTemplatesID, schema.SessionTemplatesName, schema.SessionTemplatesDomainID,
 		schema.SessionTemplatesProjectID, schema.SessionTemplatesUserID, schema.SessionTemplatesSessionType,
 		schema.SessionTemplatesClusterMode, schema.SessionTemplatesTag, schema.SessionTemplatesResourceGroupID,
-		schema.SessionTemplatesState, schema.SessionTemplatesDeletedAt, schema.SessionTemplatesCreatedAt,
+		schema.SessionTemplatesIngressFrontendsSpecified, schema.SessionTemplatesState, schema.SessionTemplatesDeletedAt, schema.SessionTemplatesCreatedAt,
 		schema.SessionTemplatesUpdatedAt,
 	}
 }
@@ -133,15 +136,20 @@ type templateScanner struct{}
 func (templateScanner) Scan(r search.Row) (sessiontemplate.SessionTemplate, error) {
 	var t sessiontemplate.SessionTemplate
 	var state string
+	var listsFrontends bool
 	if err := r.Scan(&t.ID, &t.Name, &t.DomainID, &t.ProjectID, &t.UserID, &t.SessionType, &t.ClusterMode, &t.Tag,
-		&t.ResourceGroupID, &state, &t.DeletedAt, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		&t.ResourceGroupID, &listsFrontends, &state, &t.DeletedAt, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return sessiontemplate.SessionTemplate{}, err
 	}
 	t.State = lifecycle.State(state)
+	if listsFrontends {
+		t.IngressFrontends = []sessiontemplate.IngressFrontend{}
+	}
 	return t, nil
 }
 
-// fill reads the agents and the kernel groups of the templates and sets them in place.
+// fill reads the agents, the kernel groups and the ingress frontends of the templates and sets
+// them in place.
 func (s *Store) fill(ctx context.Context, conn sqlgen.DBTX, items []sessiontemplate.SessionTemplate) error {
 	ids := make([]uuid.UUID, len(items))
 	for i, t := range items {
@@ -219,20 +227,30 @@ func (s *Store) fill(ctx context.Context, conn sqlgen.DBTX, items []sessiontempl
 		i := index[a.SessionTemplateID.UUID()]
 		items[i].AgentIDs = append(items[i].AgentIDs, a.AgentID)
 	}
+	frontends, err := s.q.ListTemplateFrontends(ctx, conn, ids)
+	if err != nil {
+		return err
+	}
+	for _, f := range frontends {
+		i := index[f.SessionTemplateID.UUID()]
+		items[i].IngressFrontends = append(items[i].IngressFrontends,
+			sessiontemplate.IngressFrontend{AppName: f.AppName, GroupID: f.IngressGatewayGroupID})
+	}
 	return nil
 }
 
-// children are the agents and the kernel groups a template row gets.
+// children are the agents, the kernel groups and the ingress frontends a template row gets.
 type children struct {
-	s      *Store
-	op     errcode.Operation
-	id     entity.SessionTemplateID
-	agents []entity.AgentID
-	groups []sessiontemplate.KernelGroup
+	s         *Store
+	op        errcode.Operation
+	id        entity.SessionTemplateID
+	agents    []entity.AgentID
+	groups    []sessiontemplate.KernelGroup
+	frontends []sessiontemplate.IngressFrontend
 }
 
-// insert writes the designated agents and the kernel groups of a template. An agent that does
-// not exist, a resource slot that is not known, or a required one asked as 0, is invalid input.
+// insert writes the children of a template. An agent or an ingress gateway group that does not
+// exist, a resource slot that is not known, or a required one asked as 0, is invalid input.
 func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 	s, op, id, agents := c.s, c.op, c.id, c.agents
 	if len(agents) > 0 {
@@ -247,6 +265,9 @@ func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 		if int(n) != len(uniqueIDs(ids)) {
 			return invalid(op, "a designated agent does not exist")
 		}
+	}
+	if err := c.insertFrontends(ctx, tx); err != nil {
+		return err
 	}
 	if len(c.groups) == 0 {
 		return nil
@@ -266,6 +287,26 @@ func (c children) insert(ctx context.Context, tx pgx.Tx) error {
 		if err := c.insertGroup(ctx, tx, g); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// insertFrontends writes the ingress frontends in their order. The inputs name a group each.
+func (c children) insertFrontends(ctx context.Context, tx pgx.Tx) error {
+	if len(c.frontends) == 0 {
+		return nil
+	}
+	p := sqlgen.InsertTemplateFrontendsParams{SessionTemplateID: c.id.UUID()}
+	for i, f := range c.frontends {
+		p.Positions, p.AppNames = append(p.Positions, int32(i+1)), append(p.AppNames, f.AppName)
+		p.GroupIds = append(p.GroupIds, f.GroupID.UUID())
+	}
+	n, err := c.s.q.InsertTemplateFrontends(ctx, tx, p)
+	if err != nil {
+		return err
+	}
+	if int(n) != len(c.frontends) {
+		return invalid(c.op, "an ingress gateway group does not exist")
 	}
 	return nil
 }

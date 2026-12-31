@@ -43,6 +43,12 @@ func Apply(t sessiontemplate.SessionTemplate, in session.CreateInput) (session.C
 	if len(in.AgentIDs) == 0 {
 		in.AgentIDs = t.AgentIDs
 	}
+	// A list of the request, an empty one too, replaces that of the template.
+	if in.IngressFrontends == nil && t.IngressFrontends != nil {
+		if in.IngressFrontends, err = frontendsOf(t.IngressFrontends); err != nil {
+			return in, err
+		}
+	}
 	groups, err := groupsOf(t, in.KernelGroup, in.ClusterSize)
 	if err != nil {
 		return in, err
@@ -86,6 +92,18 @@ func groupsOf(t sessiontemplate.SessionTemplate, top session.KernelGroupInput, s
 		groups = append(groups, out)
 	}
 	return groups, nil
+}
+
+// frontendsOf converts the ingress frontends of the template. The list is not nil.
+func frontendsOf(list []sessiontemplate.IngressFrontend) ([]session.AppFrontendInput, error) {
+	out := make([]session.AppFrontendInput, len(list))
+	for i, f := range list {
+		if f.GroupID == nil {
+			return nil, invalid(fmt.Sprintf("the session template names a deleted ingress gateway group for app %s", f.AppName))
+		}
+		out[i] = session.AppFrontendInput{AppName: f.AppName, GroupID: *f.GroupID}
+	}
+	return out, nil
 }
 
 // startupOf is the startup command of the main group of the template.
