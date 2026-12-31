@@ -48,6 +48,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | A first `Report` of an agent locks its resource group `FOR SHARE` and rejects a group with a cluster | tests |
 | A change of the cluster of a resource group locks the previous and the new cluster in the order of their ids (`groupcluster.LockClusters`), then the group | tests |
 | A claim of an ingress frontend locks the resource group of its target `FOR SHARE`, after the target and before the ingress gateway groups. A change of where its routes go locks the group and then counts the frontends | tests |
+| A session create locks the ingress gateway groups of its list `FOR SHARE` before its resource group. A write that locks a resource group stronger than `FOR SHARE` does not then wait for an ingress gateway group | review |
 | A device report locks the device models of the device rows it writes `FOR KEY SHARE` in the order of their ids, before it locks an agent, capacity or device row, and reads them again after the lock | tests |
 | `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 

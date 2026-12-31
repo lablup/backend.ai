@@ -2,6 +2,7 @@ package session
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -12,6 +13,15 @@ import (
 // the session in the scope of the project.
 func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_session", errcode.Create)}
+}
+
+// CreateIngressOperation is the CREATE of an ingress in the project of a new session, which a
+// create that names a name or a port for an app needs too.
+func CreateIngressOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: rbac.Operation{
+		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionCreate,
+		ActionName: "create_session_ingress", CodeOperation: errcode.Create,
+	}}
 }
 
 // ComputeScheduleOperation is the schedule computation of a session that would be created in a

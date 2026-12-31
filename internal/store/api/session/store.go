@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -19,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -45,6 +47,7 @@ type Store struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	objects  *runtimeobject.Writer
+	claim    *ingressclaim.Writer
 	devices  *devicecount.Store
 	q        *sqlgen.Queries
 	spec     *search.Spec
@@ -97,6 +100,10 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		gate:               d.Gate,
@@ -104,6 +111,7 @@ func New(d Deps) (*Store, error) {
 		graph:              d.Graph,
 		history:            d.History,
 		objects:            runtimeobject.New(),
+		claim:              claim,
 		devices:            devicecount.New(),
 		q:                  sqlgen.New(),
 		spec:               spec,

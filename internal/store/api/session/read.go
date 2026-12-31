@@ -255,7 +255,7 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 	}
 	for _, a := range apps {
 		x := &out[at[a.SessionID]]
-		x.Apps = append(x.Apps, session.App{Name: a.Name, Protocol: session.AppProtocol(a.Protocol), Port: a.Port})
+		x.Apps = append(x.Apps, session.App{Name: a.Name, Protocol: session.AppProtocol(a.Protocol), Port: a.Port, GroupID: a.IngressGatewayGroupID})
 	}
 	agents, err := r.s.q.ListSessionAgentRelations(ctx, tx, uuids)
 	if err != nil {

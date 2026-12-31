@@ -3,6 +3,8 @@ package session
 import (
 	"slices"
 	"strconv"
+
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 // AppProtocol is the protocol an app of a session is reached with.
@@ -19,6 +21,9 @@ type App struct {
 	Name     string
 	Protocol AppProtocol
 	Port     int32
+	// GroupID is the ingress gateway group the create named for the app without an address;
+	// nil when it named none, or after that group is purged.
+	GroupID *ingressgatewaygroupentity.IngressGatewayGroupID
 }
 
 // The built-in terminal every kernel runs.

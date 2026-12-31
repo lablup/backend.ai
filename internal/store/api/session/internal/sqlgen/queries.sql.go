@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
@@ -332,7 +333,7 @@ INSERT INTO sessions (
     session_group_id, resource_group_id, project_id, user_id, tag, batch_timeout_sec,
     requested_starts_at, state, callback_url, network_type, network_id,
     agent_selection_policy, handler_options, interpolation, use_sudo,
-    recipe_revision_id, recipe_configuration_id, recipe_changed_fields,
+    recipe_revision_id, recipe_configuration_id, recipe_changed_fields, ingress_on_app_start,
     desired_state, state_changed_at, updated_at
 )
 VALUES (
@@ -340,7 +341,7 @@ VALUES (
     $8, $9, $10, $11, $12, $13,
     $14, 'pending', $15, $16, $17,
     $18, $19::jsonb, $20::jsonb, $21,
-    $22, $23, $24::text[],
+    $22, $23, $24::text[], $25,
     'running', now(), now()
 )
 RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
@@ -374,6 +375,7 @@ type CreateSessionParams struct {
 	RecipeRevisionID      *recipe.RevisionID
 	RecipeConfigurationID *recipe.ConfigurationID
 	RecipeChangedFields   []string
+	IngressOnAppStart     bool
 }
 
 type CreateSessionRow struct {
@@ -434,6 +436,7 @@ func (q *Queries) CreateSession(ctx context.Context, db DBTX, arg CreateSessionP
 		arg.RecipeRevisionID,
 		arg.RecipeConfigurationID,
 		arg.RecipeChangedFields,
+		arg.IngressOnAppStart,
 	)
 	var i CreateSessionRow
 	err := row.Scan(
@@ -1683,33 +1686,27 @@ func (q *Queries) ListSessionAgentRelations(ctx context.Context, db DBTX, sessio
 }
 
 const listSessionApps = `-- name: ListSessionApps :many
-SELECT session_id, name, protocol, port
+SELECT session_id, name, protocol, port, ingress_gateway_group_id
 FROM session_apps
 WHERE session_id = ANY($1::uuid[])
 ORDER BY session_id, port, name
 `
 
-type ListSessionAppsRow struct {
-	SessionID entity.SessionID
-	Name      string
-	Protocol  string
-	Port      int32
-}
-
-func (q *Queries) ListSessionApps(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionAppsRow, error) {
+func (q *Queries) ListSessionApps(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SessionApp, error) {
 	rows, err := db.Query(ctx, listSessionApps, sessionIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListSessionAppsRow{}
+	items := []SessionApp{}
 	for rows.Next() {
-		var i ListSessionAppsRow
+		var i SessionApp
 		if err := rows.Scan(
 			&i.SessionID,
 			&i.Name,
 			&i.Protocol,
 			&i.Port,
+			&i.IngressGatewayGroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -2411,6 +2408,23 @@ type SetNetworkOwnerParams struct {
 
 func (q *Queries) SetNetworkOwner(ctx context.Context, db DBTX, arg SetNetworkOwnerParams) error {
 	_, err := db.Exec(ctx, setNetworkOwner, arg.SessionID, arg.ID)
+	return err
+}
+
+const setSessionAppGroup = `-- name: SetSessionAppGroup :exec
+UPDATE session_apps
+SET ingress_gateway_group_id = $1
+WHERE session_id = $2 AND name = $3
+`
+
+type SetSessionAppGroupParams struct {
+	IngressGatewayGroupID *ingressgatewaygroup.IngressGatewayGroupID
+	SessionID             entity.SessionID
+	Name                  string
+}
+
+func (q *Queries) SetSessionAppGroup(ctx context.Context, db DBTX, arg SetSessionAppGroupParams) error {
+	_, err := db.Exec(ctx, setSessionAppGroup, arg.IngressGatewayGroupID, arg.SessionID, arg.Name)
 	return err
 }
 
