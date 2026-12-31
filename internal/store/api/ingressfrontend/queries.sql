@@ -6,7 +6,7 @@ WHERE f.id = @id;
 
 -- name: ListIngressFrontendsByID :many
 -- The gateway_ columns are the ingress gateway the frontend uses, chosen as the worker does
--- (AddressTarget of store/worker/deployment); gateway_kind is empty with none. The previous_
+-- (AddressSource of store/common/ingressaddress); gateway_kind is empty with none. The previous_
 -- columns are the previous address while it is open, that of a frontend with a url;
 -- previous_group_name is empty with none.
 SELECT f.id, f.ingress_id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
