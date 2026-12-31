@@ -1,11 +1,11 @@
 -- name: CreateUser :one
 INSERT INTO users (domain_id, username, email, password, need_password_change, role, is_active, email_verified,
-                   full_name, description, integration_name, allowed_client_ips,
+                   email_ownership_verified, full_name, description, integration_name, allowed_client_ips,
                    resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id,
                    container_uid, container_main_gid, state, sudo_session_enabled)
 VALUES (
     @domain_id, @username, @email, sqlc.narg(password), @need_password_change, @role, @is_active, @email_verified,
-    sqlc.narg(full_name), sqlc.narg(description), sqlc.narg(integration_name), sqlc.narg(allowed_client_ips)::cidr[],
+    @email_ownership_verified, sqlc.narg(full_name), sqlc.narg(description), sqlc.narg(integration_name), sqlc.narg(allowed_client_ips)::cidr[],
     COALESCE(sqlc.narg(resource_policy_id)::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_user_default)),
     COALESCE(sqlc.narg(storage_policy_id)::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
     sqlc.narg(storage_profile_id), sqlc.narg(session_profile_id),
@@ -28,10 +28,12 @@ FROM users
 WHERE id = @id
 FOR UPDATE;
 
+-- A change of the address, the letter case aside, is the administrator stating the new one.
 -- name: UpdateUser :one
 UPDATE users
 SET username = COALESCE(sqlc.narg(username)::varchar, username),
     email = COALESCE(sqlc.narg(email)::varchar, email),
+    email_ownership_verified = email_ownership_verified OR lower(COALESCE(sqlc.narg(email)::varchar, email)) <> lower(email),
     password = COALESCE(sqlc.narg(password)::varchar, password),
     password_changed_at = CASE WHEN sqlc.narg(password)::varchar IS NULL THEN password_changed_at ELSE now() END,
     need_password_change = COALESCE(sqlc.narg(need_password_change)::boolean, need_password_change),

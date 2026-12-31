@@ -38,39 +38,40 @@ func (q *Queries) CreatePersonalProject(ctx context.Context, db DBTX, arg Create
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (domain_id, username, email, password, need_password_change, role, is_active, email_verified,
-                   full_name, description, integration_name, allowed_client_ips,
+                   email_ownership_verified, full_name, description, integration_name, allowed_client_ips,
                    resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id,
                    container_uid, container_main_gid, state, sudo_session_enabled)
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12::cidr[],
-    COALESCE($13::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_user_default)),
-    COALESCE($14::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
-    $15, $16,
-    $17, $18, $19, false)
+    $9, $10, $11, $12, $13::cidr[],
+    COALESCE($14::uuid, (SELECT rp.id FROM resource_policies rp WHERE rp.is_user_default)),
+    COALESCE($15::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
+    $16, $17,
+    $18, $19, $20, false)
 RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type CreateUserParams struct {
-	DomainID           entity.DomainID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	Role               string
-	IsActive           bool
-	EmailVerified      bool
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	AllowedClientIps   []netip.Prefix
-	ResourcePolicyID   uuid.NullUUID
-	StoragePolicyID    uuid.NullUUID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	State              string
+	DomainID               entity.DomainID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	Role                   string
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	AllowedClientIps       []netip.Prefix
+	ResourcePolicyID       uuid.NullUUID
+	StoragePolicyID        uuid.NullUUID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	State                  string
 }
 
 type CreateUserRow struct {
@@ -112,6 +113,7 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 		arg.Role,
 		arg.IsActive,
 		arg.EmailVerified,
+		arg.EmailOwnershipVerified,
 		arg.FullName,
 		arg.Description,
 		arg.IntegrationName,
@@ -821,6 +823,7 @@ const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET username = COALESCE($1::varchar, username),
     email = COALESCE($2::varchar, email),
+    email_ownership_verified = email_ownership_verified OR lower(COALESCE($2::varchar, email)) <> lower(email),
     password = COALESCE($3::varchar, password),
     password_changed_at = CASE WHEN $3::varchar IS NULL THEN password_changed_at ELSE now() END,
     need_password_change = COALESCE($4::boolean, need_password_change),
@@ -900,6 +903,7 @@ type UpdateUserRow struct {
 	UpdatedAt          pgtype.Timestamptz
 }
 
+// A change of the address, the letter case aside, is the administrator stating the new one.
 func (q *Queries) UpdateUser(ctx context.Context, db DBTX, arg UpdateUserParams) (UpdateUserRow, error) {
 	row := db.QueryRow(ctx, updateUser,
 		arg.Username,
