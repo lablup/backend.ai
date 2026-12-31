@@ -57,6 +57,7 @@ from ai.backend.manager.data.artifact.types import (
     ArtifactType,
 )
 from ai.backend.manager.data.artifact_registries.types import ArtifactRegistryData
+from ai.backend.manager.data.reservoir_registry.types import ReservoirRegistryData
 from ai.backend.manager.data.vfolder.types import VFolderData
 from ai.backend.manager.errors.artifact import (
     ArtifactDeletionError,
@@ -492,6 +493,8 @@ class ArtifactRevisionService:
                             artifact.id
                         )
                     )
+                    if not reservoir_config.use_delegation:
+                        await self._check_remote_import_finished(registry_data, revision_data.id)
 
                     async def _task(_reporter: ProgressReporter) -> None:
                         # When use_delegation is True, if remote status is not AVAILABLE, delegate import
@@ -625,6 +628,17 @@ class ArtifactRevisionService:
             raise
 
         return ImportArtifactRevisionActionResult(result=revision_data, task_id=task_id)
+
+    async def _check_remote_import_finished(
+        self, registry_data: ReservoirRegistryData, revision_id: ArtifactRevisionID
+    ) -> None:
+        """Reject a revision whose files the remote Reservoir is still writing."""
+        remote_client = ReservoirRegistryClient(registry_data=registry_data)
+        resp = await remote_client.get_download_progress(revision_id)
+        if resp.download_progress.local.status in ArtifactStatus.import_in_progress():
+            raise ArtifactRevisionImportInProgressError(
+                f"Artifact revision {revision_id} is still being imported on the remote Reservoir"
+            )
 
     async def _get_updatable_vfolder(self, vfolder_uuid: VFolderUUID) -> VFolderData:
         """The vfolder an import writes into, once the caller is shown to hold UPDATE on it."""
