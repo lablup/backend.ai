@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from ai.backend.common.contexts.user import with_user_context
@@ -923,6 +924,39 @@ class TestImportArtifactRevisionAction:
         situation.storage_proxy_client.import_huggingface_models.assert_not_called()
         mock_artifact_repository.update_artifact_revision_status.assert_not_called()
 
+    async def test_unreachable_huggingface_keeps_the_status(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        huggingface_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+    ) -> None:
+        situation = huggingface_import_started_first_by_another_request
+        situation.storage_proxy_client.get_huggingface_model_commit_hash.side_effect = (
+            ConnectionError
+        )
+
+        with pytest.raises(ConnectionError):
+            await service.import_revision(ImportArtifactRevisionAction(situation.revision.id))
+
+        mock_artifact_repository.update_artifact_revision_status.assert_not_called()
+
+    async def test_huggingface_import_request_failure_sets_status_to_failed(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        huggingface_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+    ) -> None:
+        situation = huggingface_import_started_first_by_another_request
+        mock_artifact_repository.mark_artifact_revision_pulling.side_effect = None
+        situation.storage_proxy_client.import_huggingface_models.side_effect = ConnectionError
+
+        with pytest.raises(ConnectionError):
+            await service.import_revision(ImportArtifactRevisionAction(situation.revision.id))
+
+        mock_artifact_repository.update_artifact_revision_status.assert_awaited_once_with(
+            situation.revision.id, ArtifactStatus.FAILED
+        )
+
     @pytest.fixture
     def mock_remote_client(self) -> Iterator[MagicMock]:
         """The remote Reservoir, on which the revision is AVAILABLE"""
@@ -971,6 +1005,23 @@ class TestImportArtifactRevisionAction:
         revision = reservoir_import_started_first_by_another_request.revision
 
         with pytest.raises(ArtifactImportBadRequestError):
+            await service.import_revision(ImportArtifactRevisionAction(revision.id))
+
+        mock_background_task_manager.start.assert_not_called()
+        mock_artifact_repository.update_artifact_revision_status.assert_not_called()
+
+    async def test_unreachable_remote_keeps_the_status(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_background_task_manager: MagicMock,
+        mock_remote_client: MagicMock,
+        reservoir_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+    ) -> None:
+        mock_remote_client.get_download_progress.side_effect = aiohttp.ClientConnectionError
+        revision = reservoir_import_started_first_by_another_request.revision
+
+        with pytest.raises(aiohttp.ClientConnectionError):
             await service.import_revision(ImportArtifactRevisionAction(revision.id))
 
         mock_background_task_manager.start.assert_not_called()
@@ -1132,7 +1183,7 @@ class TestImportArtifactRevisionAction:
                 ImportArtifactRevisionAction(artifact_revision_id=sample_revision.id)
             )
 
-    async def test_failure_sets_status_to_failed_and_reraises(
+    async def test_failure_before_the_import_starts_keeps_the_status(
         self,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
@@ -1141,7 +1192,6 @@ class TestImportArtifactRevisionAction:
         sample_revision: ArtifactRevisionData,
         sample_artifact: ArtifactData,
     ) -> None:
-        """Failure sets status FAILED and re-raises exception"""
         mock_revision_ops.get_field = AsyncMock(return_value=sample_revision)
         mock_artifact_repository.get_artifact_by_id = AsyncMock(return_value=sample_artifact)
         mock_artifact_repository.update_artifact_revision_status = AsyncMock()
@@ -1152,9 +1202,7 @@ class TestImportArtifactRevisionAction:
         with pytest.raises(ServerMisconfiguredError):
             await service.import_revision(action)
 
-        mock_artifact_repository.update_artifact_revision_status.assert_called_with(
-            sample_revision.id, ArtifactStatus.FAILED
-        )
+        mock_artifact_repository.update_artifact_revision_status.assert_not_called()
 
     async def test_unsupported_registry_type_raises_error(
         self,

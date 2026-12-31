@@ -405,6 +405,7 @@ class ArtifactRevisionService:
             vfolder_id = VFolderID(vfolder_data.quota_scope_id, vfolder_data.id)
             _, volume_name = self._storage_manager.get_proxy_and_volume(vfolder_data.host)
 
+        import_started = False
         try:
             revision_data = await self._revision_ops.get_field(
                 ArtifactRevisionQuerier(revision_id=action.artifact_revision_id)
@@ -464,6 +465,7 @@ class ArtifactRevisionService:
                     await self._artifact_repository.mark_artifact_revision_pulling(
                         action.artifact_revision_id
                     )
+                    import_started = True
 
                     vfolder_target: VFolderStorageTarget | None = None
                     if vfolder_id is not None and volume_name is not None:
@@ -605,6 +607,7 @@ class ArtifactRevisionService:
                             raise
 
                     task_id = await self._background_task_manager.start(_task)
+                    import_started = True
                 case _:
                     raise InvalidArtifactRegistryTypeError(
                         f"Unsupported artifact registry type: {artifact.registry_type}"
@@ -622,9 +625,11 @@ class ArtifactRevisionService:
             # Nothing was imported by this request; the revision must not be marked FAILED.
             raise
         except Exception:
-            await self._artifact_repository.update_artifact_revision_status(
-                action.artifact_revision_id, ArtifactStatus.FAILED
-            )
+            # Files imported earlier are intact until this import starts.
+            if import_started:
+                await self._artifact_repository.update_artifact_revision_status(
+                    action.artifact_revision_id, ArtifactStatus.FAILED
+                )
             raise
 
         return ImportArtifactRevisionActionResult(result=revision_data, task_id=task_id)
