@@ -30,7 +30,8 @@ async def _send_slowly(request: web.Request) -> web.StreamResponse:
 async def remote_manager() -> AsyncIterator[TestServer]:
     app = web.Application()
     app.router.add_post("/vfs-storages/remote/download", _send_slowly)
-    async with TestServer(app) as server:
+    server = TestServer(app)
+    async with server:
         yield server
 
 
