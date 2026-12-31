@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -176,6 +177,9 @@ func (in CreateInput) validate(refusal func(name string) string) error {
 	}
 	if in.Batch != nil && (in.Kind == nil || *in.Kind != KindBatch) {
 		return invalid(op, "the batch setting is for a batch session")
+	}
+	if in.Batch != nil && strings.TrimSpace(in.Batch.StartupCommand) == "" {
+		return invalid(op, "the startup command of a batch session is not empty or blank")
 	}
 	if in.Batch != nil && in.Batch.TimeoutSec != nil && *in.Batch.TimeoutSec < 1 {
 		return invalid(op, "the batch timeout is at least 1 second")

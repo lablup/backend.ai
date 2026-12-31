@@ -132,6 +132,10 @@ func (s rootStage) run(ctx context.Context, g *routine.Group) int {
 	if s.sup.signal() != 0 {
 		return kernelentrypoint.ExitFailure
 	}
+	if err := ownStdio(int(s.cfg.UID), os.Stdin, os.Stdout, os.Stderr); err != nil {
+		slog.Error("give the standard streams to the user", "error", err)
+		return kernelentrypoint.ExitFailure
+	}
 	if err := dropPrivileges(s.cfg); err != nil {
 		slog.Error("drop to the user", "error", err)
 		return kernelentrypoint.ExitFailure
