@@ -227,6 +227,7 @@ type MutationResolver interface {
 	CreateDeploymentIngress(ctx context.Context, deploymentID uuid.UUID, input CreateDeploymentIngressInput) (*Ingress, error)
 	CreateIngressFrontend(ctx context.Context, ingressID uuid.UUID, input CreateIngressFrontendInput) (*IngressFrontend, error)
 	UpdateIngressFrontend(ctx context.Context, id uuid.UUID, input UpdateIngressFrontendInput) (*IngressFrontend, error)
+	MoveIngressFrontend(ctx context.Context, id uuid.UUID, input MoveIngressFrontendInput) (*IngressFrontend, error)
 	PurgeIngressFrontend(ctx context.Context, id uuid.UUID) (*IngressFrontend, error)
 	AdminCreateIngressGatewayGroup(ctx context.Context, input CreateIngressGatewayGroupInput) (*IngressGatewayGroup, error)
 	UpdateIngressGatewayGroup(ctx context.Context, id uuid.UUID, input UpdateIngressGatewayGroupInput) (*IngressGatewayGroup, error)
@@ -2853,6 +2854,28 @@ func (ec *executionContext) field_Mutation_mergeDeviceModels_args(ctx context.Co
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_moveIngressFrontend_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (MoveIngressFrontendInput, error) {
+			return ec.unmarshalNMoveIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMoveIngressFrontendInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
 	return args, nil
 }
 
@@ -18554,6 +18577,50 @@ func (ec *executionContext) fieldContext_Mutation_updateIngressFrontend(ctx cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateIngressFrontend_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_moveIngressFrontend(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_moveIngressFrontend(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MoveIngressFrontend(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(MoveIngressFrontendInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressFrontend) graphql.Marshaler {
+			return ec.marshalNIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontend(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_moveIngressFrontend(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressFrontend(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_moveIngressFrontend_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -34630,6 +34697,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateIngressFrontend":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateIngressFrontend(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moveIngressFrontend":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_moveIngressFrontend(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

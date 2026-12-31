@@ -93,6 +93,23 @@ func (h *Handler) UpdateIngressFrontend(ctx context.Context, req gen.UpdateIngre
 	return gen.UpdateIngressFrontend200JSONResponse(response(v)), nil
 }
 
+// MoveIngressFrontend moves an ingress frontend to another ingress gateway group.
+func (h *Handler) MoveIngressFrontend(ctx context.Context, req gen.MoveIngressFrontendRequestObject) (gen.MoveIngressFrontendResponseObject, error) {
+	b := req.Body
+	in := ingressfrontend.MoveInput{
+		ID:      entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId),
+		GroupID: entity.NewID[ingressgatewaygroupid.Kind](b.IngressGatewayGroupId), Subdomain: b.Subdomain, Port: b.Port,
+	}
+	if b.PortEnforcement != nil {
+		in.Enforcement = ingressfrontend.PortEnforcement(*b.PortEnforcement)
+	}
+	v, err := h.ops.MoveFrontend(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.MoveIngressFrontend200JSONResponse(response(v)), nil
+}
+
 // PurgeIngressFrontend releases an ingress frontend.
 func (h *Handler) PurgeIngressFrontend(ctx context.Context, req gen.PurgeIngressFrontendRequestObject) (gen.PurgeIngressFrontendResponseObject, error) {
 	v, err := h.ops.PurgeFrontend(ctx, entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId))

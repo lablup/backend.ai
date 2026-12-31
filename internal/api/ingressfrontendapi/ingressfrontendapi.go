@@ -19,6 +19,7 @@ type Ops interface {
 	CreateIngress(ctx context.Context, in ingressfrontend.CreateIngressInput) (ingressfrontend.Ingress, error)
 	CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error)
 	UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error)
+	MoveFrontend(ctx context.Context, in ingressfrontend.MoveInput) (ingressfrontend.FrontendInfo, error)
 	PurgeFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)
 	GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)
 	SearchOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)

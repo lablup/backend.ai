@@ -15995,6 +15995,28 @@ input ModelRevisionRelationFilter {
   exists: Boolean = null
 }
 
+"""
+Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+"""
+input MoveIngressFrontendInput {
+  """
+  UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.
+  """
+  subdomain: String = null
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
+  """
+  port: Int = null
+  """
+  `STRICT` when left out. With `PREFERRED`, a port in use takes a free port of the pool.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
 type Mutation {
   """
   Added in 27.01.0. Create a domain (superadmin only).
@@ -35358,6 +35380,10 @@ extend type Mutation {
   Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Move an ingress frontend of a deployment to another ingress gateway group. It keeps its id and waits to be applied, and the previous address stays until the new one is applied. The access tokens of the ingress stay. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a group that another ingress frontend of the port is in, answer a conflict. So do the group the ingress frontend is in, a releasing ingress frontend, a terminating deployment and an ingress being deleted. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress frontend of a session answer a bad request.
+  """
+  moveIngressFrontend(id: UUID!, input: MoveIngressFrontendInput!): IngressFrontend!
   """
   Added in 27.01.0. Release an ingress frontend of a deployment: it becomes `RELEASING` and is removed once its address is closed. The caller needs the update permission of the ingress. A releasing ingress frontend answers a conflict.
   """

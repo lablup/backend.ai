@@ -138,7 +138,7 @@ func (w ingressWrite) lockDeployment(ctx context.Context, tx pgx.Tx) error {
 	}
 	// A refusal of the port names target_port, the one left out too: it is the first port, and
 	// naming another one answers it.
-	forms, err := otherPortForms(w.in.TargetPort, serving)
+	forms, err := otherPortForms(errcode.Create, w.in.TargetPort, serving)
 	if err != nil {
 		return errors.Join(err, entityext.FieldErrors{{Path: "target_port", Rule: "invalid", Msg: "the revision cannot take the port"}})
 	}

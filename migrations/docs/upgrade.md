@@ -174,7 +174,7 @@ The list is not complete. A migration that stops names what it found.
 | `0136` | An ingress frontend whose ingress backend has no row (the frontend ids), which only a write around the foreign key leaves | Delete the frontend and run it again |
 | `0138` | An access token or login whose ingress frontend has no row (the row ids), which only a write around the foreign key leaves, or access tokens of one ingress with the same hash and different users (the token ids) | Delete the rows of the listed ids, keeping the token of one user, and run it again |
 | `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
-| `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Delete the rows, after creating a token for those that need one (see below), and run it again |
+| `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Note the values of the rows that need a token, delete the rows, run it again, and create the tokens after the run (see below) |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -252,9 +252,11 @@ The time `0140` applied is read with a margin of up to 26 hours. Tell the rows a
 2. A row written before that time needs no new token when it is one of these:
    - A token `0140` moved and a user purged afterwards.
    - The token of a dependency of a deployment group, removed with the delete of the component or the group.
-3. A row written before that time can also be a token `0140` did not move because its deployment had no ingress frontend, which has one now. Create a token with `createIngressAccessToken` if it is still needed.
-4. For a row written after that time, an old manager wrote it. Create a token with `createIngressAccessToken` on the ingress of the deployment.
+3. A row written before that time can also be a token `0140` did not move because its deployment had no ingress frontend, which has one now. If it is still needed, note its `deployment_id` and `expires_at`.
+4. For a row written after that time, an old manager wrote it. Note its `deployment_id` and `expires_at`.
 5. Delete the listed rows with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)` and run `manager migrate up` again.
+6. After the run, on the new manager, create a token with `createIngressAccessToken` for each noted deployment, on the ingress its `url` belongs to.
+   An expiry is at most 365 days ahead: choose one within that for a noted `expires_at` that is empty or further away. Leaving it out gives 90 days, and a longer one answers a bad request.
 
 For `0079`, do one of these and run it again:
 

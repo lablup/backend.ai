@@ -18737,6 +18737,31 @@ components:
           $ref: '#/components/schemas/ModelRevisionFilter'
           description: The current model revision matches.
       type: object
+    MoveIngressFrontendInput:
+      description: Input for moving an ingress frontend of a deployment to another ingress gateway group.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+          format: uuid
+          type: string
+        port:
+          description: 'Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.'
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
+        port_enforcement:
+          $ref: '#/components/schemas/IngressPortEnforcement'
+          description: '`strict` when left out. With `preferred`, a port in use takes a free port of the pool.'
+        subdomain:
+          description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.'
+          maxLength: 63
+          minLength: 1
+          nullable: true
+          type: string
+      required:
+        - ingress_gateway_group_id
+      type: object
     MyClientIp:
       description: The client IP address the server sees for the request.
       properties:
@@ -52853,6 +52878,56 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, or the deployment is terminating. `data.errors` names the field of a value in use.
       summary: Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+      tags:
+        - ingress-frontends
+  /v2/ingress-frontends/{ingress_frontend_id}/move:
+    post:
+      operationId: moveIngressFrontend
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveIngressFrontendInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontend'
+          description: The ingress frontend in the new group, waiting to be applied.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the ingress frontend is of a session, the active revision no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller reads the ingress and may not update it.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id, for a superadmin.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The ingress frontend is in the group or is releasing, the name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
+      summary: Move an ingress frontend to another ingress gateway group. The previous address stays until the new one is applied, and the access tokens stay. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
   /v2/ingress-frontends/{ingress_frontend_id}/purge:

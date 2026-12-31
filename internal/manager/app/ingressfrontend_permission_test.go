@@ -111,6 +111,10 @@ func TestServerDecidesTheAddressesOfAnIngressByItsPermission(t *testing.T) {
 		{"member", unseen}, {"targeter", unseen},
 	}
 	missing := uuid.Must(uuid.NewV7()).String()
+	next := f.rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
+		VALUES ('next', 'authenticated', 'internal', 'next.example.com') RETURNING id`)
+	f.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
+		VALUES ($1, 'domain', $2), ($1, 'project', $3)`, next, f.domain, f.project.UUID())
 	for _, c := range table {
 		// ingresses of the owner, one for each API, shared as the caller needs.
 		made := func() string {
@@ -149,17 +153,36 @@ func TestServerDecidesTheAddressesOfAnIngressByItsPermission(t *testing.T) {
 		updated := f.rest(c.caller, http.MethodPatch, "ingress-frontends/"+restID, `{"subdomain":"r-`+uuid.Must(uuid.NewV7()).String()[24:]+`"}`)
 		gqlUpdated := f.gql(c.caller, `mutation($id: UUID!, $input: UpdateIngressFrontendInput!) { updateIngressFrontend(id: $id, input: $input) { fieldId } }`,
 			map[string]any{"id": gqlID, "input": map[string]any{"subdomain": "g-" + uuid.Must(uuid.NewV7()).String()[24:]}})
+		move := func(id string) answer {
+			return f.rest(c.caller, http.MethodPost, "ingress-frontends/"+id+"/move", `{"ingress_gateway_group_id":"`+next.String()+`"}`)
+		}
+		gqlMove := func(id string) answer {
+			return f.gql(c.caller, `mutation($id: UUID!, $input: MoveIngressFrontendInput!) { moveIngressFrontend(id: $id, input: $input) { fieldId } }`,
+				map[string]any{"id": id, "input": map[string]any{"ingressGatewayGroupId": next}})
+		}
+		moved, gqlMoved := move(restID), gqlMove(gqlID)
+		if c.want == unseen {
+			noneREST, noneGQL := move(missing), gqlMove(missing)
+			require.Equal(t, moved.status, noneREST.status, "%s: move of a missing frontend", c.caller)
+			require.Equal(t, moved.code, noneREST.code, "%s: move of a missing frontend", c.caller)
+			require.Equal(t, moved.data["msg"], noneREST.data["msg"], "%s: move of a missing frontend", c.caller)
+			require.Equal(t, gqlMoved.code, noneGQL.code, "%s: move of a missing frontend", c.caller)
+		}
 		purged := f.rest(c.caller, http.MethodPost, "ingress-frontends/"+restID+"/purge", "")
 		gqlPurged := f.gql(c.caller, `mutation($id: UUID!) { purgeIngressFrontend(id: $id) { fieldId } }`, map[string]any{"id": gqlID})
 		if c.want == allowed {
 			require.Equal(t, http.StatusOK, updated.status, "%s: update, code %q", c.caller, updated.code)
 			require.Empty(t, gqlUpdated.code, "%s: update over GraphQL", c.caller)
+			require.Equal(t, http.StatusOK, moved.status, "%s: move, code %q", c.caller, moved.code)
+			require.Empty(t, gqlMoved.code, "%s: move over GraphQL", c.caller)
 			require.Equal(t, http.StatusAccepted, purged.status, "%s: purge, code %q", c.caller, purged.code)
 			require.Empty(t, gqlPurged.code, "%s: purge over GraphQL", c.caller)
 			continue
 		}
 		require.Equal(t, c.want, updated.status, "%s: update, code %q", c.caller, updated.code)
 		require.Equal(t, updated.code, gqlUpdated.code, "%s: update over GraphQL", c.caller)
+		require.Equal(t, c.want, moved.status, "%s: move, code %q", c.caller, moved.code)
+		require.Equal(t, moved.code, gqlMoved.code, "%s: move over GraphQL", c.caller)
 		require.Equal(t, c.want, purged.status, "%s: purge, code %q", c.caller, purged.code)
 		require.Equal(t, purged.code, gqlPurged.code, "%s: purge over GraphQL", c.caller)
 	}
