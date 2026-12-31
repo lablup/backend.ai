@@ -281,9 +281,10 @@ class ArtifactEventHandler:
 
         try:
             # Update the README content
-            await self._artifact_repository.update_artifact_revision_readme(
-                revision.id, model_info.readme_content
-            )
+            if model_info.readme_content is not None:
+                await self._artifact_repository.update_artifact_revision_readme(
+                    revision.id, model_info.readme_content
+                )
 
             # Update the file size
             await self._artifact_repository.update_artifact_revision_bytesize(

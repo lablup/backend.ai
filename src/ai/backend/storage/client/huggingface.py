@@ -471,8 +471,8 @@ class HuggingFaceScanner:
                     total_size = await self._calculate_model_size(model_target)
                     readme_content = await self._download_readme(model_target)
 
-                    # Only add to results if we have README content
-                    if readme_content:
+                    # A model without a README still has a size
+                    if readme_content or total_size:
                         metadata_info = ModelMetadataInfo(
                             model_id=model_data.id,
                             revision=model_data.revision,
