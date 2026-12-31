@@ -5,7 +5,6 @@ import functools
 import gzip
 import io
 import logging
-import lzma
 import os
 import re
 import shutil
@@ -30,7 +29,13 @@ from ai.backend.agent.errors.kernel import KernelRunnerReplyTimeoutError
 from ai.backend.agent.kernel import AbstractCodeRunner, AbstractKernel
 from ai.backend.agent.resources import KernelResourceSpec
 from ai.backend.agent.types import AgentEventData, KernelOwnershipData
-from ai.backend.agent.utils import closing_async, get_arch_name, write_file_beneath
+from ai.backend.agent.utils import (
+    KRUNNER_EXTRACTOR_IMAGE,
+    closing_async,
+    ensure_krunner_extractor_image,
+    get_arch_name,
+    write_file_beneath,
+)
 from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.docker import ImageRef
 from ai.backend.common.dto.agent.response import CodeCompletionResp
@@ -524,27 +529,9 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
         .strip()
     )
     volume_name = f"backendai-krunner.v{current_version}.{arch}.{distro}"
-    extractor_image = "backendai-krunner-extractor:latest"
 
     try:
-        for item in await docker.images.list():
-            if item["RepoTags"] is None or len(item["RepoTags"]) == 0:
-                continue
-            if item["RepoTags"][0] == extractor_image:
-                break
-        else:
-            log.info("krunner extractor image loading")
-            extractor_archive = str(
-                files("ai.backend.runner").joinpath(f"krunner-extractor.img.{arch}.tar.xz")
-            )
-            with lzma.open(extractor_archive, "rb") as reader:
-                image_tar = reader.read()
-                proc = await asyncio.create_subprocess_exec(
-                    *["docker", "load"], stdin=asyncio.subprocess.PIPE
-                )
-                await proc.communicate(input=image_tar)
-                if proc.returncode != 0:
-                    raise RuntimeError("loading krunner extractor image has failed!")
+        await ensure_krunner_extractor_image(docker)
 
         log.debug("krunner environment checking", distro=distro, arch=arch)
         do_create = False
@@ -597,7 +584,7 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
                     f"{volume_name}:/root/volume",
                     "-e",
                     f"KRUNNER_VERSION={current_version}",
-                    extractor_image,
+                    KRUNNER_EXTRACTOR_IMAGE,
                     "/root/krunner-extractor.sh",
                 ])
                 if await proc.wait() != 0:
