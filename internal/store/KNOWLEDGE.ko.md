@@ -1,24 +1,19 @@
 ---
 name: store-layout
 type: design-rationale
-description: store 패키지 배치(api, worker, common), pipeline 단계, capability 묶음, standard 의 행 interface, common/row, 구현체 위치
+description: store 패키지 배치(api, worker, common), capability 묶음, 행 interface, 여러 패키지에 걸친 규칙
 scope: internal/store
-keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history, purge, stateless entity, row.Conflict, resource group, session template, sqlc-vet-disable]
+keywords: [store/api, store/worker, store/common, capability, row, search, history, purge, row.Conflict, common/row]
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
-  - internal/store/api/history
-  - internal/store/api/pipeline
   - internal/store/api/rbac
-  - internal/store/api/search
-  - internal/store/api/standard
   - internal/store/api/writepos
   - internal/store/common
   - internal/store/worker/history
   - internal/store/worker/lease
   - internal/store/worker/listen
   - internal/domain/capability
-  - internal/domain/errcode
   - internal/domain/gpufit
   - internal/domain/lifecycle
   - internal/domain/query
@@ -38,13 +33,41 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-31
+  at: 2027-01-01
 status: draft
 ---
 
 # store 패키지 배치
 
 store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `store/api`, Manager worker 만 쓰는 패키지는 `store/worker`, 두 서버가 같이 쓰는 패키지는 `store/common` 에 둡니다.
+
+## package 하나의 내용은 그 package 의 문서에 있다
+
+| 문서 | 내용 |
+|---|---|
+| [`api/pipeline`](api/pipeline/KNOWLEDGE.ko.md) | `store/api/pipeline` 이 API 서버의 읽기와 쓰기를 실행하는 방식을 다룹니다. |
+| [`api/search`](api/search/KNOWLEDGE.ko.md) | entity store 가 정렬과 filter field 를 선언할 때 `store/api/search` 의 요구 사항입니다. |
+| [`api/standard`](api/standard/KNOWLEDGE.ko.md) | `store/api/standard` 가 entity 의 공통 동작을 실행하는 방식입니다. |
+| [`api/deployment`](api/deployment/KNOWLEDGE.ko.md) | API 서버와 worker 의 deployment, deployment group store 를 다룹니다. |
+| [`api/resourcegroup`](api/resourcegroup/KNOWLEDGE.ko.md) | resource group 의 purge, update, search 를 다룹니다. |
+| [`api/appconfig`](api/appconfig/KNOWLEDGE.ko.md) | app config 의 entity 셋을 담은 package 입니다. |
+| [`api/errorlog`](api/errorlog/KNOWLEDGE.ko.md) | error log 의 store 입니다. |
+| [`api/containerregistry`](api/containerregistry/KNOWLEDGE.ko.md) | container registry server 와 namespace 의 store 를 다룹니다. |
+| [`api/image`](api/image/KNOWLEDGE.ko.md) | images table 의 쓰기를 다룹니다. |
+| [`api/recipe`](api/recipe/KNOWLEDGE.ko.md) | recipe store 와 purge 후 recipe 에 남는 것을 다룹니다. |
+| [`api/user`](api/user/KNOWLEDGE.ko.md) | user 의 생성과 update 를 다룹니다. |
+| [`api/history`](api/history/KNOWLEDGE.ko.md) | API 서버의 history 조회를 다룹니다. |
+| [`api/sessiontemplate`](api/sessiontemplate/KNOWLEDGE.ko.md) | session template 의 purge 와 update 를 다룹니다. |
+| [`api/login`](api/login/KNOWLEDGE.ko.md) | 로그인 경로와 로그인 실패 기록을 다룹니다. |
+| [`api/artifactstorage`](api/artifactstorage/KNOWLEDGE.ko.md) | artifact storage 의 default 표시를 다룹니다. |
+| [`api/authprovider`](api/authprovider/KNOWLEDGE.ko.md) | login method instance 의 store 입니다. |
+| [`api/metricchart`](api/metricchart/KNOWLEDGE.ko.md) | metric chart 쓰기의 lock 을 다룹니다. |
+| [`worker/domain`](worker/domain/KNOWLEDGE.ko.md) | domain purge 의 worker store 입니다. |
+| [`worker/agent`](worker/agent/KNOWLEDGE.ko.md) | execution environment 의 보고가 agent 를 변경하는 방식입니다. |
+| [`worker/session`](worker/session/KNOWLEDGE.ko.md) | session 배치와 deployment 의 replica session 을 다룹니다. |
+| [`common/db`](common/db/KNOWLEDGE.ko.md) | `store/common/db` 의 오류 변환입니다. |
+| [`domain/errcode`](../domain/errcode/KNOWLEDGE.ko.md) | store 가 응답하는 `domain/errcode` 의 코드입니다. |
+| [`common/migrate`](common/migrate/KNOWLEDGE.ko.md) | `store/common/migrate` 가 migration 을 적용하고 main 의 DB 를 이어받는 방식입니다. |
 
 ## 세 갈래는 서로 import 하지 않는다
 
@@ -197,72 +220,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 
-![pipeline](docs/pipeline.ko.svg)
-
-| 단계 | write | read |
-|---|---|---|
-| caller | actor, request id, client IP, action id | actor |
-| guard | 빈 입력, 중복을 트랜잭션 전에 거절 | 같음 |
-| position | commit 뒤 write position 기록. 권한 graph 를 변경했으면 permission position 도 | 없음 |
-| tx | primary, READ COMMITTED | write position 으로 pool 선택, REPEATABLE READ READ ONLY |
-| audit | change mark 를 넣고 savepoint 안에서 안쪽을 실행한 뒤 결과를 audit row 로 기록 | 없음 |
-| gate | `rbac.Requirement` 판단 | 같음 |
-
-- 단계 목록은 pipeline 안에 고정합니다.
-- 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다. 같은 쓰기가 생성하는 entity 의 relation(`row.LinkCreated`)는 올리지 않습니다.
-- 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
-- `WriteBulk` 는 item 을 id 순서(`lockOrder`)로 실행합니다. 순서는 item 을 출력한 글이라 struct item 은 field 를 차례로 비교하고, field row 는 owner 를 먼저 비교합니다. 단 writer 가 `pipeline.IDOrdered` 인 경우는 재실행하지 않는 worker 가 잠그는 것과 같이 id 순서입니다(artifact revision 의 import, cleanup). import 는 artifact 를 `FOR SHARE` 로 잠그므로 artifact 의 일괄 쓰기와 교착될 수 있고, 재실행으로 끝납니다. bulk write 두 개는 함께 담은 item 을 같은 순서로 잠급니다.
-  - 응답은 요청 순서를 유지하고, audit 기록은 모든 item 을 실행한 후 요청 순서로 남깁니다. 기록의 시각은 item 을 실행한 때라서, 시각순 목록에는 item 을 실행한 순서로 나옵니다.
-  - body 가 id 하나가 참조하는 것을 잠그는 item type 은 그 id 를 첫 field 로 둡니다(`datasource.AgentPair` 는 agent 가 먼저입니다. link 변경이 agent 를 잠급니다).
-  - item 은 요청 순서가 아니라 이 순서에서 앞선 item 이 변경한 것을 봅니다. body 는 요청 안에서의 자기 위치에 기대지 않습니다.
-  - 순서는 item 과, writer 가 `IDOrdered` 가 아닌 경우 field row 의 owner 에만 적용합니다. item 이 잠그는 그 밖의 row 와 item 하나 안의 변경은 각자의 순서를 따릅니다.
-- 교착(SQLSTATE `40P01`, `db.Deadlocked`)으로 끝난 쓰기 transaction 은 처음부터 재실행합니다. `pipeline.Env` 의 `DeadlockOptions` 이고, 기본은 처음을 포함해 3번, 실행 사이에 짧은 무작위 간격이며, 요청 context 가 끝나면 그만둡니다. 그 밖의 에러는 한 번만 실행합니다.
-  - 실행마다 같은 상태에서 시작하므로 응답과 audit 기록은 마지막 실행의 것입니다. 재실행하는 실행은 기록을 남기지 않고, 마지막 실행은 한 번만 실행한 것과 같이 기록하고 응답합니다.
-  - bulk write 의 item 이 교착인 경우 그 item 만이 아니라 모든 item 을 재실행합니다. 마지막 실행에서는 그 item 의 실패입니다.
-  - body 는 두 번 이상 실행될 수 있습니다. 앞 실행의 값을 남기지 않고(append 하는 field 나 captured slice 는 `Write` 시작에서 비웁니다) transaction 밖의 일을 하지 않습니다.
-
-```go
-func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
-func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
-func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
-func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
-func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
-func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error)
-func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
-func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
-func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
-func Authorize[T any](ctx context.Context, env Env, a Authorizer[T]) (T, error)
-func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
-func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, error)
-
-type Writer[T any] interface {
-	Requirement() rbac.Requirement
-	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
-}
-```
-
-| `rbac.Requirement` | 판단 |
-|---|---|
-| `SingleRequirement` | id 하나 |
-| `GlobalRequirement` | global |
-| `ScopeRequirement` | scope 전부. `Op` 가 통과시키지 않는 scope 가 하나라도 있으면 전부 거절 |
-| `RelationRequirement` | relation 의 양 끝 |
-| `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
-| `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음 |
-| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 추가, 수정, 해제, deployment 의 ingress 생성). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
-| `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
-| `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
-| `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
-| `MonitorReadRequirement` | superadmin 이나 monitor 역할. READ 에만 씀. 권한 그래프를 읽지 않음. `AnyOfRequirement` 의 선택지가 될 수 없음 |
-| `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
-| `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
-| `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 와 `ReadNestedReadable` 는 끝(session, ingress)을 id 로 판정하지 않고 statement 의 조건으로 판정 |
-| `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
-| `Authorize` 의 `Candidates` | `Requirement` 가 거부되면 하나씩 판정하는 후보. `MaxDecided` 를 넘으면 `InvalidInput`, `MaxAllowed` 를 넘으면 `MaxAllowed+1` 개에서 멈추며 호출하는 쪽이 넘었음을 확인한다 |
-
-- `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없음)이고, 요청에 답하는 읽기는 public scope 만 읽으며 row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. acting user 없는 서버의 읽기와, operation 의 요구나 참조를 정하기 위한 앞선 읽기도 `ReadPublic` 이다. 로그인 전 읽기의 경로는 method 와 `/api` 를 붙인 전체 경로로 entity 의 slot 의 `openPaths()` 에 적고 `newHandler` 가 인증 없이 연다(`middleware.Open(...).Except(Authenticate)`). 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
-- 누구에게나 공개하는 목록(metric preset, data source 이름 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 씁니다.
-- `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
+단계와 요구 사항은 [pipeline 문서](api/pipeline/KNOWLEDGE.ko.md)에 있습니다.
 
 ## 읽을 수 있는 session 과 ingress 의 조건
 
@@ -270,20 +228,9 @@ type Writer[T any] interface {
 - ingress 나 그 field 를 요청자의 READ 로 거를 때는 `search.ReadableEntity` 조건(`pipeline.ReadNestedReadable`)을 씁니다. ingress id 를 먼저 읽지 않습니다. 프로젝트가 소유한 ingress 는 `search.OwnedBy` 로 고르며 공유받은 것은 빠집니다.
 - 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
 
-## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
+## 공유 제안은 대상의 row 를 잠근다
 
-- model deployment 는 자신의 graph node 와 권한 타입이 없습니다(BEP-1092). node, 권한 타입, share cap 은 같은 id 의 `deployment` 것이므로 deployment 나 그 field 를 판단하는 경로에 소유자를 위한 규칙이 필요 없습니다.
-- model 동작은 `deployment` 타입과 deployment 의 id 를 지정합니다. 감사 기록, 라벨, share 도 deployment 의 것입니다. id 타입은 `entity.DeploymentID` 이고 에러 종류도 `deployment` 입니다.
 - `deployment` 나 `ingress` 를 대상으로 한 share 생성은 대상 row 를 `FOR SHARE` 로 잠급니다. 대상의 purge 는 share 생성의 commit 을 기다린 후 share 와 node 를 함께 삭제합니다. 이미 purge 된 ingress 의 share 생성은 NotFound 입니다.
-- model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
-- `0114_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. graph 간선은 판단에 쓰던 `model_deployment` node 의 것을 따르고, `deployment` node 에만 있던 간선은 삭제합니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
-
-## deployment group 의 row
-
-- group row 를 삭제하면 component 와 의존이 cascade 로 삭제됩니다(`migrations/0089_deployment_groups.sql`). 의존 관계의 접근 토큰은 같은 트랜잭션에서 먼저 삭제하며, component 를 삭제할 때도 같습니다. project 와 user 의 purge 는 group row 가 남아 있으면 기다립니다.
-- `depends_on_component_id` 의 FK 는 commit 시점에 검사합니다. 즉시 검사는 group 삭제의 cascade 도중에 실패할 수 있습니다. 다른 component 가 의존하는 component 의 삭제는 문장이 아니라 commit 에서 실패하므로, 요청을 409 로 거부하려면 삭제 전에 의존을 조회해야 합니다.
-- 제약과 cascade 의 검사는 `store/common/migrate/deployment_groups_test.go` 에 있습니다.
-- component 의 `ready_at` 은 한 번 준비됐는지를 기록합니다(`migrations/0092_deployment_group_component_ready_at.sql`). `creating`, `ready` group 모두 의존 대기 시간은 준비된 적이 없는 component 에만 적용합니다(`store/worker/deploymentgroup/doc.go`).
 
 ## API 는 capability 묶음으로 store 를 호출한다
 
@@ -322,12 +269,6 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다. 권한 타입은 없습니다(`store/api/history`, `store/api/auditlog` 의 `session_read_test.go`, `store/common/migrate/dangling_field_permissions_test.go`, `full_apply_test.go`).
 - `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음만 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
 - relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).
-- soft delete 가 없는 entity 는 `standard.Lifetime` 을 구현하지 않습니다.
-- soft delete 가 없는 entity 의 종료 요청은 `standard` 에 그 함수가 생길 때까지 deployment 만의 임시 예외입니다. store 의 `pipeline.Writer` 타입이 `desired_state` 를 쓰고 history 기록과 wakeup 을 직접 호출합니다. `standard` 에 함수가 생기면 그 함수를 호출하도록 교체합니다.
-- 정렬 field 가 NULL 가능 컬럼이면 `search.NullableCol` 로 매핑합니다. `search.Col` 로 매핑하면 내림차순에서 NULL 행이 앞에 옵니다.
-- store 테스트는 `searchtest.CheckOrderIndexes` 로 정렬 field 마다 index 를 확인하고 뺀 field 가 없습니다. 새 정렬 field 는 migration 으로 index 를 함께 추가합니다.
-- store 는 생성자에서 만든 `search.FilterSpec` 에 필터 field 마다 column 을 선언하고, `FilterSpec` 이 And, Or, Not 을 포함한 필터를 `Cond` 로 변환합니다. 선언은 `searchtest.CheckFilterColumns` 가 DB 없이 검사합니다(`storagegroupstore`). 요청마다 다른 제한(관계 필터의 읽을 수 있는 id)을 받는 선언은 요청마다 만듭니다(`agentstore`).
-- 이 검사는 케이스가 not 연산자(`NotEquals`)를 사용하는 경우에만 NULL 가능 column 의 잘못된 선언을 잡습니다. `Equals` 는 `Match` 와 `MatchNullable` 의 SQL 이 같습니다.
 
 ## entity 는 행 interface 한 벌을 구현한다
 
@@ -345,36 +286,15 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다. Create 와 집계는 아직 entity store 가 `pipeline` 과 `row` 를 직접 호출합니다.
 - `row.Update` 는 `Updated[T]{Value, Change}` 를 돌려주고, `Change` 는 `Changed`, `Unchanged`, `Missing` 중 하나입니다.
-- update 가 다른 entity 도 변경하는 entity 의 `Edit` 은 `pipeline.AuditTargeter` 를 구현하고, `standard.Update` 는 그 대상을 감사 항목에 추가합니다. 그 `Edit` 값은 update 한 번마다 만듭니다. 기본 표시를 옮기는 ingress gateway group 이 그렇습니다.
-- 상태가 없는 entity 의 즉시 purge 는 `standard.PurgeNow`, `PartialBulkPurgeNow` 입니다. 자기 id 로 gate 를 결정하는 entity(`Ops().Purge`)만 씁니다. 소유자로 gate 를 결정하는 entity(entitylabel)는 쓰지 않습니다. entity 는 `Immediate`(`Rows` 에 `Lock`, `PurgeRow` 를 추가한 것)를 구현하고 `standard.Env.Graph` 를 채웁니다(비어 있으면 `Ops().Purge`, `PartialBulkPurge` 의 동작 이름을 가진 Internal 오류). `Lock` 은 `FOR UPDATE` 로 읽는 쿼리이므로 settings store 는 새로 만듭니다. `PurgeRow` 의 삭제 문은 `db.TranslateError(err, type, errcode.Purge)` 로 감싸야 FK 위반이 Conflict 가 됩니다. row 잠금, 삭제(`row.Purge`), graph teardown 이 한 트랜잭션이고 삭제한 row 를 반환합니다. gate 를 통과한 요청에서 없는 id 는 NotFound 이고, 권한 없는 사용자는 id 가 없어도 Forbidden 입니다. 전역 gate(`GlobalRequirement`)로 판정하는 id 있는 entity 의 update, purge 는 `standard.Update` 와 `standard.PurgeNow` 를 사용하지 못합니다. 둘은 id 의 `SingleRequirement` 를 사용하기 때문이고, 그 쓰기는 `pipeline.Writer` 를 직접 구현합니다.
-- 자식 table 이 있는 entity 의 `Searchable` 이 `Filler`(`Fill(ctx, tx, items)`)도 구현하면 `GlobalSearch` 가 빈 page 가 아닐 때 한 page 의 항목으로 한 번 호출합니다. `Fill` 은 자식 row 를 한 번 읽어 항목에 채우고 항목의 순서와 개수를 변경하지 않습니다. Get, BulkGet, ReadNested 의 `Rows.Read` 는 `Fill` 을 호출하지 않으므로 스스로 자식을 채웁니다. 테스트 함수 안의 지역 `var _ standard.Filler[T] = ...` 로 구현을 단언합니다(package 수준 var 는 lint 규칙이 금지합니다).
-- `Rows` 가 `BulkRows`(`ReadMany(ctx, tx, ids, op)`)도 구현하면 `standard.BulkGet` 은 요청의 id 를 한 번에 읽습니다. 돌려주지 않은 id 는 `Read` 로 읽어 단건과 같은 에러를 냅니다. 다른 `Rows` 는 id 마다 `Read` 합니다.
-- standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
-- standard 의 동작은 `store/api/standard` 에서 entity 패키지 없이 테스트용 table `widgets` 로 확인합니다(`widget_test.go`). `standard`, `pipeline`, `search` 의 테스트 파일이 entity 패키지를 import 하면 depguard 가 실패합니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
 - 행마다 함께 읽는 자식 table(`image_resource_limits`)이 있는 entity 의 전역 검색은 `Searchable` 과 `Filler` 로 구현해 standard 로 실행합니다. 전역이 아닌 검색(scope, public, 부모 아래 목록)은 standard 에 대응하는 함수가 없어 한 page 의 자식 행을 statement 하나로 더 채우는 `pipeline` read 타입입니다.
-- update 는 파생 값(labels 에서 `images.accelerators`)을 읽기 전에 행 잠금을 잡고, 제한 FK 때문에 `purging` 에 머물 요청(deployment revision preset 이 참조하는 image 의 purge 요청)은 같은 잠금 아래에서 conflict 로 거부합니다.
-- `images.entrypoint`, `images.cmd` 는 namespace 스캔이 upsert 때마다 image config 의 값으로 변경합니다. NULL 은 읽은 값이 없음(스캔 전이거나 저장할 수 없는 값)이고, 명령이 없는 이미지는 빈 배열입니다.
-- entity store 테스트는 `export_test.go` 의 `SpecOf` 로 `searchtest.CheckOrderIndexes` 를 호출해 정렬 field 마다 index 가 있는지 확인합니다. 이 검사는 실행 계획만 읽으므로 함께 사용하는 읽기 전용 DB(`dbtest.ReadOnly`)에서도 실행하고, domain store 테스트가 그렇게 합니다.
-- namespace 를 `purging` 으로 두는 테스트는 `desired_state = 'purged'` 도 함께 둡니다. `ck_container_registry_namespaces_purge_request` 가 그것 없는 `purging` 행을 거부합니다.
-- scoped search 는 권한을 먼저 확인한 뒤 요청의 namespace 가 모두 있는지 확인합니다(없으면 not found). 거부된 요청은 namespace 가 있는지 드러내지 않습니다.
-- soft delete 가 없는 entity(container registry 서버)는 `Lifetime` 없이 `Rows`, `Edit`, `Searchable` 만 구현합니다. 이 entity 의 purge 요청은 `standard` 에 함수가 없어 store 가 아직 제공하지 않습니다.
 - 상태가 있는 부모 아래의 자식 row(서버 아래의 container registry namespace)를 생성할 때는 `row.Precondition` 이 부모를 공유 잠금으로 읽는다. 부모가 없으면 not found 이고, purge 가 요청되었거나 진행 중이면 conflict 다.
-- 프로젝트와 사용자 레시피의 생성은 생성자 row 를 `FOR KEY SHARE` 로 잠근 후 프로젝트나 사용자의 state 를 `row.Precondition` 에서 `FOR SHARE` 로 읽습니다. scope 의 soft delete 와 생성은 순서대로 처리됩니다. 그다음 모든 레시피 생성은 리비전이 참조하는 row 를, 그 row 의 id 를 담는 row 를 저장하기 전에 table 별로 id 순서대로 `FOR KEY SHARE` 로 잠급니다(실행 엔진, 실행 엔진 옵션, 이미지, vfolder, 장치 종류). 없는 row 는 그것을 적은 항목과 함께 거부합니다.
 - 다른 row 의 값(namespace 의 서버 종류)이 필요한 검사는 생성에서는 `row.Precondition` 에서, 수정에서는 `row.Updater` 의 `Update` 에서 같은 트랜잭션으로 그 row 를 읽어 실행한다.
-- `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. container registry 서버의 `url` 정렬은 `container_registries(url, id)` index 가 처리한다.
 - purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.
 - 사용자와 project 는 상태가 있어 domain 처럼 delete 하고 worker 가 purge 합니다. 개인 project 의 delete 와, 소유자가 있는 개인 project 의 purge 요청은 update 문이 거부하는 conflict 입니다. user store 는 `Deps` 로 `user.PasswordHasher` 를 받고(`PBKDF2Hasher`: Python manager 와 같은 `pbkdf2_sha256$<rounds>$<salt>$<hash>`, 600000 rounds, 32바이트 salt, hex), 비밀번호 없이 만든 사용자는 `users.password` 를 NULL 로 씁니다. 사용자 create 는 같은 transaction 에서 그 사용자의 개인 project(`project.PersonalName`, project 의 기본 정책)도 만듭니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
-- app config 의 세 entity 는 한 package 를 공유한다(`store/api/appconfig`, `domain/appconfig`): definition, allow list item, fragment. store 타입은 entity 마다 하나다.
-- error log 의 filter 변환은 함수 값 없이 타입 인자를 가진 함수(`valueCond`)가 한 column 의 같음, 다름, 포함 연산을 조건으로 변환한다.
 - filter 의 빈 `AND`, `OR`, `NOT` 목록은 조건을 만들지 않는다. 변환 계층과 store 가 모두 건너뛴다. 정수 column 의 빈 filter(`rank: {}`, `requestStatus: {}`)는 `InvalidInput` 이다.
 - 정수 입력(`rank`, `requestStatus`)은 store 에 접근하기 전에 API 변환 계층(`appconfigapi.Rank`, `errorlogapi.RequestStatus`)이 32비트 범위를 검사하고, 범위 밖이면 `InvalidInput` 이다.
-- field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. 성공한 쓰기(단건, 일괄의 항목)의 감사 기록은 대상마다 1건이므로 `AuditTargets` 로 같은 대상을 다시 알려도 기록이 늘지 않는다.
-- 이름으로 fragment 를 생성할 때 definition 이 없으면 요청 본문의 참조가 틀린 것이므로 `InvalidInput`(400)이다. 행 없음이 `NotFound` 가 되지 않도록 조회는 `:many` 이다.
-- allow list item 을 없는 definition id 로 생성하면 외래 키 위반이 `InvalidInput`(400)이 된다.
-- allow list item 이 없는 definition 의 fragment 생성은 `InvalidInput` 과 메시지로 답한다.
-- app config 의 병합 읽기(`ReadMerged`)는 `pipeline.Read` 로 요청자의 user scope 안에서 gate 를 묻고 standby 에서 읽는다. 로그인 없는 읽기(`ReadPublic`)는 `pipeline.ReadPublic` 의 `PublicReader` 를 직접 구현한다. public row 는 scope id 가 NULL 이라 `PublicSearch` 의 문장(scope id 가 public singleton)이 맞지 않아서, public fragment 만 읽는 병합 조회를 쓴다.
 - fragment 와 error log 의 scope 검색은 `standard` 에 scope 검색이 없어 `pipeline.Read` 를 직접 호출한다. 전역 검색은 `standard.GlobalSearch` 이고 fragment 는 `Filler` 로 definition 이름을 채운다. fragment 의 scope 검색은 gate 가 통과시킨 `Granted.Scopes` 로 scope 조건과 scope type 조건을 만든다. error log 의 요구(`FieldRequirement`)는 `Granted` 에 scope 를 싣지 않으므로 요구에 쓴 owner 가 검색 조건이다. error log 의 `BulkGet`(GraphQL node loader)은 `BulkFieldOwners` 로 log 의 owner user 를 트랜잭션 안에서 구해 그 READ 를 gate 에 묻는다. 없는 id 는 owner 가 zero `RuntimeID` 이고, owner user 가 없는 log 는 자기 자신(error log 의 field type)이 owner 이다.
 - revision 번호가 있는 table(auto generated file, bootstrap script)은 파일 row 를 잠근 뒤 `COALESCE(MAX(revision_number), 0) + 1` 로 번호를 정하고, revision 은 수정하지 않는다.
 
@@ -392,64 +312,9 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 실패 내용은 Step 이 사실마다 정해 store 동작에 전달하고, store 는 전이하지 못한 row 에 그 내용을 붙여 씁니다. 실패 row 의 `from_state` 와 `to_state` 는 모두 시도할 때의 state 입니다. 하위를 기다리는 row 처럼 실패가 아닌 대기에는 아무것도 쓰지 않습니다(Step 의 결과 `Wait`).
 - Step 이 커밋하지 못한 경우(error, panic)와 잘못된 결과를 반환한 경우만 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 묶음의 실패를 한 번에 남깁니다. Reconciler 는 `domain/worker.FailureRecord`(대상과 실패)를 전달하고, 기록에 조건은 없습니다.
 - worker 의 store 쓰기는 lease term 을 확인하지 않습니다. 예외는 `store/worker/agent` 의 `ReportFromEnvironment` 로, 트랜잭션에서 lease row 를 `FOR SHARE` 로 읽고 다른 term 이나 holder 의 쓰기를 거부합니다. `store/worker/lease` 밖에서 `leases` table 을 읽는 곳은 여기 하나입니다. `agents.execution_environment_id` 는 `ON DELETE RESTRICT` 라서 agent 가 이름을 지은 환경은 purge 할 수 없습니다. `store/worker/lease` 의 `DeleteRemovedEnvironmentLeases` 는 lease 이름에서 환경 id 를 뽑아 `NOT EXISTS` 가 `execution_environments` 의 primary key 를 사용하게 합니다. lease 이름의 접두사 비교는 `leases` 를 훑으므로 쿼리에 `@sqlc-vet-disable` 을 표시했습니다.
-- scheduler 의 advisory lock 은 배정끼리만 순서를 정합니다. 한 scan 의 대기 세션 사이의 순서는 이 lock 이 아니라 배치 전이의 `Ordered`(`domain/worker.Transition`)가 정합니다. Reconciler 가 그 세션들을 묶음 하나로 적용한 후에 다시 조회합니다. 배정은 고른 agent 를 `FOR SHARE` 로 잠급니다. 이동 및 `schedulable` 변경과 충돌하고, 다른 shared lock 이나 외래 키 확인과는 충돌하지 않습니다. 바뀐 agent 를 고른 세션은 `pending` 으로 남습니다.
-- `ReportFromEnvironment` 는 node label key 가 있는 클러스터의 agent 를 그 값을 고른 자원 그룹에 둡니다. 고른 그룹이 없으면 새 agent 는 만들지 않고 있는 agent 는 그대로 둡니다.
-- 그 그룹은 `FOR SHARE` 로 잠가 읽습니다. 그룹의 클러스터 변경은 보고를 기다린 뒤 agent 를 보거나, 먼저 커밋해 보고에 그룹이 없게 합니다.
-- `ReportFromEnvironment` 는 끝나지 않은 세션의 커널이 실행 중인 agent 를 옮기지 않습니다. `force` 없는 api 의 이동과 같습니다. 행 잠금은 보고한 column 의 UPDATE 가 잡은 것입니다. 지정(designate)만 한 세션이 있는 agent 는 그룹을 변경합니다.
 - 강제 이동은 agent 다음 세션을, 배정은 세션 다음 agent 를 잠급니다. 그 agent 를 지정한 pending 세션에서 둘이 교착할 수 있습니다. 데이터베이스가 이동을 끝낸 경우 이동의 transaction 을 재실행해(pipeline 절) 배정 후 성공하고, 배정을 끝낸 경우 배정은 다음 주기에 다시 실행됩니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
-- API 서버의 history 조회(`store/api/history`)는 `transition_history` 와 함께 `runtime_observations` 를 읽어 최신 순으로 합칩니다. 관측은 category `observed_state` 의 기록이며, `to_state` 는 관측한 state, `from_state` 는 같은 외부 객체의 앞 관측의 state 이고 actor 는 없습니다. actor 나 `from_state` 조건은 관측을 제외합니다. offset 쪽은 두 table 을 쪽의 끝까지 읽으므로 `Options.MaxOffset` 이 offset 을 제한합니다. category 조건이 한 table 만 고르면 그 table 만 읽습니다. cursor 쪽은 두 table 의 항목을 `(created_at, id)` 의 최신 순으로 정렬합니다.
-- session template(`store/api/sessiontemplate`)은 desired state 가 없으므로 purge 가 행을 바로 삭제하고(`standard.PurgeNow`), soft delete 된 template 만 purge 합니다. kernel group, 환경 변수, resource slot, mount 는 자식 table 의 행이며 update 가 전체를 변경합니다.
-- 삭제한 session template 의 update 는 `lifecycle.Conflicts.Update` 의 충돌 `the session template is deleted` 로 응답한다.
-- 다른 table 의 외래 키로 도메인에 이어지는 table 은 도메인 purge 조회에서 따로 읽지 않는다. `networks` 는 project 에 속하므로 도메인 purge 는 project 만 읽는다.
 - 사용자와 project 는 소유자가 있다. 도메인의 purge(개인 project 는 소유자인 사용자의 purge)가 `ready` 나 `deleted` 인 하위에 `desired_state` `purged` 를 쓴다. Machine 은 `ready` 인 하위를 `ready` 에서 시작하는 Step `begin_purge` 로 옮기고(`lifecycle.OwnedTransitions`) `deleted_at` 도 기록한다. 도메인과 사용자의 Action `request_children` 이 그 요청을 쓰며 하위마다 `desired_state` history 행을 남기고, purge 는 이름을 가진 하위(`WithChildren`)가 남은 동안 기다린다. `request_children` 는 커밋 후 `wakeup.Notifier` 로 요청을 받은 하위 type 의 Machine 을 깨운다(Machine 의 loop 는 자기 type 만 깨운다).
-- recipe 의 범위는 `public`, `project`, `user`(`scope_type`)이다. 사용자 purge 는 사용자 범위의 recipe 를 삭제하고, 그 사용자가 만든 공용, 프로젝트 recipe 는 `creator_id` 가 빈 채로 남는다(`migrations/0101_recipes.sql`).
-- purge 는 recipe 의 참조를 이유로 거부하지 않는다. `recipe_references` 의 외래 키가 `ON DELETE SET NULL` 이라 이미지, runtime variant, preset, vfolder 를 삭제하면 row 와 종류가 남고 참조만 비며, recipe 의 `updated_at` 과 device 지원 상태는 그대로다. 빈 참조는 삭제된 참조이고, vfolder 는 기본값 없는 input 이다.
-- 작업(`sessions`, `deployment_revisions`, `model_revisions`)은 시작한 recipe 의 revision, 실행 구성, 사용자가 변경한 필드의 이름을 저장한다(`migrations/0104_workload_recipe.sql`).
-- 두 참조는 함께 있거나 함께 빈다(`MATCH FULL`). recipe 를 purge 하면 두 참조만 비고 이름은 남는다. 배포를 model deployment 로 이관하면 셋을 함께 복사하고, replica 의 session 에는 복사하지 않는다.
 - purge 는 소유한 하위를 직접 삭제한다: 사용자나 project 의 session group, session template, recipe, vfolder auto mount, auto generated file 은 각자의 node 와 함께(`graph.Teardown`), 사용자의 app config fragment(`virtual_entities` 로 가는 외래 키가 CASCADE 가 아니다)와 keypair, error log 도 삭제한다. bootstrap script 는 외래 키로 행과 함께 사라진다. `WithChildren` 은 다른 엔티티가 purge 하는 하위(deployment, session, vfolder, model card, network, 개인 project)와, 다른 deployment 의 replica group 이 session group 을 참조하는 사용자와 project 를 이름으로 가진다(`replica_groups.session_group_id` 는 RESTRICT).
-- 사용자 create 는 한 트랜잭션에서 행, node, preset 역할, 사용자, 도메인, public 범위의 auto_assign 역할, 개인 project(이름은 `project.PersonalName`, 이어서 `-2` 에서 `-999`, 그다음 사용자 id)와 그 소유자 가입, 도메인의 model-store project 전부와 `projectIds` 가입(중복은 한 번, 개인 project 는 뺀다. 순서는 project 없음 404, `projectIds` 에만 거는 gate `project.JoinOperation`, 다른 도메인 400, `project.CheckJoin` 409이고 가입 전에 project node 의 `ProvisionGlobal` 을 호출한다), 사용자와 그 개인 project 의 자원 정책, 스토리지 정책 READ 공유를 처리한다. project create 도 같은 방식으로 정책을 공유한다. 정책을 변경하는 update 는 그 공유를 변경하고, 비밀번호를 설정하는 update 는 사용자의 `login_sessions` 를 삭제한다. superadmin 이 아닌 사용자가 자신을 update 하면 403 이다(`updateMyUser` 사용).
-- 후속: `domainId` update 는 400 으로 거부하고, 도메인 create 는 그 도메인의 model-store project 를 만들지 않으므로 그런 도메인의 사용자 create 는 model-store project 에 가입시키지 않는다.
 - `users.resource_policy` 와 `projects.resource_policy` 는 옛 이름 column 이다. `0054_nullable_legacy_policy_columns.sql` 이 둘을 nullable 로 변경했으므로 v2 store 는 채우지 않는다(`users.sudo_session_enabled`, `projects.total_resource_slots`, `projects.allowed_vfolder_hosts` 는 상수로 채운다). 두 column 을 삭제하는 일은 정책 area 의 마지막 migration 이 한다.
-- 로그인 실패는 `login_failures`(credential 실패는 `(provider_slug, login_name, client_ip)` 마다, 2단계 실패는 `(user_id, client_ip)` 마다 센다. row 는 실패 횟수와 그 횟수를 잊는 시각을 가진다)에 둔다. main 은 같은 값을 세션 저장소의 `login_history_<name>` 키에 두고, 한도는 10회, 차단은 1200초다(`loginfailure.Default`). 한도에 이르는 실패부터 `expires_at` 까지 차단하고, 차단 중의 실패는 차단을 늘리지 않는다. login method instance 의 group claim 값은 JSON column 이 아니라 `auth_provider_project_relations` 에서 project 에 대응한다. v2 manager 에는 login 경로가 없어 `loginfailurestore.Store`(`Check`, `RecordFailure`, `Clear`, 각각 `loginfailure.Key` 를 받는다)를 호출하는 곳이 아직 없다.
 - 한 row 의 실패나 거부가 묶음의 나머지를 되돌리면 안 되는 worker store 쓰기(artifact revision 쓰기, replica 와 그 session 생성, artifact registry scan 보고, session 예약과 이동)는 savepoint 안에서 실행한다. 실패한 row 는 되돌리고 실패 내용은 부모나 failure row 에 기록하며 나머지는 커밋한다.
-- deployment 의 replica session 은 worker store 가 deployment store 의 트랜잭션 안에서 만든다(`workersession.ReplicaSessions`, `workerdeployment.Sessions` 의 구현). 세션 생성 규칙은 API 서버와 같은 `domain/session` 함수를 쓴다: 계획(`CreateInput.Resolve`)과 GPU slot 변환(`cuda.shares`, `cuda.device` 를 `cuda.mem` 과 장치 수로), 필수 slot 이 있는지(API 생성이 거절하는 필수 slot 의 0 요청은 검사하지 않아, 그 규칙 이전에 만든 deployment 의 replica 가 계속 만들어진다), image 상태, mount 목적지, resource group 의 agent. 프로필은 API 와 같은 순서로(project, 소유자 개인값, 사용자, domain, resource group) 합치고, project 가 ready 이고 소유자와 같은 domain 인지, resource group 을 project 와 domain 이 쓸 수 있고 소유자가 project 의 멤버인지 확인한다(사용자는 자기 연결이 필요 없다). 세션 생성과 effective limits 조회도 같은 조건이다: 그룹이 활성이고 project 와 domain 에 연결되며 세션 소유자가 project 의 멤버다. `Project.usableResourceGroups`(`SearchUsable`)는 같은 조건을 소유자의 멤버 조건 없이 읽고, 호출자에게 project 의 READ 를 요구한다. 기본 정렬은 `created_at` 내림차순이며 세션 생성이 고르는 `is_default DESC, name` 이 아니다. 기본 그룹은 `is_default` 필터로 따로 읽는다. revision 의 `cuda_devices` 가 0 보다 크면 `cuda.device` 입력으로 전달한다. `shmem` 은 revision 의 `resource_opts` 에서 읽고 다른 키는 거절한다. 권한은 검사하지 않고(deployment 는 만든 사용자의 권한으로 만들어졌다) resource policy 는 대기 세션 기준으로 `session.CheckPolicies` 로 검사한다. 실행 중 세션의 한도는 scheduler 가 지킨다. 규칙이 거절한 요청은 `Rejected` 로 돌려주고 행을 쓰지 않는다. 세션은 `session_type=inference` 이고 `sessions.replica_id` 로 replica 와 이어진다. 세션의 permission graph node 와 첫 이력 행은 API 서버의 생성과 같이 쓰고, 커널이 둘 이상이고 세션의 자원 그룹에 `network_driver` 가 있으면 세션이 소유하는 network 도 그 driver 로 만든다(없으면 Warn 로그만 남기고 만들지 않는다). 마운트하는 project `.local` vfolder 의 사용자 디렉터리 행도 API 와 같이 만들고 되돌린다. API 의 세션 생성을 변경하면 `ReplicaSessions` 도 변경한다. scale 은 만들 replica 가 있는 group 의 소유자, project, domain 락을 정렬해 한 번에 잡는다(API 생성과 같은 키). `resource_opts` 는 revision 과 preset 검증, 그리고 preset 과 합친 뒤의 revision 생성에서 `shmem` 외 키와 크기가 아닌 값을 400 으로 막으므로, 규칙 이전에 만든 preset 은 revision 생성에 쓰이면 거부된다. replica 세션 생성은 감사 대상이 아니고, deployment 생성과 스케일 요청이 감사된다.
-- `store/worker/deployment` 의 Step 은 candidates(`ids` NULL, 그 phase 의 backoff, limit)와 트랜잭션 안 재확인(batch 의 `ids`, backoff 없음)을 쿼리 하나로 한다. 그 쿼리는 state 와 조건이 literal 이어서 state 의 partial index 를 쓴다.
-- rollout 은 ingress frontend 가 `pending` 인 동안 다음 비율로 넘어가지 않고, 전환이나 되돌리기에서 제외된 replica group 을 종료하지 않는다.
-- `ingressclaim.Writer.RecordTrafficApplied` 는 비율을 쓴 뒤 pending 이 없어진 때를 `deployments.traffic_applied_at` 에 저장한다. 값은 비율을 쓴 시각과 frontend 의 마지막 state 변경 시각 중 뒤의 것이다. 비율을 쓰는 쓰기(`PendRatio`), 주소 기록(`RecordAddresses`), frontend 해제(`ReleaseFrontend`)가 비율을 쓰는 쓰기와 같은 deployment 잠금 아래에서 호출하며, 비율을 쓰는 쓰기는 잠금 뒤의 `clock_timestamp()` 를 시각으로 쓴다.
-- `traffic_applied_at` 은 group 이 아니라 deployment 에 둔다: group 을 frontend 뒤에 잠그면 group 을 잠근 뒤 frontend 를 pend 하는 쓰기와 교착한다.
-- `store/worker/revisionports` 는 포트가 없는 model revision 의 포트와 health check 를 채운다. 트랜잭션 하나에서 deployment 를 먼저, revision 을 다음에 잠그고 포트가 없을 때만 쓴다. 여러 worker 가 동시에 실행해도 revision 마다 한 번 쓴다.
-- `common/migrate.Open` 은 `Up` 용 연결을 열고 migration 의 NOTICE 를 info 로 남긴다. 내용은 `detail` field 에 둔다. 로그는 `slog.Default()` 로 나간다.
-
-## state 가 없는 entity 는 바로 purge 한다
-
-`state` 가 없는 entity(자원 그룹)의 purge 는 `internal/store/api/AGENTS.md` 의 `Immediate` 행을 따른다. 아래는 자원 그룹의 충돌 검사다.
-
-- 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
-- `resource_groups.network_driver`(null 허용, 1~64자, `^[a-z0-9][a-z0-9._-]*$`)는 기본 network driver 이름이다. 자원 그룹 API 가 create 로 정하고 update 가 변경하며 null 로 해제한다. 값이 없는 자원 그룹의 세션은 자기 network 를 만들지 않는다. 이름은 형식만 검증하고 지금의 Kubernetes runtime 은 driver 를 보지 않는다. 세션이 `network_id` 로 붙을 때도 driver 일치를 검사하지 않고, network 의 driver 는 생성할 때 값으로 고정된다. driver 가 없어서 다중 커널 volatile 세션이 network 없이 만들어지면 Warn 로그를 한 줄 남긴다(세션은 거부하지 않는다).
-- `scheduling_profile_id`, `session_profile_id` 변경은 superadmin 이 필요하다. 자원 그룹 store 의 update write 가 `References()` 에 `SuperadminRequirement` 를 더한다(`standard.Update` 는 쓰지 않는다). bulk write 에는 references 가 없어서, 그 field 를 정한 item 은 update 하나로 따로 실행하고 나머지는 bulk 하나로 실행한다. 기반에 `BulkWriter` 의 item 단위 references(거부된 item 은 그 item 의 bulk 기록에 거부로 남음)가 생기면 `PartialBulkUpdate` 를 `WriteBulk` 한 번으로 되돌린다.
-- purge 의 응답은 삭제한 row 만이다. API 는 이 응답에 파생 값(`resourceInfo`)을 읽지 않는다. row 가 없고 요청한 사용자가 읽을 수 없기 때문이다.
-- `session_templates.resource_group_id` 에는 index 가 없다. 이 table 의 purge 검사는 별도 query 이고 `/* @sqlc-vet-disable */` 를 달아, 나머지 충돌 검사는 seq scan 검사를 계속 받는다. index 가 생기면 표시를 삭제한다. `state='deleted'` 인 template 도 purge 를 거부한다.
-- 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리한다. `searchtest.CheckOrderIndexes` 가 이를 검사한다.
-- 자원 그룹의 relation 검색 spec(도메인, 프로젝트, 사용자, 스토리지 볼륨)에는 `OrderMap` 이 없어 기본 정렬이 키 오름차순이고, `CheckOrderIndexes` 를 호출하지 않는다.
-- purge 충돌 검사는 agent, deployment revision, session template 각각을 DB 로 시험한다. deployment revision 시험은 외래 키를 끈 채 revision 행만 넣는다. 검사가 `resource_group_id` 열만 읽기 때문이다.
-- 기본값을 하나로 제한하는 표시 column(`artifact_storages.is_default`)은 부분 unique index 가 보장한다. 생성이나 수정이 표시를 켜면 같은 transaction 에서 앞의 표시를 먼저 풀고, 다른 transaction 이 같은 표시를 동시에 켠 쪽은 index 가 충돌로 거부한다.
-- 묶음 쓰기의 항목이 본문에서 알게 된 대상(다른 항목의 표시를 푼 storage)을 audit 에 남기려면 BulkWriter 가 `pipeline.BulkAuditTargeter` 를 구현한다. 단건 쓰기의 `AuditTargeter` 와 같이 항목의 audit 대상에 더해지고, `bulk_test.go` 가 이를 시험한다.
-- `auth_providers` 의 `settings` column 은 `sqlc.yaml` 의 override 로 `entityext.Settings` 이며, notification channel 과 같고 `store/common/schema/tables.go` 는 이를 따라 생성한다.
-- `db.TranslateErrorMsg` 는 write 의 foreign key 위반에 constraint 별 메시지를 붙이는 `db.TranslateError` 이다. create 와 update 가 어느 id 가 없는 row 를 참조하는지 알려 준다(로그인 방식 인스턴스는 project, domain, resource policy 에 사용한다). `errors_test.go` 가 직접 만든 `pgconn.PgError` 로 데이터베이스 없이 시험한다.
-- login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
-- `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric data source 없이 지표 조회)이거나, 요청이 그것 없이는 처리되지 않는 외부 service 를 지금 사용할 수 없는 경우(model deployment 생성에서 Storage Proxy 로 모델 정의 파일 읽기 실패, BEP-1104)이고, `errcode.BadGateway`(502)는 그 밖의 외부 service 가 응답하지 않거나 실패한 경우이다.
-- `errcode.Reason` 은 code 를 뺀 error 의 message 이고, 여러 후보의 error 를 나열하는 답(레시피 시작이 제외한 구성)에 쓴다.
-- `errcode.During` 은 error 에 요청의 operation 을 넣고, 여러 operation 이 같이 쓰는 검사에 쓴다.
-- `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
-- `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
-- `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.
-
-## migration 적용 시각에는 TimeZone 이 없다
-
-- `public.goose_db_version.tstamp` 는 migration 을 적용한 session 의 TimeZone 으로 적힌 `timestamp` 다. 뒤의 migration 이 row 의 시각과 비교할 때는 UTC 로 읽고 14시간(UTC 동쪽의 가장 큰 offset)을 뺀다. 그래야 그 migration 뒤에 쓴 row 를 빠뜨리지 않는다(`0143_drop_deployment_access_tokens.sql`).
-
-## main 의 DB 를 이어받는 판정은 goose 앞에서 실행
-
-- goose 는 version 표를 session 잠금 밖에서 만들므로(`HasPending`), `store/common/migrate` 가 같은 잠금을 잡고 goose 를 호출하기 전에 판정합니다. 거부한 실행은 goose 표를 남기지 않습니다.
-- 이어받기와 goose 가 각각 잠금을 잡습니다. 두 대기가 `--lock-wait` 를 나눠 사용합니다. 잠금을 5초마다 다시 시도하므로 합이 `--lock-wait` 를 5초까지, 5초의 배수가 아닌 값은 10초 미만까지 넘을 수 있습니다.

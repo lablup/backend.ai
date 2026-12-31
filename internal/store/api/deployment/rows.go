@@ -19,7 +19,7 @@ import (
 
 // deploymentRows is the deployments table as the standard operations see it: standard.Rows,
 // standard.Edit, standard.Immediate and standard.Searchable. A deployment has no soft delete, so it is not a
-// standard.Lifetime (the row of the entry for an entity with no soft delete in internal/store/KNOWLEDGE.md).
+// standard.Lifetime (see internal/store/api/standard/KNOWLEDGE.md).
 type deploymentRows struct {
 	s *Store
 	// woke is set by an update that changed a value the worker reads. It is nil for the rows of

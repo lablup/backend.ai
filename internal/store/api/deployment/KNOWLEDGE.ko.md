@@ -1,0 +1,29 @@
+# deployment store
+
+API 서버와 worker 의 deployment, deployment group store 를 다룹니다. 여러 package 에 걸친 배경은 [store 배치](../../KNOWLEDGE.ko.md) 에 있습니다.
+
+## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
+
+- model deployment 는 자신의 graph node 와 권한 타입이 없습니다(BEP-1092). node, 권한 타입, share cap 은 같은 id 의 `deployment` 것이므로 deployment 나 그 field 를 판단하는 경로에 소유자를 위한 규칙이 필요 없습니다.
+- model 동작은 `deployment` 타입과 deployment 의 id 를 지정합니다. 감사 기록, 라벨, share 도 deployment 의 것입니다. id 타입은 `entity.DeploymentID` 이고 에러 종류도 `deployment` 입니다.
+- model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
+- `0114_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. graph 간선은 판단에 쓰던 `model_deployment` node 의 것을 따르고, `deployment` node 에만 있던 간선은 삭제합니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
+
+## deployment group 의 row
+
+- group row 를 삭제하면 component 와 의존이 cascade 로 삭제됩니다(`migrations/0089_deployment_groups.sql`). 의존 관계의 접근 토큰은 같은 트랜잭션에서 먼저 삭제하며, component 를 삭제할 때도 같습니다. project 와 user 의 purge 는 group row 가 남아 있으면 기다립니다.
+- `depends_on_component_id` 의 FK 는 commit 시점에 검사합니다. 즉시 검사는 group 삭제의 cascade 도중에 실패할 수 있습니다. 다른 component 가 의존하는 component 의 삭제는 문장이 아니라 commit 에서 실패하므로, 요청을 409 로 거부하려면 삭제 전에 의존을 조회해야 합니다.
+- 제약과 cascade 의 검사는 `store/common/migrate/deployment_groups_test.go` 에 있습니다.
+- component 의 `ready_at` 은 한 번 준비됐는지를 기록합니다(`migrations/0092_deployment_group_component_ready_at.sql`). `creating`, `ready` group 모두 의존 대기 시간은 준비된 적이 없는 component 에만 적용합니다(`store/worker/deploymentgroup/doc.go`).
+
+## deployment 에는 soft delete 가 없다
+
+- soft delete 가 없는 entity 의 종료 요청은 `standard` 에 그 함수가 생길 때까지 deployment 만의 임시 예외입니다. store 의 `pipeline.Writer` 타입이 `desired_state` 를 쓰고 history 기록과 wakeup 을 직접 호출합니다. `standard` 에 함수가 생기면 그 함수를 호출하도록 교체합니다.
+
+## worker 는 rollout 을 진행하고 revision 을 채운다
+
+- `store/worker/deployment` 의 Step 은 candidates(`ids` NULL, 그 phase 의 backoff, limit)와 트랜잭션 안 재확인(batch 의 `ids`, backoff 없음)을 쿼리 하나로 한다. 그 쿼리는 state 와 조건이 literal 이어서 state 의 partial index 를 쓴다.
+- rollout 은 ingress frontend 가 `pending` 인 동안 다음 비율로 넘어가지 않고, 전환이나 되돌리기에서 제외된 replica group 을 종료하지 않는다.
+- `ingressclaim.Writer.RecordTrafficApplied` 는 비율을 쓴 뒤 pending 이 없어진 때를 `deployments.traffic_applied_at` 에 저장한다. 값은 비율을 쓴 시각과 frontend 의 마지막 state 변경 시각 중 뒤의 것이다. 비율을 쓰는 쓰기(`PendRatio`), 주소 기록(`RecordAddresses`), frontend 해제(`ReleaseFrontend`)가 비율을 쓰는 쓰기와 같은 deployment 잠금 아래에서 호출하며, 비율을 쓰는 쓰기는 잠금 뒤의 `clock_timestamp()` 를 시각으로 쓴다.
+- `traffic_applied_at` 은 group 이 아니라 deployment 에 둔다: group 을 frontend 뒤에 잠그면 group 을 잠근 뒤 frontend 를 pend 하는 쓰기와 교착한다.
+- `store/worker/revisionports` 는 포트가 없는 model revision 의 포트와 health check 를 채운다. 트랜잭션 하나에서 deployment 를 먼저, revision 을 다음에 잠그고 포트가 없을 때만 쓴다. 여러 worker 가 동시에 실행해도 revision 마다 한 번 쓴다.
