@@ -961,9 +961,9 @@ Added in 27.01.0. An ingress gateway group a create of a session names for an ap
 """
 input SessionIngressFrontendInput {
   """
-  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.
+  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
   """
-  appName: String! @goTag(key: "validate", value: "required")
+  appName: String! @goTag(key: "validate", value: "min=1,max=256")
   """
   UUID of the ingress gateway group. The domain and the project of the session both allow it.
   """
@@ -1451,7 +1451,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With `ingressFrontends`, a name in use or a port in use with `STRICT` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With `ingressFrontends`, a name in use or a port in use with `STRICT` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createSession(input: CreateSessionInput!): Session!
   """

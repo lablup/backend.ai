@@ -16862,8 +16862,8 @@ type SessionIdleCheckTargetInput struct {
 
 // Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than `appName` are those of `CreateIngressFrontendInput`.
 type SessionIngressFrontendInput struct {
-	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.
-	AppName string `json:"appName" validate:"required"`
+	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+	AppName string `json:"appName" validate:"min=1,max=256"`
 	// UUID of the ingress gateway group. The domain and the project of the session both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.

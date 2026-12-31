@@ -3,6 +3,7 @@ package app_test
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -225,6 +226,14 @@ func TestServerCreatesASessionWithIngressFrontends(t *testing.T) {
 		require.Empty(t, e.keptGroups(c.id))
 	}
 
+	// A null list is one left out.
+	null := e.body("rest-null", nil)
+	null["ingress_frontends"] = nil
+	nullGQL := e.input("gql-null", nil)
+	nullGQL["ingressFrontends"] = nil
+	require.True(t, e.onAppStart(e.restCreated(null)))
+	require.True(t, e.onAppStart(e.gqlCreated(nullGQL)))
+
 	// A preferred port in use takes another of the pool.
 	e.restCreated(e.body("holder", item("ttyd", map[string]any{"port": 8443, "subdomain": "held"})))
 	preferred := map[string]any{"port": 8443, "port_enforcement": "preferred"}
@@ -313,6 +322,10 @@ func TestServerRefusesASessionWithItsIngressFrontends(t *testing.T) {
 			[]item{{"web", e.allowed, map[string]any{"subdomain": "held"}}}, http.StatusConflict,
 			"ingress_frontends[0].subdomain", "ingressFrontends[0].subdomain",
 		},
+		"a port outside the pool": {
+			[]item{{"web", e.allowed, map[string]any{"port": 9999}}}, http.StatusBadRequest,
+			"ingress_frontends[0]", "ingressFrontends[0]",
+		},
 		"a group that is not allowed": {
 			[]item{{"ttyd", e.allowed, nil}, {"web", e.closed, nil}}, http.StatusBadRequest,
 			"ingress_frontends[1].ingress_gateway_group_id", "ingressFrontends[1].ingressGatewayGroupId",
@@ -338,6 +351,25 @@ func TestServerRefusesASessionWithItsIngressFrontends(t *testing.T) {
 		require.Equal(t, c.inGraph, gqlExtensions(t, gql)["errors"].([]any)[0].(map[string]any)["field"], name)
 		require.Equal(t, before, e.left(), name)
 	}
+
+	// An app name of no character or of more than 256 is refused by the input.
+	for name, appName := range map[string]string{"an empty app name": "", "a long app name": strings.Repeat("a", 257)} {
+		items := []item{{appName, e.allowed, nil}}
+		r := e.post("user", "/v2/sessions", e.body("refused", rest(items)))
+		wantStatus(t, name, r, http.StatusBadRequest)
+		require.Contains(t, e.text(r.body), "ingress_frontends[0].app_name", name)
+		gql := e.gql(createSessionMutation, map[string]any{"input": e.input("refused", graphql(items))})
+		require.Contains(t, e.text(gql.body["errors"]), "ingressFrontends[0].appName", name)
+		require.Equal(t, before, e.left(), name)
+	}
+
+	// A wrong enforcement is refused also on an item that names no address. The GraphQL enum
+	// takes no such value.
+	wrong := item{"web", e.allowed, map[string]any{"port_enforcement": "prefered"}}
+	r := e.post("user", "/v2/sessions", e.body("refused", rest([]item{wrong})))
+	wantStatus(t, "a wrong enforcement", r, http.StatusBadRequest)
+	require.Contains(t, e.text(r.body), "is not a port enforcement")
+	require.Equal(t, before, e.left())
 }
 
 // A role with the create of sessions and none of ingresses opens no address, and keeps a group.

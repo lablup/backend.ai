@@ -288,7 +288,7 @@ func idPtr[K entity.Kind](id *openapi_types.UUID) *entity.ID[K] {
 
 // frontendInputs converts the ingress frontends of a create. The list is not nil, apart from one
 // left out.
-func frontendInputs(in []gen.SessionIngressFrontendInput) []session.AppFrontendInput {
+func frontendInputs(in []gen.SessionIngressFrontendInput) ([]session.AppFrontendInput, error) {
 	out := make([]session.AppFrontendInput, len(in))
 	for i, f := range in {
 		out[i] = session.AppFrontendInput{
@@ -296,10 +296,13 @@ func frontendInputs(in []gen.SessionIngressFrontendInput) []session.AppFrontendI
 			Subdomain: f.Subdomain, Port: f.Port,
 		}
 		if f.PortEnforcement != nil {
+			if !f.PortEnforcement.Valid() {
+				return nil, notAnEnumValue("port enforcement", string(*f.PortEnforcement))
+			}
 			out[i].Enforcement = session.PortEnforcement(*f.PortEnforcement)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // createInput converts the body of a create.
@@ -343,10 +346,12 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	if x := b.Batch; x != nil {
 		out.Batch = &session.BatchInput{StartupCommand: x.StartupCommand, StartsAt: x.StartsAt, TimeoutSec: int32Ptr(x.TimeoutSec)}
 	}
-	if b.IngressFrontends != nil {
-		out.IngressFrontends = frontendInputs(*b.IngressFrontends)
-	}
 	var err error
+	if b.IngressFrontends != nil {
+		if out.IngressFrontends, err = frontendInputs(*b.IngressFrontends); err != nil {
+			return out, err
+		}
+	}
 	if b.Recipe != nil {
 		if out.Recipe, err = recipeRequest(*b.Recipe); err != nil {
 			return out, err

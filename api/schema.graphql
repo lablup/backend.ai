@@ -28692,7 +28692,7 @@ Added in 27.01.0. An ingress gateway group a create of a session names for an ap
 """
 input SessionIngressFrontendInput {
   """
-  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.
+  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
   """
   appName: String!
   """
@@ -35337,7 +35337,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -35968,7 +35968,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
@@ -36694,7 +36694,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With `ingressFrontends`, a name in use or a port in use with `STRICT` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With `ingressFrontends`, a name in use or a port in use with `STRICT` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createSession(input: CreateSessionInput!): Session!
   """

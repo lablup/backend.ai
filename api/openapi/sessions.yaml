@@ -1429,7 +1429,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or an item of `ingress_frontends` names an app the session does not have, a TCP app, a port outside the pool of its ingress gateway group or a group that is not allowed; `data.errors` names the field of the item, and nothing is created.
+          description: A field broke an input rule, or an item of `ingress_frontends` names an app the session does not have, a TCP app, a port outside the pool of its ingress gateway group or a group that is not allowed; `data.errors` names the item or the field of the item, and nothing is created.
         '403':
           content:
             application/problem+json:
