@@ -1096,7 +1096,7 @@ class ObjectStorageConfig(BaseConfigSchema):
     upload_chunk_size: Annotated[
         int,
         Field(
-            default=5 * 1024 * 1024,
+            default=16 * 1024 * 1024,
             ge=5 * 1024 * 1024,
             validation_alias=AliasChoices("upload-chunk-size", "upload_chunk_size"),
             serialization_alias="upload-chunk-size",
@@ -1105,10 +1105,12 @@ class ObjectStorageConfig(BaseConfigSchema):
             description=(
                 "Chunk size in bytes for multipart upload operations to object storage. "
                 "Must be at least 5MiB (5242880 bytes) due to S3 API requirements. "
-                "Larger chunks reduce API calls but increase memory usage."
+                "S3 accepts at most 10000 chunks for one file, so a file larger than 10000 "
+                "times this value cannot be uploaded. Larger chunks reduce API calls but "
+                "increase memory usage. Default is 16MiB (16777216 bytes)."
             ),
             added_version="25.12.0",
-            example=ConfigExample(local="5242880", prod="10485760"),
+            example=ConfigExample(local="16777216", prod="16777216"),
         ),
     ]
     download_chunk_size: Annotated[

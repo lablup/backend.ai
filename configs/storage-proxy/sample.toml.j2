@@ -687,10 +687,12 @@
       # Added in 25.12.0
       region = "ap-northeast-2"
       # Chunk size in bytes for multipart upload operations to object storage.
-      # Must be at least 5MiB (5242880 bytes) due to S3 API requirements. Larger
-      # chunks reduce API calls but increase memory usage.
+      # Must be at least 5MiB (5242880 bytes) due to S3 API requirements. S3
+      # accepts at most 10000 chunks for one file, so a file larger than 10000
+      # times this value cannot be uploaded. Larger chunks reduce API calls but
+      # increase memory usage. Default is 16MiB (16777216 bytes).
       # Added in 25.12.0
-      upload-chunk-size = 10485760
+      upload-chunk-size = 16777216
       # Chunk size in bytes for streaming downloads from object storage. Smaller
       # chunks provide better responsiveness but increase overhead. Default is
       # 8KB which works well for most use cases.

@@ -1,4 +1,4 @@
-"""S3 completes a multipart upload only when it has at least one part."""
+"""A file is uploaded to S3 in 1 to 10,000 parts."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ import pytest
 
 from ai.backend.common.types import StreamReader
 from ai.backend.storage.client.s3 import S3Client
+from ai.backend.storage.config.unified import ObjectStorageConfig
 
 PART_SIZE = 4
+MAX_PARTS = 10_000
 
 
 class _BytesReader(StreamReader):
@@ -56,3 +58,15 @@ async def test_uploaded_parts(content: bytes, expected_parts: list[bytes]) -> No
     assert [call.kwargs["Body"] for call in s3.upload_part.await_args_list] == expected_parts
     completed = s3.complete_multipart_upload.await_args.kwargs["MultipartUpload"]["Parts"]
     assert [part["PartNumber"] for part in completed] == list(range(1, len(expected_parts) + 1))
+
+
+def test_default_part_size_covers_a_150_gib_file() -> None:
+    config = ObjectStorageConfig(
+        endpoint="http://s3",
+        access_key="access",
+        secret_key="secret",
+        buckets=["bucket"],
+        region="region",
+    )
+
+    assert config.upload_chunk_size * MAX_PARTS >= 150 * 1024**3
