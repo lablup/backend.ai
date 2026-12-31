@@ -253,6 +253,10 @@ class ValkeyArtifactDownloadTrackingClient:
                         previous_data_bytes
                     )
                     previous_current_bytes = previous_data.current_bytes
+                    if error_message is None and previous_data.error_message is not None:
+                        # A failed file stays failed until the next init_artifact_download().
+                        success = False
+                        error_message = previous_data.error_message
                 except (BackendAISchemaValidationFailed, UnicodeDecodeError):
                     log.warning("Failed to parse previous file data for progress update")
 
