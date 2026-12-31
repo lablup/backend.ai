@@ -4,7 +4,14 @@ type: decision-table
 description: "Decisions of the image port: resource limit child table, reads under a namespace, alias ids and writes, label overrides, service ports, purge"
 scope: internal/domain/image
 keywords: [image, ImageAlias, image_resource_limits, labelOverrides, service-ports]
+sources:
+  - internal/domain/image
+  - internal/store/api/image
+  - internal/store/worker/image
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -13,6 +20,8 @@ status: stable
 # Image decisions
 
 An image is scanned from a registry namespace and has aliases and resource limits. These are the decisions of its port.
+
+The writes of the images table are described in the [image store](../../store/api/image/KNOWLEDGE.md).
 
 ## Decided in the image port
 

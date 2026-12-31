@@ -2,6 +2,8 @@
 
 api 가 파일 token 에 서명하고 client 는 파일 요청을 Storage Proxy 에 보낸다. 이 문서는 양쪽의 결정이다.
 
+worker 가 저장하는 key 와 attempt 는 [storage proxy worker store](../store/worker/storageproxy/KNOWLEDGE.ko.md) 문서에서 다룹니다.
+
 ## 파일 token 과 client listener
 
 | 결정 | 고정된 위치 |

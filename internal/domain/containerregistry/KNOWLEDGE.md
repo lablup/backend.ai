@@ -8,7 +8,12 @@ sources:
   - internal/store/api/credential
   - internal/store/worker/credential
   - internal/service/containerregistrynamespace
+  - internal/domain/containerregistry
+  - internal/service/containerregistry
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -17,6 +22,8 @@ status: stable
 # Container registry and credential decisions
 
 A container registry server holds namespaces, and a credential logs in to a server. These are the decisions on the three.
+
+The stores are described in the [container registry store](../../store/api/containerregistry/KNOWLEDGE.md).
 
 ## Relations, types and public namespaces
 

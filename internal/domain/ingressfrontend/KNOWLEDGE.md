@@ -4,7 +4,15 @@ type: decision-table
 description: "Decisions of ingress: seed permissions, port pool of a gateway group, ingress frontend reads and searches, access token, ext_authz callback, relations of gateway groups"
 scope: internal/domain/ingressfrontend
 keywords: [ingress, ingress frontend, ingress gateway group, ingress access token, ext_authz, ExchangeAppCode]
+sources:
+  - internal/domain/ingressfrontend
+  - internal/store/api/ingressfrontend
+  - internal/store/api/ingressaccesstoken
+  - seeds/manager/role_preset
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -13,6 +21,8 @@ status: stable
 # Ingress decisions
 
 An ingress publishes a session or a deployment through an ingress gateway. These are the decisions of the ingress, its frontends, access tokens, app login and gateway groups.
+
+The writes of the store are described in [store ingressclaim](../../store/common/ingressclaim/KNOWLEDGE.md).
 
 ## Ingress permissions, reads and app access
 

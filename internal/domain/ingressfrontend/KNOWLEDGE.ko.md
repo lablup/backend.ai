@@ -2,6 +2,8 @@
 
 ingress 는 session 이나 deployment 를 ingress gateway 로 공개한다. 이 문서는 ingress, frontend, access token, 앱 로그인, gateway group 의 결정이다.
 
+store 의 쓰기는 [store ingressclaim](../../store/common/ingressclaim/KNOWLEDGE.ko.md) 문서에서 다룹니다.
+
 ## ingress 의 권한, 읽기, 앱 접근
 
 | 결정 | 고정된 위치 |

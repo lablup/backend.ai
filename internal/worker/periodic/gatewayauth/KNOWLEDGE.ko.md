@@ -28,3 +28,10 @@ worker 작업은 인증 용도 ingress gateway 의 Gateway 에 인증 설정을 
     3. 그 namespace 의 ClientTrafficPolicy `bai-auth-<Gateway>` 를 삭제한 뒤 SecurityPolicy `bai-auth-<Gateway>` 를 삭제한다.
     4. `ingress_gateway_auths` 에서 그 row 를 삭제한다.
   - route 가 남은 Gateway 는 그 HTTPRoute 를 삭제하면 작업이 설정과 row 를 삭제한다.
+
+## Gateway 의 설정은 Gateway 를 key 로 둔다
+
+- `ingress_gateway_auths` 의 key 는 ingress gateway 가 아니라 Gateway 다. worker 가 작성한 설정을 삭제할 수 있도록 row 는 ingress gateway 가 삭제되거나 Gateway 가 바뀐 뒤에도 남는다. ingress gateway 의 컴포넌트 토큰 hash 는 그 ingress gateway 를 참조하는 다른 Gateway 의 row 가 없을 때만 삭제한다.
+- ingress gateway 의 ext_authz 설정은 그 ingress gateway 가 지금 사용하는 Gateway 의 `ingress_gateway_auths` row 가 그 `ingress_gateway_id` 이고 상태가 `applied` 인 경우에만 적용됨이다. `ingress_gateway_id` 와 `state` 만 읽으면 Gateway 를 변경한 직후 떠난 Gateway 의 row 를 적용됨으로 본다.
+- API 서버는 인증 용도 ingress gateway 를 답할 때마다 위 조건의 row 를 읽어 `authState`, `authFailureReason` 으로 내보내고, 그 row 가 없으면 `pending` 이다. 저장한 사유가 API 로 나가므로 worker 는 클러스터의 에러 원문을 log 에만 남기고, Envoy Gateway 의 condition 은 message 를 빼고 저장한다. 클러스터 주소, 계정 이름, 토큰이 섞일 수 있기 때문이다.
+- 실행 환경을 purge 하면 `ingress_gateway_auths` row 도 삭제한다. 연결할 수 없는 클러스터의 실행 환경도 purge 할 수 있어야 하기 때문이다. 정책 두 개는 클러스터에 남을 수 있다. ingress gateway 가 삭제된 뒤에는 그 토큰의 hash 가 없어 요청을 거부하므로, 같은 클러스터를 다시 등록해 그 Gateway 를 공개 용도 ingress gateway group 에 사용하는 경우에는 두 정책을 직접 삭제한다.

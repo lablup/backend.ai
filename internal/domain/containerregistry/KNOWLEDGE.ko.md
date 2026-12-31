@@ -2,6 +2,8 @@
 
 container registry 서버는 namespace 를 가지고 credential 은 서버에 로그인한다. 이 문서는 셋에 관한 결정이다.
 
+store 는 [container registry store](../../store/api/containerregistry/KNOWLEDGE.ko.md) 문서에서 다룹니다.
+
 ## relation, type, 공개 namespace
 
 | 결정 | 고정된 위치 |

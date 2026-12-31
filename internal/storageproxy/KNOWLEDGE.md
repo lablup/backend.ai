@@ -4,7 +4,14 @@ type: decision-table
 description: "File token of a vfolder signed by the api, and the client listener of the Storage Proxy: path resolution, downloads, tus uploads and their sweep"
 scope: internal/storageproxy
 keywords: [file token, HS256, storage proxy, tus, upload_locked, relative_path]
+sources:
+  - internal/storageproxy
+  - internal/domain/vfolder/tokencodec.go
+  - internal/manager/app/main.go
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -13,6 +20,8 @@ status: stable
 # File access through the Storage Proxy
 
 The api signs a file token and the clients send the file requests to the Storage Proxy. These are the decisions of both ends.
+
+The keys and attempts the worker stores are described in the [storage proxy worker store](../store/worker/storageproxy/KNOWLEDGE.md).
 
 ## File token and client listener
 

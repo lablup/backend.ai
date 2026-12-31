@@ -4,7 +4,15 @@ type: decision-table
 description: "Decisions of the login: flow of /v2/auth, TOTP second factor, recheck of external identities, webhook and redirect methods, login method instances"
 scope: internal/domain/login
 keywords: [login, TOTP, identityrecheck, oidc, oauth2, webhook, auth_providers]
+sources:
+  - internal/domain/login
+  - internal/store/api/login
+  - internal/store/worker/identityrecheck
+  - internal/service/login
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -13,6 +21,8 @@ status: stable
 # Login decisions
 
 The login runs before the requester is known and accepts several methods. These are the decisions of the login flow, its methods and the recheck of external identities.
+
+The store of the login path is described in the [login store](../../store/api/login/KNOWLEDGE.md).
 
 ## Login flow and methods
 

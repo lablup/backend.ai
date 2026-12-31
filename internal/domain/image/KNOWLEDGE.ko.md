@@ -2,6 +2,8 @@
 
 image 는 registry namespace 에서 scan 되며 alias 와 자원 제한을 가진다. 이 문서는 그 이관에서 정한 결정이다.
 
+images table 의 쓰기는 [image store](../../store/api/image/KNOWLEDGE.ko.md) 문서에서 다룹니다.
+
 ## image 이관에서 정한 것
 
 | 결정 | 정해 둔 곳 |
