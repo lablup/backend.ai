@@ -178,51 +178,142 @@ func TestAGroupTheProjectMayNotUse(t *testing.T) {
 	wantKind(t, err, errcode.InvalidInput)
 }
 
-// The first revision with an HTTP port that a deployment activates makes its frontend, and a
-// deployment with one takes no revision that it cannot send to.
-func TestActivationMakesTheFrontend(t *testing.T) {
-	e := newEnv(t)
-	d, err := e.createOfPorts(t, portsOf{name: "web"})
+// addRevision adds a revision to the deployment without activating it.
+func (e *env) addRevision(t *testing.T, id entity.DeploymentID, in deployment.RevisionInput) deployment.RevisionID {
+	t.Helper()
+	rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in})
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := revisionOfPorts(e.image(t), 8000)
-	in.Activate = true
-	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
+	return rev.ID
+}
+
+func (e *env) activate(id entity.DeploymentID, revision deployment.RevisionID) error {
+	_, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: id, RevisionID: revision})
+	return err
+}
+
+// An activation makes no frontend: not on a deployment made with none, with no revision port, or
+// whose frontends were released.
+func TestActivationMakesNoFrontend(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		make func(t *testing.T, e *env) entity.DeploymentID
+	}{
+		{name: "an empty list", make: func(t *testing.T, e *env) entity.DeploymentID {
+			t.Helper()
+			d, err := e.store.Create(e.admin, deployment.CreateInput{
+				ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
+				Name: "web", Frontends: []deployment.FrontendInput{}, Revision: revisionOfPorts(e.image(t), 8000),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d.ID
+		}},
+		{name: "no port at the create", make: func(t *testing.T, e *env) entity.DeploymentID {
+			t.Helper()
+			d, err := e.createOfPorts(t, portsOf{name: "web"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d.ID
+		}},
+		{name: "after a release", make: func(t *testing.T, e *env) entity.DeploymentID {
+			t.Helper()
+			d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
+			e.closeAddresses(t, d.ID)
+			return d.ID
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			id := c.make(t, e)
+			in := revisionOfPorts(e.image(t), 8000)
+			in.Activate = true
+			e.addRevision(t, id, in)
+			if err := e.activate(id, e.addRevision(t, id, revisionOfPorts(e.image(t), 8000))); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.frontends(t, id); got != "" {
+				t.Fatalf("frontends = %q", got)
+			}
+		})
+	}
+}
+
+// A revision that lacks the port of a frontend is refused until the frontend is released, and
+// the released one does not count before it is removed.
+func TestActivationRefusesAMissingFrontendPort(t *testing.T) {
+	e := newEnv(t)
+	chosen := int32(8000)
+	d, err := e.createOfPorts(t, portsOf{name: "web", port: &chosen, ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := e.addRevision(t, d.ID, revisionOfPorts(e.image(t), 9000))
+	err = e.activate(d.ID, other)
+	wantKind(t, err, errcode.Conflict)
+	if msg := err.Error(); !strings.Contains(msg, "port 8000") || !strings.Contains(msg, "release the ingress frontends") {
+		t.Fatalf("activation = %v", err)
+	}
+	if got := e.frontends(t, d.ID); got != "authenticated:8000" {
+		t.Fatalf("frontends = %q", got)
+	}
+	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
+	if err := e.activate(d.ID, other); err != nil {
+		t.Fatalf("after the release: %v", err)
+	}
+	e.closeAddresses(t, d.ID)
+	if err := e.activate(d.ID, e.addRevision(t, d.ID, revisionOfPorts(e.image(t), 9000))); err != nil {
+		t.Fatalf("after the removal: %v", err)
+	}
+	if got := e.frontends(t, d.ID); got != "" {
+		t.Fatalf("frontends = %q", got)
+	}
+}
+
+// A frontend of the first port takes a revision with another HTTP first port, and not one whose
+// first port is not HTTP, before the first revision is served too.
+func TestActivationOfAFirstPortFrontendTakesAnyPort(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := e.image(t)
+	tcp := deployment.RevisionInput{ImageID: &image, Ports: []deployment.Port{{Port: 5900, Protocol: deployment.PortTCP}}}
+	wantKind(t, e.activate(d.ID, e.addRevision(t, d.ID, tcp)), errcode.Conflict)
+	if err := e.activate(d.ID, e.addRevision(t, d.ID, revisionOfPorts(e.image(t), 9000))); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.frontends(t, d.ID); got != "authenticated:first" {
 		t.Fatalf("frontends = %q", got)
 	}
-	e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
-	rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: rev.ID})
-	wantKind(t, err, errcode.Conflict)
+}
 
-	other, err := e.createOfPorts(t, portsOf{name: "later"})
+// Going back to the served revision is taken whatever the frontends send to.
+func TestActivationBackToTheCurrentRevision(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: other.ID, Revision: revisionOfPorts(e.image(t), 8000)})
-	if err != nil {
+	served := e.targetRevision(t, d.ID)
+	e.serve(t, d.ID, served.UUID())
+	in := revisionOfPorts(e.image(t), 8000)
+	in.Activate = true
+	e.addRevision(t, d.ID, in)
+	if err := e.activate(d.ID, served); err != nil {
 		t.Fatal(err)
-	}
-	if got := e.frontends(t, other.ID); got != "" {
-		t.Fatalf("frontends before the activation = %q", got)
-	}
-	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: other.ID, RevisionID: next.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.frontends(t, other.ID); got != "authenticated:first" {
-		t.Fatalf("frontends = %q", got)
 	}
 }
 
-// A releasing frontend holds its place, so an activation that needs one is a conflict until the
-// worker has removed it.
+// A releasing frontend does not hold an activation back, and the activation makes no other.
 func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	e := newEnv(t)
 	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
@@ -232,62 +323,37 @@ func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
 	in := revisionOfPorts(e.image(t), 8000)
 	in.Activate = true
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
-	wantKind(t, err, errcode.Conflict)
-	if !strings.Contains(err.Error(), "waiting to be removed") {
-		t.Fatalf("activation = %v", err)
-	}
-	e.closeAddresses(t, d.ID)
-	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.frontends(t, d.ID); got != "authenticated:first" {
-		t.Fatalf("frontends = %q", got)
+	e.addRevision(t, d.ID, in)
+	if n := e.count(t, `SELECT count(*) FROM ingress_frontends WHERE state <> 'releasing'`); n != 0 {
+		t.Fatalf("frontends made = %d", n)
 	}
 }
 
-// A revision that needs no frontend is activated while the frontend is releasing: a public
-// deployment takes it as a private one does. One that needs a frontend is a conflict, and a
-// served HTTP revision still refuses one with no port.
+// A release leaves the ingress, so a revision with no port is refused until the ingress is
+// deleted, while one with a port is taken.
 func TestAnActivationAfterTheReleaseOfTheFrontend(t *testing.T) {
 	for _, c := range []struct {
-		name         string
-		open, served bool
-		ports        []int32
-		want         errcode.Kind
+		name  string
+		ports []int32
+		want  errcode.Kind
 	}{
-		{name: "public, a port", open: true, ports: []int32{8000}, want: errcode.Conflict},
-		{name: "public, no port", open: true},
-		{name: "private, a port", ports: []int32{8000}, want: errcode.Conflict},
-		{name: "private, no port"},
-		{name: "public and served, a port", open: true, served: true, ports: []int32{8000}, want: errcode.Conflict},
-		{name: "public and served, no port", open: true, served: true, want: errcode.Conflict},
-		{name: "private and served, no port", served: true, want: errcode.Conflict},
+		{name: "a port", ports: []int32{8000}},
+		{name: "no port", want: errcode.Conflict},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
-			d, err := e.createOfPorts(t, portsOf{name: "web", open: c.open, ports: []int32{8000}})
+			d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
 			if err != nil {
 				t.Fatal(err)
-			}
-			if c.served {
-				e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
 			}
 			e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
-			rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), c.ports...)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: rev.ID})
+			e.closeAddresses(t, d.ID)
+			err = e.activate(d.ID, e.addRevision(t, d.ID, revisionOfPorts(e.image(t), c.ports...)))
 			if c.want == "" && err != nil {
 				t.Fatal(err)
 			}
 			if c.want != "" {
 				wantKind(t, err, c.want)
-			}
-			got, err := e.store.Get(e.admin, d.ID)
-			if err != nil || got.OpenToPublic != c.open {
-				t.Fatalf("openToPublic = %v, %v; want the releasing frontend counted", got.OpenToPublic, err)
 			}
 		})
 	}
@@ -298,46 +364,6 @@ func (e *env) serve(t *testing.T, id entity.DeploymentID, revision uuid.UUID) {
 	t.Helper()
 	e.exec(t, `UPDATE replica_groups SET current_revision_id = $2
 		WHERE id = (SELECT primary_replica_group_id FROM deployments WHERE id = $1)`, id.UUID(), revision)
-}
-
-// A deployment that serves no HTTP port drops the frontend that an HTTP revision it did not come
-// to serve made, when it takes a revision with no HTTP port again.
-func TestARevisionThatWasNotServedLeavesNoFrontend(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		// reverted puts the target back before the activation, as after a failed rollout.
-		reverted bool
-	}{{"the rollout is canceled", false}, {"the rollout was reverted", true}} {
-		t.Run(c.name, func(t *testing.T) {
-			e := newEnv(t)
-			d, err := e.createOfPorts(t, portsOf{name: "web"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			served := e.targetRevision(t, d.ID)
-			e.serve(t, d.ID, served.UUID())
-			in := revisionOfPorts(e.image(t), 8000)
-			in.Activate = true
-			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
-				t.Fatal(err)
-			}
-			next := served
-			if c.reverted {
-				e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.ID.UUID(), served.UUID())
-				rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t))})
-				if err != nil {
-					t.Fatal(err)
-				}
-				next = rev.ID
-			}
-			if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: next}); err != nil {
-				t.Fatal(err)
-			}
-			if got := e.frontends(t, d.ID); got != "" {
-				t.Fatalf("frontends = %q", got)
-			}
-		})
-	}
 }
 
 // A public deployment whose port is not HTTP has no frontend, as the migration leaves it, and
@@ -358,80 +384,6 @@ func TestAPublicDeploymentWithNoFrontendTakesARevisionThatIsNotHTTP(t *testing.T
 	}
 	if got := e.frontends(t, d.ID); got != "" {
 		t.Fatalf("frontends = %q", got)
-	}
-}
-
-// A first rollout that is not served yet keeps the frontend that a public deployment or a
-// replica with traffic needs.
-func TestAnUnservedFrontendThatIsNeededStays(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		open bool
-		// active gives the target revision a replica with traffic.
-		active bool
-	}{{name: "the deployment is public", open: true}, {name: "a replica takes requests", active: true}} {
-		t.Run(c.name, func(t *testing.T) {
-			e := newEnv(t)
-			d, err := e.createOfPorts(t, portsOf{name: "web", open: c.open, ports: []int32{8000}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.active {
-				e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-					SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1`, d.ID.UUID())
-			}
-			before := e.frontends(t, d.ID)
-			image := e.image(t)
-			in := deployment.RevisionInput{ImageID: &image, Activate: true, Ports: []deployment.Port{{Port: 5900, Protocol: deployment.PortTCP}}}
-			_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
-			wantKind(t, err, errcode.Conflict)
-			if got := e.frontends(t, d.ID); got != before {
-				t.Fatalf("frontends = %q, want %q", got, before)
-			}
-		})
-	}
-}
-
-// A rollout canceled back to a served revision with no HTTP port removes the frontend the
-// rollout made, although a replica of the rollout already takes requests.
-func TestACanceledRolloutRemovesTheFrontendItMade(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		open bool
-	}{{name: "the deployment is private"}, {name: "the deployment is public", open: true}} {
-		t.Run(c.name, func(t *testing.T) {
-			e := newEnv(t)
-			of := portsOf{name: "web"}
-			if c.open {
-				of.open, of.ports = true, []int32{8000}
-			}
-			d, err := e.createOfPorts(t, of)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// As the migration leaves a public deployment whose port is not HTTP.
-			e.exec(t, `DELETE FROM ingress_frontends`)
-			e.exec(t, `UPDATE deployment_revision_ports SET protocol = 'tcp'`)
-			served := e.targetRevision(t, d.ID)
-			e.serve(t, d.ID, served.UUID())
-			in := revisionOfPorts(e.image(t), 8000)
-			in.Activate = true
-			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
-				t.Fatal(err)
-			}
-			// With no frontend left the deployment is private, a once public one too.
-			if got := e.frontends(t, d.ID); got != "authenticated:first" {
-				t.Fatalf("frontends of the rollout = %q", got)
-			}
-			e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-				SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1`, d.ID.UUID())
-			if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: served}); err != nil {
-				t.Fatal(err)
-			}
-			if got := e.frontends(t, d.ID); got != "" {
-				t.Fatalf("frontends = %q", got)
-			}
-		})
 	}
 }
 

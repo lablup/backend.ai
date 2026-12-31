@@ -576,25 +576,6 @@ func (w *Writer) LockGroups(ctx context.Context, tx pgx.Tx, groups []entity.Runt
 	return nil
 }
 
-// DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
-// ports and logins. The backends and their ingresses, with the tokens, stay: DeleteIngresses
-// removes them.
-func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
-	claim := Input{Target: target, op: errcode.Purge}
-	of := sqlgen.ListClaimTargetGroupsParams{EntityType: string(target.Type), EntityID: target.UUID}
-	groups, err := w.q.ListClaimTargetGroups(ctx, tx, of)
-	if err != nil {
-		return translate(err, claim)
-	}
-	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
-		return translate(err, claim)
-	}
-	if err := w.q.DeleteClaimTargetFrontends(ctx, tx, sqlgen.DeleteClaimTargetFrontendsParams(of)); err != nil {
-		return translate(err, claim)
-	}
-	return nil
-}
-
 // Targets judges the state of a session or a deployment.
 type Targets interface {
 	// Ended reports whether the session or the deployment in the state has ended.
@@ -685,17 +666,6 @@ func (w *Writer) lockTarget(ctx context.Context, tx pgx.Tx, target entity.Runtim
 	}
 	state, _, err := db.Optional(lock(ctx, tx, target.UUID))
 	return state, err
-}
-
-// HasFrontends reports whether the target has a frontend, a releasing one included.
-func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (bool, error) {
-	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{
-		EntityType: string(target.Type), EntityID: target.UUID,
-	})
-	if err != nil {
-		return false, db.TranslateError(err, target.Type, errcode.Read)
-	}
-	return len(groups) > 0, nil
 }
 
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
