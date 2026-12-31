@@ -24,6 +24,7 @@ from ai.backend.common.dto.manager.v2.reservoir_registry.response import (
     UpdateReservoirRegistryPayload,
 )
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.artifact_registries.types import (
     ArtifactRegistryCreatorMeta,
@@ -35,9 +36,12 @@ from ai.backend.manager.data.reservoir_registry.types import (
     ReservoirRegistryData,
 )
 from ai.backend.manager.models.reservoir_registry.creators import ReservoirRegistryCreator
+from ai.backend.manager.models.reservoir_registry.row import ReservoirRegistryRow
+from ai.backend.manager.models.reservoir_registry.searchable_fields import (
+    ReservoirRegistrySearchableFields,
+)
 from ai.backend.manager.models.reservoir_registry.searchers import ReservoirRegistrySearcher
 from ai.backend.manager.models.reservoir_registry.updaters import ReservoirRegistryUpdater
-from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.services.artifact_registry.actions.common.get_multi import (
     GetArtifactRegistryMetasAction,
 )
@@ -72,7 +76,10 @@ from ai.backend.manager.services.artifact_registry.actions.reservoir.update impo
 from ai.backend.manager.services.artifact_registry.processors import ArtifactRegistryProcessors
 from ai.backend.manager.types import OptionalState
 
-DEFAULT_PAGINATION_LIMIT = 10
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=ReservoirRegistrySearchableFields.own.id.order.apply(ascending=True),
+    cursor_column=ReservoirRegistryRow.id,
+)
 
 
 class ReservoirRegistryAdapter(BaseAdapter):
@@ -104,11 +111,18 @@ class ReservoirRegistryAdapter(BaseAdapter):
         self, input: AdminSearchReservoirRegistriesInput
     ) -> AdminSearchReservoirRegistriesPayload:
         """Search Reservoir registries with pagination."""
-        pagination = OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
+        searcher = self._build_searcher(
+            ReservoirRegistrySearcher,
+            conditions=[],
+            orders=[],
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
         )
-        searcher = ReservoirRegistrySearcher(pagination=pagination, conditions=[], orders=[])
         action_result = await self._artifact_registry.search_reservoir_registries.run(
             SearchReservoirRegistriesAction(searcher=searcher)
         )
