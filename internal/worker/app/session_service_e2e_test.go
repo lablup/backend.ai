@@ -178,19 +178,37 @@ func TestTheServiceOfARunningSessionStaysWithNoAddressAndGoesAtItsEnd(t *testing
 	e.wantSessionService("ended", false)
 }
 
-func TestAForcedEndIsFinishedByAWorkerStartedAgain(t *testing.T) {
-	e, cluster := written(t)
-	e.terminate(true)
-	e.wantSessionService("before the pass", true)
+func TestAForcedOrCancelledEndIsFinishedByAWorkerStartedAgain(t *testing.T) {
+	for name, end := range map[string]func(e *sessionAddresses){
+		"forced": func(e *sessionAddresses) { e.terminate(true) },
+		// A session started again is pending, from which its end is a cancel.
+		"cancelled": func(e *sessionAddresses) {
+			e.run(func() {
+				e.setDesired(e.id, "stopped", false)
+				e.waitState(e.id, "stopped")
+			})
+			e.exec(`UPDATE sessions SET state = 'pending' WHERE id = $1`, e.id)
+			e.run(func() {
+				e.setDesired(e.id, "terminated", false)
+				e.waitState(e.id, "cancelled")
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, cluster := written(t)
+			end(e)
+			e.wantSessionService("before the pass", true)
 
-	e.restartWriter()
-	e.age()
-	cluster.pass()
+			e.restartWriter()
+			e.age()
+			cluster.pass()
 
-	if got, want := e.addresses(), "0|0|0|0|0"; got != want {
-		t.Fatalf("after the pass: %s, want %s", got, want)
+			if got, want := e.addresses(), "0|0|0|0|0"; got != want {
+				t.Fatalf("after the pass: %s, want %s", got, want)
+			}
+			e.wantSessionService("after the pass", false)
+		})
 	}
-	e.wantSessionService("after the pass", false)
 }
 
 func TestAFailedDeleteOfASessionAddressIsTriedAgain(t *testing.T) {
