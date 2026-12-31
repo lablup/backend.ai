@@ -288,7 +288,7 @@ class TestWriteFileBeneath:
 
 
 class TestEnsureKrunnerExtractorImage:
-    BUNDLED_VERSION = 2
+    BUNDLED_VERSION = 100  # made up, not the version of the real image
     IMAGE_TAR = b"image archive"
 
     @pytest.fixture
@@ -309,7 +309,7 @@ class TestEnsureKrunnerExtractorImage:
 
     @pytest.mark.parametrize(
         "labels",
-        [None, {}, {"ai.backend.version": "1"}],
+        [None, {}, {"ai.backend.version": "99"}],
         ids=["null-labels", "no-version-label", "older-version"],
     )
     async def test_replaces_an_older_image(
@@ -330,7 +330,7 @@ class TestEnsureKrunnerExtractorImage:
 
         docker_load.assert_awaited_once()
 
-    @pytest.mark.parametrize("version", ["2", "3"], ids=["same-version", "newer-version"])
+    @pytest.mark.parametrize("version", ["100", "101"], ids=["same-version", "newer-version"])
     async def test_keeps_a_current_image(self, docker_load: AsyncMock, version: str) -> None:
         inspect = AsyncMock(return_value={"Config": {"Labels": {"ai.backend.version": version}}})
 
