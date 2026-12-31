@@ -51,8 +51,12 @@ const ENTITY_SHARE_FILTER_RETYPE =
   "The old type failed DTO validation for every value, so no client could use the field.";
 const NULLABLE_MUTATION_PAYLOAD =
   "The payload became nullable so a failed mutation leaves the other fields of the response. It was added in this same unreleased cycle and went out in no release tag.";
+const BYTE_SIZE_OVER_INT =
+  "Int is 32-bit, so a size over 2 GiB failed the whole field. BigInt is sent as the same JSON number and a query that selects the field stays valid.";
 
 const ACCEPTED_TYPE_CHANGES = {
+  "ImageV2MetadataInfo.sizeBytes": BYTE_SIZE_OVER_INT,
+  "VFolderFileEntryV2.size": BYTE_SIZE_OVER_INT,
   "EntityShareFilter.status": ENTITY_SHARE_FILTER_RETYPE,
   "EntityShareFilter.recipientEntityId": ENTITY_SHARE_FILTER_RETYPE,
   "EntityShareFilter.recipientEmail": ENTITY_SHARE_FILTER_RETYPE,
