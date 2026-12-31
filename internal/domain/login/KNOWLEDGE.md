@@ -9,6 +9,10 @@ sources:
   - internal/store/api/login/session.go
   - internal/store/api/login/totp.go
   - internal/store/api/login/writes.go
+  - internal/store/api/login/reads.go
+  - internal/store/api/login/challenge.go
+  - internal/store/api/login/pipe.go
+  - internal/store/api/login/queries.sql
   - internal/store/worker/identityrecheck
   - internal/service/login
 generated:

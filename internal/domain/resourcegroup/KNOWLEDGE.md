@@ -18,6 +18,7 @@ sources:
   - internal/store/api/resourcegroup/specs.go
   - internal/store/api/resourcegroup/storagevolumes.go
   - internal/store/api/resourcegroup/usable_search.go
+  - internal/store/api/resourcegroup/store.go
   - internal/api/rest/resourcegroups
 generated:
   by: claude-code/sonnet-5.6

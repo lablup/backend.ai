@@ -11,6 +11,8 @@ sources:
   - internal/store/api/credential/relations.go
   - internal/store/api/credential/search.go
   - internal/store/api/credential/store.go
+  - internal/store/api/credential/ops.go
+  - internal/store/api/credential/specs.go
   - internal/store/worker/credential
   - internal/service/containerregistrynamespace
   - internal/domain/containerregistry

@@ -10,6 +10,7 @@ sources:
   - internal/store/api/resourcegroup/queries.sql
   - internal/store/api/resourcegroup/relations.go
   - internal/store/api/resourcegroup/search.go
+  - internal/store/api/resourcegroup/store.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

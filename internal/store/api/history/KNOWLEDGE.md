@@ -8,6 +8,7 @@ sources:
   - internal/store/api/history/search.go
   - internal/store/api/history/observation.go
   - internal/store/api/history/queries.sql
+  - internal/store/api/history/store.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

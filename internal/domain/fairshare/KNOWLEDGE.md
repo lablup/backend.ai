@@ -12,6 +12,7 @@ sources:
   - internal/store/api/usagebucket/bulk.go
   - internal/store/api/usagebucket/search.go
   - internal/store/api/usagebucket/aggregate.go
+  - internal/store/api/usagebucket/store.go
   - internal/domain/fairshare
 generated:
   by: claude-code/sonnet-5.6

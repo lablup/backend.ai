@@ -8,6 +8,8 @@ sources:
   - internal/store/api/user/create_steps.go
   - internal/store/api/user/personal.go
   - internal/store/api/user/ops.go
+  - internal/store/api/user/specs.go
+  - internal/store/api/user/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
