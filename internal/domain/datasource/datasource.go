@@ -3,6 +3,7 @@ package datasource
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -30,10 +31,23 @@ type Connection struct {
 	Secret json.RawMessage
 }
 
-// Format prints the connection without its secret and its config, whatever the verb.
-func (c Connection) Format(s fmt.State, _ rune) {
-	_, _ = fmt.Fprintf(s, "{ID:%s Name:%s Kind:%s}", c.ID.UUID(), c.Name, c.Kind)
+// String is the connection without its secret and its config. A Connection prints, encodes and
+// logs as this.
+func (c Connection) String() string {
+	return fmt.Sprintf("connection(%s, %s, %s, hidden)", c.ID.UUID(), c.Name, c.Kind)
 }
+
+// GoString is String for %#v.
+func (c Connection) GoString() string { return c.String() }
+
+// Format is String for every verb.
+func (c Connection) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())) }
+
+// MarshalJSON encodes String.
+func (c Connection) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+// LogValue is String for slog.
+func (c Connection) LogValue() slog.Value { return slog.StringValue(c.String()) }
 
 // Source is the data source of a decided query, read in the transaction of the decision.
 type Source struct {
