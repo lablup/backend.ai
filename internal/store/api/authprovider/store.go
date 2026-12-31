@@ -11,14 +11,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/secret"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/authprovider/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -35,11 +31,8 @@ type Switcher interface {
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
 	// Kinds is the registry of the kinds of login method.
 	Kinds authprovider.Kinds
 	// Addresser gives the addresses an instance registers at the IdP. Nil gives none.
@@ -69,15 +62,15 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searchers of the tables.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("auth provider store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("auth provider store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("auth provider store: Audit is required")
 	case d.Graph == nil:
 		return nil, errors.New("auth provider store: Graph is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("auth provider store: Positions is required")
 	case d.Kinds == nil:
 		return nil, errors.New("auth provider store: Kinds is required")
@@ -102,9 +95,9 @@ func New(d Deps) (*Store, error) {
 		addresser = authprovider.NoAddresses{}
 	}
 	s := &Store{
-		std:       standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
+		std:       standard.Env{Pipeline: d.Pipeline, Graph: d.Graph},
 		graph:     d.Graph,
-		global:    d.Gate.GlobalID(),
+		global:    d.Pipeline.Gate.GlobalID(),
 		kinds:     d.Kinds,
 		addresser: addresser,
 		secret:    col,

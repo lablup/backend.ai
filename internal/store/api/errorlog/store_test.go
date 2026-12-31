@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	errorlogstore "github.com/lablup/backend.ai/internal/store/api/errorlog"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -41,8 +42,7 @@ func TestScopedSearchLeavesOutClearedLogsByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +80,7 @@ func TestOrdersUseAnIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -151,8 +150,7 @@ func TestScopedSearchAsksTheGateAboutTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -256,8 +254,7 @@ func TestCreateRecordsTheOwnerOnce(t *testing.T) {
 	}
 	var entries []audit.Entry
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{entries: &entries}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{entries: &entries}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -283,8 +280,7 @@ func TestSearchByAnEmptyRequestStatusFilterIsInvalidInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -318,8 +314,7 @@ func newSuperEnv(t *testing.T) superEnv {
 		t.Fatal(err)
 	}
 	s, err := errorlogstore.New(errorlogstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

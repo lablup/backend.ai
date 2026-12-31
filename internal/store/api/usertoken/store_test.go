@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/usertoken"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	usertokenstore "github.com/lablup/backend.ai/internal/store/api/usertoken"
@@ -44,8 +45,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *usertokenstore.Store {
 		t.Fatal(err)
 	}
 	s, err := usertokenstore.New(usertokenstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

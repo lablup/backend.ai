@@ -9,6 +9,9 @@ sources:
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
 status: draft
 ---
 
@@ -19,4 +22,5 @@ The create and update of a user. Background across packages is in the [store lay
 ## A user create writes its relations in one transaction
 
 - A user create runs in one transaction: the row, the node, the preset roles, the auto_assign roles of the user, domain and public scopes, the personal project (name `project.PersonalName`, then `-2` to `-999`, then the user id) with the user as owner, the join of every model-store project of the domain and `projectIds` (duplicates once, a personal project left out; order: project not found 404, the gate `project.JoinOperation` on `projectIds` only, other domain 400, `project.CheckJoin` 409; `ProvisionGlobal` of the project node before the join), and the READ share of the resource policy and storage policy of the user and of its personal project. A project create shares the policies of the project the same way. An update that changes a policy moves that share, and one that sets a password deletes the `login_sessions` of the user. A non-superadmin that updates itself gets 403 (`updateMyUser`).
+- A write runs on the primary pool of the `pipeline.Env`, and a read declared `ReadStandby` may run on its standby pool.
 - Follow-up: an update of `domainId` is rejected with 400, and a domain create does not create its model-store project, so a user create in such a domain joins no model-store project.

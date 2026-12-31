@@ -49,11 +49,8 @@ func (s *authProviderSlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := authproviderstore.New(authproviderstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
+		Pipeline:  d.env,
 		Graph:     graph.New(),
-		Positions: d.positions,
 		Kinds:     reg,
 		Addresser: addresser,
 		Secrets:   d.secrets,

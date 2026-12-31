@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	authproviderstore "github.com/lablup/backend.ai/internal/store/api/authprovider"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -50,14 +51,11 @@ func newStoreWebhook(t *testing.T) (*authproviderstore.Store, context.Context) {
 		t.Fatal(err)
 	}
 	store, err := authproviderstore.New(authproviderstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Kinds:     authplugintest.Register(t, webhook.Provider{}),
-		Secrets:   secrets,
-		Switcher:  &storeSwitcher{enabled: map[entityext.Name]bool{}},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		Kinds:    authplugintest.Register(t, webhook.Provider{}),
+		Secrets:  secrets,
+		Switcher: &storeSwitcher{enabled: map[entityext.Name]bool{}},
 	})
 	if err != nil {
 		t.Fatal(err)

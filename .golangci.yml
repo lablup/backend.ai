@@ -100,18 +100,8 @@ linters:
           - forbidigo
         text: holds no db.Pools
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
-      # The stores that still take db.Pools, one entry for each pull request that moves them. A
-      # moved store leaves the list; do not add one.
-      # users and login
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(authprovider|credential|loginclienttype|loginsession|sshkey|user|useridentity|usertoken)/
-      # roles and logs
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(auditlog|clientipmasking|entityshare|errorlog|permission|role|rolepreset)/
+      # The stores that still take db.Pools, grouped by entity. A pull request moves one or more
+      # groups and removes their entries; do not add one.
       # domains and resources
       - linters:
           - forbidigo

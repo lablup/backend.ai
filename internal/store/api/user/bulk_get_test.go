@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -77,14 +78,11 @@ func TestBulkGetReadsUsersWithAFixedNumberOfStatements(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := userstore.New(userstore.Deps{
-		Pools:     db.NewPools(traced, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake{},
-		Hasher:    userstore.PBKDF2Hasher{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(traced, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake{},
+		Hasher:   userstore.PBKDF2Hasher{},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ type sshKeySlot struct {
 }
 
 func (s *sshKeySlot) build(d storeDeps) error {
-	store, err := sshkeystore.New(sshkeystore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
+	store, err := sshkeystore.New(sshkeystore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}
