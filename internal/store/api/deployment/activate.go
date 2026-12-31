@@ -84,23 +84,15 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	}
 	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != in.RevisionID.UUID()
 	if changed {
-		route, err := s.activationRoute(ctx, tx, op, in.DeploymentID)
-		if err != nil {
-			return activated{}, err
-		}
 		if err := s.checkActivation(ctx, tx, activationOf{
-			route:    deployment.RouteSettings{OpenToPublic: route.open, Port: route.port},
-			serving:  []uuid.NullUUID{cur.CurrentRevisionID},
-			current:  active.CurrentRevisionID,
-			revision: in.RevisionID.UUID(), group: cur.ResourceGroupID,
+			deployment: in.DeploymentID,
+			serving:    []uuid.NullUUID{cur.CurrentRevisionID},
+			current:    active.CurrentRevisionID,
+			revision:   in.RevisionID.UUID(), group: cur.ResourceGroupID,
 		}); err != nil {
 			return activated{}, err
 		}
 		if err := s.setTarget(ctx, tx, in.DeploymentID, in.RevisionID.UUID()); err != nil {
-			return activated{}, err
-		}
-		activation := frontendActivation{route: route, current: cur.CurrentRevisionID, next: in.RevisionID.UUID()}
-		if err := s.activateFrontend(ctx, tx, activation); err != nil {
 			return activated{}, err
 		}
 	}
@@ -115,26 +107,22 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	return activated{deployment: shown, changed: changed}, nil
 }
 
-// activationOf is the revision an activation makes the target of a deployment, with the route
-// settings and the revisions that are served: a target that was never served keeps no route.
+// activationOf is the revision an activation makes the target of a deployment, with the
+// revisions that are served: a target that was never served keeps no port.
 type activationOf struct {
-	route    deployment.RouteSettings
-	serving  []uuid.NullUUID
-	revision uuid.UUID
+	deployment entity.DeploymentID
+	serving    []uuid.NullUUID
+	revision   uuid.UUID
 	// current is the revision the primary replica group serves.
 	current uuid.NullUUID
 	// group is the resource group of the deployment.
 	group entity.ResourceGroupID
 }
 
-// checkActivation refuses a revision the route of the deployment cannot take, one that asks a
-// required slot as 0 unless it is the served one, and one that asks for a device model the
-// resource group does not have.
+// checkActivation refuses a revision the ingresses of the deployment cannot take and one that
+// asks a required slot as 0, unless it is the served one, and one that asks for a device model
+// the resource group does not have.
 func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) error {
-	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
-	if err != nil {
-		return err
-	}
 	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: a.revision, Valid: true})
 	if err != nil {
 		return err
@@ -142,21 +130,42 @@ func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) 
 	if len(next) == 0 {
 		return deployment.NotFound(errcode.Update)
 	}
-	if err := (deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}).Check(errcode.Update); err != nil {
-		return err
+	// Going back to the revision that is served is not a new start.
+	started := !a.current.Valid || a.current.UUID != a.revision
+	if started {
+		if err := s.checkActivationPorts(ctx, tx, a, next[0]); err != nil {
+			return err
+		}
 	}
 	rev, err := s.q.GetRevision(ctx, tx, a.revision)
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
-	// Going back to the revision that is served is not a new start.
-	if !a.current.Valid || a.current.UUID != a.revision {
+	if started {
 		if err := s.checkRequiredSlots(ctx, tx, a.revision, rev.CudaDevices); err != nil {
 			return err
 		}
 	}
 	return s.checkDeviceModelOfGroup(ctx, tx, errcode.Update, sqlgen.DeviceModelOfResourceGroupParams{
 		ResourceGroupID: a.group, DeviceModelID: rev.DeviceModelID})
+}
+
+// checkActivationPorts refuses the revision next whose ports the ingresses of the deployment
+// cannot take (deployment.Activation).
+func (s *Store) checkActivationPorts(ctx context.Context, tx pgx.Tx, a activationOf, next deployment.RevisionPorts) error {
+	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
+	if err != nil {
+		return err
+	}
+	backends, err := s.claim.Backends(ctx, tx, a.deployment.Runtime())
+	if err != nil {
+		return err
+	}
+	check := deployment.Activation{Serving: serving, Next: next, Backends: make([]deployment.ActivationBackend, len(backends))}
+	for i, b := range backends {
+		check.Backends[i] = deployment.ActivationBackend{Port: b.Port, Addressed: b.Addressed}
+	}
+	return check.Check(errcode.Update)
 }
 
 // checkRequiredSlots refuses a stored revision that asks a required slot as 0. devices are the
