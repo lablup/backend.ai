@@ -3,10 +3,12 @@
 -- backend in the served revision, or in the target one when none is served.
 SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.port, p.position,
        (g.purpose = 'public')::boolean AS public, g.is_default,
-       (f.state = 'releasing')::boolean AS releasing, f.url
+       (f.state = 'releasing')::boolean AS releasing, f.url,
+       (f.url IS NOT NULL AND COALESCE(pg.purpose = 'public', false))::boolean AS previous_public
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
+LEFT JOIN ingress_gateway_groups pg ON pg.id = f.previous_ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 LEFT JOIN deployment_revision_ports p

@@ -73,19 +73,20 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 	}
 	check("search", page.Items...)
 
-	// A frontend that moves and waits keeps its address; a releasing one has none.
+	// A frontend that moves and waits keeps its address, and is open to the public while the
+	// previous address is. A releasing one has no address and is open until that is closed.
 	updated, err := e.store.Update(e.admin, web.ID, deployment.UpdateInput{OpenToPublic: patch.Set(false)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want[web.ID] = shown{port: 8001, url: "https://web"}
+	want[web.ID] = shown{open: true, port: 8001, url: "https://web"}
 	check("update", updated)
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, web.ID))
 	got, err = e.store.Get(e.admin, web.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want[web.ID] = shown{}
+	want[web.ID] = shown{open: true}
 	check("releasing", got)
 }
 
@@ -218,5 +219,82 @@ func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 	}
 	if got := shownOf(purged); got != (shown{}) {
 		t.Errorf("purge = %+v", got)
+	}
+}
+
+// openToPublic stays true while the previous public address of a moved frontend is open, in a
+// read and in the filters, and the writes start from the current group.
+func TestOpenToPublicWhileAPreviousPublicAddressIsOpen(t *testing.T) {
+	e := newEnv(t)
+	// create makes a deployment, records an address when applied and moves it to the other group.
+	create := func(name string, open, applied bool) entity.DeploymentID {
+		t.Helper()
+		d, err := e.createOfPorts(t, portsOf{name: name, open: open, ports: []int32{8000}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if applied {
+			e.exec(t, `UPDATE ingress_frontends SET url = 'https://' || $2::text, state = 'applied' WHERE id = $1`, e.frontendID(t, d.ID), name)
+		}
+		if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(!open)}); err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	moved := create("moved", true, true)
+	unapplied := create("unapplied", true, false)
+	opened := create("opened", false, true)
+	check := func(when string, want map[entity.DeploymentID]bool) {
+		t.Helper()
+		for id, open := range want {
+			got, err := e.store.Get(e.admin, id)
+			if err != nil || got.OpenToPublic != open {
+				t.Errorf("%s: openToPublic of %s = %v, %v; want %v", when, got.Name, got.OpenToPublic, err, open)
+			}
+		}
+		for name, f := range map[string]struct {
+			filter deployment.Filter
+			open   bool
+		}{
+			"true":      {deployment.Filter{OpenToPublic: new(true)}, true},
+			"false":     {deployment.Filter{OpenToPublic: new(false)}, false},
+			"not true":  {deployment.Filter{Not: []deployment.Filter{{OpenToPublic: new(true)}}}, false},
+			"not false": {deployment.Filter{Not: []deployment.Filter{{OpenToPublic: new(false)}}}, true},
+		} {
+			res, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f.filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := map[entity.DeploymentID]bool{}
+			for _, d := range res.Items {
+				found[d.ID] = true
+			}
+			total := 0
+			for id, open := range want {
+				if open == f.open {
+					total++
+				}
+				if found[id] != (open == f.open) {
+					t.Errorf("%s: filter %s holds %v = %v", when, name, id, found[id])
+				}
+			}
+			if res.Total != total {
+				t.Errorf("%s: filter %s total = %d, want %d", when, name, res.Total, total)
+			}
+		}
+	}
+	check("moved", map[entity.DeploymentID]bool{moved: true, unapplied: false, opened: true})
+
+	e.exec(t, `UPDATE ingress_frontends SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL
+		WHERE id = $1`, e.frontendID(t, moved))
+	check("closed", map[entity.DeploymentID]bool{moved: false, unapplied: false, opened: true})
+
+	// Opening a deployment whose previous public address is open moves its frontend back.
+	back := create("back", true, true)
+	if _, err := e.store.Update(e.admin, back, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.frontends(t, back); got != "public:first" {
+		t.Errorf("frontends = %q, want the frontend back in the public group", got)
 	}
 }

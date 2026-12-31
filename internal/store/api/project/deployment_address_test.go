@@ -84,4 +84,33 @@ func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 			t.Errorf("%s: deployments = %v (total %d), want %v", name, got, total, c.want)
 		}
 	}
+
+	// The previous public address of a moved frontend counts while the frontend has a URL.
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE name = 'default-authenticated'),
+		f AS (SELECT fr.id, fr.subdomain, fr.port FROM ingress_frontends fr JOIN ingress_backends b ON b.ingress_id = fr.ingress_id WHERE b.entity_id = $1),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT g.id, f.subdomain, f.id FROM g, f),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT g.id, f.port, f.id FROM g, f)
+		UPDATE ingress_frontends m SET previous_ingress_gateway_group_id = m.ingress_gateway_group_id, previous_subdomain = m.subdomain,
+			previous_port = m.port, ingress_gateway_group_id = g.id, state = 'pending'
+		FROM g, f WHERE m.id = f.id`, web)
+	check := func(when string, public, private []string) {
+		t.Helper()
+		for open, want := range map[bool][]string{true: public, false: private} {
+			if got, total := search(deployment.Filter{OpenToPublic: &open}); !slices.Equal(got, want) || total != len(want) {
+				t.Errorf("%s: openToPublic %v = %v (total %d), want %v", when, open, got, total, want)
+			}
+		}
+	}
+	check("moved", []string{"web"}, []string{"bare"})
+	exec(`UPDATE ingress_frontends SET url = NULL`)
+	res, err := e.s.SearchDeployments(ctx, p, deployment.SearchInput{Filter: deployment.Filter{OpenToPublic: new(true)}})
+	if err != nil || res.Total != 0 {
+		t.Errorf("never applied: openToPublic true = %d, %v; want none", res.Total, err)
+	}
 }

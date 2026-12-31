@@ -5568,13 +5568,13 @@ type Deployment struct {
 	ReplicaCount int `json:"replicaCount"`
 	// Number of replicas auto scaling wants. `null` is `replicaCount`.
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
-	// Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"openToPublic"`
 	// The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
 	RoutePort *int `json:"routePort,omitempty"`
 	// The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
 	ManagedBy *DeploymentManager `json:"managedBy,omitempty"`
-	// Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `openToPublic` can be `false` while `url` is still the previous public address.
+	// Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, and `openToPublic` stays `true` while a previous public address is open.
 	URL *string `json:"url,omitempty"`
 	// Deployment strategy: `rolling`, `blue_green` or `canary`.
 	Strategy string `json:"strategy"`
@@ -6953,7 +6953,7 @@ type EntityShare struct {
 	RecipientEntityType *string `json:"recipientEntityType,omitempty"`
 	// UUID of the recipient.
 	RecipientEntityID *uuid.UUID `json:"recipientEntityId,omitempty"`
-	// Email address of a recipient with no account.
+	// Email address the share was offered to. `null` once a user accepts it, who is then the recipient.
 	RecipientEmail *string `json:"recipientEmail,omitempty"`
 	// The operations the share allows. An empty list is every operation.
 	Permissions []PermissionBit `json:"permissions"`

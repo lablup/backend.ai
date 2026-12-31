@@ -116,7 +116,8 @@ func recipientCond(typ entity.Type, list []uuid.UUID) search.Cond {
 }
 
 // MySearch reads one page of the shares the acting user offered, received, or both. A share to
-// the email address of the user counts as received. The gate is the READ of the user.
+// the email address of the user, in any letter case, that names no recipient counts as
+// received. The gate is the READ of the user.
 func (s *Store) MySearch(ctx context.Context, in entityshare.MySearchInput) (query.Result[entityshare.EntityShare], error) {
 	u, ok := requestctx.ActingUser(ctx)
 	if !ok {
@@ -153,7 +154,10 @@ func (r myRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.
 			if err != nil {
 				return query.Result[entityshare.EntityShare]{}, db.TranslateError(err, entityshare.Type(), errcode.Search)
 			}
-			cs = append(cs, search.Eq(schema.EntitySharesRecipientEmail, email))
+			cs = append(cs, search.And(
+				search.IsNull(schema.EntitySharesRecipientEntityType),
+				search.Match(schema.EntitySharesRecipientEmail, query.StringFilter{IIn: []string{email}}),
+			))
 		default:
 			return query.Result[entityshare.EntityShare]{}, errcode.NewEntity(entityshare.Type(), errcode.Search, errcode.InvalidInput).WithMsg("unknown side " + string(side))
 		}

@@ -146,7 +146,7 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean! @deprecated(reason: "Use `ingressGatewayGroupPurpose` of `ingressFrontends`.")
   """
@@ -158,7 +158,7 @@ type Deployment implements Node {
   """
   managedBy: DeploymentManager
   """
-  Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `openToPublic` can be `false` while `url` is still the previous public address.
+  Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, and `openToPublic` stays `true` while a previous public address is open.
   """
   url: String @deprecated(reason: "Use `url` of `ingressFrontends`.")
   """

@@ -58,6 +58,14 @@ func PurgeOperation() rbac.SingleOp {
 	}}
 }
 
+// PurgeIngressOperation is the delete of an ingress: its HARD_DELETE.
+func PurgeIngressOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionHardDelete,
+		ActionName: "purge_ingress", CodeOperation: errcode.Purge,
+	}}
+}
+
 // The operations of the reads of the frontends. A frontend is a field of the session or the
 // deployment of its backend, so the READ of that target decides.
 

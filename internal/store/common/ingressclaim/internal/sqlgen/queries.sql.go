@@ -395,6 +395,34 @@ func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBa
 	return items, nil
 }
 
+const listClaimIngressGroups = `-- name: ListClaimIngressGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_frontends f
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
+WHERE f.ingress_id = $1::uuid AND g.id IS NOT NULL
+`
+
+// The current and previous groups of the frontends of the ingress.
+func (q *Queries) ListClaimIngressGroups(ctx context.Context, db DBTX, ingressID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listClaimIngressGroups, ingressID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClaimSessionGroups = `-- name: ListClaimSessionGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
@@ -1045,6 +1073,27 @@ WHERE id = ANY($1::uuid[])
 
 func (q *Queries) ReleaseClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, releaseClaimFrontends, ids)
+	return err
+}
+
+const releaseClaimIngressFrontends = `-- name: ReleaseClaimIngressFrontends :exec
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.ingress_id = $1::uuid AND f.state <> 'releasing'
+    ORDER BY f.id
+    FOR NO KEY UPDATE)
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id IN (SELECT id FROM locked)
+`
+
+// The rows are locked in the order of their ids, as every write of several frontends locks them.
+func (q *Queries) ReleaseClaimIngressFrontends(ctx context.Context, db DBTX, ingressID uuid.UUID) error {
+	_, err := db.Exec(ctx, releaseClaimIngressFrontends, ingressID)
 	return err
 }
 

@@ -145,6 +145,11 @@ func (s *Store) lock(ctx context.Context, tx pgx.Tx, kind string, parts ...strin
 	return fail(s.q.LockKey(ctx, tx, key), identityType(), errcode.Update)
 }
 
+// lockEmail takes the advisory lock of an email address (user.EmailLockKey).
+func (s *Store) lockEmail(ctx context.Context, tx pgx.Tx, email string) error {
+	return fail(s.q.LockKey(ctx, tx, user.EmailLockKey(email)), identityType(), errcode.Update)
+}
+
 // provider reads the instance and its policy. An instance that is missing or disabled is ErrDenied.
 func (s *Store) provider(ctx context.Context, tx pgx.Tx, id entity.AuthProviderID) (useridentity.Provider, error) {
 	r, found, err := db.Optional(s.q.GetLoginProvider(ctx, tx, id))

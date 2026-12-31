@@ -56,6 +56,62 @@ func (f *accessTokenFixture) targetOf(ingressID string) (id, name string) {
 	return id, name
 }
 
+// targetsOfReceived are the `targetEntity` of the shares a user received, by target id.
+func (f *accessTokenFixture) targetsOfReceived(user string) map[string]any {
+	f.t.Helper()
+	a := f.gql(user, `query { myEntityShares(sides: [RECIPIENT]) { items { targetEntityId
+		targetEntity { ... on Ingress { id entityId appName targetPort frontends { url } } } } } }`, nil)
+	require.Empty(f.t, a.code)
+	out := map[string]any{}
+	for _, item := range a.data["items"].([]any) {
+		m := item.(map[string]any)
+		out[m["targetEntityId"].(string)] = m["targetEntity"]
+	}
+	return out
+}
+
+func TestServerResolvesTheIngressOfASharedIngressForWhoReadsIt(t *testing.T) {
+	f := newAccessTokenFixture(t)
+	f.newUser("sharee")
+	seed.NewRole(t, f.rows.pool, seed.Role{Scope: f.users["sharee"].Runtime(), Users: []entity.UserID{f.users["sharee"]},
+		Grants: []seed.Grant{
+			{On: entity.UserKind{}.Type(), Perm: rbac.PermissionRead},
+			{On: entity.EntityShareKind{}.Type(), Perm: rbac.PermissionUpdate},
+		}})
+	recipient := `{"user_id":"` + f.users["sharee"].String() + `"}`
+	f.shareIngress(f.deployment, recipient)
+	f.shareIngress(f.session, recipient)
+	// A pending share gives no READ of its ingress.
+	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/entity-shares",
+		`{"target_entity_type":"ingress","target_entity_id":"`+f.addressless+`","permissions":["read"],"recipient":`+recipient+`}`)
+	wantStatus(t, "share", r, http.StatusCreated)
+
+	// No worker applies the frontends of the fixture, so none has an address yet.
+	f.exec(`UPDATE ingress_frontends SET url = 'https://' || subdomain || '.web.example.com'`)
+	got := f.targetsOfReceived("sharee")
+	require.Len(t, got, 3)
+	require.Nil(t, got[f.addressless], "pending")
+	for id, want := range map[string]struct{ app, port any }{f.deployment: {nil, float64(8000)}, f.session: {"jupyter", nil}} {
+		target, ok := got[id].(map[string]any)
+		require.True(t, ok, "target of %s = %v", id, got[id])
+		require.NotEmpty(t, target["id"])
+		require.Equal(t, id, target["entityId"])
+		require.Equal(t, want.app, target["appName"])
+		require.Equal(t, want.port, target["targetPort"])
+		// The addresses are read with the READ of the ingress alone.
+		require.Len(t, target["frontends"], 1)
+		require.Contains(t, target["frontends"].([]any)[0].(map[string]any)["url"], ".web.example.com")
+	}
+
+	// The sharee left, so it reads the share and no longer the ingress.
+	left := f.rows.scan(`SELECT id FROM entity_shares WHERE target_entity_id = $1`, f.session)
+	q := f.gql("sharee", `mutation($id: UUID!) { leaveEntityShare(id: $id) { entityId } }`, map[string]any{"id": left})
+	require.Empty(t, q.code)
+	got = f.targetsOfReceived("sharee")
+	require.Contains(t, got, f.session)
+	require.Nil(t, got[f.session], "left")
+}
+
 func TestServerNamesTheTargetAndTheAppInSharesOfIngresses(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")

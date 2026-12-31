@@ -91,6 +91,21 @@ func (q *Queries) HasFrontendOfPort(ctx context.Context, db DBTX, arg HasFronten
 	return found, err
 }
 
+const ingressTokenReferred = `-- name: IngressTokenReferred :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_access_tokens a
+    JOIN deployment_group_dependencies d ON d.access_token_id = a.id
+    WHERE a.ingress_id = $1::uuid) AS found
+`
+
+// Whether a dependency of a deployment group refers to a token of the ingress.
+func (q *Queries) IngressTokenReferred(ctx context.Context, db DBTX, ingressID uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, ingressTokenReferred, ingressID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const listBackendPortsOfDeployment = `-- name: ListBackendPortsOfDeployment :many
 SELECT port
 FROM ingress_backends
@@ -490,4 +505,33 @@ func (q *Queries) LockIngressOfFrontend(ctx context.Context, db DBTX, id uuid.UU
 	var purged bool
 	err := row.Scan(&purged)
 	return purged, err
+}
+
+const lockPurgedIngress = `-- name: LockPurgedIngress :one
+SELECT id
+FROM ingresses
+WHERE id = $1::uuid
+FOR UPDATE
+`
+
+// The row lock of an ingress being deleted, which a token issue and a share of it wait for.
+func (q *Queries) LockPurgedIngress(ctx context.Context, db DBTX, id uuid.UUID) (ingress.IngressID, error) {
+	row := db.QueryRow(ctx, lockPurgedIngress, id)
+	var id_2 ingress.IngressID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const lockSessionOfIngress = `-- name: LockSessionOfIngress :one
+SELECT id
+FROM sessions
+WHERE id = $1::uuid
+FOR UPDATE
+`
+
+func (q *Queries) LockSessionOfIngress(ctx context.Context, db DBTX, id uuid.UUID) (entity.SessionID, error) {
+	row := db.QueryRow(ctx, lockSessionOfIngress, id)
+	var id_2 entity.SessionID
+	err := row.Scan(&id_2)
+	return id_2, err
 }

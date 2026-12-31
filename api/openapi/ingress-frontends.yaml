@@ -673,6 +673,44 @@ paths:
       summary: "Get an ingress. The caller needs the read permission on the ingress."
       tags:
       - ingress-frontends
+  "/v2/ingresses/{ingress_id}/purge":
+    post:
+      operationId: purgeIngress
+      parameters:
+      - in: path
+        name: ingress_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "202":
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Ingress"
+          description: "The ingress, its ingress frontends waiting to be removed. One with no ingress frontend is deleted and answered as it was."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the delete permission on the ingress, or a caller other than a superadmin named no ingress."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No ingress of this id. Only a superadmin gets this answer."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A dependency of a deployment group uses an access token of the ingress."
+      summary: "Delete an ingress. Its addresses are released and it is deleted with its access tokens and shares once they are closed. The caller needs the delete permission on the ingress."
+      tags:
+      - ingress-frontends
   "/v2/ingresses/{ingress_id}/ingress-frontends":
     post:
       operationId: createIngressFrontend
