@@ -86,7 +86,7 @@ def project_search(
         for spec in order_by:
             parts = spec.split(":")
             field_name = parts[0]
-            direction = OrderDirection(parts[1].lower()) if len(parts) > 1 else OrderDirection.DESC
+            direction = OrderDirection(parts[1].upper()) if len(parts) > 1 else OrderDirection.DESC
             parsed.append(
                 DeploymentOrder(field=DeploymentOrderField(field_name), direction=direction)
             )
