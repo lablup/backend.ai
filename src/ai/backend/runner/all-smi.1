@@ -1,4 +1,4 @@
-.TH ALL-SMI 1 "December 24, 2026" "all-smi 0.31.2" "User Commands"
+.TH ALL-SMI 1 "December 27, 2026" "all-smi 0.31.3" "User Commands"
 .SH NAME
 all-smi \- Command-line utility for monitoring GPU hardware
 .SH SYNOPSIS
@@ -6,10 +6,22 @@ all-smi \- Command-line utility for monitoring GPU hardware
 [\fBlocal\fR] [\fIOPTIONS\fR]
 .br
 .B all-smi
-\fBview\fR --hosts \fIURL\fR... | --hostfile \fIFILE\fR [\fIOPTIONS\fR]
+\fBview\fR --hosts \fIURL\fR... | --hostfile \fIFILE\fR | --ssh \fITARGETS\fR | --replay \fIFILE\fR [\fIOPTIONS\fR]
 .br
 .B all-smi
 \fBapi\fR [\fIOPTIONS\fR]
+.br
+.B all-smi
+\fBsnapshot\fR [\fIOPTIONS\fR]
+.br
+.B all-smi
+\fBrecord\fR [\fIOPTIONS\fR]
+.br
+.B all-smi
+\fBdoctor\fR [\fIOPTIONS\fR]
+.br
+.B all-smi
+\fBconfig\fR \fISUBCOMMAND\fR [\fIOPTIONS\fR]
 .br
 .B all-smi
 \fBservice\fR \fISUBCOMMAND\fR [\fIOPTIONS\fR]
@@ -20,9 +32,9 @@ all-smi \- Command-line utility for monitoring GPU hardware
 .B all-smi
 is a comprehensive hardware monitoring tool that provides real-time information about GPU/NPU utilization,
 memory usage, temperature, power consumption, chassis-level metrics, and other system information. It supports various hardware platforms
-including NVIDIA GPUs, AMD GPUs, Apple Silicon, NVIDIA Jetson, Intel Arc/Iris Xe client GPUs, Google Cloud TPUs, Tenstorrent NPUs, Rebellions NPUs, Furiosa NPUs, and AWS Neuron (Trainium/Inferentia) devices.
+including NVIDIA GPUs, AMD GPUs, Apple Silicon, NVIDIA Jetson, Intel Arc/Iris Xe client GPUs, Google Cloud TPUs, Intel Gaudi, Tenstorrent NPUs, Rebellions NPUs, Furiosa NPUs, and AWS Neuron (Trainium/Inferentia) devices.
 Chassis monitoring provides node-level power consumption tracking (CPU+GPU+ANE), thermal pressure monitoring (Apple Silicon),
-and BMC sensor integration for inlet/outlet temperatures and fan speeds on server systems.
+and thermal-zone temperatures on generic Linux hosts.
 
 The tool can run in three primary modes:
 .TP
@@ -41,12 +53,21 @@ Run in local mode, monitoring local GPUs/NPUs with an interactive TUI. This is t
 No sudo required on macOS (uses native APIs).
 .TP
 .B view
-Run in remote view mode, monitoring remote nodes via API endpoints. Requires either --hosts or --hostfile option.
+Run in remote view mode, monitoring remote nodes via API endpoints or SSH, or replaying a recording. Requires endpoints from --hosts, --hostfile, or the config file, unless --ssh, --ssh-hostfile, or --replay is given.
 Does not require sudo permissions.
 .TP
 .B api
 Run in API mode, exposing metrics in Prometheus format via HTTP endpoint.
 No sudo required on macOS (uses native APIs).
+.TP
+.B snapshot
+Collect a one-shot machine-readable snapshot (JSON, CSV, or Prometheus) and exit.
+.TP
+.B record
+Record a live metric stream to an NDJSON file that \fBview --replay\fR can play back.
+.TP
+.B doctor
+Run read-only self-diagnosis checks and optionally write a support bundle.
 .TP
 .B config \fISUBCOMMAND\fR
 Manage the optional TOML configuration file. Subcommands:
@@ -82,6 +103,9 @@ Display help information
 .TP
 .B \-V, \-\-version
 Display version information
+.TP
+.B \-\-config \fIPATH\fR
+Use this TOML config file instead of the default locations. A missing or malformed file is an error.
 .SS Local Mode Options
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
@@ -90,16 +114,21 @@ Default: 1 second (Apple Silicon) or 2 seconds (others)
 .TP
 .B \-\-hide\-storage
 Hide storage rows in the TUI while continuing to collect storage data.
+.TP
+.B \-\-alert\-temp \fICELSIUS\fR
+Temperature at which GPUs trigger a warning alert. The critical threshold is set 10 degrees higher unless a config file overrides it.
+.TP
+.B \-\-alert\-util\-low\-mins \fIMINUTES\fR
+Minutes of sustained idle utilization before an alert.
 .SS View Mode Options (Remote Monitoring)
 .TP
 .B \-\-hosts \fIURL\fR...
-(Required) A list of host addresses to connect to for remote monitoring. Separate endpoints with spaces, commas, or a mixture of both. Explicit HTTP and HTTPS schemes are preserved, and invalid endpoint syntax is rejected before the terminal interface starts.
+A list of host addresses to connect to for remote monitoring. Separate endpoints with spaces, commas, or a mixture of both. Explicit HTTP and HTTPS schemes are preserved, and invalid endpoint syntax is rejected before the terminal interface starts.
 Format: http://hostname:port or https://hostname:port
 .TP
 .B \-\-hostfile \fIFILE\fR
-(Required) A CSV file containing a list of host addresses to connect to for remote monitoring.
-The file should contain one URL per line. Either this or --hosts must be specified.
-Hosts from both options are merged, and an endpoint listed twice is scraped once.
+A CSV file containing a list of host addresses to connect to for remote monitoring.
+The file should contain one URL per line. Hosts from both options are merged, and an endpoint listed twice is scraped once.
 In view mode the file is checked every refresh and re-read when it changes, so added hosts get a tab on the next refresh and removed hosts leave; if the file cannot be read, the previous host list is kept.
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
@@ -118,6 +147,51 @@ If not specified, uses adaptive interval based on node count:
 .TP
 .B \-\-hide\-storage
 Hide storage rows in the TUI while continuing to collect storage data. This also applies to replay; API metrics, snapshots, and recordings remain unchanged.
+.TP
+.B \-\-alert\-temp \fICELSIUS\fR
+Temperature at which GPUs trigger a warning alert. The critical threshold is set 10 degrees higher unless a config file overrides it.
+.TP
+.B \-\-alert\-util\-low\-mins \fIMINUTES\fR
+Minutes of sustained idle utilization before an alert.
+.TP
+.B \-\-replay \fIFILE\fR
+Replay a recorded NDJSON stream (.ndjson, .ndjson.zst, or .ndjson.gz) instead of collecting live data. --hosts and --hostfile are ignored.
+.TP
+.B \-\-speed \fIMULTIPLIER\fR
+Playback speed: 0.25, 0.5, 1, 2, 4, or 8 (default: 1).
+.TP
+.B \-\-start \fITIMECODE\fR
+Seek to HH:MM:SS, MM:SS, or bare seconds before playback starts.
+.TP
+.B \-\-loop
+Restart playback after the last frame.
+.TP
+.B \-\-ssh \fITARGETS\fR
+Comma-separated SSH targets (user@host[:port]). Runs \fBall-smi snapshot\fR on each host, or falls back to nvidia-smi or rocm-smi. Cannot be combined with --hosts or --hostfile.
+.TP
+.B \-\-ssh\-hostfile \fIFILE\fR
+File with one user@host[:port] target per line.
+.TP
+.B \-\-ssh\-key \fIFILE\fR
+SSH private key. Overrides the default probe of ~/.ssh/id_ed25519, id_ecdsa, and id_rsa.
+.TP
+.B \-\-ssh\-config \fIFILE\fR
+Accepted for compatibility; currently has no effect.
+.TP
+.B \-\-ssh\-strict\-host\-key \fIPOLICY\fR
+yes (default) refuses unknown host keys, accept-new trusts a host on first use, no accepts any key.
+.TP
+.B \-\-ssh\-known\-hosts \fIFILE\fR
+known_hosts file (default: ~/.ssh/known_hosts).
+.TP
+.B \-\-ssh\-timeout\-secs \fISECONDS\fR
+Connect timeout per target (default: 10). Remote commands have a separate 15-second limit.
+.TP
+.B \-\-ssh\-fallback \fILIST\fR
+Comma-separated fallback order: nvidia-smi, rocm-smi, or none. Both are enabled when omitted.
+.TP
+.B \-\-ssh\-concurrency \fIN\fR
+Maximum concurrent SSH connections (default: 32).
 .SS API Mode Options
 .TP
 .B \-p, \-\-port \fIPORT\fR
@@ -141,6 +215,91 @@ macOS: /tmp/all-smi.sock
 Socket permissions are set to 0600 (owner-only access) for security.
 Can be used together with --port for simultaneous TCP and Unix socket listeners.
 .RE
+.SS Snapshot Options
+.TP
+.B \-\-format \fIFORMAT\fR
+json (default), csv, or prometheus.
+.TP
+.B \-\-pretty[=true|false]
+Pretty-print JSON. Off by default when stdout is not a terminal.
+.TP
+.B \-\-include \fISECTIONS\fR
+Comma-separated sections: gpu, cpu, memory, chassis, process, storage (default: gpu,cpu,memory,chassis).
+.TP
+.B \-\-query \fIFIELDS\fR
+Comma-separated dot paths that select the CSV columns, for example index,name,utilization.
+.TP
+.B \-\-samples \fIN\fR
+Number of samples to collect (default: 1).
+.TP
+.B \-\-interval \fISECONDS\fR
+Seconds between samples (default: 0).
+.TP
+.B \-\-timeout\-ms \fIMS\fR
+Timeout per reader (default: 5000). Slow readers are listed as errors instead of blocking.
+.TP
+.B \-o, \-\-output \fIFILE\fR
+Write to a file instead of stdout.
+.SS Record Options
+.TP
+.B \-o, \-\-output \fIFILE\fR
+Output path. The extension selects the compression: .ndjson.zst, .ndjson.gz, or plain NDJSON.
+.TP
+.B \-i, \-\-interval \fISECONDS\fR
+Seconds between frames (default: 3).
+.TP
+.B \-\-duration \fIDURATION\fR
+How long to record, such as 30s, 5m, 1h, or 1d (default: 0, until interrupted).
+.TP
+.B \-\-source \fISOURCE\fR
+local (default) or remote. remote requires --hosts or --hostfile.
+.TP
+.B \-\-include \fISECTIONS\fR
+Comma-separated sections: gpu, cpu, memory, chassis, process (default: gpu,cpu,memory,chassis).
+.TP
+.B \-\-max\-size \fISIZE\fR
+Rotate a segment at this size, such as 10M or 2G (default: 100M; 0 disables rotation).
+.TP
+.B \-\-max\-files \fIN\fR
+Maximum number of segments to keep (default: 10).
+.TP
+.B \-\-compress \fICODEC\fR
+zstd, gzip, or none. Overrides the file extension.
+.SS Doctor Options
+.TP
+.B \-\-json
+Print a JSON report.
+.TP
+.B \-\-verbose
+Include extra detail for each check.
+.TP
+.B \-\-bundle \fIFILE\fR
+Write a tar.gz support bundle.
+.TP
+.B \-\-include\-identifiers
+Keep hostnames, IP and MAC addresses, and usernames, which are scrubbed by default.
+.TP
+.B \-\-remote\-check \fIHOST\fR...
+Probe remote endpoints (DNS, TCP, and HTTP /metrics).
+.TP
+.B \-\-only \fIIDS\fR
+Run only checks whose ID starts with one of these comma-separated prefixes. Takes precedence over --skip.
+.TP
+.B \-\-skip \fIIDS\fR
+Skip checks whose ID starts with one of these prefixes.
+.SS Config Subcommand Options
+.TP
+.B \-\-force
+(init) Overwrite an existing config file.
+.TP
+.B \-\-format \fIFORMAT\fR
+(print) toml (default) or json.
+.TP
+.B \-\-show\-secrets
+(print) Print the webhook URL, which is redacted by default.
+.TP
+.B \-\-strict
+(validate) Reject unknown keys instead of warning about them.
 .SS Service Subcommand Options
 .TP
 .B \-\-user
@@ -429,54 +588,68 @@ netsh advfirewall firewall delete rule name="all\-smi"
 .RE
 .SH INTERACTIVE CONTROLS (LOCAL/VIEW MODE)
 .TP
-.B Tab / Shift+Tab
-Navigate between different tabs (GPU, CPU, Memory, Chassis, Network, Disk)
+.B Left/Right Arrow Keys
+Switch host tabs in view mode; scroll the process list horizontally in local mode
 .TP
-.B Up/Down Arrow Keys, j/k
-Navigate through items in the current tab
+.B Up/Down Arrow Keys, Page Up/Page Down
+Scroll through lists
 .TP
-.B Left/Right Arrow Keys, h/l
-Scroll horizontally when content exceeds screen width
-.TP
-.B Page Up/Page Down
-Scroll through items page by page
-.TP
-.B Home/End
-Jump to the first/last item
-.TP
-.B r
-Refresh the display immediately
+.B Home, End
+Jump to the top or bottom of the list
 .TP
 .B d
 Sort by default (hostname+index)
 .TP
-.B f
-Toggle GPU process filter (show only processes with GPU memory usage)
+.B u
+Sort by utilization
 .TP
 .B g
 Sort by GPU memory usage
 .TP
-.B m
-Sort by memory percentage
-.TP
 .B p
-Sort by PID
+Sort processes by PID
 .TP
-.B u
-Sort by utilization
+.B c
+Sort processes by CPU usage
 .TP
-.B h / 1
-Toggle help screen
+.B m
+Sort processes by memory
+.TP
+.B f
+Toggle GPU process filter (show only processes with GPU memory usage)
+.TP
+.B /
+Open the filter query bar. Ctrl-R recalls a previous query while editing
+.TP
+.B A
+Toggle the alert history panel
+.TP
+.B R
+Reset the energy session counter
+.TP
+.B V
+Jump to the cluster-wide Users tab (view mode)
+.TP
+.B T
+Jump to the Topology tab (view mode and replay)
+.TP
+.B h, 1
+Toggle the help screen
+.TP
+.B Esc
+Close help, clear the filter, or quit
 .TP
 .B q, Ctrl+C
 Quit the application
+.PP
+During replay: Space pauses, [ and ] step one frame, + and - change the speed, j and k seek, g opens the timecode editor, and L toggles looping.
 .SH SUPPORTED PLATFORMS
 .TP
 .B NVIDIA GPUs
-Full support via nvidia-smi, including CUDA information, PCIe status, and performance states
+Full support via NVML with nvidia-smi as the fallback, including CUDA information, PCIe status, and performance states
 .TP
 .B AMD GPUs
-Support for Radeon and Instinct GPUs via ROCm/libamdgpu_top, including VRAM/GTT memory tracking and fdinfo-based process monitoring. On glibc Linux, libamdgpu_top is isolated in the runtime-loaded
+Support for Radeon and Instinct GPUs via libamdgpu_top on Linux and ADL/WMI on Windows, including VRAM tracking and fdinfo-based process monitoring. On glibc Linux, libamdgpu_top is isolated in the runtime-loaded
 .I liball_smi_amd.so
 companion, so missing AMD userspace libraries never prevent the main program from starting. Release archives place the companion beside the executable; Debian packages install it in
 .IR /usr/lib/all-smi .
@@ -494,7 +667,7 @@ flag it used to require is now an accepted no-op. When
 class not reachable via sysfs), energy-counter-derived power, temperature, dedicated/local memory state, frequency, and fan readings are surfaced when the corresponding Sysman domains are available and fresh. Seeded power and engine samples do not overwrite sysfs/WMI fallbacks. Missing loaders, missing optional symbols, unsupported domains, and permission failures degrade silently to the sysfs/WMI baseline, and per-field detail entries identify mixed metric sources.
 .TP
 .B Apple Silicon
-Native support for M1/M2/M3/M4 series with Metal API integration, ANE power monitoring, and thermal pressure tracking
+Native support for M-series chips through IOReport and the SMC, with ANE power monitoring, and thermal pressure tracking
 .br
 macOS publishes the CPU, ANE, and DRAM energy counters only while a process holding a private Apple entitlement samples them, which all\-smi neither is nor starts. Without one, CPU power is estimated from the PMP energy histograms on chips that have them and ANE power has no reading. A power value without a reading is omitted or shown as N/A, never as 0 W, and the chassis total is omitted when CPU power is unknown.
 .TP
@@ -506,6 +679,9 @@ Windows on ARM64 SoC with a Blackwell GPU; the NPU is shown as a DLA gauge on th
 .TP
 .B Google Cloud TPUs
 Support for TPU v2-v7/Ironwood architectures, HBM memory tracking, and integration with libtpu/JAX workflows
+.TP
+.B Intel Gaudi NPUs
+Support for Gaudi 1, 2, and 3 via hl-smi, including AIP utilization, HBM memory, power, and temperature
 .TP
 .B Tenstorrent NPUs
 Support for Wormhole and Blackhole architectures with multiple temperature sensors and clock domains
@@ -520,7 +696,7 @@ Support for the ATOM line (ATOM, ATOM+, ATOM Max) and its successor REBEL line (
 Support for RNGD architecture with 8\-core NPUs. Card utilization is the average of the PE readings; each PE's utilization is shown in a PE row under the device, exported as \fBall_smi_furiosa_pe_utilization_percent\fR with a \fBpe\fR label, and kept in the snapshot detail as \fBpe_utilization_\fR\fIcore\fR
 .TP
 .B x86 CPUs
-Intel and AMD CPU monitoring on Linux systems
+Intel and AMD CPU monitoring on Linux, Windows, and Intel Macs
 .SH API ENDPOINTS (API MODE)
 .TP
 .B /metrics
@@ -792,7 +968,7 @@ Set logging level (e.g., debug, info, warn, error)
 .IP \(bu 3
 On macOS, no sudo permissions are required (uses native APIs: IOReport, SMC, NSProcessInfo)
 .IP \(bu 3
-Remote monitoring requires the target hosts to be running all-smi in API mode
+HTTP remote monitoring requires the target hosts to be running all-smi in API mode; SSH monitoring does not
 .IP \(bu 3
 The tool automatically detects available hardware and loads appropriate drivers
 .IP \(bu 3
@@ -826,7 +1002,7 @@ Written by Jeongkyu Shin <inureyes@gmail.com>
 .SH COPYRIGHT
 Copyright (C) 2025 Jeongkyu Shin.
 .br
-License: MIT OR Apache-2.0
+License: Apache-2.0
 .br
 This is free software: you are free to change and redistribute it.
 There is NO WARRANTY, to the extent permitted by law.
