@@ -5,7 +5,8 @@ description: "Locks of a recipe create, recipe scopes and references on purge, w
 scope: internal/store/api/recipe
 keywords: [recipe, recipe_references, scope_type, workload_recipe]
 sources:
-  - internal/store/api/recipe
+  - internal/store/api/recipe/specs.go
+  - internal/store/api/recipe/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

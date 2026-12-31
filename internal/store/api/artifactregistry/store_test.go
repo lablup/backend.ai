@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	artifactregistrystore "github.com/lablup/backend.ai/internal/store/api/artifactregistry"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -85,12 +86,9 @@ func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
 		t.Fatal(err)
 	}
 	store, err := artifactregistrystore.New(artifactregistrystore.Deps{
-		Pools:      db.NewPools(pool, nil, nil, ""),
-		Gate:       rbacstore.NewGate(reader, singletons),
-		Audit:      dropAudit{},
+		Pipeline:   pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, singletons), Audit: dropAudit{}, Positions: writepos.New()},
 		Graph:      graph.New(),
 		History:    history.New(),
-		Positions:  writepos.New(),
 		Wakeup:     dropWake{},
 		Extensions: exts,
 	})

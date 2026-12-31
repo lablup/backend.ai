@@ -5,8 +5,13 @@ description: "Purge request and search checks of namespaces, no soft delete and 
 scope: internal/store/api/containerregistry
 keywords: [containerregistry, containerregistrynamespace, purging, order index]
 sources:
-  - internal/store/api/containerregistry
-  - internal/store/api/containerregistrynamespace
+  - internal/store/api/containerregistry/rows.go
+  - internal/store/api/containerregistry/specs.go
+  - internal/store/api/containerregistry/ops.go
+  - internal/store/api/containerregistry/store.go
+  - internal/store/api/containerregistrynamespace/search.go
+  - internal/store/api/containerregistrynamespace/projects.go
+  - internal/store/api/containerregistrynamespace/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

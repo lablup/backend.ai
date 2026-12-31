@@ -27,14 +27,11 @@ func (s *containerRegistryNamespaceSlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := namespacestore.New(namespacestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
-		Secrets:   d.secrets,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
+		Secrets:  d.secrets,
 	})
 	if err != nil {
 		return err

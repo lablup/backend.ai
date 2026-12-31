@@ -21,11 +21,8 @@ type runtimeVariantSlot struct {
 
 func (s *runtimeVariantSlot) build(d storeDeps) error {
 	deps := runtimevariantstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	}
 	variants, err := runtimevariantstore.New(deps)
 	if err != nil {

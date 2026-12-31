@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -96,11 +97,8 @@ func (e *env) add(t *testing.T, r deviceModelRow) devicemodelentity.DeviceModelI
 func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *devicemodelstore.Store {
 	t.Helper()
 	store, err := devicemodelstore.New(devicemodelstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Positions: writepos.New(),
-		Graph:     graph.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	modelcardstore "github.com/lablup/backend.ai/internal/store/api/modelcard"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -80,11 +81,8 @@ func (e *env) withReader(t *testing.T, g rbacstore.PermissionReader) *env {
 		g = rbacstore.NewReader()
 	}
 	store, err := modelcardstore.New(modelcardstore.Deps{
-		Pools:     db.NewPools(e.pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(g, singletons),
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(g, singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -14,3 +14,4 @@ resource group 의 purge, update, search 를 다룹니다. 여러 package 에 �
 - 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리한다. `searchtest.CheckOrderIndexes` 가 이를 검사한다.
 - 자원 그룹의 relation 검색 spec(도메인, 프로젝트, 사용자, 스토리지 볼륨)에는 `OrderMap` 이 없어 기본 정렬이 키 오름차순이고, `CheckOrderIndexes` 를 호출하지 않는다.
 - purge 충돌 검사는 agent, deployment revision, session template 각각을 DB 로 시험한다. deployment revision 시험은 외래 키를 끈 채 revision 행만 넣는다. 검사가 `resource_group_id` 열만 읽기 때문이다.
+

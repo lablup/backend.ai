@@ -5,7 +5,8 @@ description: "Row lock of an image update and the entrypoint and cmd a namespace
 scope: internal/store/api/image
 keywords: [image, images.accelerators, entrypoint, cmd, namespace scan]
 sources:
-  - internal/store/api/image
+  - internal/store/api/image/specs.go
+  - internal/store/api/image/queries.sql
   - internal/store/worker/containerregistrynamespacescan
 generated:
   by: claude-code/sonnet-5.6

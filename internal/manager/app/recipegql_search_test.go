@@ -57,7 +57,10 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 	require.NoError(t, err)
 	pools, gate := db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	recipes, err := recipestore.New(recipestore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 	folders, err := vfolderstore.New(vfolderstore.Deps{
@@ -84,7 +87,8 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 	})
 	require.NoError(t, err)
 	models, err := devicemodelstore.New(devicemodelstore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(), Graph: graph.New(),
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	require.NoError(t, err)
 

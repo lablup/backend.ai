@@ -12,3 +12,4 @@ fair share 는 대상을 사용한 자원으로 가중하고 usage bucket 은 �
 | 검색 틀의 aggregate 는 Spec table 의 column 만 잰다. 자식 table(slot table 의 사용량)을 재는 usage bucket aggregate 는 `GROUPING SETS` 문장을 직접 만든다 | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
 | worker 는 observation 과 calculation 을 lease `fair-share-observe`(1분), `fair-share-calculate`(5분)의 routine 으로 등록하고, 주기는 `-fair-share-observe-interval`, `-fair-share-calculate-interval` 로 정한다. calculation 은 `scheduling_rank` 와 factor 를 기록하고, 이 값은 API 의 fair share 조회가 읽는다. worker 의 session 스케줄링은 이 값을 읽지 않으므로 routine 을 켜도 스케줄링 순서는 바뀌지 않는다 | `internal/worker/app/jobs.go`, `internal/worker/machines/fairshare` |
 | BEP-1026 은 batch scheduler trigger 에서 관측한다. routine 은 1분마다 관측해 지연을 slice 하나 안으로 두고, 한 번도 관측하지 않은 kernel 의 공백은 profile 의 lookback 까지 한 pass 에 하루치 slice 씩 모두 채운다 | `internal/domain/fairshare/observe.go`, `internal/worker/machines/fairshare` |
+

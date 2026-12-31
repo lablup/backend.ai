@@ -28,12 +28,9 @@ func (s *imageSlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := imagestore.New(imagestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		History:  history.New(),
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

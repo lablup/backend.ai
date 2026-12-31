@@ -51,7 +51,7 @@ func NewPreset(d Deps) (*PresetStore, error) {
 	s := &PresetStore{
 		std:      d.standardEnv(),
 		graph:    d.Graph,
-		public:   d.Gate.PublicID(),
+		public:   d.Pipeline.Gate.PublicID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, presetScanner{}),

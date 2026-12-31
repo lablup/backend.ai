@@ -17,3 +17,4 @@ images table 의 쓰기는 [image store](../../store/api/image/KNOWLEDGE.ko.md) 
 | alias 추가와 삭제는 image entity type 전체에 대한 쓰기(UPDATE, superadmin)이고 감사 기록은 image 를 참조한다 | `internal/store/api/image/alias.go` |
 | worker purge 는 row 를 alias, 제한, graph node 와 함께 삭제한다. registry 의 tag 는 삭제하지 않고(UntagImage 는 후속), namespace 의 purge(`owner_purge`)는 이 Machine 이 다루지 않는다 | `internal/store/worker/image/image.go`, `internal/worker/machines/image` |
 | `Image.namespace`, `Image.installedAgents`, `Image.sessions`, `Image.entityLabels` 는 스캔, agent, session, label 이슈를 기다리며 구현 안 됨 응답을 유지한다 | `internal/api/rest/images/handler.go`, `internal/api/graphql/resolver/image.resolvers.go` |
+

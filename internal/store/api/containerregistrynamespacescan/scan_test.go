@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -61,7 +62,7 @@ func newEnv(t *testing.T) env {
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	pools := db.NewPools(pool, nil, nil, "")
 	wake := &countWake{}
-	scans, err := scanstore.New(scanstore.Deps{Pools: pools, Gate: gate, Audit: dropAudit{}, History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	scans, err := scanstore.New(scanstore.Deps{Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: dropAudit{}, Positions: writepos.New()}, History: history.New(), Wakeup: wake})
 	if err != nil {
 		t.Fatal(err)
 	}

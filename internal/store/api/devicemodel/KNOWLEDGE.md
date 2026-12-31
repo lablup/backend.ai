@@ -5,7 +5,9 @@ description: "Deletion of referenced device models, vendor and memory"
 scope: internal/store/api/devicemodel
 keywords: [device_models, kernel_devices]
 sources:
-  - internal/store/api/devicemodel
+  - internal/store/api/devicemodel/write.go
+  - internal/store/api/devicemodel/rows.go
+  - internal/store/api/devicemodel/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

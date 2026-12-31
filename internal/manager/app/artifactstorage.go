@@ -27,12 +27,9 @@ func (s *artifactStorageSlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := artifactstoragestore.New(artifactstoragestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Registry:  reg,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Registry: reg,
 	})
 	if err != nil {
 		return err

@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	runtimevariantstore "github.com/lablup/backend.ai/internal/store/api/runtimevariant"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -83,11 +84,8 @@ func newEnv(t *testing.T) *env {
 	}
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	deps := runtimevariantstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
 	}
 	variants, err := runtimevariantstore.New(deps)
 	if err != nil {

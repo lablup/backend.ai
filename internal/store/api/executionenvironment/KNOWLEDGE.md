@@ -5,7 +5,8 @@ description: "Id types and the device attribute map of execution environments"
 scope: internal/store/api/executionenvironment
 keywords: [execution_environments, DecodeStringMap]
 sources:
-  - internal/store/api/executionenvironment
+  - internal/store/api/executionenvironment/specs.go
+  - internal/store/api/executionenvironment/search.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
