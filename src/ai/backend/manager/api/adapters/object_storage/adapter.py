@@ -35,7 +35,10 @@ from ai.backend.common.dto.manager.v2.object_storage.types import (
     OrderDirection,
 )
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
-from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
+from ai.backend.manager.api.adapter_options.pagination.pagination import (
+    PaginationOptions,
+    PaginationSpec,
+)
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.object_storage.types import ObjectStorageData
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
@@ -113,9 +116,16 @@ class ObjectStorageAdapter(BaseAdapter):
         """Build the search spec from the search input DTO."""
         conditions = self._convert_filter(input.filter) if input.filter else []
         orders = self._convert_orders(input.order) if input.order else []
+        options = PaginationOptions(
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
+        )
         limit = input.limit
-        cursor_arguments = (input.first, input.after, input.last, input.before)
-        if limit is None and all(argument is None for argument in cursor_arguments):
+        if limit is None and not options.has_cursor:
             limit = DEFAULT_PAGE_LIMIT
 
         return self._build_searcher(

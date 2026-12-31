@@ -43,6 +43,7 @@ from ai.backend.common.dto.manager.v2.vfs_storage.response import (
 from ai.backend.common.dto.manager.v2.vfs_storage.response import (
     VFSStorageNode,
 )
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationOptions
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -133,7 +134,15 @@ async def vfs_storages(
 ) -> VFSStorageConnection | None:
     has_next_page = False
     has_previous_page = False
-    if all(argument is None for argument in (before, after, first, last, limit, offset)):
+    options = PaginationOptions(
+        first=first,
+        after=after,
+        last=last,
+        before=before,
+        limit=limit,
+        offset=offset,
+    )
+    if not (options.has_cursor or options.has_offset):
         items = await info.context.adapters.vfs_storage.list_all()
         total_count = len(items)
     else:
