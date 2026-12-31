@@ -46,7 +46,6 @@ resources(
     ],
     sources=[
         "*.sh",
-        "*.version.txt",
         "*.svg",
         "*.md",
         "*.css",

@@ -288,13 +288,11 @@ class TestWriteFileBeneath:
 
 
 class TestEnsureKrunnerExtractorImage:
-    BUNDLED_VERSION = 2
     IMAGE_TAR = b"image archive"
 
     @pytest.fixture
     def docker_load(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-        """Bundle an image of BUNDLED_VERSION and stand in for the ``docker load`` process."""
-        (tmp_path / "krunner-extractor.version.txt").write_text(f"{self.BUNDLED_VERSION}\n")
+        """Bundle an image and stand in for the ``docker load`` process."""
         archive = tmp_path / f"krunner-extractor.img.{utils.get_arch_name()}.tar.xz"
         archive.write_bytes(lzma.compress(self.IMAGE_TAR))
         monkeypatch.setattr(utils, "files", lambda _package: tmp_path)
@@ -307,34 +305,18 @@ class TestEnsureKrunnerExtractorImage:
     def _docker(inspect: AsyncMock) -> Docker:
         return cast(Docker, MagicMock(images=MagicMock(inspect=inspect)))
 
-    @pytest.mark.parametrize(
-        "labels",
-        [None, {}, {"ai.backend.version": "1"}],
-        ids=["null-labels", "no-version-label", "older-version"],
-    )
-    async def test_replaces_an_older_image(
-        self, docker_load: AsyncMock, labels: dict[str, str] | None
-    ) -> None:
-        inspect = AsyncMock(return_value={"Config": {"Labels": labels}})
-
-        await utils.ensure_krunner_extractor_image(self._docker(inspect))
-
-        assert docker_load.await_args is not None
-        assert docker_load.await_args.args == ("docker", "load")
-        docker_load.return_value.communicate.assert_awaited_once_with(input=self.IMAGE_TAR)
-
     async def test_loads_a_missing_image(self, docker_load: AsyncMock) -> None:
         inspect = AsyncMock(side_effect=DockerError(404, "No such image"))
 
         await utils.ensure_krunner_extractor_image(self._docker(inspect))
 
         docker_load.assert_awaited_once()
+        assert docker_load.await_args is not None
+        assert docker_load.await_args.args == ("docker", "load")
+        docker_load.return_value.communicate.assert_awaited_once_with(input=self.IMAGE_TAR)
 
-    @pytest.mark.parametrize("version", ["2", "3"], ids=["same-version", "newer-version"])
-    async def test_keeps_a_current_image(self, docker_load: AsyncMock, version: str) -> None:
-        inspect = AsyncMock(return_value={"Config": {"Labels": {"ai.backend.version": version}}})
-
-        await utils.ensure_krunner_extractor_image(self._docker(inspect))
+    async def test_keeps_an_installed_image(self, docker_load: AsyncMock) -> None:
+        await utils.ensure_krunner_extractor_image(self._docker(AsyncMock(return_value={})))
 
         docker_load.assert_not_awaited()
 
