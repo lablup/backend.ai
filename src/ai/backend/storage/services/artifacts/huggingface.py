@@ -219,11 +219,18 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
             )
 
             while True:
-                headers = dict(headers_base)
-                if offset and accept_ranges:
-                    headers["Range"] = f"bytes={offset}-"
-
                 try:
+                    if retries:
+                        # Refresh metadata before retry
+                        probe_info = await self._probe_head()
+                        total = probe_info.total
+                        etag = probe_info.etag
+                        accept_ranges = probe_info.accept_ranges
+
+                    headers = dict(headers_base)
+                    if offset and accept_ranges:
+                        headers["Range"] = f"bytes={offset}-"
+
                     async with self._session.get(
                         self._url, headers=headers, allow_redirects=True
                     ) as resp:
@@ -266,12 +273,6 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     )
                     await asyncio.sleep(backoff)
                     backoff = min(backoff * 2, 30.0)
-
-                    # Refresh metadata before retry
-                    probe_info = await self._probe_head()
-                    total = probe_info.total
-                    etag = probe_info.etag
-                    accept_ranges = probe_info.accept_ranges
                     continue
         except Exception as e:
             # Update Redis with error status
