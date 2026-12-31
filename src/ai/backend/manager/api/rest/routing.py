@@ -53,7 +53,9 @@ async def _handle_stream_response(
         resp.force_close()
     except Exception:
         log.exception("stream response body iteration failed")
-        resp.force_close()
+        # A returned response is ended normally, which the client takes as a complete body.
+        if request.transport is not None:
+            request.transport.close()
 
     return resp
 

@@ -5,21 +5,24 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
-from collections.abc import Awaitable, Callable
-from typing import Self, override
+from collections.abc import AsyncIterator, Awaitable, Callable
+from http import HTTPStatus
+from typing import Any, Self, override
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp_cors
 import pytest
-from aiohttp import web
+from aiohttp import ClientPayloadError, web
 
 from ai.backend.common.api_handlers import (
     APIResponse,
+    APIStreamResponse,
     BaseRequestModel,
     BaseResponseModel,
     BodyParam,
     MiddlewareParam,
 )
+from ai.backend.common.types import StreamReader
 from ai.backend.manager.api.rest.middleware.auth import (
     admin_required,
     auth_required,
@@ -374,3 +377,30 @@ class TestRouteRegistryAutoWrapping:
         mock_request = AsyncMock(spec=web.Request)
         response = await wrapped(mock_request)
         assert response.status == 204
+
+
+class _FailingStreamReader(StreamReader):
+    """Yields one chunk and then fails, as a source that goes away while it is read."""
+
+    @override
+    async def read(self) -> AsyncIterator[bytes]:
+        yield b"foo"
+        raise RuntimeError("stream source failure")
+
+    @override
+    def content_type(self) -> str | None:
+        return None
+
+
+async def test_stream_failing_midway_is_not_seen_as_complete(aiohttp_client: Any) -> None:
+    async def download() -> APIStreamResponse:
+        return APIStreamResponse(body=_FailingStreamReader(), status=HTTPStatus.OK)
+
+    app = web.Application()
+    app.router.add_get("/download", _wrap_api_handler(download))
+    client = await aiohttp_client(app)
+    resp = await client.get("/download")
+
+    assert resp.status == HTTPStatus.OK
+    with pytest.raises(ClientPayloadError):
+        await resp.read()
