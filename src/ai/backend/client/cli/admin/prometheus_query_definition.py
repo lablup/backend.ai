@@ -247,6 +247,7 @@ def modify(
         ModifyQueryDefinitionOptionsRequest,
         ModifyQueryDefinitionRequest,
     )
+    from ai.backend.common.tristate.unset import UNSET
 
     if all(
         v is None
@@ -281,7 +282,7 @@ def modify(
                 name=name,
                 metric_name=metric_name,
                 query_template=query_template,
-                time_window=time_window,
+                time_window=time_window if time_window is not None else UNSET,
                 options=options,
             )
             response = await registry.prometheus_query_definition.modify(

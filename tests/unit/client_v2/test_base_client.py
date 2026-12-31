@@ -19,6 +19,7 @@ from ai.backend.client.v2.exceptions import (
 )
 from ai.backend.client.v2.streaming_types import SSEConnection, SSEEvent, WebSocketSession
 from ai.backend.common.api_handlers import BaseRequestModel, BaseResponseModel
+from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .conftest import MockAuth
 
@@ -30,6 +31,12 @@ class SampleResponse(BaseResponseModel):
 
 class SampleRequest(BaseRequestModel):
     query: str
+
+
+class SampleUpdateRequest(BaseRequestModel):
+    cleared: str | Unset | None = UNSET
+    set_to_unset: str | Unset | None = UNSET
+    omitted: str | Unset | None = UNSET
 
 
 _DEFAULT_CONFIG = ClientConfig(endpoint=URL("https://api.example.com"))
@@ -210,6 +217,21 @@ class TestBackendAIClient:
         assert isinstance(result, SampleResponse)
         call_kwargs = mock_session.request.call_args
         assert call_kwargs.kwargs["json"] == {"query": "test"}
+
+    async def test_typed_request_sends_null_but_not_unset_fields(self) -> None:
+        mock_resp = AsyncMock()
+        mock_resp.status = 200
+        mock_resp.json = AsyncMock(return_value={"name": "updated", "count": 1})
+
+        mock_session = _make_request_session(mock_resp)
+        client = _make_client(mock_session)
+        await client.typed_request(
+            "PATCH",
+            "/items/123",
+            request=SampleUpdateRequest(cleared=None, set_to_unset=UNSET),
+            response_model=SampleResponse,
+        )
+        assert mock_session.request.call_args.kwargs["json"] == {"cleared": None}
 
     async def test_close(self) -> None:
         mock_session = AsyncMock()
