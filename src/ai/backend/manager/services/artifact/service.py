@@ -213,11 +213,12 @@ class ArtifactService:
                     while retry_count < MAX_RETRIES:
                         try:
                             # Create filters from action parameters
-                            filters = None
-                            if action.search is not None:
-                                filters = ArtifactFilterInput(
-                                    name_filter=StringFilter(contains=action.search)
-                                )
+                            filters = ArtifactFilterInput(
+                                name_filter=StringFilter(contains=action.search)
+                                if action.search is not None
+                                else None,
+                                availability=[v2_types.ArtifactAvailability.ALIVE],
+                            )
 
                             req = SearchArtifactsRequest(
                                 pagination=PaginationInput(
@@ -604,6 +605,10 @@ class ArtifactService:
 
         # Convert response data back to full data with readme
         for response_artifact in parsed_resp.artifacts:
+            # The delegated scan request has no availability filter.
+            if response_artifact.availability == v2_types.ArtifactAvailability.DELETED:
+                continue
+
             # Convert response revisions back to full revisions
             full_revisions: list[ArtifactRevisionData] = []
 
