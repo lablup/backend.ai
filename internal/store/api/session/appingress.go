@@ -30,7 +30,8 @@ type appIngressPlan struct {
 // planAppIngress plans the ingress of a start of the app. A start makes one for an HTTP app that
 // has none, one being deleted included, of a session that is no replica of a deployment and was
 // not created with an empty list of ingress frontends. A name too long for an ingress starts the
-// app without one. A session or an app that is not there makes none: the write refuses it.
+// app without one. A session or an app that is not there, and a session that takes no request
+// (session.CheckAppRequest), make none: the write rejects them, so no CREATE is asked for them.
 func (s *Store) planAppIngress(ctx context.Context, tx pgx.Tx, id entity.SessionID, name string) (appIngressPlan, error) {
 	var none appIngressPlan
 	// The database takes no NUL character, and no app has one.
@@ -42,6 +43,10 @@ func (s *Store) planAppIngress(ctx context.Context, tx pgx.Tx, id entity.Session
 		return none, db.TranslateError(err, session.Type(), errcode.Update)
 	}
 	if !found || row.IsReplica || !row.IngressOnAppStart {
+		return none, nil
+	}
+	cur := session.Session{State: session.State(row.State), DesiredState: session.DesiredState(row.DesiredState)}
+	if session.CheckAppRequest(cur) != nil {
 		return none, nil
 	}
 	app, found, err := s.claim.SessionApp(ctx, tx, id, name)

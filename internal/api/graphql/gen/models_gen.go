@@ -16731,7 +16731,7 @@ type SessionAppRequest struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the status last changed.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// The ingress of the app as the request is read. `null` when the app has none or when the caller may not read it.
+	// Added in 27.01.0. The ingress of the app as the request is read. `null` when the app has none or when the caller may not read it.
 	Ingress      *Ingress   `json:"ingress,omitempty"`
 	IngressOfApp *uuid.UUID `json:"-"`
 }

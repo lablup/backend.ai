@@ -37,7 +37,11 @@
 //     it is a conflict.
 //   - ListAppRequests searches those rows of one session with pipeline.ReadUnder, and
 //     GetAppRequest reads one by id. Both need the READ of the session: the search of a session
-//     the caller may not read has an empty page, and the get is refused.
+//     the caller may not read has an empty page, and the get is refused. Each request, those
+//     StartApp and StopApp return too, has the id of the ingress of its app, nil when the app
+//     has none. The store does not decide the READ of that ingress: the API answers it to a
+//     caller with that READ, and to another one GraphQL answers `ingress` null and REST leaves
+//     `ingress_id` out, with the rest of the request.
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
 //   - ListUnder reads the sessions of one parent, the list field under a parent, with pipeline.ReadUnder.

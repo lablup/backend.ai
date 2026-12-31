@@ -371,3 +371,49 @@ func TestStartsOfAnAppAtOnceMakeOneIngress(t *testing.T) {
 		t.Errorf("ingresses = %v", rows)
 	}
 }
+
+// A session that takes no request is a conflict for a caller with no CREATE of an ingress too.
+func TestAStartOfASessionThatTakesNoRequestAsksNoIngressCreate(t *testing.T) {
+	for _, c := range []struct{ name, spoil string }{
+		{name: "stopped", spoil: `UPDATE sessions SET state = 'stopped', desired_state = 'stopped' WHERE id = $1`},
+		{name: "stop requested", spoil: `UPDATE sessions SET desired_state = 'stopped' WHERE id = $1`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			id := e.running(t, "no-request", nil)
+			update := e.appUser(t, map[entity.Type]rbac.Permission{session.Type(): rbac.PermissionUpdate})
+			e.set(t, id.UUID(), c.spoil)
+			_, err := e.startApp(update, id, "jupyter")
+			wantKind(t, err, errcode.Conflict)
+			if got := e.requestStatuses(t); len(got) != 0 || e.ingressCount(t, id) != 0 {
+				t.Errorf("requests = %v with %d ingresses, want none", got, e.ingressCount(t, id))
+			}
+		})
+	}
+}
+
+// A start that read a stopped session asked no CREATE. When the session runs under the lock it
+// makes no ingress and is a conflict.
+func TestAStartDoesNotMakeAnIngressOfASessionThatRunsAfterTheRead(t *testing.T) {
+	e := newEnv(t)
+	id := e.running(t, "runs-again", nil)
+	update := e.appUser(t, map[entity.Type]rbac.Permission{session.Type(): rbac.PermissionUpdate})
+	e.set(t, id.UUID(), `UPDATE sessions SET state = 'stopped', desired_state = 'stopped' WHERE id = $1`)
+	holder := e.holdSession(t, id)
+	if _, err := holder.Exec(t.Context(), `UPDATE sessions SET state = 'running', desired_state = 'running' WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.startApp(update, id, "jupyter")
+		done <- err
+	}()
+	e.waitForLocks(t, 1)
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantKind(t, <-done, errcode.Conflict)
+	if got := e.requestStatuses(t); len(got) != 0 || e.ingressCount(t, id) != 0 {
+		t.Errorf("requests = %v with %d ingresses, want none", got, e.ingressCount(t, id))
+	}
+}

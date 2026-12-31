@@ -990,7 +990,7 @@ func (q *Queries) GetSessionAppRequest(ctx context.Context, db DBTX, id uuid.UUI
 }
 
 const getSessionAppStart = `-- name: GetSessionAppStart :one
-SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start
+SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start, state, desired_state
 FROM sessions
 WHERE id = $1
 `
@@ -999,13 +999,21 @@ type GetSessionAppStartRow struct {
 	ProjectID         entity.ProjectID
 	IsReplica         bool
 	IngressOnAppStart bool
+	State             string
+	DesiredState      string
 }
 
 // What a start of an app reads to decide whether it makes the ingress of the app.
 func (q *Queries) GetSessionAppStart(ctx context.Context, db DBTX, id entity.SessionID) (GetSessionAppStartRow, error) {
 	row := db.QueryRow(ctx, getSessionAppStart, id)
 	var i GetSessionAppStartRow
-	err := row.Scan(&i.ProjectID, &i.IsReplica, &i.IngressOnAppStart)
+	err := row.Scan(
+		&i.ProjectID,
+		&i.IsReplica,
+		&i.IngressOnAppStart,
+		&i.State,
+		&i.DesiredState,
+	)
 	return i, err
 }
 

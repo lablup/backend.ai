@@ -526,7 +526,7 @@ WHERE id = @id;
 
 -- name: GetSessionAppStart :one
 -- What a start of an app reads to decide whether it makes the ingress of the app.
-SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start
+SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start, state, desired_state
 FROM sessions
 WHERE id = @id;
 

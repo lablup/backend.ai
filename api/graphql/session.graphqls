@@ -307,7 +307,7 @@ type SessionAppRequest {
   """
   updatedAt: DateTime!
   """
-  The ingress of the app as the request is read. `null` when the app has none or when the caller may not read it.
+  Added in 27.01.0. The ingress of the app as the request is read. `null` when the app has none or when the caller may not read it.
   """
   ingress: Ingress
 }
