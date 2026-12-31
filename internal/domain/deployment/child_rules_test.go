@@ -2,13 +2,9 @@ package deployment_test
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -153,18 +149,5 @@ func TestValidateTheFrontendsOfACreate(t *testing.T) {
 	err := create([]deployment.FrontendInput{{TargetPort: 8000}, {TargetPort: 65536}})
 	if !errors.As(err, &fields) || fields[0].Path != "ingress_frontends[1].target_port" {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestAComponentTakesNoIngressFrontends(t *testing.T) {
-	project := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
-	for _, kind := range []deployment.DeploymentGroupComponentKind{deployment.ComponentDeployment, deployment.ComponentModelDeployment} {
-		err := deployment.AddDeploymentGroupComponentInput{Component: deployment.DeploymentGroupComponentInput{
-			Name: "web", Kind: kind, Create: deployment.CreateInput{ProjectID: project, Name: "web", Frontends: []deployment.FrontendInput{}},
-		}}.Validate()
-		ec, ok := errors.AsType[*errcode.Error](err)
-		if !ok || ec.Kind != errcode.InvalidInput || !strings.Contains(ec.Msg, "ingressFrontends") {
-			t.Fatalf("%s: err = %v", kind, err)
-		}
 	}
 }

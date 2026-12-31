@@ -165,6 +165,35 @@ func TestComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
 	}
 }
 
+// A waiting component the worker no longer makes, of a failed group or of one that is to end,
+// stops the file neither for a missing default group nor for its route port.
+func TestComponentFrontendsOfWaitingComponentsOfAnInactiveGroup(t *testing.T) {
+	t.Parallel()
+	for name, group := range map[string]string{
+		"failed": `state = 'failed'`,
+		"to end": `desired_state = 'terminated'`,
+		"ending": `state = 'terminating', desired_state = 'terminated'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := openComponentSpecs(t)
+			mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
+			const http = `[{"Port":8000,"Protocol":"http"}]`
+			c.add("open", oldSpec(`,"OpenToPublic":true`, http))
+			c.add("port", oldSpec(`,"RoutePort":9000`, http))
+			mustExec(t, c.db, `UPDATE public.deployment_groups SET `+group)
+
+			mustUpThrough(t, c.db, componentFrontendsStep)
+
+			for _, component := range []string{"open", "port"} {
+				if got := c.deploymentPart(component); got != "2 n none" {
+					t.Errorf("%s = %q", component, got)
+				}
+			}
+		})
+	}
+}
+
 // A waiting component whose route port its revision does not have stops the file, which changes
 // nothing, and applies once the value is corrected. A component that is not waiting, and one with
 // no port, do not stop it.

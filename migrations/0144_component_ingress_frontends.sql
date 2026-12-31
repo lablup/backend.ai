@@ -7,6 +7,8 @@
 -- address, and any other gets an empty list. A waiting component whose route port is not one of
 -- the ports of its revision stops the file too: the worker does not make it. Another such
 -- component is converted as it is, and one with no port has no route port to compare.
+-- Only a component the worker still makes stops the file: its group is creating or ready, and
+-- is to be ready.
 
 -- +goose Up
 
@@ -72,7 +74,8 @@ BEGIN
         SELECT a.id, a.route_port
         FROM pg_temp.component_addresses a
         JOIN public.deployment_group_components c ON c.id = a.id
-        WHERE c.state = 'waiting' AND a.port_missing
+        JOIN public.deployment_groups dg ON dg.id = c.deployment_group_id
+        WHERE c.state = 'waiting' AND dg.state IN ('creating', 'ready') AND dg.desired_state = 'ready' AND a.port_missing
         ORDER BY a.id
         LIMIT 20) b;
     IF bad IS NOT NULL THEN
@@ -84,7 +87,8 @@ BEGIN
         SELECT a.id, CASE WHEN a.open THEN 'public' ELSE 'authenticated' END AS purpose
         FROM pg_temp.component_addresses a
         JOIN public.deployment_group_components c ON c.id = a.id
-        WHERE c.state = 'waiting' AND (a.open OR a.route_port IS NOT NULL) AND a.http AND a.group_id IS NULL
+        JOIN public.deployment_groups dg ON dg.id = c.deployment_group_id
+        WHERE c.state = 'waiting' AND dg.state IN ('creating', 'ready') AND dg.desired_state = 'ready' AND (a.open OR a.route_port IS NOT NULL) AND a.http AND a.group_id IS NULL
         ORDER BY a.id
         LIMIT 20) b;
     IF bad IS NOT NULL THEN
