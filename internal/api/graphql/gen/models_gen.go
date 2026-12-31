@@ -16776,7 +16776,7 @@ type SessionBatch struct {
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.
 type SessionBatchInput struct {
-	// Command the kernel runs.
+	// Command the kernel runs. It is not empty or blank.
 	StartupCommand string `json:"startupCommand"`
 	// Time to start the session at. Left out starts it as soon as it is placed.
 	StartsAt *time.Time `json:"startsAt,omitempty"`
