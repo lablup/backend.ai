@@ -617,8 +617,8 @@ class ArtifactRevisionService:
                 )
             )
 
-        except ArtifactRevisionImportInProgressError:
-            # The revision belongs to the import already running; it must not be marked FAILED.
+        except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError):
+            # Nothing was imported by this request; the revision must not be marked FAILED.
             raise
         except Exception as e:
             await self._artifact_repository.update_artifact_revision_status(
@@ -631,12 +631,19 @@ class ArtifactRevisionService:
     async def _check_remote_import_finished(
         self, registry_data: ReservoirRegistryData, revision_id: uuid.UUID
     ) -> None:
-        """Reject a revision whose files the remote Reservoir is still writing."""
+        """Reject a revision whose files are not all on the remote Reservoir."""
         remote_client = ReservoirRegistryClient(registry_data=registry_data)
         resp = await remote_client.get_download_progress(revision_id)
-        if resp.download_progress.local.status in ArtifactStatus.import_in_progress():
+        remote_status = resp.download_progress.local.status
+        if remote_status in ArtifactStatus.import_in_progress():
             raise ArtifactRevisionImportInProgressError(
                 f"Artifact revision {revision_id} is still being imported on the remote Reservoir"
+            )
+        # A failed or cancelled import leaves the files it had saved.
+        if remote_status in (ArtifactStatus.FAILED, ArtifactStatus.SCANNED):
+            raise ArtifactImportBadRequestError(
+                f"Artifact revision {revision_id} is {remote_status} on the remote Reservoir. "
+                "Import it there first"
             )
 
     async def cleanup(
