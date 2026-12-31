@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -346,7 +347,7 @@ func TestSuggestForADeployment(t *testing.T) {
 			require.ErrorIs(t, err, errcode.Forbidden, "the create of the project is not the update of the deployment")
 			seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
 				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
-				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+				{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate},
 			}})
 			got, err := e.store.Suggest(e.member, in)
 			require.NoError(t, err)

@@ -171,6 +171,8 @@ type otherForm struct {
 	deployment uuid.UUID
 	forms      []pgtype.Int4
 	group      ingressgatewaygroup.IngressGatewayGroupID
+	// path is the field path prefix of the refusal.
+	path string
 }
 
 // checkOtherForm refuses a group that has a frontend of the port in its other form.
@@ -186,7 +188,7 @@ func (s *Store) checkOtherForm(ctx context.Context, tx pgx.Tx, in otherForm) err
 		if found {
 			const msg = "the port already has an address in the ingress gateway group"
 			return errcode.NewField(typ, "ingress_frontend", in.op, errcode.Conflict).WithMsg(msg).
-				Wrap(entityext.FieldErrors{{Path: "ingress_gateway_group_id", Rule: "in_use", Msg: msg}})
+				Wrap(entityext.FieldErrors{{Path: in.path + "ingress_gateway_group_id", Rule: "in_use", Msg: msg}})
 		}
 	}
 	return nil

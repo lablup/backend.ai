@@ -1786,7 +1786,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image, a folder, an agent or the recipe.
+          description: The caller lacks the permission on the project, the image, a folder, an agent or the recipe, or, unless `ingress_frontends` is an empty list, the permission to create ingresses in the project.
         "404":
           content:
             application/problem+json:
@@ -1929,7 +1929,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend that is not being released or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port. A model revision whose ports are not filled yet is not refused for its ports.
       summary: Activate the deployment revision of a model revision.
       tags:
         - model-deployments

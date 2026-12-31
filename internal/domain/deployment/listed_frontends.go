@@ -23,9 +23,10 @@ type ListedFrontends struct {
 }
 
 // Settle returns the frontends the deployment is made with and refuses a group not allowed, a
-// port of an item that is not an HTTP port of the revision and two items on one port and group.
-// An item with no port is on the route port, and is left out when that port, or the first one,
-// is not HTTP. The result is not nil.
+// port of an item that is not an HTTP port of the revision, two items on one port and group and,
+// with no route port, an item with no port beside one with the number of the first port, in any
+// group. An item with no port is on the route port, and is left out when that port, or the first
+// one, is not HTTP. The result is not nil.
 func (l ListedFrontends) Settle() ([]ComponentFrontend, error) {
 	out := []ComponentFrontend{}
 	type address struct {
@@ -51,14 +52,25 @@ func (l ListedFrontends) Settle() ([]ComponentFrontend, error) {
 			at.port = *f.TargetPort
 		}
 		if seen[at] {
-			const msg = "the list names a port and an ingress gateway group more than once for the ports of the revision"
-			return nil, errcode.NewField(Type(), "ingress_frontend", errcode.Create, errcode.InvalidInput).WithMsg(msg).
-				Wrap(entityext.FieldErrors{{Path: l.Path, Rule: "invalid", Msg: msg}})
+			return nil, l.refuse("the list names a port and an ingress gateway group more than once for the ports of the revision")
 		}
 		seen[at] = true
 		out = append(out, f)
 	}
+	// The two would make two ingresses of the first port.
+	first := firstPort(l.Serving)
+	unnamed := func(f ComponentFrontend) bool { return f.TargetPort == nil }
+	numbered := func(f ComponentFrontend) bool { return f.TargetPort != nil && *f.TargetPort == first }
+	if slices.ContainsFunc(out, unnamed) && slices.ContainsFunc(out, numbered) {
+		return nil, l.refuse("the list names the first port of the revision both with no target port and with its number")
+	}
 	return out, nil
+}
+
+// refuse is the refusal of the list as a whole.
+func (l ListedFrontends) refuse(msg string) error {
+	return errcode.NewField(Type(), "ingress_frontend", errcode.Create, errcode.InvalidInput).WithMsg(msg).
+		Wrap(entityext.FieldErrors{{Path: l.Path, Rule: "invalid", Msg: msg}})
 }
 
 // firstPort is the first port of the revision, and 0 when it is not known.

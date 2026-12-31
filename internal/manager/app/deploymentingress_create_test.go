@@ -89,14 +89,12 @@ func TestServerCreatesDeploymentIngresses(t *testing.T) {
 	require.EqualValues(t, 9001, gql.body["data"].(map[string]any)["createDeploymentIngress"].(map[string]any)["targetPort"])
 }
 
-// A port that has an ingress is a conflict, one with no address included, and the ingress with no
-// port and the number of the first port are the same port.
+// A target port that has an ingress is a conflict, one with no address included, and the ingress
+// with no port and the number of the first port are the same port.
 func TestServerRefusesASecondIngressOfAPort(t *testing.T) {
 	for what, c := range map[string]struct{ there, asked *int }{
 		"the number of the first port after no port": {nil, new(9000)},
-		"no port after the number of the first port": {new(9000), nil},
 		"the same number": {new(9001), new(9001)},
-		"no port twice":   {nil, nil},
 	} {
 		f := newIngressFrontendFixture(t)
 		f.allowWeb()

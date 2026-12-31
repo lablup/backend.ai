@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -75,12 +76,17 @@ func (w createWrite) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: deployment.CreateOperation(), Scopes: []entity.RuntimeID{w.in.ProjectID.Runtime()}}
 }
 
-// References are the READ of the image and the folders of the revision and of each agent.
+// References are the READ of the image and the folders of the revision and of each agent, and
+// the CREATE of an ingress in the project unless the request lists no ingress frontend. The
+// CREATE is asked whether or not the preset, the recipe and the ports lead to an ingress.
 func (w createWrite) References() []rbac.Requirement {
 	refs := revisionReferences(errcode.Create, w.in.Revision, w.images)
 	refs = append(refs, recipeReferences(errcode.Create, w.in.Started)...)
 	for _, id := range w.in.AgentIDs {
 		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadAgentOperation(errcode.Create), ID: id.Runtime()})
+	}
+	if w.in.Frontends == nil || len(w.in.Frontends) > 0 {
+		refs = append(refs, rbac.ScopeRequirement{Op: ingressfrontend.CreateIngressInProjectOperation(), Scopes: []entity.RuntimeID{w.in.ProjectID.Runtime()}})
 	}
 	return refs
 }
