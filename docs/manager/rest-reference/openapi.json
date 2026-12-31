@@ -43577,6 +43577,60 @@
       "AdminSearchVFSStoragesInput": {
         "description": "Input for searching VFS storages (admin, no scope).",
         "properties": {
+          "first": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor-based: number of items after cursor. Added in 26.10.0.",
+            "title": "First"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor-based: start cursor (exclusive). Added in 26.10.0.",
+            "title": "After"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor-based: number of items before cursor. Added in 26.10.0.",
+            "title": "Last"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor-based: end cursor (exclusive). Added in 26.10.0.",
+            "title": "Before"
+          },
           "limit": {
             "anyOf": [
               {

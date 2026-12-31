@@ -8,6 +8,7 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "AdminSearchVFSStoragesInput",
@@ -59,5 +60,23 @@ class PartialBulkPurgeVFSStoragesInput(BaseRequestModel):
 class AdminSearchVFSStoragesInput(BaseRequestModel):
     """Input for searching VFS storages (admin, no scope)."""
 
+    first: int | None = Field(
+        default=None,
+        ge=1,
+        description=f"Cursor-based: number of items after cursor. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    after: str | None = Field(
+        default=None,
+        description=f"Cursor-based: start cursor (exclusive). Added in {NEXT_RELEASE_VERSION}.",
+    )
+    last: int | None = Field(
+        default=None,
+        ge=1,
+        description=f"Cursor-based: number of items before cursor. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    before: str | None = Field(
+        default=None,
+        description=f"Cursor-based: end cursor (exclusive). Added in {NEXT_RELEASE_VERSION}.",
+    )
     limit: int | None = Field(default=None, ge=1, description="Max results per page")
     offset: int | None = Field(default=None, ge=0, description="Pagination offset")
