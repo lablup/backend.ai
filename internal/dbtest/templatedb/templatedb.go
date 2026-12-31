@@ -162,12 +162,22 @@ func createTemplate(ctx context.Context, admin *pgx.Conn, tmpl templateDB) error
 		base = checkpoint(files)
 	}
 	if base != nil {
-		name, err := ensureBase(ctx, admin, base)
+		list, err := readMigrations(base)
 		if err != nil {
 			return err
 		}
-		defer func() { _ = testdb.Unlock(admin, name) }()
-		query += " TEMPLATE " + pgx.Identifier{name}.Sanitize()
+		from := templateDB{name: templateName(list), files: base}
+		// The lock of the base is held until the copy is made: CREATE DATABASE fails while another
+		// session copies it. The files of the base are fewer than those of the copy, so the locks
+		// are always taken from more files to fewer.
+		if err := testdb.Lock(ctx, admin, from.name); err != nil {
+			return err
+		}
+		defer func() { _ = testdb.Unlock(admin, from.name) }()
+		if err := ensureTemplate(ctx, admin, from); err != nil {
+			return err
+		}
+		query += " TEMPLATE " + pgx.Identifier{from.name}.Sanitize()
 	}
 	if _, err := admin.Exec(ctx, query); err != nil {
 		return fmt.Errorf("create the template: %w", err)
@@ -187,25 +197,6 @@ func checkpoint(files []file) fs.FS {
 		prefix[f.name] = &fstest.MapFile{Data: f.sql}
 	}
 	return prefix
-}
-
-// ensureBase builds the template that another one is copied from when it does not exist, and returns
-// its name with its lock held: CREATE DATABASE fails while another session copies it. The files of
-// the base are fewer than those of the copy, so the locks are always taken from more files to fewer.
-func ensureBase(ctx context.Context, admin *pgx.Conn, files fs.FS) (string, error) {
-	list, err := readMigrations(files)
-	if err != nil {
-		return "", err
-	}
-	base := templateDB{name: templateName(list), files: files}
-	if err := testdb.Lock(ctx, admin, base.name); err != nil {
-		return "", err
-	}
-	if err := ensureTemplate(ctx, admin, base); err != nil {
-		_ = testdb.Unlock(admin, base.name)
-		return "", err
-	}
-	return base.name, nil
 }
 
 // runSeed runs the statements of seed on the database.

@@ -144,7 +144,11 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("connect to %s: %w", urlEnv, err)
 	}
-	defer closeConn(admin)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = admin.Close(closeCtx)
+	}()
 	lockName := emptyLockName
 	if tmpl.Name != "" {
 		lockName = tmpl.Name
@@ -181,7 +185,11 @@ func EnsureReadOnly(ctx context.Context, adminURL string, tmpl Template) (string
 	if err != nil {
 		return "", fmt.Errorf("connect to %s: %w", urlEnv, err)
 	}
-	defer closeConn(admin)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = admin.Close(closeCtx)
+	}()
 	ready, err := isReadOnly(ctx, admin, name)
 	if err != nil || ready {
 		return name, err
@@ -238,12 +246,6 @@ func Unlock(admin *pgx.Conn, name string) error {
 	return err
 }
 
-func closeConn(conn *pgx.Conn) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	_ = conn.Close(ctx)
-}
-
 func drop(adminURL, quoted string) error {
 	cfg, err := pgx.ParseConfig(adminURL)
 	if err != nil {
@@ -255,7 +257,11 @@ func drop(adminURL, quoted string) error {
 	if err != nil {
 		return err
 	}
-	defer closeConn(conn)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = conn.Close(closeCtx)
+	}()
 	_, err = conn.Exec(ctx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
 	return err
 }
