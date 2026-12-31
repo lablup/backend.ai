@@ -256,7 +256,7 @@ class BaseFilterAdapter:
     def apply_string_filter(
         self, string_filter: StringFilter | None, conditions: StringConditions
     ) -> list[QueryCondition]:
-        """Apply the first operation ``string_filter`` sets."""
+        """Apply every operation ``string_filter`` sets, each as its own condition."""
         if string_filter is None:
             return []
         match_operations: list[
@@ -279,48 +279,47 @@ class BaseFilterAdapter:
             (string_filter.not_ends_with, False, True, conditions.ends_with),
             (string_filter.i_not_ends_with, True, True, conditions.ends_with),
         ]
-        for value, case_insensitive, negated, operation in match_operations:
-            if value is not None:
-                return [
-                    operation(
-                        StringMatchSpec(value, case_insensitive=case_insensitive, negated=negated)
-                    )
-                ]
+        applied = [
+            operation(StringMatchSpec(value, case_insensitive=case_insensitive, negated=negated))
+            for value, case_insensitive, negated, operation in match_operations
+            if value is not None
+        ]
         in_operations: list[tuple[list[str] | None, bool, bool]] = [
             (string_filter.in_, False, False),
             (string_filter.not_in, False, True),
             (string_filter.i_in, True, False),
             (string_filter.i_not_in, True, True),
         ]
-        for values, case_insensitive, negated in in_operations:
-            if values is not None:
-                return [
-                    conditions.in_(
-                        StringInMatchSpec(
-                            values=values, case_insensitive=case_insensitive, negated=negated
-                        )
-                    )
-                ]
-        return []
+        applied.extend(
+            conditions.in_(
+                StringInMatchSpec(values=values, case_insensitive=case_insensitive, negated=negated)
+            )
+            for values, case_insensitive, negated in in_operations
+            if values is not None
+        )
+        return applied
 
     @final
     def apply_uuid_filter(
         self, uuid_filter: UUIDFilter | None, conditions: UUIDConditions
     ) -> list[QueryCondition]:
-        """Apply the first operation ``uuid_filter`` sets."""
+        """Apply every operation ``uuid_filter`` sets, each as its own condition."""
         if uuid_filter is None:
             return []
+        applied: list[QueryCondition] = []
         if uuid_filter.equals is not None:
-            return [conditions.equals(UUIDEqualMatchSpec(value=uuid_filter.equals, negated=False))]
+            applied.append(
+                conditions.equals(UUIDEqualMatchSpec(value=uuid_filter.equals, negated=False))
+            )
         if uuid_filter.not_equals is not None:
-            return [
+            applied.append(
                 conditions.equals(UUIDEqualMatchSpec(value=uuid_filter.not_equals, negated=True))
-            ]
+            )
         if uuid_filter.in_ is not None:
-            return [conditions.in_(UUIDInMatchSpec(values=uuid_filter.in_, negated=False))]
+            applied.append(conditions.in_(UUIDInMatchSpec(values=uuid_filter.in_, negated=False)))
         if uuid_filter.not_in is not None:
-            return [conditions.in_(UUIDInMatchSpec(values=uuid_filter.not_in, negated=True))]
-        return []
+            applied.append(conditions.in_(UUIDInMatchSpec(values=uuid_filter.not_in, negated=True)))
+        return applied
 
     @final
     def apply_datetime_filter(

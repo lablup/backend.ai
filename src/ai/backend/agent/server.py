@@ -61,7 +61,7 @@ from ai.backend.agent.errors.agent import (
     ImagePullTimeoutError,
     KernelNotFoundError,
 )
-from ai.backend.agent.errors.resources import KernelCreationInProgress
+from ai.backend.agent.errors.resources import KernelAlreadyCreated, KernelCreationInProgress
 from ai.backend.agent.health.docker import DockerHealthChecker
 from ai.backend.agent.metrics.metric import RPCMetricObserver
 from ai.backend.agent.monitor import AgentErrorPluginContext, AgentStatsPluginContext
@@ -142,6 +142,7 @@ from ai.backend.common.types import (
     ImageConfig,
     ImageRegistry,
     KernelCreationResult,
+    KernelCreationState,
     KernelId,
     QueueSentinel,
     ServiceDiscoveryType,
@@ -861,12 +862,27 @@ class AgentRPCServer(aobject):
                     )
                 )
             results = await asyncio.gather(*coros, return_exceptions=True)
-            raw_results = []
-            errors = []
-            for result in results:
+            raw_results: list[dict[str, Any]] = []
+            errors: list[BaseException] = []
+            failures: list[BaseException] = []
+            skipped: list[dict[str, str]] = []
+            for raw_kernel_id, result in zip(raw_kernel_ids, results, strict=True):
                 match result:
                     case BaseException():
                         errors.append(result)
+                        match result:
+                            case KernelAlreadyCreated():
+                                skipped.append({
+                                    "id": raw_kernel_id,
+                                    "creation_state": KernelCreationState.ALREADY_CREATED,
+                                })
+                            case KernelCreationInProgress():
+                                skipped.append({
+                                    "id": raw_kernel_id,
+                                    "creation_state": KernelCreationState.IN_PROGRESS,
+                                })
+                            case _:
+                                failures.append(result)
                     case _:
                         raw_results.append({
                             "id": str(result["id"]),
@@ -887,6 +903,10 @@ class AgentRPCServer(aobject):
         except Exception:
             log.exception("rpc handler failed")
             raise
+        if errors and cluster_info.get("report_kernel_creation_states"):
+            if not failures:
+                return raw_results + skipped
+            errors = failures
         if errors:
             # Raise up the first error. The manager tells a creation in progress apart by
             # its name, so kernels that are all being created answer with one of them.

@@ -259,7 +259,11 @@ class ArtifactRepository:
                             created_at=revision.created_at,
                             updated_at=model.modified_at,
                             digest=revision.digest,
-                            verification_result=None,
+                            verification_result=(
+                                revision.verification_result.model_dump(mode="json")
+                                if revision.verification_result is not None
+                                else None
+                            ),
                             remote_status=revision.remote_status,
                         )
                     )
@@ -343,6 +347,11 @@ class ArtifactRepository:
     @artifact_repository_resilience.apply()
     async def reject_artifact(self, revision_id: uuid.UUID) -> ArtifactRevisionData:
         return await self._db_source.reject_artifact(revision_id)
+
+    @artifact_repository_resilience.apply()
+    async def cancel_artifact_revision_import(self, revision_id: uuid.UUID) -> None:
+        """Put the revision back to SCANNED, or leave it as it is when no import is running."""
+        await self._db_source.cancel_artifact_revision_import(revision_id)
 
     @artifact_repository_resilience.apply()
     async def reset_artifact_revision_status(self, revision_id: uuid.UUID) -> uuid.UUID:

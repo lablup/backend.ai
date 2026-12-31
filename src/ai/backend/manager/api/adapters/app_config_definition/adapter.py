@@ -32,9 +32,6 @@ from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.app_config.types import AppConfigDefinitionData
-from ai.backend.manager.models.app_config_definition.conditions import (
-    AppConfigDefinitionConditions,
-)
 from ai.backend.manager.models.app_config_definition.creators import (
     AppConfigDefinitionCreator,
 )
@@ -50,6 +47,8 @@ from ai.backend.manager.models.condition_utils import (
     negate_conditions,
 )
 from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
+from ai.backend.manager.models.specs.conditions.string import StringConditions
+from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.services.app_config.actions.definition.admin_search import (
     AdminSearchAppConfigDefinitionsAction,
@@ -201,17 +200,11 @@ class AppConfigDefinitionAdapter(BaseAdapter):
 
     def _convert_filter(self, filter_: AppConfigDefinitionFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
-        if filter_.config_name:
-            condition = self.convert_string_filter(
-                filter_.config_name,
-                contains_factory=AppConfigDefinitionConditions.by_config_name_contains,
-                equals_factory=AppConfigDefinitionConditions.by_config_name_equals,
-                starts_with_factory=AppConfigDefinitionConditions.by_config_name_starts_with,
-                ends_with_factory=AppConfigDefinitionConditions.by_config_name_ends_with,
-                in_factory=AppConfigDefinitionConditions.by_config_name_in,
+        conditions.extend(
+            self.apply_string_filter(
+                filter_.config_name, StringConditions(AppConfigDefinitionRow.config_name)
             )
-            if condition:
-                conditions.append(condition)
+        )
         conditions.extend(
             self.apply_datetime_filter(
                 filter_.created_at, DateTimeConditions(AppConfigDefinitionRow.created_at)
@@ -222,14 +215,9 @@ class AppConfigDefinitionAdapter(BaseAdapter):
                 filter_.updated_at, DateTimeConditions(AppConfigDefinitionRow.updated_at)
             )
         )
-        if filter_.entity_id:
-            condition = self.convert_uuid_filter(
-                filter_.entity_id,
-                equals_factory=AppConfigDefinitionConditions.by_id_equals,
-                in_factory=AppConfigDefinitionConditions.by_id_in,
-            )
-            if condition:
-                conditions.append(condition)
+        conditions.extend(
+            self.apply_uuid_filter(filter_.entity_id, UUIDConditions(AppConfigDefinitionRow.id))
+        )
         if filter_.AND:
             for sub_filter in filter_.AND:
                 conditions.extend(self._convert_filter(sub_filter))

@@ -858,6 +858,13 @@ class PresignedUploadConfig(BaseConfigSchema):
         ),
     ]
 
+    @property
+    def content_length_range(self) -> tuple[int, int] | None:
+        """The allowed upload size range, or None when max_size is unset."""
+        if not self.max_size:
+            return None
+        return (self.min_size or 0, self.max_size)
+
 
 class PresignedDownloadConfig(BaseConfigSchema):
     expiration: Annotated[

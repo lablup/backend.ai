@@ -29,6 +29,8 @@ from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.common.data.user.types import UserData, UserRole
+from ai.backend.common.dto.storage.request import VFSDeleteFileReq
+from ai.backend.common.exception import StorageNamespaceNotFoundError
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -49,7 +51,9 @@ from ai.backend.manager.errors.artifact import (
 )
 from ai.backend.manager.errors.artifact_registry import InvalidArtifactRegistryTypeError
 from ai.backend.manager.errors.common import ServerMisconfiguredError
+from ai.backend.manager.errors.object_storage import ObjectStorageNotFoundError
 from ai.backend.manager.errors.permission import NotEnoughPermission
+from ai.backend.manager.errors.vfs_storage import VFSStorageNotFoundError
 from ai.backend.manager.models.artifact_revision.searchers import ArtifactRevisionSearcher
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.repositories.artifact.repository import ArtifactRepository
@@ -978,6 +982,100 @@ class TestImportArtifactRevisionAction:
 
         situation.storage_proxy_client.import_reservoir_models.assert_not_called()
 
+    async def test_reservoir_import_request_failure_sets_status_to_failed(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_storage_manager: MagicMock,
+        mock_config_provider: MagicMock,
+        mock_background_task_manager: MagicMock,
+        sample_revision: ArtifactRevisionData,
+        sample_artifact: ArtifactData,
+    ) -> None:
+        """The revision does not stay PULLING when the storage-proxy refuses the import"""
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=replace(sample_revision, status=ArtifactStatus.SCANNED)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock(
+            return_value=replace(
+                sample_artifact,
+                registry_type=ArtifactRegistryType.RESERVOIR,
+                source_registry_type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        mock_artifact_repository.mark_artifact_revision_pulling = AsyncMock()
+        mock_artifact_repository.update_artifact_revision_status = AsyncMock()
+        mock_artifact_repository.associate_artifact_with_storage = AsyncMock(
+            return_value=AssociationArtifactsStoragesData(
+                id=uuid.uuid4(),
+                artifact_revision_id=sample_revision.id,
+                storage_namespace_id=uuid.uuid4(),
+            )
+        )
+        self._setup_reservoir_config(mock_config_provider)
+        mock_config_provider.config.reservoir.use_delegation = False
+        mock_config_provider.config.reservoir.resolve_storage_step_selection.return_value = {}
+        storage_proxy_client, _ = self._setup_storage_mocks(
+            mock_object_storage_repository, mock_storage_namespace_repository, mock_storage_manager
+        )
+        storage_proxy_client.import_reservoir_models = AsyncMock(side_effect=ConnectionError)
+        registry = MagicMock()
+        registry.name = "remote"
+        mock_reservoir_repository.get_registry_data_by_artifact_id = AsyncMock(
+            return_value=registry
+        )
+        mock_background_task_manager.start = AsyncMock(return_value=uuid.uuid4())
+
+        await service.import_revision(
+            ImportArtifactRevisionAction(artifact_revision_id=sample_revision.id)
+        )
+        background_import_task = mock_background_task_manager.start.call_args.args[0]
+        with pytest.raises(ConnectionError):
+            await background_import_task(MagicMock())
+
+        storage_proxy_client.import_reservoir_models.assert_awaited_once()
+        mock_artifact_repository.mark_artifact_revision_pulling.assert_awaited_once()
+        mock_artifact_repository.update_artifact_revision_status.assert_awaited_once_with(
+            sample_revision.id, ArtifactStatus.FAILED
+        )
+
+    async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_vfs_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_storage_manager: MagicMock,
+        mock_config_provider: MagicMock,
+        sample_revision: ArtifactRevisionData,
+        sample_artifact: ArtifactData,
+    ) -> None:
+        """An object storage without the bucket is not looked up as a VFS storage"""
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=replace(sample_revision, status=ArtifactStatus.SCANNED)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock(return_value=sample_artifact)
+        mock_artifact_repository.update_artifact_revision_status = AsyncMock()
+        self._setup_reservoir_config(mock_config_provider)
+        self._setup_storage_mocks(
+            mock_object_storage_repository, mock_storage_namespace_repository, mock_storage_manager
+        )
+        mock_storage_namespace_repository.get_by_storage_and_namespace = AsyncMock(
+            side_effect=StorageNamespaceNotFoundError
+        )
+        mock_vfs_storage_repository.get_by_name = AsyncMock(side_effect=VFSStorageNotFoundError)
+
+        with pytest.raises(StorageNamespaceNotFoundError):
+            await service.import_revision(
+                ImportArtifactRevisionAction(artifact_revision_id=sample_revision.id)
+            )
+
     async def test_failure_sets_status_to_failed_and_reraises(
         self,
         service: ArtifactRevisionService,
@@ -1477,13 +1575,13 @@ class TestCancelImportAction:
             background_task_manager=MagicMock(),
         )
 
-    async def test_pulling_state_resets_and_returns_data(
+    async def test_cancels_and_returns_data(
         self,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
         mock_revision_ops: MagicMock,
     ) -> None:
-        """PULLING state resets + returns revision data"""
+        """Cancels the import and returns the revision as it is afterwards"""
         now = datetime.now(UTC)
         revision_id = uuid.uuid4()
         reset_revision = ArtifactRevisionData(
@@ -1500,46 +1598,16 @@ class TestCancelImportAction:
             verification_result=None,
         )
 
-        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
+        mock_artifact_repository.cancel_artifact_revision_import = AsyncMock()
         mock_revision_ops.get_field = AsyncMock(return_value=reset_revision)
 
         action = CancelImportAction(artifact_revision_id=ArtifactRevisionID(revision_id))
         result = await service.cancel_import(action)
 
         assert result.result == reset_revision
-        mock_artifact_repository.reset_artifact_revision_status.assert_called_once_with(revision_id)
-
-    async def test_available_state_still_resets(
-        self,
-        service: ArtifactRevisionService,
-        mock_artifact_repository: MagicMock,
-        mock_revision_ops: MagicMock,
-    ) -> None:
-        """AVAILABLE state also calls reset (service doesn't check state)"""
-        now = datetime.now(UTC)
-        revision_id = uuid.uuid4()
-        revision = ArtifactRevisionData(
-            id=ArtifactRevisionID(revision_id),
-            artifact_id=ArtifactID(uuid.uuid4()),
-            version="main",
-            readme="",
-            size=100,
-            status=ArtifactStatus.AVAILABLE,
-            remote_status=None,
-            created_at=now,
-            updated_at=now,
-            digest=None,
-            verification_result=None,
+        mock_artifact_repository.cancel_artifact_revision_import.assert_called_once_with(
+            revision_id
         )
-
-        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
-        mock_revision_ops.get_field = AsyncMock(return_value=revision)
-
-        action = CancelImportAction(artifact_revision_id=ArtifactRevisionID(revision_id))
-        result = await service.cancel_import(action)
-
-        assert result.result == revision
-        mock_artifact_repository.reset_artifact_revision_status.assert_called_once_with(revision_id)
 
 
 class TestAssociateWithStorageAction:
@@ -1873,13 +1941,15 @@ class TestCleanupArtifactRevisionAction:
         with pytest.raises(ArtifactRevisionDeletionBadRequestError):
             await service.cleanup(action)
 
-    async def test_pulling_state_raises_bad_request(
+    @pytest.mark.parametrize("status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_importing_state_raises_bad_request(
         self,
+        status: ArtifactStatus,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
         mock_revision_ops: MagicMock,
     ) -> None:
-        """PULLING state raises ArtifactRevisionDeletionBadRequestError"""
+        """A revision being imported raises ArtifactRevisionDeletionBadRequestError"""
         now = datetime.now(UTC)
         revision = ArtifactRevisionData(
             id=ArtifactRevisionID(uuid.uuid4()),
@@ -1887,7 +1957,7 @@ class TestCleanupArtifactRevisionAction:
             version="v1",
             readme="",
             size=100,
-            status=ArtifactStatus.PULLING,
+            status=status,
             remote_status=None,
             created_at=now,
             updated_at=now,
@@ -1901,6 +1971,37 @@ class TestCleanupArtifactRevisionAction:
         with pytest.raises(ArtifactRevisionDeletionBadRequestError):
             await service.cleanup(action)
 
+        mock_artifact_repository.reset_artifact_revision_status.assert_not_called()
+
+    async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_vfs_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        """An object storage without the bucket is not looked up as a VFS storage"""
+        revision_id = ArtifactRevisionID(uuid.uuid4())
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=MagicMock(status=ArtifactStatus.AVAILABLE)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock()
+        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
+        mock_config_provider.config.reservoir.config.storage_type = (
+            ArtifactStorageType.OBJECT_STORAGE.value
+        )
+        mock_object_storage_repository.get_by_name = AsyncMock()
+        mock_storage_namespace_repository.get_by_storage_and_namespace = AsyncMock(
+            side_effect=StorageNamespaceNotFoundError
+        )
+        mock_vfs_storage_repository.get_by_name = AsyncMock(side_effect=VFSStorageNotFoundError)
+
+        with pytest.raises(StorageNamespaceNotFoundError):
+            await service.cleanup(CleanupArtifactRevisionAction(artifact_revision_id=revision_id))
+
     async def test_vfs_storage_fallback(
         self,
         service: ArtifactRevisionService,
@@ -1912,7 +2013,7 @@ class TestCleanupArtifactRevisionAction:
         mock_storage_manager: MagicMock,
         mock_config_provider: MagicMock,
     ) -> None:
-        """tries object_storage first then vfs_storage fallback"""
+        """VFS storage is used when no object storage matches, and its files are deleted"""
         now = datetime.now(UTC)
         revision_id = uuid.uuid4()
         artifact_id = uuid.uuid4()
@@ -1964,7 +2065,9 @@ class TestCleanupArtifactRevisionAction:
         reservoir_cfg.config.subpath = "test-subpath"
         mock_config_provider.config.reservoir = reservoir_cfg
 
-        mock_object_storage_repository.get_by_name = AsyncMock(side_effect=Exception("not found"))
+        mock_object_storage_repository.get_by_name = AsyncMock(
+            side_effect=ObjectStorageNotFoundError
+        )
 
         vfs_data = MagicMock()
         vfs_data.id = uuid.uuid4()
@@ -1981,6 +2084,7 @@ class TestCleanupArtifactRevisionAction:
 
         storage_proxy_client = MagicMock()
         storage_proxy_client.delete_s3_object = AsyncMock()
+        storage_proxy_client.delete_vfs_file = AsyncMock()
         mock_storage_manager.get_manager_facing_client.return_value = storage_proxy_client
 
         action = CleanupArtifactRevisionAction(artifact_revision_id=ArtifactRevisionID(revision_id))
@@ -1988,6 +2092,10 @@ class TestCleanupArtifactRevisionAction:
 
         assert result.result == revision
         mock_vfs_storage_repository.get_by_name.assert_called_once()
+        storage_proxy_client.delete_vfs_file.assert_awaited_once_with(
+            "test-storage", VFSDeleteFileReq(filepath="test-model/v1/")
+        )
+        storage_proxy_client.delete_s3_object.assert_not_called()
 
 
 class TestGetDownloadProgressAction:
