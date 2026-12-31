@@ -18,6 +18,7 @@ from ai.backend.manager.clients.artifact_registry.reservoir_client import Reserv
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.artifact.types import (
+    ArtifactAvailability,
     ArtifactDataWithRevisions,
     ArtifactFilterOptions,
     ArtifactOrderingOptions,
@@ -210,11 +211,12 @@ class ArtifactService:
                     while retry_count < MAX_RETRIES:
                         try:
                             # Create filters from action parameters
-                            filters = None
-                            if action.search is not None:
-                                filters = ArtifactFilterOptions(
-                                    name_filter=StringFilterData(contains=action.search)
-                                )
+                            filters = ArtifactFilterOptions(
+                                name_filter=StringFilterData(contains=action.search)
+                                if action.search is not None
+                                else None,
+                                availability=[ArtifactAvailability.ALIVE],
+                            )
 
                             req = SearchArtifactsReq(
                                 pagination=PaginationOptions(
@@ -598,6 +600,10 @@ class ArtifactService:
 
         # Convert response data back to full data with readme
         for response_artifact in parsed_resp.artifacts:
+            # The delegated scan request has no availability filter.
+            if response_artifact.availability == ArtifactAvailability.DELETED:
+                continue
+
             # Convert response revisions back to full revisions
             full_revisions: list[ArtifactRevisionData] = []
 
