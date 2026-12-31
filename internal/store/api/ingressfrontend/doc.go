@@ -44,6 +44,7 @@
 //
 // SearchIngressesOfProject decides the READ of the project, then holds the READ of each ingress as
 // a condition of the statement. Its ingresses are those the project owns in the permission graph,
-// so one shared with the project is not among them. AdminSearchIngresses reads all of them (a
+// so one shared with the project is not among them. SearchIngressesOfTarget does the same under a
+// session or a deployment, whose ingresses are those of its backends. AdminSearchIngresses reads all of them (a
 // superadmin or a monitor).
 package ingressfrontendstore
