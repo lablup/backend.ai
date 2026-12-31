@@ -373,3 +373,66 @@ func TestServerWritesDeploymentGroups(t *testing.T) {
 
 	f.noSecrets()
 }
+
+// The creation of a component takes no public setting, port of the route, recipe or address
+// list of its own: REST answers bad request whatever the value, as the decoder would drop
+// them, and GraphQL has no such field.
+func TestServerRefusesTheRemovedInputsOfADeploymentGroupComponent(t *testing.T) {
+	f := newDeploymentGroupFixture(t)
+	f.writer()
+	rows := f.written()
+	paths := func(path, body string) []string {
+		t.Helper()
+		r := as(t, "admin").do(http.MethodPost, f.base+path, body)
+		require.Equal(t, http.StatusBadRequest, r.status, "%v", r.body)
+		data, _ := r.body["data"].(map[string]any)
+		list, _ := data["errors"].([]any)
+		out := []string{}
+		for _, item := range list {
+			field, _ := item.(map[string]any)["field"].(string)
+			out = append(out, field)
+		}
+		return out
+	}
+	with := func(kind, field string, value any, camel bool) map[string]any {
+		out := f.component(groupComponent{name: "db", camel: camel, ports: true})
+		spec := out["deployment"].(map[string]any)
+		if kind != "deployment" {
+			delete(out, "deployment")
+			out[kind] = spec
+		}
+		spec[field] = value
+		return out
+	}
+	group := "/v2/deployment-groups"
+	add := group + "/" + uuid.Must(uuid.NewV7()).String() + "/components"
+	for _, c := range []struct {
+		field string
+		value any
+	}{{"open_to_public", false}, {"open_to_public", nil}, {"route_port", nil}, {"recipe", nil}, {"ingress_frontends", []any{}}} {
+		for _, kind := range []string{"deployment", "model_deployment"} {
+			component := with(kind, c.field, c.value, false)
+			require.Equal(t, []string{"components[0]." + kind + "." + c.field},
+				paths(group, f.createBody("bad", component)), "%s %s", kind, c.field)
+			require.Equal(t, []string{"component." + kind + "." + c.field},
+				paths(add, f.body(map[string]any{"project_id": f.project.String(), "component": component})), "%s %s", kind, c.field)
+		}
+	}
+	// A name matches in any case, as for the decoder, and every item is read.
+	require.Equal(t, []string{"components[1].deployment.route_port"}, paths(group, f.createBody("bad",
+		f.component(groupComponent{name: "web", ports: true}), with("deployment", "Route_Port", 8000, false))))
+	for field, value := range map[string]any{"openToPublic": false, "routePort": 8000, "recipe": nil, "ingressFrontends": []any{}} {
+		component := with("deployment", field, value, true)
+		for query, variables := range map[string]map[string]any{
+			createGroupMutation: f.createInput("bad", component),
+			addComponentMutation: {"id": uuid.Must(uuid.NewV7()).String(), "input": map[string]any{
+				"projectId": f.project.String(), "component": component,
+			}},
+		} {
+			r := as(t, "admin").do(http.MethodPost, f.base+"/admin/gql", f.body(map[string]any{"query": query, "variables": variables}))
+			require.Equal(t, http.StatusUnprocessableEntity, r.status, "%s: %v", field, r.body)
+			require.Contains(t, f.body(r.body), field)
+		}
+	}
+	require.Equal(t, rows, f.written())
+}

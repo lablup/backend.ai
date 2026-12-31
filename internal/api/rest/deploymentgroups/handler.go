@@ -35,6 +35,15 @@ func Mount(mux *http.ServeMux, baseURL string, ops deploymentapi.DeploymentGroup
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
+		Middlewares: []gen.MiddlewareFunc{problem.RejectFields(problem.Removed{
+			Method:  http.MethodPost,
+			Message: "a component takes no open_to_public, route_port, recipe or ingress_frontends in its creation: list the addresses in ingress_frontends of the component",
+			Fields:  []string{"open_to_public", "route_port", "recipe", "ingress_frontends"},
+			In: []string{
+				"components[].deployment", "components[].model_deployment",
+				"component.deployment", "component.model_deployment",
+			},
+		})},
 	})
 }
 

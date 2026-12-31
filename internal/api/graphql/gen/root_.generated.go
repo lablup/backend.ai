@@ -42001,7 +42001,7 @@ input DeploymentGroupComponentInput {
   """
   name: String! @goTag(key: "validate", value: "min=1,max=63")
   """
-  Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made, and the group fails after ` + "`" + `dependencyTimeoutSeconds` + "`" + `.
+  Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made. Past ` + "`" + `dependencyTimeoutSeconds` + "`" + `, a group being created becomes ` + "`" + `failed` + "`" + `, while a component added to a ` + "`" + `ready` + "`" + ` group fails alone and the group stays ` + "`" + `ready` + "`" + `.
   """
   dependsOn: [String!] = null @goTag(key: "validate", value: "omitnil,max=99")
   """
