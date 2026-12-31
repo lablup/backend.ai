@@ -253,6 +253,14 @@ class SearchDomainFairSharesPayload(BaseResponseModel):
 
     items: list[DomainFairShareNode] = Field(description="List of domain fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
 
 
 class SearchProjectFairSharesPayload(BaseResponseModel):
@@ -260,6 +268,14 @@ class SearchProjectFairSharesPayload(BaseResponseModel):
 
     items: list[ProjectFairShareNode] = Field(description="List of project fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
 
 
 class SearchUserFairSharesPayload(BaseResponseModel):
@@ -267,6 +283,14 @@ class SearchUserFairSharesPayload(BaseResponseModel):
 
     items: list[UserFairShareNode] = Field(description="List of user fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description="Whether there is a next page. Added in 26.4.24.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description="Whether there is a previous page. Added in 26.4.24.",
+    )
 
 
 class SearchDomainUsageBucketsPayload(BaseResponseModel):

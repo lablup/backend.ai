@@ -98,8 +98,8 @@ async def admin_user_fair_shares(
     return UserFairShareConnection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=len(payload.items) > 0 and (first is not None or limit is not None),
-            has_previous_page=(offset or 0) > 0 or last is not None,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
@@ -174,8 +174,8 @@ async def rg_user_fair_shares(
     return UserFairShareConnection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=len(payload.items) > 0 and (first is not None or limit is not None),
-            has_previous_page=(offset or 0) > 0 or last is not None,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
@@ -257,8 +257,8 @@ async def user_fair_shares(
     return UserFairShareConnection(
         edges=edges,
         page_info=PageInfo(
-            has_next_page=len(payload.items) > 0 and (first is not None or limit is not None),
-            has_previous_page=(offset or 0) > 0 or last is not None,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
