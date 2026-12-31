@@ -415,11 +415,11 @@ func TestServerCreatesTheIngressFrontendsOfARecipe(t *testing.T) {
 
 	// Without a port the item is on the first one; an empty list and no list.
 	first := e.recipeOfList("first-port", "deployment", []any{map[string]any{"ingressGatewayGroupId": e.public}})
-	require.Equal(t, []string{"8000 public"}, e.frontends(e.restCreated("/v2/deployments", using("first-port", first))))
+	require.Equal(t, []string{"- public"}, e.frontends(e.restCreated("/v2/deployments", using("first-port", first))))
 	empty := e.recipeOfList("empty", "deployment", []any{})
 	require.Equal(t, []string{}, e.frontends(e.restCreated("/v2/deployments", using("empty", empty))))
 	unset := e.recipeOfList("unset", "deployment", nil)
-	require.Equal(t, []string{"8000 authenticated"}, e.frontends(e.restCreated("/v2/deployments", using("unset", unset))))
+	require.Equal(t, []string{"- authenticated"}, e.frontends(e.restCreated("/v2/deployments", using("unset", unset))))
 
 	model := e.recipeOfList("model", "model_deployment", []any{item(8000, e.public)})
 	require.Equal(t, 1, e.suggested(model))
