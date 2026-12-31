@@ -128,11 +128,14 @@ func TestServerSearchesIngressesOfAnIngressGatewayGroupAndGateway(t *testing.T) 
 	// A releasing address is still open. A previous address counts only while it is open.
 	f.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE ingress_id = $1`, f.session)
 	f.secondAddress(f.addressless, movedAddress{group: open, subdomain: "never", previous: web})
+	// moved is in the group web by its previous address alone.
+	moved := f.ownedBy("admin")
+	f.secondAddress(moved, movedAddress{group: open, subdomain: "left", previous: web, open: true})
 
-	inWeb := []string{f.deployment, f.session, f.hidden, f.deleting, f.endingDeployment, f.endingSession}
-	inOpen := []string{f.deployment, f.addressless}
-	own := []string{f.deployment, f.session, f.deleting, f.endingDeployment, f.endingSession}
-	atWebFirst := []string{f.deployment, f.session, f.hidden}
+	inWeb := []string{f.deployment, f.session, f.hidden, f.deleting, f.endingDeployment, f.endingSession, moved}
+	inOpen := []string{f.deployment, f.addressless, moved}
+	own := []string{f.deployment, f.session, f.deleting, f.endingDeployment, f.endingSession, moved}
+	atWebFirst := []string{f.deployment, f.session, f.hidden, moved}
 	atWebSecond := []string{f.endingDeployment, f.endingSession}
 
 	groupType, gatewayType, ingressType := ingressgatewaygroup.Kind{}.Type(), ingressgateway.Kind{}.Type(), ingress.Kind{}.Type()
@@ -155,7 +158,7 @@ func TestServerSearchesIngressesOfAnIngressGatewayGroupAndGateway(t *testing.T) 
 	}
 	// The ingresses of the other project are in neither the page nor the total.
 	f.foundIngresses("both of web", search("both", groupParent(web)), own...)
-	f.foundIngresses("both of web-first", search("both", gatewayParent(webFirst)), f.deployment, f.session)
+	f.foundIngresses("both of web-first", search("both", gatewayParent(webFirst)), f.deployment, f.session, moved)
 	f.foundIngresses("groupOnly of web", search("groupOnly", groupParent(web)))
 	f.foundIngresses("gatewayOnly of web-first", search("gatewayOnly", gatewayParent(webFirst)))
 
@@ -186,6 +189,6 @@ func TestServerSearchesIngressesOfAnIngressGatewayGroupAndGateway(t *testing.T) 
 		map[string]any{"filter": map[string]any{"targetEntityType": map[string]any{"equals": "deployment"}}, "orderBy": []any{map[string]any{"createdAt": "ASC"}}, "limit": 1})
 	require.Equal(t, []string{f.deployment}, entityIDs(t, one[0]))
 	require.Equal(t, []string{f.deployment}, entityIDs(t, one[1]))
-	require.EqualValues(t, 3, one[0].data["total_count"])
-	require.EqualValues(t, 3, one[1].data["totalCount"])
+	require.EqualValues(t, 4, one[0].data["total_count"])
+	require.EqualValues(t, 4, one[1].data["totalCount"])
 }
