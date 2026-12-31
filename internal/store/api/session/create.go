@@ -33,6 +33,8 @@ import (
 // designated agents, the permission graph node owned and governed by the project and the user,
 // and the first rows of the transition history. The gate asks the CREATE of the sessions in the
 // scope of the project, and in the scope of the user when the request names another user.
+// A request that names a name or a port for an app makes the ingresses of those apps with the
+// session and needs the CREATE of an ingress in the project (BEP-1092).
 // A limit of the running sessions is not checked here: the session waits in pending.
 func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Session, error) {
 	directories := new([]history.StateChange)
@@ -77,6 +79,9 @@ func (w createWrite) References() []rbac.Requirement {
 	for i, ref := range refs {
 		out[i] = rbac.SingleRequirement{Op: session.ReferenceReadOperation(ref.Type), ID: ref}
 	}
+	if w.in.OpensIngress() {
+		out = append(out, rbac.ScopeRequirement{Op: session.CreateIngressOperation(), Scopes: []entity.RuntimeID{w.in.ProjectID.Runtime()}})
+	}
 	return out
 }
 
@@ -116,7 +121,16 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return session.Session{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: w.directories})
+	frontends, err := w.s.settleFrontends(ctx, tx, w.in, c)
+	if err != nil {
+		return session.Session{}, err
+	}
+	out, err := row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: w.directories})
+	if err != nil {
+		return session.Session{}, err
+	}
+	// After row.Create: an ingress refers to the node of its session.
+	return out, w.s.writeFrontends(ctx, tx, out.ID, frontends)
 }
 
 // lockStartRecipe holds the recipe a create starts from and checks it again: it may have been
@@ -168,7 +182,7 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		ResourceGroupID: c.resourceGroup, ProjectID: c.projectID, UserID: &c.userID,
 		NetworkType: pgtype.Text{String: string(c.networkType), Valid: true}, NetworkID: c.network,
 		AgentSelectionPolicy: string(p.AgentSelectionPolicy), HandlerOptions: c.handler, Interpolation: interpolation,
-		UseSudo: p.UseSudo, RecipeChangedFields: []string{},
+		UseSudo: p.UseSudo, RecipeChangedFields: []string{}, IngressOnAppStart: sp.in.IngressOnAppStart(),
 	}
 	if st := sp.in.Started; st != nil {
 		params.RecipeRevisionID, params.RecipeConfigurationID = st.Source.RevisionID, st.Source.ConfigurationID
@@ -236,16 +250,21 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 	return out, nil
 }
 
+// apps are the apps of the main kernel group of the plan.
+func (c created) apps() []session.App {
+	main := c.plan.MainGroup()
+	var declared []session.App
+	for _, p := range image.ServicePorts(c.images[main.ImageID].ServicePorts) {
+		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
+	}
+	return session.Apps(main.PreopenPorts, declared)
+}
+
 // insertApps keeps the apps of the image of the main kernel group as it is now: a later change
 // of the label or a purge of the image changes nothing of the session.
 func (sp createSpec) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
-	main := sp.c.plan.MainGroup()
-	var declared []session.App
-	for _, p := range image.ServicePorts(sp.c.images[main.ImageID].ServicePorts) {
-		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
-	}
 	params := sqlgen.CreateSessionAppsParams{SessionID: id}
-	for _, a := range session.Apps(main.PreopenPorts, declared) {
+	for _, a := range sp.c.apps() {
 		params.Names = append(params.Names, a.Name)
 		params.Protocols = append(params.Protocols, string(a.Protocol))
 		params.Ports = append(params.Ports, a.Port)
