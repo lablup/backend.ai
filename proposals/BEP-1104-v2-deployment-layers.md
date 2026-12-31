@@ -102,35 +102,37 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 
 ![Permission and migration](BEP-1104/permission.svg)
 
-`model_deployment` and `deployment_group` are entity types with all five bits. An owned deployment is judged as a field with an owner of its model deployment (BEP-1102), and a group's components are judged by their own permission. Every existing deployment becomes a model deployment whose id equals that deployment's id.
+Permission is decided on the entity types `deployment` and `deployment_group`, and a group's components are judged by their own permission. A model deployment is a form of deployment, so the bits of the `deployment` of the same id decide it, and its roles, shares, labels and audit records are kept on `deployment` too. Every existing deployment becomes a model deployment with the same id.
 
 | Target | Decision |
 |---|---|
-| READ, UPDATE on an owned deployment | The same bit on the model deployment |
-| Create, terminate, purge of an owned deployment | CREATE, SOFT_DELETE, HARD_DELETE on the model deployment. A termination or purge requested through the deployment API follows the write rule below |
-| Deployment search (`scopedDeployments`) | Owned deployments are filtered by `model_deployment` READ. The `managedBy` filter tells them apart |
-| Group create | No component exists yet, so CREATE on `deployment_group` in the project scope, and CREATE in the project scope for each component kind in the input (`model_deployment`, `deployment`) |
+| Read and change of a model deployment | READ, UPDATE on that `deployment`. The deployment API and the model deployment API decide the same way |
+| Create, terminate, purge of a model deployment | CREATE (project scope), SOFT_DELETE, HARD_DELETE on `deployment`. A termination or purge requested through the deployment API follows the write rule below |
+| Search (`scopedDeployments`, `scopedModelDeployments`) | READ on `deployment`. The deployment search tells them apart with the `managedBy` filter |
+| Group create | No component exists yet, so CREATE on `deployment_group` and CREATE on `deployment` in the project scope |
 | Group terminate | SOFT_DELETE on the group and SOFT_DELETE on each component |
-| Component add to a group | UPDATE on the group, and CREATE in the project scope for the component's kind |
+| Component add to a group | UPDATE on the group, and CREATE on `deployment` in the project scope |
 | Component removal from a group | The component is terminated, so UPDATE on the group and SOFT_DELETE on the component |
 
 | Migration target | Rule |
 |---|---|
 | Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` values are moved to the model revision by the SQL migration `0111_migrate_model_values.sql` of the upgrade. `0112_model_folder_mounts.sql` adds the model vfolder to the mounts of the deployment revision. `0120_drop_revision_model_columns.sql` drops the old table columns and the preset value table |
 | Reads | The revision reads and filters of the deployment API have no model field. The model values are read through the model deployment API. |
-| Writes | A create and a revision add of the deployment API take no model field, and a revision add is 409 for a deployment a model deployment owns. Revision activation on an owned deployment is also accepted by the deployment API and handled as a model deployment activation. Termination and purge of an owned deployment requested through the deployment API are handled as termination and purge of the model deployment (with SOFT_DELETE, HARD_DELETE on `model_deployment`). `0111` moves every existing model deployment (a deployment with a revision that has a model field) to a model deployment, so the deployment API migrates none. Other changes follow the owned deployment table above |
+| Writes | A create and a revision add of the deployment API take no model field, and a revision add is 409 for a deployment a model deployment owns. Revision activation on an owned deployment is also accepted by the deployment API and handled as a model deployment activation. Termination and purge of an owned deployment requested through the deployment API are handled as termination and purge of the model deployment (with SOFT_DELETE, HARD_DELETE on `deployment`). `0111` moves every existing model deployment (a deployment with a revision that has a model field) to a model deployment, so the deployment API migrates none. Other changes follow the owned deployment table above |
 | Ports, health check, command | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker task that fills the ports reads it through the storage proxy. The same task fills the start command of the model definition, the bootstrap script, the environ (preset values included) and the metrics address with the computation of a new model revision, so the revision runs as it ran on main. The stored startup command is cleared, because main did not run it for a model deployment, and a definition with no command runs the command of the image. `BACKEND_MODEL_PATH` is the `model_path` of the last model of the definition and `max_retries` 0 is 1. The stored mount destination of the model vfolder stays. A model definition this computation rejects gets the ports and the health check only, with no start command. Until then the existing ingress frontends and replicas stay and no new replica of that revision is made (and while it is the target, the replicas of the current revision are not stopped down to less than the replica count), and activating that revision (rollback) is allowed |
-| Permission | Permission rows and role presets of `deployment` are copied to `model_deployment` with the same id. The target of an entity share is moved to `model_deployment`, so there is one record to revoke |
+| Permission | `0114_model_deployments_as_deployments.sql` moves the roles, role presets, shares, labels and audit records of `model_deployment`, made by the earlier migrations, to the `deployment` of the same id and deletes that type. Roles and role presets merge the bits of the two types. The upgrade stops when one recipient has a share of one deployment as both types |
 | API names | v2 types named like main's `ModelDeployment` and `ModelRevision` have the new shape and appear in the `apischema compat` report |
 
-Rejected: model deployments and groups as fields and relations of deployment (one entity type `deployment`). A model deployment could not be shared or given roles on its own.
+Rejected: keep `model_deployment` as a separate permission type. One deployment then has two permission nodes, roles and shares have to be kept the same on both, and the decision can differ by the API of the request.
+
+Rejected: keep a group only as a relation of deployment. A group could not be shared or given roles on its own.
 
 ## Impact
 
-- API: the model fields and `runtimeVariantId` of deployment revisions move to the model revision.
-- API: v2 is unreleased, so this is not breaking. The moved fields are removed from the deployment API.
+- API: the model fields of a revision move to the model revision. v2 is unreleased, so this is not breaking.
 - Runtime variant: metric port and path fields are added.
-- Permission: entity types `model_deployment` and `deployment_group` are added (BEP-1102).
+- Permission: the entity type `deployment_group` is added (BEP-1102).
+- Permission: a role cannot be given on model deployments alone, and a role whose bits are merged may become wider.
 - Glossary: the deployment definition is revised, and model deployment and deployment group are added.
 - WebUI: v2 deployment views use the model deployment API.
 - Operators: deployment tokens stay as access tokens and auto scaling rules stay; app addresses change.
