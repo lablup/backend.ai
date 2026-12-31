@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	ingressgatewayentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
@@ -236,6 +237,7 @@ func entityNodeTypes() map[entity.Type]string {
 		entity.CredentialKind{}.Type():                 credentialTypeName,
 		entity.DeploymentPresetKind{}.Type():           deploymentRevisionPresetTypeName,
 		entity.DeploymentKind{}.Type():                 deploymentTypeName,
+		deploymentgroup.Kind{}.Type():                  deploymentGroupTypeName,
 		entity.DomainKind{}.Type():                     domainTypeName,
 		entity.EntityShareKind{}.Type():                entityShareTypeName,
 		entity.ExecutionEnvironmentKind{}.Type():       executionEnvironmentTypeName,

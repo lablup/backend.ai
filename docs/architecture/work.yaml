@@ -11,9 +11,11 @@ panels:
     uses: [run]
     boxes:
       - id: deployment_group
-        state: planned
+        type: DeploymentGroup
+        state: partial
+        tables: [deployment_groups, deployment_group_components, deployment_group_dependencies]
         label: {en: "Deployment group", ko: "배포 그룹"}
-        note: {en: "Several deployments started in order", ko: "여러 배포를 순서대로 실행"}
+        note: {en: "Several deployments started in order. Read only in the API", ko: "여러 배포를 순서대로 실행. API 는 조회만"}
   - id: model
     group: work
     label: {en: "Model deployment", ko: "모델 배포"}
