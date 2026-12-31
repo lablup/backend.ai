@@ -17,8 +17,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// keepsPreviousAddressAndToken gives the pending frontend what no response may hold: a previous
-// address and an access token.
+// keepsPreviousAddressAndToken gives the pending frontend a previous address and an access token.
+// No response holds them: the previous address was never opened, and no read answers a token.
 func (f ingressFrontendFixture) keepsPreviousAddressAndToken() {
 	f.t.Helper()
 	require.NoError(f.t, dbtest.InTx(f.t, f.pool, func(tx pgx.Tx) error {

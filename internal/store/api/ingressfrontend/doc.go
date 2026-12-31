@@ -30,8 +30,7 @@
 // The four writes answer a caller that may not read the ingress the same InvalidInput as for a
 // missing row, and one that only reads it Forbidden.
 //
-// A frontend is a field of the session or the deployment of its backend, and every read asks the
-// READ of its ingress:
+// A frontend is a field of its ingress, and every read asks the READ of the ingress:
 //
 //   - GetFrontend reads the ingress of the row first. A row that does not exist and a refused
 //     ingress are the same InvalidInput, except for a superadmin.
