@@ -48,6 +48,21 @@ if TYPE_CHECKING:
 
 
 @strawberry.scalar
+class BigInt(int):
+    """
+    Added in 26.4.24. Integer that may exceed the 32-bit range of Int.
+    """
+
+    @staticmethod
+    def serialize(value: int) -> int:
+        return int(value)
+
+    @staticmethod
+    def parse_value(value: int) -> int:
+        return int(value)
+
+
+@strawberry.scalar
 class ByteSize(str):
     """
     Custom scalar type for representing byte sizes in GraphQL.
