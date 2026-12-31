@@ -173,8 +173,7 @@ func TestAGroupTheProjectMayNotUse(t *testing.T) {
 		t.Fatalf("frontends = %q", got)
 	}
 	in := e.world().GroupOf(t, "group", e.world().PlainComponent(t, "web", []int32{8000}))
-	open := true
-	in.Components[0].Create.OpenToPublic = &open
+	in.Components[0].Create.Frontends = []deployment.FrontendInput{e.world().Frontend(t, "public", 8000)}
 	_, err = e.store.CreateDeploymentGroup(e.admin, in, nil)
 	wantKind(t, err, errcode.InvalidInput)
 }

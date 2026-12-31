@@ -41,15 +41,28 @@ func FrontendPath(index int) string {
 	return fmt.Sprintf("ingress_frontends[%d]", index)
 }
 
+// ComponentPath is the field path prefix of the component at index of the components of a
+// create of a deployment group.
+func ComponentPath(index int) string {
+	return fmt.Sprintf("components[%d].", index)
+}
+
+// targetPortRange is the refusal of a target port out of range, empty for a port in range.
+func targetPortRange(port int) string {
+	if port >= 1 && port <= maxPortNumber {
+		return ""
+	}
+	return fmt.Sprintf("targetPort is 1 to %d", maxPortNumber)
+}
+
 // validateFrontends checks the number of the frontends and their target ports.
 func validateFrontends(frontends []FrontendInput) error {
 	if len(frontends) > MaxFrontends {
 		return invalid(errcode.Create, fmt.Sprintf("ingressFrontends takes at most %d frontends", MaxFrontends))
 	}
 	for i, f := range frontends {
-		if f.TargetPort < 1 || f.TargetPort > maxPortNumber {
+		if msg := targetPortRange(f.TargetPort); msg != "" {
 			path := FrontendPath(i) + ".target_port"
-			msg := fmt.Sprintf("targetPort is 1 to %d", maxPortNumber)
 			return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg).
 				Wrap(entityext.FieldErrors{{Path: path, Rule: "range", Msg: msg}})
 		}

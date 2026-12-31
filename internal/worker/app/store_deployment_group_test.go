@@ -1269,31 +1269,77 @@ func TestWaitingComponentFollowsTheMergeOfItsDeviceModel(t *testing.T) {
 		target.UUID().String(), "device model of the revision")
 }
 
-// The deployment of a component has the ingress frontend of its public setting, and a component
-// whose project may no longer use the group is refused.
-func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
+// frontendsOf are the frontends of the deployments of the components of a group, as
+// "purpose:port" in the order of the port.
+func (e *storeDeploymentEnv) frontendsOf(t *testing.T, group deploymentgroup.DeploymentGroupID) string {
+	t.Helper()
+	var out string
+	err := e.Pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(g.purpose || ':' || coalesce(b.port::text, 'first'), ' ' ORDER BY b.port, g.purpose), '')
+		FROM ingress_backends b
+		JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
+		WHERE b.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`, group.UUID()).Scan(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The deployment of a component has the ingress frontends of its list, one in the default
+// authenticated group with none specified and none with an empty one, made once by two passes.
+// A component whose project may no longer use a group, or whose stored port its revision does
+// not have, is refused with nothing written.
+func TestDeploymentGroupComponentHasTheIngressFrontends(t *testing.T) {
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
-	component := e.PlainComponent(t, "web", []int32{8000})
-	open := true
-	component.Create.OpenToPublic = &open
-	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
-	w.pass(t)
-	const frontends = `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
-		WHERE g.purpose = 'public' AND b.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`
-	if n := e.count(t, frontends, id.UUID()); n != 1 {
-		t.Fatalf("frontends of the default public group = %d", n)
+	public := e.Frontend(t, "public", 8001)
+	of := func(list []deployment.FrontendInput) deployment.DeploymentGroupComponentInput {
+		c := e.PlainComponent(t, "web", []int32{8000, 8001})
+		c.Create.Frontends = list
+		return c
 	}
+	listed := e.createGroup(t, e.GroupOf(t, "listed", of([]deployment.FrontendInput{public, e.Frontend(t, "authenticated", 8000)})), nil).ID
+	unspecified := e.createGroup(t, e.GroupOf(t, "unspecified", of(nil)), nil).ID
+	none := e.createGroup(t, e.GroupOf(t, "none", of([]deployment.FrontendInput{})), nil).ID
+	w.pass(t)
+	w.pass(t)
+	w.check(t, e.frontendsOf(t, listed), "authenticated:8000 public:8001", "listed")
+	w.check(t, e.frontendsOf(t, unspecified), "authenticated:first", "unspecified")
+	w.check(t, e.frontendsOf(t, none), "", "empty list")
+	w.check(t, w.components(t, none), "web:created+", "empty list")
 
-	later := e.createGroup(t, e.GroupOf(t, "later", component), nil).ID
+	absent := e.createGroup(t, e.GroupOf(t, "absent", of([]deployment.FrontendInput{public})), nil).ID
+	e.exec(t, `UPDATE deployment_group_components SET spec = jsonb_set(spec, '{Deployment,Frontends,0,TargetPort}', '9000')
+		WHERE deployment_group_id = $1`, absent.UUID())
+	later := e.createGroup(t, e.GroupOf(t, "later", of([]deployment.FrontendInput{e.Frontend(t, "authenticated", 8000), public})), nil).ID
 	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations r USING ingress_gateway_groups g
 		WHERE g.id = r.ingress_gateway_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
 	w.pass(t)
-	n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2`,
-		later.UUID(), deployment.CodeComponentRejected)
-	if n != 1 || e.count(t, frontends, later.UUID()) != 0 {
-		t.Fatalf("rejections = %d", n)
+	for name, id := range map[string]deploymentgroup.DeploymentGroupID{"absent port": absent, "group not allowed": later} {
+		n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2`,
+			id.UUID(), deployment.CodeComponentRejected)
+		if n != 1 {
+			t.Errorf("%s: rejections = %d", name, n)
+		}
+		w.check(t, w.components(t, id), "web:waiting", name)
+		w.check(t, e.frontendsOf(t, id), "", name)
+	}
+}
+
+// A dependency with a list is addressed as one with a single frontend: by the first port of the
+// revision that has a frontend, so the token is of the ingress of that port.
+func TestDeploymentGroupAddressesADependencyByItsFirstListedPort(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	db := e.PlainComponent(t, "db", []int32{8000, 8001})
+	db.Create.Frontends = []deployment.FrontendInput{e.Frontend(t, "public", 8001), e.Frontend(t, "authenticated", 8000)}
+	id := e.createGroup(t, e.GroupOf(t, "svc", db, e.PlainComponent(t, "web", []int32{8000}, "db")), nil).ID
+	w.pass(t)
+	w.serve(t, id, "db", "http://db.example.com")
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ web:created+", "components")
+	if n := e.count(t, `SELECT b.port FROM ingress_access_tokens k JOIN ingress_backends b ON b.ingress_id = k.ingress_id`); n != 8000 {
+		t.Fatalf("port of the ingress of the token = %d, want 8000", n)
 	}
 }
 
@@ -1302,8 +1348,7 @@ func TestDeploymentGroupTerminationReleasesTheFrontend(t *testing.T) {
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	component := e.PlainComponent(t, "web", []int32{8000})
-	open := true
-	component.Create.OpenToPublic = &open
+	component.Create.Frontends = []deployment.FrontendInput{e.Frontend(t, "public", 8000)}
 	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
 	w.pass(t)
 	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {

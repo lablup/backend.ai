@@ -97,3 +97,10 @@ SELECT id
 FROM ingress_frontends
 WHERE ingress_id = ANY(@ids::uuid[])
 ORDER BY created_at DESC, id DESC;
+
+-- name: GetIngressGatewayPlace :one
+-- The group and the execution environment of an ingress gateway, of a kind the worker writes the
+-- addresses on.
+SELECT ingress_gateway_group_id, execution_environment_id
+FROM ingress_gateways
+WHERE id = @id AND kind = 'kubernetes';

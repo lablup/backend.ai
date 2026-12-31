@@ -10,6 +10,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -177,11 +179,11 @@ func (in CreateDeploymentGroupInput) Validate() error {
 		return invalidGroup(op, fmt.Sprintf("a group has 1 to %d components", MaxDeploymentGroupComponents))
 	}
 	edges := make(map[string][]string, len(in.Components))
-	for _, c := range in.Components {
+	for i, c := range in.Components {
 		if _, ok := edges[c.Name]; ok {
 			return invalidGroup(op, fmt.Sprintf("the component name %q is used more than once", c.Name))
 		}
-		if err := c.validate(op, in.ProjectID); err != nil {
+		if err := c.validate(op, in.ProjectID, ComponentPath(i)); err != nil {
 			return err
 		}
 		edges[c.Name] = c.DependsOn
@@ -198,10 +200,11 @@ func (in CreateDeploymentGroupInput) Validate() error {
 
 // Validate checks the component of an add. Its dependencies are checked against the group.
 func (in AddDeploymentGroupComponentInput) Validate() error {
-	return in.Component.validate(errcode.Update, in.Component.Create.ProjectID)
+	return in.Component.validate(errcode.Update, in.Component.Create.ProjectID, "")
 }
 
-func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project entity.ProjectID) error {
+// validate checks the component; path is the field path prefix of the refusals of its addresses.
+func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project entity.ProjectID, path string) error {
 	if !validComponentName(c.Name) {
 		return invalidGroup(op, fmt.Sprintf("a component name is 1 to %d lower case letters, digits and '-'", MaxDeploymentGroupComponentLength))
 	}
@@ -218,9 +221,8 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	if c.Create.ProjectID != project {
 		return invalidGroup(op, fmt.Sprintf("the project of the component %q is not the one of the group", c.Name))
 	}
-	// A component is stored with its public setting and route port and takes no list yet.
-	if c.Create.Frontends != nil {
-		return invalidGroup(op, fmt.Sprintf("the component %q takes no ingressFrontends", c.Name))
+	if err := c.validateFrontends(op, path); err != nil {
+		return err
 	}
 	var err error
 	switch c.Kind {
@@ -239,6 +241,49 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 		return err
 	}
 	return CheckComponentEnviron(op, c.Create.Revision.Environ)
+}
+
+// validateFrontends checks that the component says its addresses with ingressFrontends alone,
+// each a port of the deployment and an ingress gateway group named once. A refusal names the
+// field under path.
+func (c DeploymentGroupComponentInput) validateFrontends(op errcode.Operation, path string) error {
+	refuse := func(field, rule, msg string) error {
+		return errcode.NewEntity(deploymentgroup.Kind{}.Type(), op, errcode.InvalidInput).WithMsg(msg).
+			Wrap(entityext.FieldErrors{{Path: path + field, Rule: rule, Msg: msg}})
+	}
+	const taken = "the component %q takes ingressFrontends, not %s"
+	switch {
+	case c.Create.OpenToPublic != nil:
+		return refuse("open_to_public", "unknown", fmt.Sprintf(taken, c.Name, "openToPublic"))
+	case c.Create.RoutePort != nil:
+		return refuse("route_port", "unknown", fmt.Sprintf(taken, c.Name, "routePort"))
+	}
+	type target struct {
+		port  int
+		group ingressgatewaygroupentity.IngressGatewayGroupID
+	}
+	seen := make(map[target]bool, len(c.Create.Frontends))
+	for i, f := range c.Create.Frontends {
+		item := FrontendPath(i)
+		const noAddress = "an ingress frontend of the component %q takes no %s"
+		switch {
+		case f.Subdomain != nil:
+			return refuse(item+".subdomain", "unknown", fmt.Sprintf(noAddress, c.Name, "name"))
+		case f.Port != nil:
+			return refuse(item+".port", "unknown", fmt.Sprintf(noAddress, c.Name, "port of the address"))
+		case f.Enforcement != "":
+			return refuse(item+".enforcement", "unknown", fmt.Sprintf(noAddress, c.Name, "enforcement"))
+		}
+		if msg := targetPortRange(f.TargetPort); msg != "" {
+			return refuse(item+".target_port", "range", fmt.Sprintf("component %q: %s", c.Name, msg))
+		}
+		t := target{port: f.TargetPort, group: f.GroupID}
+		if seen[t] {
+			return refuse(item, "invalid", fmt.Sprintf("the component %q names a port and an ingress gateway group more than once", c.Name))
+		}
+		seen[t] = true
+	}
+	return nil
 }
 
 // validComponentName reports the names the database takes. They hold no '_', so no two

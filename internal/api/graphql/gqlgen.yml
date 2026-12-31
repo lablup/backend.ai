@@ -101,6 +101,8 @@ models:
         resolver: true
       executionEnvironment:
         resolver: true
+      ingresses:
+        resolver: true
   Artifact:
     fields:
       registry:
@@ -200,6 +202,8 @@ models:
       ingressFrontends:
         resolver: true
       ingressGateways:
+        resolver: true
+      ingresses:
         resolver: true
       domains:
         resolver: true
