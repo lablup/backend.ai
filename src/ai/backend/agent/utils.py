@@ -59,7 +59,7 @@ NotHostPID: Final = HostPID(PID(-1))
 
 SECRET_MASK: Final = "***"
 
-# Raise the tag whenever the image changes, so that agents load the new one.
+# Raise the tag here and in build-krunner-extractor.sh whenever the image changes.
 KRUNNER_EXTRACTOR_IMAGE: Final = "backendai-krunner-extractor:v2"
 
 
