@@ -7,8 +7,8 @@
 #
 # Subcommands:
 #   up           bring everything up and print the API address and the token of the user
-#   down         stop the processes, remove the container and its volume, the kernel image,
-#                the Storage Proxy and the cluster, and delete the state directory
+#   down         stop the processes, remove the container and its volume, the kernel image, the
+#                entrypoint image, the Storage Proxy and the cluster, and delete the state directory
 #   status       print what runs
 #   env          print the API address and the user token as shell variables
 #   token        issue another token to the user and print it
@@ -23,8 +23,9 @@
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
 #   1. k8s-local.sh up and proxy-up, and the service account token of the cluster
-#   2. the kernel image (busybox: `httpd` on the ports 8000 and 8001, then `sleep infinity`) loaded
-#      into the cluster
+#   2. the kernel image (busybox; its command runs `httpd` on the ports 8000 and 8001, then
+#      `sleep infinity`) and the entrypoint image (build-entrypoint-image.sh) loaded into the
+#      cluster. A kernel Pod runs the kernel entrypoint of the latter (BEP-1090)
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
@@ -40,6 +41,11 @@
 # graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
 # API calls of that user, not the permission paths of plain users.
 #
+# The kernel entrypoint checks the group of each vfolder. A file share between the host and the
+# nodes that does not keep the group (macOS: OrbStack shows each file as owned by the process that
+# reads it) makes every check fail, so the execution environment gets no data gid there, and the
+# entrypoint checks the mode of a vfolder alone.
+#
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, openssl, psql and uuidgen. Two stacks
 # at once need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
 # BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT and BAI_LOCAL_GATEWAY_PORT. Run from any
@@ -54,12 +60,9 @@
 #                            the Gateway (default 18443)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
-#                            cluster; the image runs `httpd` and `sleep infinity`, so the base
-#                            needs `sh`, `hostname` and busybox `httpd` (default busybox:1.37)
-#   BAI_LOCAL_ENTRYPOINT     1 builds the entrypoint image (build-entrypoint-image.sh), loads it into
-#                            the cluster and sets it as the `entrypoint_image` of the execution
-#                            environment, so a kernel Pod runs the kernel entrypoint and not the
-#                            command of its image (default 0)
+#                            cluster; the command of the image runs `httpd` and `sleep infinity`,
+#                            so the base needs `sh`, `hostname` and busybox `httpd`
+#                            (default busybox:1.37)
 set -euo pipefail
 
 # The binaries read BACKEND_AI_* variables of the shell: drop them, so nothing of a shell that
@@ -81,7 +84,6 @@ manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
 db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
-entrypoint=${BAI_LOCAL_ENTRYPOINT:-0}
 
 db_name=bai-local-db-$cluster
 kernel_image=bai-local-kernel-$cluster:1
@@ -91,6 +93,8 @@ namespace=bai-kernel
 # them; it is not the default GPU driver of the runtime.
 gpu_driver=gpu.example.com
 mount_path=/home/work/data
+# Where the kernel Pod mounts the entrypoint image (the default EntrypointDir of the runtime).
+entrypoint_dir=/opt/backend.ai/entrypoint
 # The ports the kernel image serves "<host name> <port>" on, for the addresses of a session.
 app_ports=(8000 8001)
 # The host name of the Pod of the main kernel of a session.
@@ -138,7 +142,6 @@ validate() {
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $gateway_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_PORT must be a number: $gateway_port"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
-	[[ $entrypoint == [01] ]] || die "BAI_LOCAL_ENTRYPOINT must be 0 or 1: $entrypoint"
 }
 
 # pid_running returns 0 when the pid file names a live process of the binary of this stack, so a
@@ -247,17 +250,17 @@ build_binaries() {
 	go -C "$repo_root" build -o "$bin_dir/worker" ./cmd/worker
 }
 
-# build_kernel_image builds the kernel image and loads it into the cluster. The image stands for
-# the kernel entrypoint (BEP-1090): it runs BACKENDAI_STARTUP_COMMAND when the Pod has one (a
-# batch session) and keeps running otherwise. It also serves "<host name> <port>" on each of the
-# app_ports, as a server of a user on a preopen port does.
+# build_kernel_image builds the kernel image and loads it into the cluster. Its command serves
+# "<host name> <port>" on each of the app_ports, as a server of a user on a preopen port does, and
+# keeps running. The kernel entrypoint runs it for a replica without a startup command and for a
+# session that chooses it.
 build_kernel_image() {
 	docker build -q -t "$kernel_image" --build-arg "BASE=$kernel_base" --build-arg "APP_PORTS=${app_ports[*]}" - >/dev/null <<'EOF'
 ARG BASE
 FROM ${BASE}
 ARG APP_PORTS
 ENV APP_PORTS=${APP_PORTS}
-CMD ["sh", "-c", "mkdir -p /tmp/www; for port in $APP_PORTS; do mkdir -p /tmp/www/$port; echo \"$(hostname) $port\" >/tmp/www/$port/index.html; httpd -p $port -h /tmp/www/$port; done; if [ -n \"$BACKENDAI_STARTUP_COMMAND\" ]; then exec sh -c \"$BACKENDAI_STARTUP_COMMAND\"; fi; exec sleep infinity"]
+CMD ["sh", "-c", "mkdir -p /tmp/www; for port in $APP_PORTS; do mkdir -p /tmp/www/$port; echo \"$(hostname) $port\" >/tmp/www/$port/index.html; httpd -p $port -h /tmp/www/$port; done; exec sleep infinity"]
 EOF
 	kind load docker-image "$kernel_image" --name "$cluster" >/dev/null
 }
@@ -322,9 +325,24 @@ id_of() {
 	jq -er .id
 }
 
+# shared_data_gid prints the data gid of the execution environment: the group of the vfolders, or
+# null when the node does not see the group the host gave the volume root.
+shared_data_gid() {
+	local host node
+	# shellcheck disable=SC2012
+	host=$(ls -ldn "$BAI_STORAGE_VOLUME_DIR" | awk '{print $4}')
+	node=$(docker exec "$cluster-control-plane" stat -c %g "/var/bai/volumes/$BAI_STORAGE_VOLUME_ID")
+	if [ "$host" = "$node" ]; then
+		echo "$BAI_STORAGE_DATA_GID"
+	else
+		echo "the nodes do not see the group of the shared volume ($node, the host has $host): no data gid" >&2
+		echo null
+	fi
+}
+
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_cmd
+	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_cmd data_gid
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
@@ -333,10 +351,10 @@ configure() {
 	cred=$(call_api "$token" POST /credentials 201 "$(jq -n --arg t "$BAI_K8S_TOKEN" '{name: "k8s", type: "token", secret: {token: $t}}')" | id_of)
 	k8s_api=$BAI_K8S_API_SERVER
 	k8s_ca=$(printf '%s' "$BAI_K8S_CA_CERT_BASE64" | base64 -d)
+	data_gid=$(shared_data_gid)
 	environment=$(call_api "$token" POST /execution-environments 201 "$(jq -n --arg a "$k8s_api" --arg ca "$k8s_ca" --arg c "$cred" \
-		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" --arg i "$([ "$entrypoint" = 0 ] || echo "$entrypoint_image")" \
-		'{name: "local", kind: "kubernetes", api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}
-		 + (if $i == "" then {} else {entrypoint_image: $i} end)')" | id_of)
+		--arg n "$namespace" --argjson gid "$data_gid" --arg d "$gpu_driver" --arg i "$entrypoint_image" \
+		'{name: "local", kind: "kubernetes", api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, data_gid: $gid, gpu_driver: $d, gpu_device_class: $d, entrypoint_image: $i}')" | id_of)
 	# Each resource group selects the nodes of one value of the default node label key: the two nodes
 	# of the cluster of k8s-local.sh.
 	group=$(call_api "$token" POST /resource-groups 201 "$(jq -n --arg e "$environment" \
@@ -370,8 +388,8 @@ configure() {
 	# node in the permission graph, so a plain user still gets image_create_forbidden.
 	registry=$(call_api "$token" POST /container-registries 201 '{"registry_name":"bai-local","url":"http://localhost","type":"local"}' | id_of)
 	namespace_id=$(call_api "$token" POST /container-registry-namespaces 201 "$(jq -n --arg r "$registry" '{registry_id: $r, namespace: "", is_global: true}')" | id_of)
-	# The command of the image is saved, so that a kernel of the entrypoint image runs it when the
-	# create asks for it (runs_image_command).
+	# The ENTRYPOINT (none) and the CMD of the image are saved, so that a kernel runs the command
+	# when the create asks for it (runs_image_command).
 	image_cmd=$(docker image inspect --format '{{json .Config.Cmd}}' "$kernel_image")
 	sql -v image_cmd="$image_cmd" <<EOF
 INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
@@ -452,9 +470,7 @@ up() {
 	# it valid for the days the stack runs.
 	(umask 077 && BAI_K8S_TOKEN_TTL=${BAI_K8S_TOKEN_TTL:-720h} "$k8s_local" env >"$stack_dir/k8s.env")
 	build_kernel_image
-	if [ "$entrypoint" = 1 ]; then
-		build_entrypoint_image
-	fi
+	build_entrypoint_image
 	start_db
 	build_binaries
 	"$bin_dir/manager" migrate up | tail -n 1
@@ -699,6 +715,32 @@ poll_quiet() {
 	return 1
 }
 
+# smoke_entrypoint_read_only checks that no process in the kernel of the pod can change the kernel
+# entrypoint, neither one of the user nor one of root (sudo): a write, a removal, a rename and a
+# new file fail, and the files are the same after.
+smoke_entrypoint_read_only() {
+	local pod=$1 user attempt want out before after
+	before=$(kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- sha256sum "$entrypoint_dir/entrypoint" "$entrypoint_dir/ttyd") ||
+		smoke_fail "read the kernel entrypoint"
+	for user in work root; do
+		# The mode of the files may refuse the user before the read-only mount does. The write is to
+		# ttyd: the running entrypoint refuses one with "Text file busy" on any mount.
+		want="Read-only file system"
+		[ "$user" = root ] || want="$want|Permission denied"
+		for attempt in "echo x >>$entrypoint_dir/ttyd" "rm -f $entrypoint_dir/entrypoint" \
+			"mv $entrypoint_dir/ttyd $entrypoint_dir/moved" "touch $entrypoint_dir/new"; do
+			! out=$(kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- su "$user" -c "$attempt" 2>&1) ||
+				smoke_fail "$user changed the kernel entrypoint: $attempt"
+			grep -qE "$want" <<<"$out" || smoke_fail "'$attempt' of $user failed for another reason: $out"
+			echo "  $user: $attempt: ${out%%$'\n'*}"
+		done
+	done
+	after=$(kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- sha256sum "$entrypoint_dir/entrypoint" "$entrypoint_dir/ttyd") ||
+		smoke_fail "read the kernel entrypoint"
+	[ "$after" = "$before" ] || smoke_fail "the kernel entrypoint changed"
+	echo "the kernel entrypoint cannot be changed in the kernel"
+}
+
 # smoke_setup reads what `up` left and sets the cleanup of a run.
 smoke_setup() {
 	token=$(user_token)
@@ -749,6 +791,7 @@ smoke() {
 	poll_until "the file on the storage" 20 test -f "$file"
 	[ "$(cat "$file")" = hello ] || smoke_fail "$file does not hold hello"
 	echo "file written in the kernel is on the storage: $file"
+	smoke_entrypoint_read_only "$pod"
 	smoke_files "$vfolder" "$dir"
 
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
