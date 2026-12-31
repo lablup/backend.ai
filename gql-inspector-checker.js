@@ -9,7 +9,12 @@ const ACCEPTED_REMOVALS = {
 };
 
 // Type changes decided deliberately, keyed and dropped the same way as ACCEPTED_REMOVALS.
+const BYTE_SIZE_OVER_INT =
+  "Int is 32-bit, so a size over 2 GiB failed the whole field. BigInt is sent as the same JSON number and a query that selects the field stays valid.";
+
 const ACCEPTED_TYPE_CHANGES = {
+  "ImageV2MetadataInfo.sizeBytes": BYTE_SIZE_OVER_INT,
+  "VFolderFileEntryV2.size": BYTE_SIZE_OVER_INT,
   "ModelRevision.imageId":
     "The image row can be deleted while its revisions remain, so imageId is null for those revisions. image and imageV2 return null in that case.",
 };
