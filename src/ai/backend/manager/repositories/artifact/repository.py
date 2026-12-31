@@ -1,6 +1,12 @@
 import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import override
+
+import sqlalchemy as sa
 
 from ai.backend.common.data.artifact.types import VerificationStepResult
+from ai.backend.common.data.permission.types import RBACElementType
 from ai.backend.common.data.storage.registries.types import ModelData
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.common.exception import BackendAIError
@@ -19,10 +25,16 @@ from ai.backend.manager.data.artifact.types import (
     ArtifactWithRevisionsListResult,
 )
 from ai.backend.manager.data.association.types import AssociationArtifactsStoragesData
+from ai.backend.manager.data.permission.types import RBACElementRef
 from ai.backend.manager.models.artifact import ArtifactRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.repositories.artifact.creators import ArtifactCreatorSpec
 from ai.backend.manager.repositories.artifact.db_source.db_source import ArtifactDBSource
 from ai.backend.manager.repositories.base import BatchQuerier
+from ai.backend.manager.repositories.base.rbac.entity_creator import (
+    RBACEntityCreator,
+    execute_rbac_entity_creator,
+)
 from ai.backend.manager.repositories.base.updater import Updater
 
 artifact_repository_resilience = Resilience(
@@ -40,12 +52,26 @@ artifact_repository_resilience = Resilience(
 )
 
 
+@dataclass
+class _ArtifactCreatorSpecWithRemoteId(ArtifactCreatorSpec):
+    id: uuid.UUID | None = None
+
+    @override
+    def build_row(self) -> ArtifactRow:
+        row = super().build_row()
+        if self.id is not None:
+            row.id = self.id
+        return row
+
+
 class ArtifactRepository:
     """Repository layer that delegates to data source."""
 
+    _db: ExtendedAsyncSAEngine
     _db_source: ArtifactDBSource
 
     def __init__(self, db: ExtendedAsyncSAEngine) -> None:
+        self._db = db
         self._db_source = ArtifactDBSource(db)
 
     @artifact_repository_resilience.apply()
@@ -79,7 +105,65 @@ class ArtifactRepository:
         self,
         artifacts: list[ArtifactData],
     ) -> list[ArtifactData]:
-        return await self._db_source.upsert_artifacts(artifacts)
+        async with self._db.begin_session() as db_sess:
+            result_artifacts: list[ArtifactData] = []
+
+            for artifact_data in artifacts:
+                # Check if artifact exists
+                artifact_query_result = await db_sess.execute(
+                    sa.select(ArtifactRow).where(
+                        sa.and_(
+                            ArtifactRow.name == artifact_data.name,
+                            ArtifactRow.registry_id == artifact_data.registry_id,
+                        )
+                    )
+                )
+                existing_artifact = artifact_query_result.scalar_one_or_none()
+
+                if existing_artifact is None:
+                    # Create new artifact with RBAC scope association
+                    rbac_creator = RBACEntityCreator(
+                        spec=_ArtifactCreatorSpecWithRemoteId(
+                            id=artifact_data.id,
+                            name=artifact_data.name,
+                            type=artifact_data.type,
+                            description=artifact_data.description,
+                            registry_id=artifact_data.registry_id,
+                            registry_type=artifact_data.registry_type,
+                            source_registry_id=artifact_data.source_registry_id,
+                            source_registry_type=artifact_data.source_registry_type,
+                            readonly=True,
+                            extra=artifact_data.extra,
+                        ),
+                        element_type=RBACElementType.ARTIFACT,
+                        scope_ref=RBACElementRef(
+                            RBACElementType.ARTIFACT_REGISTRY,
+                            str(artifact_data.registry_id),
+                        ),
+                    )
+                    creator_result = await execute_rbac_entity_creator(db_sess, rbac_creator)
+                    new_artifact = creator_result.row
+                    await db_sess.refresh(
+                        new_artifact, attribute_names=["scanned_at", "updated_at"]
+                    )
+                    result_artifacts.append(new_artifact.to_dataclass())
+                else:
+                    # Update existing artifact
+                    has_changes = (existing_artifact.description != artifact_data.description) or (
+                        existing_artifact.extra != artifact_data.extra
+                    )
+                    if has_changes:
+                        existing_artifact.extra = artifact_data.extra
+                        existing_artifact.description = artifact_data.description
+                        existing_artifact.updated_at = datetime.now(UTC)
+
+                    await db_sess.flush()
+                    await db_sess.refresh(
+                        existing_artifact, attribute_names=["scanned_at", "updated_at"]
+                    )
+                    result_artifacts.append(existing_artifact.to_dataclass())
+
+            return result_artifacts
 
     @artifact_repository_resilience.apply()
     async def upsert_artifact_revisions(

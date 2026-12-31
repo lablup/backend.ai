@@ -15,6 +15,7 @@ import pytest
 from ai.backend.common.data.artifact.types import ArtifactRegistryType
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
+    ArtifactData,
     ArtifactType,
 )
 from ai.backend.manager.errors.artifact import (
@@ -34,7 +35,11 @@ from ai.backend.manager.models.group import GroupRow
 from ai.backend.manager.models.image import ImageRow
 from ai.backend.manager.models.kernel import KernelRow
 from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
+from ai.backend.manager.models.rbac_models import (
+    AssociationScopesEntitiesRow,
+    RoleRow,
+    UserRoleRow,
+)
 from ai.backend.manager.models.replica_group import ReplicaGroupRow
 from ai.backend.manager.models.resource_policy import (
     KeyPairResourcePolicyRow,
@@ -99,6 +104,7 @@ class TestArtifactRepository:
                 ReplicaGroupRow,
                 RoutingRow,
                 ResourcePresetRow,
+                AssociationScopesEntitiesRow,
                 # Test-specific rows
                 ArtifactRow,
                 ArtifactRevisionRow,
@@ -301,6 +307,38 @@ class TestArtifactRepository:
         """Test retrieving non-existent artifact raises error"""
         with pytest.raises(ArtifactNotFoundError):
             await artifact_repository.get_artifact_by_id(uuid.uuid4())
+
+    # =========================================================================
+    # Tests - Upsert
+    # =========================================================================
+
+    async def test_scanned_artifact_keeps_its_remote_id(
+        self,
+        artifact_repository: ArtifactRepository,
+        test_registry_id: uuid.UUID,
+    ) -> None:
+        """The revisions scanned with it name the artifact by the id it has in the remote
+        registry"""
+        now = datetime.now(UTC)
+        scanned = ArtifactData(
+            id=uuid.uuid4(),
+            name="microsoft/DialoGPT-medium",
+            type=ArtifactType.MODEL,
+            description=None,
+            registry_id=test_registry_id,
+            source_registry_id=test_registry_id,
+            registry_type=ArtifactRegistryType.RESERVOIR,
+            source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+            availability=ArtifactAvailability.ALIVE,
+            scanned_at=now,
+            updated_at=now,
+            readonly=True,
+            extra=None,
+        )
+
+        (registered,) = await artifact_repository.upsert_artifacts([scanned])
+
+        assert registered.id == scanned.id
 
     # =========================================================================
     # Tests - Update
