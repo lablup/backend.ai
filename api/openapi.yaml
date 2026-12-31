@@ -15668,7 +15668,7 @@ components:
           description: The port of a deployment. An ingress of a session, and one of the first port, has none.
       type: object
     IngressFrontend:
-      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.'
+      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.'
       properties:
         app_name:
           description: The app of a session. null for a deployment.
@@ -15697,6 +15697,11 @@ components:
           description: UUID of the ingress frontend.
           format: uuid
           type: string
+        ingress_gateway:
+          allOf:
+            - $ref: '#/components/schemas/IngressFrontendIngressGateway'
+          description: The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+          nullable: true
         ingress_gateway_group_id:
           description: UUID of the ingress gateway group.
           format: uuid
@@ -15717,6 +15722,11 @@ components:
         port:
           description: Port of the address.
           type: integer
+        previous_address:
+          allOf:
+            - $ref: '#/components/schemas/IngressFrontendPreviousAddress'
+          description: The previous address that is still open. null when none is.
+          nullable: true
         state:
           $ref: '#/components/schemas/IngressFrontendState'
           description: How far the address is written.
@@ -15773,6 +15783,25 @@ components:
         subdomain:
           $ref: '#/components/schemas/StringFilter'
       type: object
+    IngressFrontendIngressGateway:
+      description: 'The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.'
+      properties:
+        execution_environment_id:
+          description: UUID of the execution environment, the cluster of the ingress gateway.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the ingress gateway.
+          format: uuid
+          type: string
+        kind:
+          description: Name of the entity extension that runs the ingress gateway.
+          type: string
+      required:
+        - execution_environment_id
+        - id
+        - kind
+      type: object
     IngressFrontendOrderBy:
       description: Order of the ingress frontend search. Set exactly one property. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -15801,6 +15830,32 @@ components:
       required:
         - items
         - total_count
+      type: object
+    IngressFrontendPreviousAddress:
+      description: The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        ingress_gateway_group_name:
+          description: Name of the ingress gateway group.
+          type: string
+        ingress_gateway_group_purpose:
+          $ref: '#/components/schemas/IngressGatewayGroupPurpose'
+          description: How the requests of the apps of the ingress gateway group are admitted.
+        port:
+          description: Port of the address.
+          type: integer
+        subdomain:
+          description: Name of the address under the domain of the ingress gateway group.
+          type: string
+      required:
+        - ingress_gateway_group_id
+        - ingress_gateway_group_name
+        - ingress_gateway_group_purpose
+        - port
+        - subdomain
       type: object
     IngressFrontendState:
       description: 'How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.'
@@ -48627,7 +48682,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the deployment, or it does not exist.
-      summary: Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
+      summary: Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/deployments/{deployment_id}/ingresses:
@@ -52849,14 +52904,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its session or deployment. The answer does not tell the two apart.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No ingress frontend of this id. Only a superadmin gets this answer.
-      summary: Get an ingress frontend. The caller needs the read permission of its session or deployment.
+      summary: Get an ingress frontend. The caller needs the read permission on its ingress.
       tags:
         - ingress-frontends
     patch:
@@ -53187,7 +53242,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the ingress gateway group, or it does not exist.
-      summary: Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      summary: Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search:
@@ -58806,7 +58861,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the project, or it does not exist.
-      summary: Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      summary: Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/projects/{project_id}/ingresses/search:
@@ -66539,7 +66594,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the session, or it does not exist.
-      summary: Search the ingress frontends of a session. The caller needs the read permission of the session.
+      summary: Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/sessions/{session_id}/ingresses/search:

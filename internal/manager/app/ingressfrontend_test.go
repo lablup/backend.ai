@@ -88,10 +88,11 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 		SELECT id FROM f`, backend, r.group, r.subdomain, r.listen, r.state, r.reason).String()
 }
 
-const ingressFrontendFields = `fieldId ingressId entityType entityId appName targetPort ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose ingressGatewayGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
+const ingressFrontendFields = `fieldId ingressId entityType entityId appName targetPort ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose ingressGatewayGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt ingressGateway { entityId kind executionEnvironmentId } previousAddress { ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose subdomain port }`
 
 // ingressFrontendFixture is a started server with the frontends of two deployments and a session.
-// The user reads the project and its targets, not those of the other one. The project may use web.
+// The user reads the project and its targets, not those of the other one, and no ingress until
+// readsIngresses. The project may use web.
 type ingressFrontendFixture struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
@@ -171,8 +172,21 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	}
 }
 
+// readsIngresses puts the ingresses of the frontends in the projects of their targets and gives
+// the user the READ of the ingresses of the project.
+func (f ingressFrontendFixture) readsIngresses() {
+	f.t.Helper()
+	rows := ingressFrontendRows{t: f.t, pool: f.pool}
+	other := entity.NewID[entity.ProjectKind](rows.scan(`SELECT project_id FROM deployments WHERE id = $1`, f.theirs.UUID))
+	for frontend, project := range map[string]entity.ProjectID{f.pending: f.project, f.failed: f.project, f.ofSession: f.project, f.hidden: other} {
+		rows.provisionIngress(frontend, project)
+	}
+	grantIngressRead(f.t, rows, f.project.Runtime(), f.member)
+}
+
 func TestServerServesIngressFrontends(t *testing.T) {
 	f := newIngressFrontendFixture(t)
+	f.readsIngresses()
 	pool, base, mine, theirs, web := f.pool, f.base, f.mine, f.theirs, f.web
 	pending, failed, hidden, ofSession := f.pending, f.failed, f.hidden, f.ofSession
 
@@ -240,22 +254,22 @@ func TestServerServesIngressFrontends(t *testing.T) {
 	require.Equal(t, []string{pending}, ids(limited))
 	require.EqualValues(t, 2, limited["totalCount"])
 
-	// A get answers the frontend of a deployment or a session the caller reads.
+	// A get answers a frontend whose ingress the caller reads.
 	require.Equal(t, first, data(gqlDo("user", getQuery, map[string]any{"id": pending}), "ingressFrontend"))
 	got := data(gqlDo("user", getQuery, map[string]any{"id": ofSession}), "ingressFrontend")
 	require.Equal(t, "session", got["entityType"])
 	require.Equal(t, "jupyter", got["appName"])
 	require.Nil(t, got["targetPort"])
 
-	// Without the READ of the deployment the get and the search are refused, the get as for a
-	// missing id.
+	// Without the READ of the ingress the get is refused as for a missing id, and without the
+	// READ of the deployment the search is.
 	refused := gqlDo("user", getQuery, map[string]any{"id": hidden})
 	missing := gqlDo("user", getQuery, map[string]any{"id": uuid.Must(uuid.NewV7())})
 	require.Equal(t, "ingress-frontend_read_bad-request", code(refused))
 	require.Equal(t, refused.body, missing.body)
 	require.Equal(t, "deployment_read_forbidden", code(gqlDo("user", ofDeployment, map[string]any{"id": theirs.UUID})))
 
-	// A search of a group leaves out the frontends of targets the caller may not read.
+	// A search of a group leaves out the frontends of ingresses the caller may not read.
 	visible := search("user", ofGroup, web, nil)
 	require.Equal(t, []string{pending}, ids(visible))
 	require.EqualValues(t, 1, visible["totalCount"])

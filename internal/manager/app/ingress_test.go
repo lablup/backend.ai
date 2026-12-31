@@ -118,10 +118,10 @@ func TestServerServesIngresses(t *testing.T) {
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT $2, 8444, id FROM f)
 		SELECT id FROM f`, mine, f.vpn).String()
 
-	// The READ of the target shows the id of the ingress and nothing more of it. A missing id
-	// and an unreadable one get the same answer.
-	got := c.gql("user", `query($id: UUID!) { ingressFrontend(id: $id) { ingressId } }`, map[string]any{"id": f.pending})
-	require.Equal(t, mine.String(), got.body["data"].(map[string]any)["ingressFrontend"].(map[string]any)["ingressId"])
+	// The READ of the target shows nothing of the ingress or its addresses. A missing id and an
+	// unreadable one get the same answer.
+	const frontendOf = `query($id: UUID!) { ingressFrontend(id: $id) { ingressId } }`
+	require.Equal(t, "ingress-frontend_read_bad-request", gqlCode(t, c.gql("user", frontendOf, map[string]any{"id": f.pending})))
 	missing := uuid.Must(uuid.NewV7())
 	c.wantRefused("user", mine)
 	c.wantRefused("user", missing)
@@ -144,16 +144,18 @@ func TestServerServesIngresses(t *testing.T) {
 	require.Equal(t, "jupyter", ofApp["appName"])
 	require.Nil(t, ofApp["targetPort"])
 
-	// The READ of the ingress alone shows its addresses and its access tokens, and neither the
-	// frontend by its id nor the target.
+	got := c.gql("user", frontendOf, map[string]any{"id": f.pending})
+	require.Equal(t, mine.String(), got.body["data"].(map[string]any)["ingressFrontend"].(map[string]any)["ingressId"])
+
+	// The READ of the ingress alone shows its addresses, by their ids too, and its access tokens,
+	// and not the target.
 	c.wantRefused("user", hidden)
 	unread := c.gql("user", `query($ids: [ID!]!) { nodes(ids: $ids) { id } }`,
 		map[string]any{"ids": []string{compat.EncodeID(ingressTypeName, entity.NewID[ingress.Kind](hidden))}})
 	require.Equal(t, []any{nil}, unread.body["data"].(map[string]any)["nodes"])
 	grantIngressRead(t, rows, other.Runtime(), f.member)
 	require.Equal(t, []string{f.hidden}, frontendIDs(c.read("user", hidden)))
-	require.Equal(t, "ingress-frontend_read_bad-request", gqlCode(t, c.gql("user",
-		`query($id: UUID!) { ingressFrontend(id: $id) { fieldId } }`, map[string]any{"id": f.hidden})))
+	require.Nil(t, c.gql("user", frontendOf, map[string]any{"id": f.hidden}).body["errors"])
 	require.Equal(t, "deployment_read_forbidden", gqlCode(t, c.gql("user",
 		`query($id: UUID!) { deployment(id: $id) { name } }`, map[string]any{"id": f.theirs.UUID})))
 	tokens := c.gql("user", `query($id: UUID!) { ingress(id: $id) { accessTokens { totalCount } } }`, map[string]any{"id": hidden})
