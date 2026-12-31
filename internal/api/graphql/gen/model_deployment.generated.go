@@ -3944,6 +3944,11 @@ func (ec *executionContext) unmarshalNCreateModelDeploymentInput2githubᚗcomᚋ
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNInitialModelRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialModelRevisionInput(ctx context.Context, v any) (*InitialModelRevisionInput, error) {
+	res, err := ec.unmarshalInputInitialModelRevisionInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNModelDeployment2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelDeploymentᚄ(ctx context.Context, sel ast.SelectionSet, v []*ModelDeployment) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)

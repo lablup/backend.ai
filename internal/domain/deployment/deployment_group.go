@@ -240,7 +240,12 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	if err != nil {
 		return err
 	}
-	return CheckComponentEnviron(op, c.Create.Revision.Environ)
+	if msg := environRefusal(c.Create.Revision.Environ); msg != "" {
+		field := path + string(c.Kind) + ".initial_revision.environ"
+		return errcode.NewEntity(deploymentgroup.Kind{}.Type(), op, errcode.InvalidInput).WithMsg(msg).
+			Wrap(entityext.FieldErrors{{Path: field, Rule: "invalid", Msg: msg}})
+	}
+	return nil
 }
 
 // validateFrontends checks that the component says its addresses with ingressFrontends alone,
@@ -300,19 +305,27 @@ func validComponentName(name string) bool {
 // CheckComponentEnviron refuses an environment that sets a name a group gives: the one of the
 // request, and the one the preset and the model definition filled.
 func CheckComponentEnviron(op errcode.Operation, environ json.RawMessage) error {
+	if msg := environRefusal(environ); msg != "" {
+		return invalidGroup(op, msg)
+	}
+	return nil
+}
+
+// environRefusal is why CheckComponentEnviron refuses environ, empty when it takes it.
+func environRefusal(environ json.RawMessage) string {
 	if len(environ) == 0 {
-		return nil
+		return ""
 	}
 	var env map[string]json.RawMessage
 	if err := json.Unmarshal(environ, &env); err != nil {
-		return invalidGroup(op, "environ is a JSON object")
+		return "environ is a JSON object"
 	}
 	for k := range env {
 		if strings.HasPrefix(k, ComponentEnvironPrefix) {
-			return invalidGroup(op, fmt.Sprintf("environ does not set a name that starts with %s", ComponentEnvironPrefix))
+			return fmt.Sprintf("environ does not set a name that starts with %s", ComponentEnvironPrefix)
 		}
 	}
-	return nil
+	return ""
 }
 
 // checkAcyclic refuses components that depend on each other in a cycle.

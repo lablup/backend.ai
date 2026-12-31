@@ -1,0 +1,16 @@
+DeploymentRevisionPortInput:
+  description: A port the containers of a revision take.
+  properties:
+    port:
+      description: Port number, 1 to 65535. A port is given once.
+      maximum: 65535
+      minimum: 1
+      type: integer
+      x-oapi-codegen-extra-tags:
+        validate: min=1,max=65535
+    protocol:
+      $ref: '#/components/schemas/DeploymentPortProtocol'
+  required:
+  - port
+  - protocol
+  type: object

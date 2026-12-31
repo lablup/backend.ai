@@ -10,6 +10,8 @@ graphql:
     update: [updateContainerRegistryNamespaceIsGlobal]
   data_source_agent:
     link: [unlinkDataSourceAgent, partialBulkUnlinkDataSourceAgent]
+  deployment_group:
+    update: [addDeploymentGroupComponent, removeDeploymentGroupComponent]
   deployment_revision:
     create: [addDeploymentRevision]
   designated_agent:
@@ -88,6 +90,8 @@ rest:
     update: [updateContainerRegistryNamespaceIsGlobal]
   data_source_agent:
     link: [unlinkDataSourceAgent, partialBulkUnlinkDataSourceAgent]
+  deployment_group:
+    update: [addDeploymentGroupComponent, removeDeploymentGroupComponent]
   deployment_revision:
     create: [addDeploymentRevision]
   designated_agent:
