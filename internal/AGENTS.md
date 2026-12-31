@@ -117,7 +117,8 @@ Read the `AGENTS.md` of a package before you work in it.
 - Use no DI library, no `init()` registration and no global service. `go tool lint run` enforces the last two.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
 - A test of a package with a database uses `dbtest.New`, or `dbtest.ReadOnly` for a check that writes nothing and reads query plans, and is skipped under `-short`.
-- A test of the migrations uses `dbtest/migrationtest` (`NewFrom`, `NewSeeded`).
+- `dbtest.New` and `dbtest.ReadOnly` hold the rows of `dbtest/seed/minimum` only. A test makes any other row it reads.
+- A test of the migrations, and a test outside `internal/store` that runs the product on an installed database, uses `dbtest/migrationtest` (`New`, `NewFrom`, `NewSeeded`).
 
 ## Typed ids and names
 
