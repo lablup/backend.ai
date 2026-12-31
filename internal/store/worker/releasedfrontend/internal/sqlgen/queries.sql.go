@@ -106,6 +106,56 @@ func (q *Queries) ListEndedGroups(ctx context.Context, db DBTX, arg ListEndedGro
 	return items, nil
 }
 
+const listEndedSessionServices = `-- name: ListEndedSessionServices :many
+SELECT s.id, rg.execution_environment_id
+FROM runtime_objects o
+JOIN sessions s ON s.id = o.target_id
+LEFT JOIN resource_groups rg ON rg.id = s.resource_group_id
+WHERE o.external_kind = $1::text AND s.state IN ('terminated', 'cancelled') AND s.terminated_at <= now() - $2::interval
+    AND NOT EXISTS (
+        SELECT 1
+        FROM ingress_backends b
+        JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'session' AND b.entity_id = s.id
+    )
+ORDER BY o.observed_at NULLS FIRST, s.id
+LIMIT $3
+`
+
+type ListEndedSessionServicesParams struct {
+	Kind  string
+	Grace pgtype.Interval
+	Lim   int32
+}
+
+type ListEndedSessionServicesRow struct {
+	ID                     entity.SessionID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The sessions finished for grace or longer that have a Service registered and no ingress
+// frontend left, so that no route sends to it. A finished session is not started again and gets no
+// frontend. The one never tried comes first, then the one tried longest ago.
+func (q *Queries) ListEndedSessionServices(ctx context.Context, db DBTX, arg ListEndedSessionServicesParams) ([]ListEndedSessionServicesRow, error) {
+	rows, err := db.Query(ctx, listEndedSessionServices, arg.Kind, arg.Grace, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEndedSessionServicesRow{}
+	for rows.Next() {
+		var i ListEndedSessionServicesRow
+		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReleasedFrontends = `-- name: ListReleasedFrontends :many
 SELECT f.id, rg.execution_environment_id
 FROM ingress_frontends f
