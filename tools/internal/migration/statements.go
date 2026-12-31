@@ -18,15 +18,6 @@ func (h *history) apply(node *pg.Node) bool {
 		*pg.Node_LockStmt, *pg.Node_TruncateStmt, *pg.Node_RefreshMatViewStmt:
 		return false
 	case *pg.Node_SelectStmt:
-		// The INTO of a UNION is on its leftmost SELECT.
-		leftmost := n.SelectStmt
-		for leftmost.GetLarg() != nil {
-			leftmost = leftmost.GetLarg()
-		}
-		if into := leftmost.GetIntoClause(); into != nil {
-			h.other(into.GetRel().GetRelname())
-			return h.every()
-		}
 		return h.callsFunction() && h.every()
 	case *pg.Node_DoStmt:
 		return h.do(n.DoStmt)
@@ -133,9 +124,9 @@ func (h *history) createTable(stmt *pg.CreateStmt) bool {
 		h.temp[rel.GetRelname()] = true
 		return false
 	}
-	name, ok := tableName(stmt.GetRelation())
+	name, _ := tableName(stmt.GetRelation())
 	// A partition and a typed table are not a table of their own.
-	if !ok || stmt.GetPartbound() != nil || stmt.GetOfTypename() != nil {
+	if stmt.GetPartbound() != nil || stmt.GetOfTypename() != nil {
 		h.other(name)
 		return h.every()
 	}
@@ -268,17 +259,14 @@ func (h *history) drop(stmt *pg.DropStmt) bool {
 }
 
 // dropsTemporary reports whether the object of a DROP is a temporary table or view, or a
-// trigger of one, and forgets the dropped one.
+// trigger of one.
 func (h *history) dropsTemporary(kind pg.ObjectType, parts []string) bool {
 	switch kind {
 	case pg.ObjectType_OBJECT_TRIGGER:
 		// The list is the table and the trigger.
 		return len(parts) > 1 && h.temp[parts[len(parts)-2]]
 	case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_VIEW:
-		if len(parts) == 1 && h.temp[parts[0]] || len(parts) > 1 && parts[0] == "pg_temp" {
-			delete(h.temp, parts[len(parts)-1])
-			return true
-		}
+		return len(parts) == 1 && h.temp[parts[0]] || len(parts) > 1 && parts[0] == "pg_temp"
 	}
 	return false
 }
@@ -353,6 +341,7 @@ func (h *history) rename(stmt *pg.RenameStmt) bool {
 			delete(h.tables, name)
 			h.tables[renamed] = table
 			h.other(name)
+			h.renamed[strings.ToLower(name)] = true
 		} else {
 			h.other(renamed) // a view renamed with ALTER TABLE
 		}

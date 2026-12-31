@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -71,8 +72,6 @@ func TestParseHashesChangedTables(t *testing.T) {
 		{name: "drop constraint of an unknown name", setup: fk, next: `ALTER TABLE public.child DROP CONSTRAINT child_pkey;`, want: every},
 		{name: "drop column of a foreign key with no column list", setup: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`,
 			next: `ALTER TABLE public.child DROP COLUMN p;`, want: every},
-		{name: "foreign key after a temporary table of the same name", setup: fk + ` CREATE TEMP TABLE child (id int); DROP TABLE child;`,
-			next: `ALTER TABLE public.child DROP COLUMN parent_id;`, want: []string{"child", "parent"}},
 		{name: "drop table with a foreign key", setup: fk, next: `DROP TABLE public.child;`, want: []string{"parent"}},
 		{name: "drop column cascade", next: `ALTER TABLE public.parent DROP COLUMN id CASCADE;`, want: every},
 		{name: "drop constraint cascade", setup: `ALTER TABLE public.other ADD CONSTRAINT uq UNIQUE (note);`, next: `ALTER TABLE public.other DROP CONSTRAINT uq CASCADE;`, want: every},
@@ -87,8 +86,6 @@ MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN 
 		{name: "DO with DML only", next: `DO $$ BEGIN UPDATE public.other SET note = 'a'; RAISE NOTICE 'done'; END $$;`},
 		{name: "temporary table", next: `CREATE TEMP TABLE pg_temp.t (id int); CREATE INDEX ON pg_temp.t (id); ALTER TABLE t ADD COLUMN a int; DROP TABLE pg_temp.t;
 CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
-		{name: "public name of a temporary table", next: `CREATE TEMP TABLE other (id int); ALTER TABLE public.other ADD COLUMN x int;`, want: []string{"other"}},
-		{name: "name of a dropped temporary table", next: `CREATE TEMP TABLE other (id int); DROP TABLE other; ALTER TABLE other ADD COLUMN x int;`, want: []string{"other"}},
 		{name: "drop of a lasting table after a temporary one", setup: fk, next: `CREATE TEMP TABLE tmp (id int); DROP TABLE tmp, public.child;`, want: []string{"parent"}},
 		{name: "function", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT 2 FROM public.other $$;`, want: every},
 		{name: "function body in quotes", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS 'SELECT 0';`, want: every},
@@ -123,9 +120,7 @@ CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 		{name: "function with DDL called by DML", setup: grow, next: `INSERT INTO public.other (id) SELECT 1 WHERE public.grow() IS NULL;`, want: every},
 		{name: "alter constraint", setup: fk, next: `ALTER TABLE public.child ALTER CONSTRAINT fk_parent DEFERRABLE;`, want: []string{"child", "parent"}},
 		{name: "alter constraint of an unknown name", next: `ALTER TABLE public.child ALTER CONSTRAINT child_fkey DEFERRABLE;`, want: every},
-		{name: "function of another schema called by SELECT", setup: `CREATE FUNCTION extra.grow() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;`, next: `SELECT extra.grow();`, want: every},
 		{name: "function of a quoted name called by SELECT", setup: `CREATE FUNCTION public."Grow"() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;`, next: `SELECT public."Grow"();`, want: every},
-		{name: "SELECT INTO of a UNION", next: `SELECT 1 AS a INTO public.made UNION SELECT 2;`, want: every},
 		{name: "temporary view", next: `CREATE TEMP VIEW v AS SELECT 1; DROP VIEW v; CREATE VIEW pg_temp.w AS SELECT 1; DROP VIEW pg_temp.w;`},
 		{name: "trigger of a temporary table", next: `CREATE TEMP TABLE t (id int); CREATE TRIGGER x BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION public.stamp(); DROP TRIGGER x ON t; DROP TABLE t;`},
 		{name: "rename constraint", setup: fk, next: `ALTER TABLE public.child RENAME CONSTRAINT fk_parent TO fk_up;`, want: []string{"child"}},
@@ -138,7 +133,6 @@ CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 		{name: "PARTITION OF", next: `CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);`, want: every},
 		{name: "drop table with a foreign key with no column list", setup: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`,
 			next: `DROP TABLE public.child;`, want: []string{"other", "parent"}},
-		{name: "SELECT INTO", next: `SELECT 1 AS a INTO public.made;`, want: every},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -213,7 +207,8 @@ CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXE
 CREATE FUNCTION public.twice() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE FUNCTION public.twice(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;
 DROP FUNCTION public.twice(int);
-ALTER FUNCTION public.stamp() RENAME TO stamped;
+CREATE FUNCTION public.named() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+ALTER FUNCTION public.named() RENAME TO stamped;
 CREATE FUNCTION public.arrays(a int) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE FUNCTION public.arrays(a int[]) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 DROP FUNCTION public.arrays(int[]);
@@ -226,16 +221,15 @@ CREATE FUNCTION public.procedural() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 ALTER PROCEDURE public.procedural() RENAME TO moved_procedure;
 CREATE MATERIALIZED VIEW public.stored AS SELECT 1 AS a;
 CREATE TABLE public.copied AS SELECT 1 AS a;
-SELECT 1 AS a INTO public.selected;
 CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);
 CREATE VIEW public.seen AS SELECT 1 AS a;
 ALTER VIEW public.seen RENAME TO renamed_view;
 CREATE FUNCTION public.read_stored() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.stored $$;
 CREATE FUNCTION public.read_copied() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.copied $$;
-CREATE FUNCTION public.read_selected() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.selected $$;
 CREATE FUNCTION public.read_part() RETURNS int LANGUAGE sql AS $$ SELECT id FROM public.part $$;
 CREATE FUNCTION public.read_renamed() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.renamed_view $$;`)
 	want := map[string]Function{
+		"stamp":           {},
 		"peek":            {Tables: []string{"other"}},
 		"quoted":          {Tables: []string{"child"}},
 		"std":             {Tables: []string{"parent"}},
@@ -249,12 +243,113 @@ CREATE FUNCTION public.read_renamed() RETURNS int LANGUAGE sql AS $$ SELECT a FR
 		"moved_procedure": {All: true},
 		"read_stored":     {All: true},
 		"read_copied":     {All: true},
-		"read_selected":   {All: true},
 		"read_part":       {All: true},
 		"read_renamed":    {All: true},
 	}
 	if !maps.EqualFunc(h.Functions, want, func(a, b Function) bool { return a.All == b.All && slices.Equal(a.Tables, b.Tables) }) {
 		t.Errorf("functions = %v, want %v", h.Functions, want)
+	}
+}
+
+func TestParseHashesRejects(t *testing.T) {
+	const temporary, foreign = `has the name of a lasting relation`, `is not followed, make it in public`
+	tests := []struct {
+		name string
+		next string
+		want string
+	}{
+		{name: "table of another schema", next: `CREATE TABLE extra.t (id int);`, want: foreign},
+		{name: "alter of a table of another schema", next: `ALTER TABLE extra.other ADD COLUMN x int;`, want: foreign},
+		{name: "index of a table of another schema", next: `CREATE INDEX ON extra.other (id);`, want: foreign},
+		{name: "trigger of a table of another schema", next: `DROP TRIGGER t ON extra.other;`, want: foreign},
+		{name: "rename in another schema", next: `ALTER TABLE extra.other RENAME TO moved;`, want: foreign},
+		{name: "move to another schema", next: `ALTER TABLE public.other SET SCHEMA extra;`, want: foreign},
+		{name: "drop of a table of another schema", next: `DROP TABLE IF EXISTS extra.other;`, want: foreign},
+		{name: "function of another schema", next: `CREATE FUNCTION extra.grow() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;`, want: foreign},
+		{name: "rename of a function of another schema", next: `ALTER FUNCTION extra.grow() RENAME TO shrink;`, want: foreign},
+		{name: "drop of a function of another schema", next: `DROP FUNCTION IF EXISTS extra.grow();`, want: foreign},
+		{name: "view of another schema", next: `CREATE VIEW extra.v AS SELECT 1;`, want: foreign},
+		{name: "materialized view of another schema", next: `CREATE MATERIALIZED VIEW extra.v AS SELECT 1;`, want: foreign},
+		{name: "temporary table of the name of a table", next: `CREATE TEMP TABLE other (id int); ALTER TABLE public.other ADD COLUMN x int;`, want: temporary},
+		{name: "dropped temporary table of the name of a table", next: `CREATE TEMP TABLE child (id int); DROP TABLE child;`, want: temporary},
+		{name: "table made after a temporary one of its name", next: `CREATE TEMP TABLE fresh (id int); CREATE TABLE public.fresh (id int);`, want: temporary},
+		{name: "temporary view of the name of a table", next: `CREATE TEMP VIEW other AS SELECT 1;`, want: temporary},
+		{name: "view of the name of a temporary table", next: `CREATE TEMP TABLE v (id int); CREATE VIEW public.v AS SELECT 1;`, want: temporary},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := ParseHashes(fstest.MapFS{
+				"0001_base.sql": {Data: []byte(hashBase)},
+				"0002_next.sql": {Data: []byte("-- +goose Up\n" + test.next)},
+			})
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "0002_next.sql") {
+				t.Errorf("error = %v, want %q of 0002_next.sql", err, test.want)
+			}
+		})
+	}
+}
+
+// A view and a partition have no hash of their own.
+func TestParseHashesOthers(t *testing.T) {
+	h := parseHashes(t, hashBase, `-- +goose Up
+CREATE VIEW public.seen AS SELECT 1 AS a;
+CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);
+ALTER TABLE public.child RENAME TO kid;
+ALTER TABLE public.parent RENAME TO folks;
+CREATE VIEW public.parent AS SELECT 1 AS a;`)
+	if want := []string{"parent", "part", "seen"}; !slices.Equal(h.Others, want) {
+		t.Errorf("others = %v, want %v", h.Others, want)
+	}
+}
+
+// A statement of a table that calls a function reading tables is not followed.
+func TestParseHashesRejectsReadsOfADefinition(t *testing.T) {
+	tests := map[string]string{
+		"default":         `ALTER TABLE public.child ADD COLUMN n bigint DEFAULT public.peek();`,
+		"column default":  `CREATE TABLE public.t (n bigint DEFAULT public.peek());`,
+		"check":           `ALTER TABLE public.child ADD CONSTRAINT ck CHECK (public.peek() > 0);`,
+		"generated":       `ALTER TABLE public.child ADD COLUMN n bigint GENERATED ALWAYS AS (public.peek()) STORED;`,
+		"index":           `CREATE INDEX ON public.child ((public.peek()));`,
+		"index predicate": `CREATE INDEX ON public.child (id) WHERE public.peek() > 0;`,
+		"trigger":         `CREATE TRIGGER t BEFORE INSERT ON public.child FOR EACH ROW EXECUTE FUNCTION public.peek();`,
+		"domain":          `CREATE DOMAIN public.d AS int CHECK (public.peek() > VALUE);`,
+		"replaced later": `ALTER TABLE public.child ADD COLUMN n int DEFAULT public.stamp();
+CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT count(*)::int FROM public.other $$;`,
+	}
+	for name, next := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseHashes(fstest.MapFS{
+				"0001_base.sql": {Data: []byte(hashBase)},
+				"0002_next.sql": {Data: []byte("-- +goose Up\n" + next)},
+			})
+			if err == nil || !strings.Contains(err.Error(), "which reads tables") {
+				t.Errorf("error = %v, want one of a function that reads tables", err)
+			}
+		})
+	}
+}
+
+// A statement whose names are not followed fails the generation.
+func TestParseHashesRejectsStatements(t *testing.T) {
+	const into, renamed = "use CREATE TABLE ... AS", "which the definition of a table calls"
+	tests := map[string]struct{ next, want string }{
+		"SELECT INTO":            {next: `SELECT 1 AS a INTO public.made;`, want: into},
+		"SELECT INTO TEMP":       {next: `SELECT 1 AS a INTO TEMP made;`, want: into},
+		"SELECT INTO of a UNION": {next: `SELECT 1 AS a INTO made UNION SELECT 2;`, want: into},
+		"SELECT INTO in WITH":    {next: `WITH w AS (SELECT 1 AS a) SELECT a INTO made FROM w;`, want: into},
+		"rename of a function":   {next: `ALTER FUNCTION public.stamp() RENAME TO stamped;`, want: renamed},
+		"rename of a routine":    {next: `ALTER ROUTINE public.stamp() RENAME TO stamped;`, want: renamed},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseHashes(fstest.MapFS{
+				"0001_base.sql": {Data: []byte(hashBase)},
+				"0002_next.sql": {Data: []byte("-- +goose Up\n" + test.next)},
+			})
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "0002_next.sql") {
+				t.Errorf("error = %v, want %q of 0002_next.sql", err, test.want)
+			}
+		})
 	}
 }
 

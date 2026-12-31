@@ -7,6 +7,8 @@
 package dbtest
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -18,12 +20,31 @@ import (
 	"github.com/lablup/backend.ai/migrations"
 )
 
+// usesEnv holds the lines of Uses in the environment of the test binary.
+const usesEnv = "BACKENDAI_DBTEST_USES"
+
+// Uses records the schema the tests of the binary read: a line `<table> <hash>` per table, or
+// `schema <hash>` for all of it. `go generate ./tools/dbuses` writes the call, so the binary
+// changes with a table and its tests run again. New and ReadOnly fail without it.
+func Uses(lines ...string) {
+	// Setenv fails only on a NUL byte, and then requireUses fails the test.
+	_ = os.Setenv(usesEnv, strings.Join(lines, "\n"))
+}
+
+func requireUses(t *testing.T) {
+	t.Helper()
+	if os.Getenv(usesEnv) == "" {
+		t.Fatal("the package does not register the tables it uses: run `go generate ./tools/dbuses` and commit uses_gen_test.go")
+	}
+}
+
 // New returns a pool on a new database with the schema of the migrations and the rows of
 // dbtest/seed/minimum. The test is skipped
 // under `-short` or without TEST_DATABASE_URL (a failure when CI is set). The pool is
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	requireUses(t)
 	return testdb.New(t, template(t))
 }
 
@@ -74,6 +95,7 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 // test: a test that needs one of them uses New.
 func ReadOnly(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	requireUses(t)
 	return testdb.ReadOnly(t, template(t))
 }
 
