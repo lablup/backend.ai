@@ -9,6 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/lablup/backend.ai/internal/dbtest/templatedb"
+	"github.com/lablup/backend.ai/internal/dbtest/testdb"
 )
 
 // readOnlyViolation is the SQLSTATE read_only_sql_transaction.
@@ -38,14 +41,14 @@ func TestReadOnlyRejectsAWrite(t *testing.T) {
 // A database that a process left before it finished is created again.
 func TestEnsureReadOnlyReplacesAnUnfinishedDatabase(t *testing.T) {
 	t.Parallel()
-	adminURL := requireAdminURL(t)
+	adminURL := testdb.AdminURL(t)
 	// The content, and so the name of the databases, is new in every run.
 	files := fstest.MapFS{"0001_a.sql": {Data: []byte("-- +goose Up\n-- " + rand.Text() + "\nCREATE TABLE a (id int);\n")}}
-	list, err := readMigrations(files)
+	template, err := templatedb.Of(files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := templateName(list)
+	tmpl := template.Name
 	name := "ro_" + tmpl[len("tmpl_"):]
 
 	admin, err := pgx.Connect(t.Context(), adminURL)
@@ -69,14 +72,14 @@ func TestEnsureReadOnlyReplacesAnUnfinishedDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := ensureReadOnly(t.Context(), adminURL, files)
+	got, err := testdb.EnsureReadOnly(t.Context(), adminURL, template)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != name {
 		t.Fatalf("name = %s, want %s", got, name)
 	}
-	pool := connect(t, adminURL, got, nil)
+	pool := testdb.Connect(t, adminURL, got, nil)
 	if _, err := pool.Exec(t.Context(), "SELECT id FROM a"); err != nil {
 		t.Errorf("the table of the migrations: %v", err)
 	}

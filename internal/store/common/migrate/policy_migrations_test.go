@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
@@ -837,7 +837,7 @@ func TestPolicyGraphCopiesTheLabelsFieldsAndSharesToEachNewPolicy(t *testing.T) 
 
 func TestPolicyGraphCarriesTheEdgeOfAnAcceptedShare(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewFrom(t, migrationsBefore(t, firstSessionMigration))
+	pool := migrationtest.NewFrom(t, migrationsBefore(t, firstSessionMigration))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	const (

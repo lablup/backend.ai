@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 )
@@ -31,7 +32,7 @@ type deploymentTokens struct {
 
 func openDeploymentTokens(t *testing.T) deploymentTokens {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, deploymentTokensStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, deploymentTokensStep, false))
 	notices := new([]string)
 	cfg := pool.Config().ConnConfig.Copy()
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }

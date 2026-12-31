@@ -3,7 +3,7 @@ package migrate_test
 import (
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -12,7 +12,7 @@ const entitySharesLowerEmail = "entity_shares_lower_email_index"
 // Live shares of one target offered to addresses that differ only in case upgrade as they are.
 func TestEntitySharesLowerEmailIndexKeepsSharesThatDifferInCase(t *testing.T) {
 	t.Parallel()
-	db := migrate.Open(dbtest.NewFrom(t, migrationFiles(t, entitySharesLowerEmail, false)).Config().ConnConfig)
+	db := migrate.Open(migrationtest.NewFrom(t, migrationFiles(t, entitySharesLowerEmail, false)).Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(1)
 	mustExec(t, db, `SET session_replication_role = replica`)

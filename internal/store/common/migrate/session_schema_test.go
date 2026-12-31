@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -203,7 +203,7 @@ func scalar(t *testing.T, db *sql.DB, query string) string {
 // migrations of the area applied, copied from a template that did both once.
 func upgraded(t *testing.T, seed string) *sql.DB {
 	t.Helper()
-	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), seed, migrationFiles(t, lastSessionMigration, true))
+	pool := migrationtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), seed, migrationFiles(t, lastSessionMigration, true))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	return db

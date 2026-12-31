@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -131,7 +131,7 @@ func TestUpRefusesOtherAlembicVersion(t *testing.T) {
 
 func TestConcurrentUpRecordsInitialOnce(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewFrom(t, migrationFiles(t, "initial_schema", true))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, "initial_schema", true))
 	dbs := []*sql.DB{stdlib.OpenDBFromPool(pool), stdlib.OpenDBFromPool(pool)}
 	for _, db := range dbs {
 		t.Cleanup(func() { _ = db.Close() })

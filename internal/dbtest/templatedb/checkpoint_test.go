@@ -1,4 +1,4 @@
-package dbtest
+package templatedb
 
 import (
 	"fmt"

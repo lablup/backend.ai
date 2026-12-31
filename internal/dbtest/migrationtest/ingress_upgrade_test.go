@@ -1,4 +1,4 @@
-package entitysharestore_test
+package migrationtest_test
 
 import (
 	"errors"

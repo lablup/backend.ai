@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 )
@@ -60,7 +60,7 @@ func ruleDeployment(t *testing.T, db *sql.DB, c routeCase, frontends []tokenFron
 // rule fails here.
 func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewFrom(t, migrationFiles(t, v1AccessTokensStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, v1AccessTokensStep, false))
 	db := stdlib.OpenDB(*pool.Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	// One connection for the session settings. No commit of the many rows waits for the disk.

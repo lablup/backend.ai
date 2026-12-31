@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 )
 
@@ -129,7 +129,7 @@ func TestV1AccessTokensGoToTheFrontendOfTheURL(t *testing.T) {
 // openWithNotices is a database before the migration and the notices the migrations raise on it.
 func openWithNotices(t *testing.T) (*sql.DB, *[]string) {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, v1AccessTokensStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, v1AccessTokensStep, false))
 	notices := new([]string)
 	cfg := pool.Config().ConnConfig.Copy()
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }

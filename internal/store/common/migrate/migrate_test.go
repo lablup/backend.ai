@@ -12,6 +12,7 @@ import (
 	"github.com/pressly/goose/v3/lock"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -27,7 +28,7 @@ func openEmpty(t *testing.T) *sql.DB {
 // openFrom opens a new database with the migrations of files applied, copied from a template.
 func openFrom(t *testing.T, files fs.FS) *sql.DB {
 	t.Helper()
-	pool := dbtest.NewFrom(t, files)
+	pool := migrationtest.NewFrom(t, files)
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
@@ -54,7 +55,7 @@ func openBefore(t *testing.T, name string) *sql.DB {
 // does not apply the ones between again.
 func openSeeded(t *testing.T, start, seed, advance string) *sql.DB {
 	t.Helper()
-	pool := dbtest.NewSeeded(t, migrationFiles(t, start, false), seed, migrationFiles(t, advance, false))
+	pool := migrationtest.NewSeeded(t, migrationFiles(t, start, false), seed, migrationFiles(t, advance, false))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	return db

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -45,7 +45,7 @@ INSERT INTO public.artifact_registries (id, name, registry_id, type) VALUES
 // noticeStorageDB is storageDB on a connection that logs the notices, and the function that reads them.
 func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	t.Helper()
-	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), storageFixture, migrationFiles(t, "storage_volumes", false))
+	pool := migrationtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), storageFixture, migrationFiles(t, "storage_volumes", false))
 	var mu sync.Mutex
 	var details []string
 	previous := slog.Default()

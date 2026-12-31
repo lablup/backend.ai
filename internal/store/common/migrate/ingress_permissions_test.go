@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -407,7 +407,7 @@ func TestSharesOfATargetBecomeSharesOfItsIngresses(t *testing.T) {
 // A database without a role or a share gets no notice.
 func TestIngressPermissionsOfAnEmptyDatabaseSayNothing(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewFrom(t, migrationFiles(t, ingressPermissionsStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, ingressPermissionsStep, false))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	var notices []string

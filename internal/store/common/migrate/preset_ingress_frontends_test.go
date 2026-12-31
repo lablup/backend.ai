@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 )
 
 const presetFrontendsStep = "preset_ingress_frontends"
@@ -18,7 +18,7 @@ const presetFrontendsStep = "preset_ingress_frontends"
 // names no runtime variant and no image.
 func openPresets(t *testing.T) (*sql.DB, *[]string) {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, presetFrontendsStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, presetFrontendsStep, false))
 	notices := new([]string)
 	cfg := pool.Config().ConnConfig.Copy()
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }

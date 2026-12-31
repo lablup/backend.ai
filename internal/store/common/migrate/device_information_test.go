@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -99,7 +100,7 @@ func deleteRow(t *testing.T, db *sql.DB, table, id string) error {
 
 func TestDeviceInformationKeepsTheRows(t *testing.T) {
 	t.Parallel()
-	db := migrate.Open(dbtest.NewFrom(t, migrationFiles(t, deviceInformation, false)).Config().ConnConfig)
+	db := migrate.Open(migrationtest.NewFrom(t, migrationFiles(t, deviceInformation, false)).Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	seedKernel(t, db)
 	// Without the added columns, a row reads the same before and after.

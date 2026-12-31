@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
@@ -13,7 +13,7 @@ import (
 // beforeClusters is a database before the resource group clusters, with one group for each name.
 func beforeClusters(t *testing.T, groups ...string) *sql.DB {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, "resource_group_clusters", false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, "resource_group_clusters", false))
 	db := migrate.Open(pool.Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	exec(t, db, `INSERT INTO public.scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}')`)
