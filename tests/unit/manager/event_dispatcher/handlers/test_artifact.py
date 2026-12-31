@@ -11,8 +11,6 @@ from ai.backend.common.data.artifact.types import (
     VerificationStepResult,
     VerifierResult,
 )
-from ai.backend.common.data.entity.artifact import ArtifactID
-from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.events.dispatcher import EventProducer
 from ai.backend.common.events.event_types.artifact.anycast import ModelImportDoneEvent
 from ai.backend.common.types import AgentId
@@ -37,7 +35,7 @@ class TestHandleFailedModelImport:
         registry_id = uuid.uuid4()
         now = datetime.now(UTC)
         return ArtifactData(
-            id=ArtifactID(uuid.uuid4()),
+            id=uuid.uuid4(),
             name="org/model",
             type=ArtifactType.MODEL,
             description=None,
@@ -55,7 +53,7 @@ class TestHandleFailedModelImport:
     @pytest.fixture
     def revision(self, artifact: ArtifactData) -> ArtifactRevisionData:
         return ArtifactRevisionData(
-            id=ArtifactRevisionID(uuid.uuid4()),
+            id=uuid.uuid4(),
             artifact_id=artifact.id,
             version="main",
             readme=None,

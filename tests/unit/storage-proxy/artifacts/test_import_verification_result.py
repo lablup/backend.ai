@@ -102,7 +102,7 @@ class TestVerificationResultOfFailedImport:
     @pytest.fixture
     def storage_pool(self, tmp_path: Path) -> StoragePool:
         return StoragePool({
-            name: VFSStorage(name, VFSStorageConfig(base_path=tmp_path / name))
+            name: VFSStorage(name, VFSStorageConfig.model_validate({"base_path": tmp_path / name}))
             for name in STORAGES.values()
         })
 
@@ -138,7 +138,7 @@ class TestVerificationResultOfFailedImport:
         if request.param is ArtifactRegistryType.HUGGINGFACE:
             huggingface = HuggingFaceService(
                 HuggingFaceServiceArgs(
-                    registry_configs={"registry": HuggingfaceConfig()},
+                    registry_configs={"registry": HuggingfaceConfig.model_validate({})},
                     background_task_manager=MagicMock(),
                     storage_pool=storage_pool,
                     event_producer=event_producer,
