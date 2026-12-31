@@ -67,6 +67,8 @@ type suggestFacts struct {
 	starts map[recipe.Combination]func() bool
 	// images are the images the caller can use: ready and readable, with their architecture.
 	images map[uuid.UUID]string
+	// servicePorts is the label of the service ports of those images.
+	servicePorts map[uuid.UUID]string
 	// inputs are those of the revision.
 	inputs []recipe.Input
 	// presets are the runtime variant presets of the settings and of the inputs, and variants
@@ -550,7 +552,7 @@ func (s *Store) suggestImages(ctx context.Context, tx pgx.Tx, out *suggestFacts)
 			add(p.ImageID.UUID())
 		}
 	}
-	rows, err := s.q.ListSuggestionImages(ctx, tx, ids)
+	rows, err := s.q.ListSuggestionImages(ctx, tx, sqlgen.ListSuggestionImagesParams{Label: image.LabelServicePorts, Ids: ids})
 	if err != nil {
 		return err
 	}
@@ -562,10 +564,10 @@ func (s *Store) suggestImages(ctx context.Context, tx pgx.Tx, out *suggestFacts)
 	if err != nil {
 		return err
 	}
-	out.images = map[uuid.UUID]string{}
+	out.images, out.servicePorts = map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for _, r := range rows {
 		if r.State == imageReady && readable[r.ID.UUID()] {
-			out.images[r.ID.UUID()] = r.Architecture
+			out.images[r.ID.UUID()], out.servicePorts[r.ID.UUID()] = r.Architecture, r.ServicePorts
 		}
 	}
 	return nil
@@ -579,9 +581,14 @@ const imageReady = "ready"
 func (s *Store) suggestIngressGroups(ctx context.Context, tx pgx.Tx, out *suggestFacts, domain entity.DomainID) error {
 	// A request that lists its frontends makes none in the default group.
 	defaults := false
+	var groups []ingressgatewaygroupentity.IngressGatewayGroupID
 	for _, c := range out.configurations {
 		var values recipe.DeploymentValues
 		switch v := c.Settings.(type) {
+		case *recipe.SessionSettings:
+			for _, f := range v.Frontends() {
+				groups = append(groups, f.GroupID)
+			}
 		case *recipe.DeploymentSettings:
 			values = v.DeploymentValues
 			defaults = defaults || values.IngressFrontends == nil
@@ -590,17 +597,20 @@ func (s *Store) suggestIngressGroups(ctx context.Context, tx pgx.Tx, out *sugges
 			defaults = defaults || values.IngressFrontends == nil
 		}
 		for _, f := range values.Frontends() {
-			if _, ok := out.allowedGroups[f.GroupID]; ok {
-				continue
-			}
-			allowed, err := ingressclaim.GroupAllowed(ctx, tx, ingressclaim.Use{
-				Group: f.GroupID.Runtime(), Domain: domain.UUID(), Project: out.target.project.UUID(),
-			})
-			if err != nil {
-				return err
-			}
-			out.allowedGroups[f.GroupID] = allowed
+			groups = append(groups, f.GroupID)
 		}
+	}
+	for _, group := range groups {
+		if _, ok := out.allowedGroups[group]; ok {
+			continue
+		}
+		allowed, err := ingressclaim.GroupAllowed(ctx, tx, ingressclaim.Use{
+			Group: group.Runtime(), Domain: domain.UUID(), Project: out.target.project.UUID(),
+		})
+		if err != nil {
+			return err
+		}
+		out.allowedGroups[group] = allowed
 	}
 	if !defaults || out.target.overlay.ListsFrontends || out.target.only != nil {
 		return nil

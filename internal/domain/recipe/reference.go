@@ -76,16 +76,24 @@ func (s *SessionSettings) places() []place {
 		g := &s.KernelGroups[i]
 		out = append(out, place{kind: ReferenceImage, path: "kernelGroups." + g.Role + ".imageId", field: &g.ImageID})
 	}
+	for i := range s.IngressFrontends {
+		out = append(out, place{
+			kind: ReferenceIngressGatewayGroup, path: frontendPath(i), field: &s.IngressFrontends[i].IngressGatewayGroupID,
+		})
+	}
 	return out
+}
+
+// frontendPath is the path of the group of the item at index of ingressFrontends.
+func frontendPath(index int) string {
+	return fmt.Sprintf("ingressFrontends.%d.ingressGatewayGroupId", index)
 }
 
 func (v *DeploymentValues) frontendPlaces() []place {
 	var out []place
 	for i := range v.IngressFrontends {
 		out = append(out, place{
-			kind:  ReferenceIngressGatewayGroup,
-			path:  fmt.Sprintf("ingressFrontends.%d.ingressGatewayGroupId", i),
-			field: &v.IngressFrontends[i].IngressGatewayGroupID,
+			kind: ReferenceIngressGatewayGroup, path: frontendPath(i), field: &v.IngressFrontends[i].IngressGatewayGroupID,
 		})
 	}
 	return out
@@ -123,6 +131,7 @@ func (s *ModelDeploymentSettings) places() []place {
 func (s *SessionSettings) clone() Settings {
 	out := *s
 	out.KernelGroups = slices.Clone(s.KernelGroups)
+	out.IngressFrontends = slices.Clone(s.IngressFrontends)
 	return &out
 }
 

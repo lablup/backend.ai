@@ -12,12 +12,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
 )
 
-// createRefusal is why the create of a deployment or a model deployment rejects the values of the
-// settings together, empty when it takes them and for a session. A recipe keeps such values, as
+// createRefusal is why the create of the kind rejects the values of the settings together, empty
+// when it takes them. Of a session it judges the ingress gateway groups; the apps depend on the
+// image of the resource group (appRefusal). A recipe keeps such values, as
 // the request of a start may write the ones that are missing or do not fit: the settings of a
 // start hold them.
 func (f suggestFacts) createRefusal(effective recipe.Effective) string {
@@ -29,6 +32,8 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	// fromFiles is true where they are those of the files of the model folder.
 	fromFiles := false
 	switch s := settings.(type) {
+	case *recipe.SessionSettings:
+		return f.sessionGroupRefusal(s)
 	case *recipe.DeploymentSettings:
 		values = s.DeploymentValues
 		if r := s.InitialRevision; r != nil {
@@ -109,6 +114,45 @@ func (f suggestFacts) frontendRefusal(listed []recipe.Frontend, ports []deployme
 	}
 	if err != nil {
 		return errcode.Reason(err)
+	}
+	return ""
+}
+
+// sessionGroupRefusal is why the session create refuses a group of the list of the recipe.
+func (f suggestFacts) sessionGroupRefusal(s *recipe.SessionSettings) string {
+	for i, item := range s.Frontends() {
+		if !f.allowedGroups[item.GroupID] {
+			return errcode.Reason(session.FrontendNotAllowed(i))
+		}
+	}
+	return ""
+}
+
+// appRefusal is why the session create refuses an app of the list of the recipe for the main
+// kernel group of the workload, judged as the create does (session.PlanFrontends). The image of
+// each group of w is a usable one.
+func (f suggestFacts) appRefusal(settings recipe.Settings, w workload) string {
+	s, ok := settings.(*recipe.SessionSettings)
+	if !ok || len(s.IngressFrontends) == 0 {
+		return ""
+	}
+	listed := s.Frontends()
+	items := make([]session.AppFrontendInput, len(listed))
+	for i, item := range listed {
+		items[i] = session.AppFrontendInput{AppName: item.AppName, GroupID: item.GroupID}
+	}
+	for _, g := range w.groups {
+		if !g.main {
+			continue
+		}
+		// The apps the create keeps of the session.
+		var declared []session.App
+		for _, p := range image.ServicePorts(f.servicePorts[*g.image]) {
+			declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
+		}
+		if _, err := session.PlanFrontends(session.Apps(g.preopenPorts, declared), items); err != nil {
+			return errcode.Reason(err)
+		}
 	}
 	return ""
 }

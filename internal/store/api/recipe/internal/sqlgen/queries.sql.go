@@ -928,17 +928,26 @@ func (q *Queries) ListSuggestionGroups(ctx context.Context, db DBTX, arg ListSug
 }
 
 const listSuggestionImages = `-- name: ListSuggestionImages :many
-SELECT id, state, architecture FROM images WHERE id = ANY($1::uuid[])
+SELECT id, state, architecture,
+    COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
+FROM images WHERE id = ANY($2::uuid[])
 `
+
+type ListSuggestionImagesParams struct {
+	Label string
+	Ids   []uuid.UUID
+}
 
 type ListSuggestionImagesRow struct {
 	ID           entity.ImageID
 	State        string
 	Architecture string
+	ServicePorts string
 }
 
-func (q *Queries) ListSuggestionImages(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSuggestionImagesRow, error) {
-	rows, err := db.Query(ctx, listSuggestionImages, ids)
+// service_ports is as GetCreateImage of the session store reads it.
+func (q *Queries) ListSuggestionImages(ctx context.Context, db DBTX, arg ListSuggestionImagesParams) ([]ListSuggestionImagesRow, error) {
+	rows, err := db.Query(ctx, listSuggestionImages, arg.Label, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -946,7 +955,12 @@ func (q *Queries) ListSuggestionImages(ctx context.Context, db DBTX, ids []uuid.
 	items := []ListSuggestionImagesRow{}
 	for rows.Next() {
 		var i ListSuggestionImagesRow
-		if err := rows.Scan(&i.ID, &i.State, &i.Architecture); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Architecture,
+			&i.ServicePorts,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

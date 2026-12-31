@@ -40,6 +40,9 @@ type kernelGroup struct {
 	// shmem is nil for that of no setting and no profile.
 	shmem *int64
 	count int32
+	// main marks the main kernel group of a session and preopenPorts are its ports.
+	main         bool
+	preopenPorts []int32
 }
 
 func imageOf(r *recipe.Reference) *uuid.UUID {
@@ -112,8 +115,11 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 			}
 		}
 		out.mode = modeOf(s.ClusterMode, out.mode)
-		add := func(v recipe.GroupValues, count int32) {
-			group := kernelGroup{image: imageOf(v.ImageID), slots: slotsOf(v.Resources), shmem: shmem, count: count}
+		add := func(v recipe.GroupValues, count int32, main bool) {
+			group := kernelGroup{
+				image: imageOf(v.ImageID), slots: slotsOf(v.Resources), shmem: shmem, count: count,
+				main: main, preopenPorts: v.PreopenPorts,
+			}
 			if v.Shmem != nil {
 				if n, err := resourceopts.ParseSize(v.Shmem.Expr); err == nil {
 					group.shmem = &n
@@ -128,10 +134,10 @@ func (f suggestFacts) workload(settings recipe.Settings, g *groupFacts) workload
 			out.groups = append(out.groups, group)
 		}
 		if len(s.KernelGroups) == 0 {
-			add(s.GroupValues, valueOr(s.ClusterSize, 1))
+			add(s.GroupValues, valueOr(s.ClusterSize, 1), true)
 		}
 		for _, k := range s.KernelGroups {
-			add(k.GroupValues, valueOr(k.ReplicaCount, 1))
+			add(k.GroupValues, valueOr(k.ReplicaCount, 1), k.Role == session.MainRole)
 		}
 	case *recipe.DeploymentSettings:
 		written = s.ReplicaCount
@@ -532,7 +538,7 @@ func (f suggestFacts) fits(ctx context.Context, out *recipe.SuggestionRequest, g
 		return "required values are missing: " + strings.Join(fields, ", "), nil
 	}
 	if usable {
-		if why := f.refusal(w, g.unit); why != "" {
+		if why := cmp.Or(f.refusal(w, g.unit), f.appRefusal(settings, w)); why != "" {
 			return why, nil
 		}
 		gpus := make([]bool, len(w.groups))

@@ -103,6 +103,39 @@ type SessionSettings struct {
 	Interpolation        *Interpolation `json:"interpolation,omitzero"`
 	Tag                  *string        `json:"tag,omitzero"`
 	Batch                *Batch         `json:"batch,omitzero"`
+	// IngressFrontends is nil when not written and empty for no address.
+	IngressFrontends []SessionIngressFrontend `json:"ingressFrontends,omitzero"`
+}
+
+// SessionIngressFrontend is a part of SessionIngressFrontendInput: a recipe is used many times, so
+// it takes the group of an app alone.
+type SessionIngressFrontend struct {
+	AppName               string     `json:"appName"`
+	IngressGatewayGroupID *Reference `json:"ingressGatewayGroupId,omitzero"`
+}
+
+// SessionFrontend is an item of the list of a session whose group is there.
+type SessionFrontend struct {
+	AppName string
+	GroupID ingressgatewaygroupentity.IngressGatewayGroupID
+}
+
+// Frontends is the list as a session takes it, nil when not written. An item whose group was
+// deleted is left out: its deleted reference excludes the settings.
+func (s *SessionSettings) Frontends() []SessionFrontend {
+	if s.IngressFrontends == nil {
+		return nil
+	}
+	out := []SessionFrontend{}
+	for _, f := range s.IngressFrontends {
+		if f.IngressGatewayGroupID == nil {
+			continue
+		}
+		if id, ok := f.IngressGatewayGroupID.ID(); ok {
+			out = append(out, SessionFrontend{AppName: f.AppName, GroupID: entity.NewID[ingressgatewaygroupentity.Kind](id)})
+		}
+	}
+	return out
 }
 
 // DeploymentValues is what both deployment creates take beside the first revision.

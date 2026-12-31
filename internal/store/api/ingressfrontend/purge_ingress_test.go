@@ -5,9 +5,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -77,5 +79,41 @@ func TestPurgeIngressWakesTheDeploymentWorkerOfADeleteAtOnce(t *testing.T) {
 	}
 	if !slices.Equal(e.woken, wakeups{entity.DeploymentKind{}.Type()}) {
 		t.Errorf("the delete woke %v, want the deployment worker once", e.woken)
+	}
+}
+
+// bareIngress gives the session an ingress of an app with no address and returns its id.
+func (e *env) bareIngress(session entity.SessionID, app string) ingress.IngressID {
+	backend := entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
+	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', @session) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id)
+		SELECT @id::uuid, entity_type, entity_id, @app::varchar, id FROM i`,
+		pgx.NamedArgs{"id": backend.UUID(), "session": session.UUID(), "app": app})
+	return e.ingressNode(backend)
+}
+
+// A delete at once of an ingress of a session leaves its other frontends to be written again,
+// and wakes nobody when there is none.
+func TestPurgeIngressWakesTheSessionWorkerOfADeleteAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	group := e.sessionWritable()
+	a := e.sessionAddress(group, "live", "applied")
+	alone := e.sessionAddress(group, "alone", "releasing")
+
+	if _, err := e.store.PurgeIngress(e.admin, e.bareIngress(alone.session, "terminal")); err != nil {
+		t.Fatalf("PurgeIngress of a session with no other address = %v", err)
+	}
+	if len(e.woken) != 0 {
+		t.Errorf("the delete with nothing to write woke %v, want no wake-up", e.woken)
+	}
+	if _, err := e.store.PurgeIngress(e.admin, e.bareIngress(a.session, "terminal")); err != nil {
+		t.Fatalf("PurgeIngress of an ingress with no address = %v", err)
+	}
+	if got, want := e.states(a.frontend, alone.frontend), []string{"pending", "releasing"}; !slices.Equal(got, want) {
+		t.Errorf("states after the deletes = %v, want %v", got, want)
+	}
+	if !slices.Equal(e.woken, wakeups{entity.SessionKind{}.Type()}) {
+		t.Errorf("the delete woke %v, want the session worker once", e.woken)
 	}
 }

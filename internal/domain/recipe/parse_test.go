@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
@@ -164,5 +166,31 @@ func TestEqualComparesTheValuesOfNumbers(t *testing.T) {
 		if err != nil || same != c.same {
 			t.Errorf("Equal(%s, %s) = %v, %v", c.a, c.b, same, err)
 		}
+	}
+}
+
+// The group of an app of a session is a reference of the recipe.
+func TestParseSessionIngressFrontends(t *testing.T) {
+	group := "0192a1b2-0000-7000-8000-000000000001"
+	settings := parse(t, recipe.KindSession, `{"ingressFrontends":[{"appName":"web","ingressGatewayGroupId":"`+group+`"}]}`)
+	stored, refs := recipe.Split(settings)
+	require.Len(t, refs, 1)
+	require.Equal(t, "ingressFrontends.0.ingressGatewayGroupId", refs[0].Path)
+	require.Equal(t, recipe.ReferenceIngressGatewayGroup, refs[0].Kind)
+	joined, err := recipe.Join(stored, refs)
+	require.NoError(t, err)
+	equal, err := recipe.Equal(settings, joined)
+	require.NoError(t, err)
+	require.True(t, equal)
+
+	item := func(app string) string { return `{"appName":"` + app + `","ingressGatewayGroupId":"` + group + `"}` }
+	for name, raw := range map[string]string{
+		"no app name":        `{"ingressFrontends":[{"ingressGatewayGroupId":"` + group + `"}]}`,
+		"no group":           `{"ingressFrontends":[{"appName":"web"}]}`,
+		"a long app name":    `{"ingressFrontends":[` + item(strings.Repeat("a", 257)) + `]}`,
+		"an app named twice": `{"ingressFrontends":[` + item("web") + `,` + item("web") + `]}`,
+	} {
+		_, err := recipe.Parse(recipe.KindSession, []byte(raw))
+		require.Error(t, err, name)
 	}
 }

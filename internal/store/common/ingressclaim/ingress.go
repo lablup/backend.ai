@@ -70,6 +70,8 @@ type Released struct {
 	Requested []uuid.UUID
 	// Removed are those deleted at once.
 	Removed []uuid.UUID
+	// Pended reports that ReleaseIngress left a write to the Machine of the target.
+	Pended bool
 }
 
 // RecordRelease writes the history of a release with the actor of the context: the request of
