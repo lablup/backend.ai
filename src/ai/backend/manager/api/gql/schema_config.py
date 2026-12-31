@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, final
 
+import strawberry
 from strawberry.schema.config import StrawberryConfig
+from strawberry.types.scalar import ScalarDefinition
 
 from ai.backend.common.tristate.unset import UNSET
+from ai.backend.manager.api.gql.base import BigInt
 from ai.backend.manager.errors.api import GraphQLFieldNotSelected
 
 
@@ -23,6 +26,18 @@ class MissingRejectingResolver:
         return value
 
 
+def _scalar_map() -> Mapping[object, ScalarDefinition]:
+    return {
+        BigInt: strawberry.scalar(
+            name="BigInt",
+            description="Added in 26.10.5. Integer that may exceed the 32-bit range of Int.",
+            serialize=int,
+            parse_value=int,
+        ),
+    }
+
+
 @dataclass
 class GQLSchemaConfig(StrawberryConfig):
     default_resolver: Callable[[Any, str], object] = field(default_factory=MissingRejectingResolver)
+    scalar_map: Mapping[object, ScalarDefinition] = field(default_factory=_scalar_map)
