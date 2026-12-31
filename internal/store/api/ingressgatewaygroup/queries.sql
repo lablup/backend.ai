@@ -81,6 +81,9 @@ SELECT EXISTS (
 -- name: IngressGatewayGroupHasIngressGateways :one
 SELECT EXISTS (SELECT 1 FROM ingress_gateways WHERE ingress_gateway_group_id = @ingress_gateway_group_id);
 
+-- name: IngressGatewayGroupHasPresets :one
+SELECT EXISTS (SELECT 1 FROM deployment_revision_preset_ingress_frontends WHERE ingress_gateway_group_id = @ingress_gateway_group_id);
+
 -- name: DeleteIngressGatewayGroup :execrows
 DELETE FROM ingress_gateway_groups
 WHERE id = @id;

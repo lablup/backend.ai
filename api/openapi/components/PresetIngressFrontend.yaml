@@ -1,0 +1,14 @@
+PresetIngressFrontend:
+  description: An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+  properties:
+    ingress_gateway_group_id:
+      description: UUID of the ingress gateway group.
+      format: uuid
+      type: string
+    target_port:
+      description: 'Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.'
+      nullable: true
+      type: integer
+  required:
+  - ingress_gateway_group_id
+  type: object

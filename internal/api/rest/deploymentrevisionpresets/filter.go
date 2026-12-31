@@ -8,7 +8,7 @@ import (
 
 func adminFilter(f gen.AdminDeploymentRevisionPresetFilter) (deploymentrevisionpreset.Filter, error) {
 	out, err := baseFilter(gen.DeploymentRevisionPresetFilter{
-		CreatedAt: f.CreatedAt, Description: f.Description, Id: f.Id, ImageId: f.ImageId, Name: f.Name, OpenToPublic: f.OpenToPublic,
+		CreatedAt: f.CreatedAt, Description: f.Description, Id: f.Id, ImageId: f.ImageId, Name: f.Name,
 		ReplicaCount: f.ReplicaCount, RuntimeVariantId: f.RuntimeVariantId, Strategy: f.Strategy, UpdatedAt: f.UpdatedAt,
 	})
 	if err != nil {
@@ -53,7 +53,6 @@ func baseFilter(f gen.DeploymentRevisionPresetFilter) (deploymentrevisionpreset.
 	out.Description = restfilter.String((*restfilter.StringInput)(f.Description))
 	out.Strategy = restfilter.String((*restfilter.StringInput)(f.Strategy))
 	out.ReplicaCount = restfilter.Int((*restfilter.IntInput)(f.ReplicaCount))
-	out.OpenToPublic = f.OpenToPublic
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out, nil
 }

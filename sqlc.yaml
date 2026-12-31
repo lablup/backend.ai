@@ -85,7 +85,9 @@ overrides:
       - {column: deployment_groups.creator_id, go_type: *user_id_ptr}
       - {column: deployment_groups.id, go_type: *deployment_group_id}
       - {column: deployment_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
-      - {column: deployment_revision_preset_resource_slots.deployment_revision_preset_id, go_type: &deployment_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID}}
+      - {column: deployment_revision_preset_ingress_frontends.deployment_revision_preset_id, go_type: &deployment_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID}}
+      - {column: deployment_revision_preset_ingress_frontends.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
+      - {column: deployment_revision_preset_resource_slots.deployment_revision_preset_id, go_type: *deployment_preset_id}
       - {column: deployment_revision_preset_resource_slots.resource_slot_type_id, go_type: &resource_slot_type_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
       - {column: deployment_revision_preset_values.deployment_revision_preset_id, go_type: *deployment_preset_id}
       - {column: deployment_revision_preset_values.runtime_variant_preset_id, go_type: &runtime_variant_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantPresetID}}

@@ -51,9 +51,10 @@ panels:
     boxes:
       - id: deployment_group
         type: DeploymentGroup
-        state: planned
+        state: partial
+        tables: [deployment_groups, deployment_group_components, deployment_group_dependencies]
         label: {en: Deployment group, ko: 배포 그룹}
-        note: {en: Several deployments started in order. Only the worker part exists, ko: 여러 배포를 순서대로 실행. worker 구현만 있음}
+        note: {en: Several deployments started in order. Read through the API, ko: 여러 배포를 순서대로 실행. API 로는 조회만}
       - id: model_deployment
         type: ModelDeployment
         state: exists

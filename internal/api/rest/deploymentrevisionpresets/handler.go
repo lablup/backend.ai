@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -198,7 +199,9 @@ func createInput(b gen.CreateDeploymentRevisionPresetInput) (deploymentrevisionp
 		in.Values = values(*b.PresetValues)
 	}
 	if d := b.DeploymentDefaults; d != nil {
-		in.Defaults.OpenToPublic = d.OpenToPublic
+		if d.IngressFrontends != nil {
+			in.Defaults.IngressFrontends = frontends(*d.IngressFrontends)
+		}
 		in.Defaults.ReplicaCount = int32Ptr(d.ReplicaCount)
 		in.Defaults.RevisionHistoryLimit = int32Ptr(d.RevisionHistoryLimit)
 		in.Defaults.Strategy = d.Strategy
@@ -245,7 +248,11 @@ func updateInput(b gen.UpdateDeploymentRevisionPresetInput) (deploymentrevisionp
 		in.Values = values(*b.PresetValues)
 	}
 	if d := b.DeploymentDefaults; d != nil {
-		in.Defaults.OpenToPublic = d.OpenToPublic
+		if list, ok := d.IngressFrontends.Get(); ok {
+			in.Defaults.IngressFrontends = patch.Set(frontends(list))
+		} else if d.IngressFrontends.IsNull() {
+			in.Defaults.IngressFrontends = patch.Null[[]deploymentrevisionpreset.IngressFrontend]()
+		}
 		in.Defaults.ReplicaCount = int32Ptr(d.ReplicaCount)
 		in.Defaults.RevisionHistoryLimit = narrow(d.RevisionHistoryLimit)
 		in.Defaults.Strategy = d.Strategy
@@ -254,6 +261,17 @@ func updateInput(b gen.UpdateDeploymentRevisionPresetInput) (deploymentrevisionp
 		}
 	}
 	return in, nil
+}
+
+// frontends converts the list of a preset input; the result is not nil.
+func frontends(in []gen.PresetIngressFrontendInput) []deploymentrevisionpreset.IngressFrontend {
+	out := make([]deploymentrevisionpreset.IngressFrontend, len(in))
+	for i, f := range in {
+		out[i] = deploymentrevisionpreset.IngressFrontend{
+			TargetPort: int32Ptr(f.TargetPort), GroupID: entity.NewID[ingressgatewaygroupentity.Kind](f.IngressGatewayGroupId),
+		}
+	}
+	return out
 }
 
 func narrow(v patch.Value[int]) patch.Value[int32] {
@@ -332,7 +350,7 @@ func response(v deploymentrevisionpreset.Preset) gen.DeploymentRevisionPreset {
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, Environ: jsonOf(v.Environ),
 		PresetValues: make([]gen.RuntimeVariantPresetValue, len(v.Values)), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		DeploymentDefaults: gen.PresetDeploymentDefaults{
-			OpenToPublic: v.Defaults.OpenToPublic, ReplicaCount: int(v.Defaults.ReplicaCount), Strategy: v.Defaults.Strategy,
+			IngressFrontends: frontendResponses(v.Defaults.IngressFrontends), ReplicaCount: int(v.Defaults.ReplicaCount), Strategy: v.Defaults.Strategy,
 			StrategySettings: jsonOf(v.Defaults.StrategySettings),
 		},
 	}
@@ -399,4 +417,20 @@ func orders(keys []gen.DeploymentRevisionPresetOrderBy) ([]query.Order[deploymen
 		out = append(out, query.Order[deploymentrevisionpreset.OrderField]{Field: field, Direction: d})
 	}
 	return out, nil
+}
+
+// frontendResponses keeps nil, not specified, and empty, none, apart.
+func frontendResponses(in []deploymentrevisionpreset.IngressFrontend) *[]gen.PresetIngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]gen.PresetIngressFrontend, len(in))
+	for i, f := range in {
+		out[i] = gen.PresetIngressFrontend{IngressGatewayGroupId: f.GroupID.UUID()}
+		if f.TargetPort != nil {
+			port := int(*f.TargetPort)
+			out[i].TargetPort = &port
+		}
+	}
+	return &out
 }

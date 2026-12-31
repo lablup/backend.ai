@@ -179,6 +179,11 @@ func IngressGatewaysLeft() error {
 	return conflict(errcode.Purge, "an ingress gateway of the ingress gateway group remains")
 }
 
+// PresetsLeft is the conflict of a purge of a group a deployment revision preset lists.
+func PresetsLeft() error {
+	return conflict(errcode.Purge, "a deployment revision preset lists the ingress gateway group")
+}
+
 func conflict(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg(msg)
 }

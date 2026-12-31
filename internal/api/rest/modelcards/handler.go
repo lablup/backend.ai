@@ -375,7 +375,7 @@ func presetResponse(v deploymentrevisionpreset.Preset) gen.DeploymentRevisionPre
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, Environ: jsonOf(v.Environ),
 		PresetValues: make([]gen.RuntimeVariantPresetValue, len(v.Values)), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		DeploymentDefaults: gen.PresetDeploymentDefaults{
-			OpenToPublic: v.Defaults.OpenToPublic, ReplicaCount: int(v.Defaults.ReplicaCount), Strategy: v.Defaults.Strategy,
+			IngressFrontends: presetFrontends(v.Defaults.IngressFrontends), ReplicaCount: int(v.Defaults.ReplicaCount), Strategy: v.Defaults.Strategy,
 			StrategySettings: jsonOf(v.Defaults.StrategySettings),
 		},
 	}
@@ -394,4 +394,20 @@ func presetResponse(v deploymentrevisionpreset.Preset) gen.DeploymentRevisionPre
 		out.PresetValues[i] = gen.RuntimeVariantPresetValue{RuntimeVariantPresetId: p.RuntimeVariantPresetID.UUID(), Value: p.Value}
 	}
 	return out
+}
+
+// presetFrontends keeps nil, not specified, and empty, none, apart.
+func presetFrontends(in []deploymentrevisionpreset.IngressFrontend) *[]gen.PresetIngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]gen.PresetIngressFrontend, len(in))
+	for i, f := range in {
+		out[i] = gen.PresetIngressFrontend{IngressGatewayGroupId: f.GroupID.UUID()}
+		if f.TargetPort != nil {
+			port := int(*f.TargetPort)
+			out[i].TargetPort = &port
+		}
+	}
+	return &out
 }

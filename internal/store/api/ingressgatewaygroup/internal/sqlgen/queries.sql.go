@@ -219,6 +219,17 @@ func (q *Queries) IngressGatewayGroupHasIngressGateways(ctx context.Context, db 
 	return exists, err
 }
 
+const ingressGatewayGroupHasPresets = `-- name: IngressGatewayGroupHasPresets :one
+SELECT EXISTS (SELECT 1 FROM deployment_revision_preset_ingress_frontends WHERE ingress_gateway_group_id = $1)
+`
+
+func (q *Queries) IngressGatewayGroupHasPresets(ctx context.Context, db DBTX, ingressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID) (bool, error) {
+	row := db.QueryRow(ctx, ingressGatewayGroupHasPresets, ingressGatewayGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const ingressGatewayGroupPortsInUse = `-- name: IngressGatewayGroupPortsInUse :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_ports

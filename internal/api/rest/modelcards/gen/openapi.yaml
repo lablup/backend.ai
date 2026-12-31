@@ -287,8 +287,6 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
-        open_to_public:
-          type: boolean
         replica_count:
           $ref: '#/components/schemas/IntFilter'
         runtime_variant_id:
@@ -793,10 +791,12 @@ components:
     PresetDeploymentDefaults:
       description: The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
       properties:
-        open_to_public:
-          description: Whether the deployment is open to the public. `null` is `false` at creation.
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontend'
           nullable: true
-          type: boolean
+          type: array
         replica_count:
           description: Number of replicas.
           type: integer
@@ -813,6 +813,20 @@ components:
         - replica_count
         - strategy
         - strategy_settings
+      type: object
+    PresetIngressFrontend:
+      description: An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        target_port:
+          description: Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+          nullable: true
+          type: integer
+      required:
+        - ingress_gateway_group_id
       type: object
     Problem:
       description: The body of an error response (application/problem+json).

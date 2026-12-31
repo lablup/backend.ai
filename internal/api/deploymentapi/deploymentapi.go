@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -32,6 +33,16 @@ type Ops interface {
 	Rules
 	Groups
 	Models
+	DeploymentGroups
+}
+
+// DeploymentGroups reads deployment groups.
+type DeploymentGroups interface {
+	GetDeploymentGroup(ctx context.Context, id deploymentgroup.DeploymentGroupID) (deployment.DeploymentGroup, error)
+	BulkGetDeploymentGroup(ctx context.Context, ids []deploymentgroup.DeploymentGroupID) (query.Partial[deploymentgroup.DeploymentGroupID, deployment.DeploymentGroup], error)
+	GlobalSearchDeploymentGroups(ctx context.Context, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
+	ScopedSearchDeploymentGroups(ctx context.Context, scope deployment.Scope, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
+	MySearchDeploymentGroups(ctx context.Context, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
 }
 
 // Models runs the operations of model deployments and their model revisions.
