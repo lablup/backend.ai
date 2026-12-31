@@ -242,9 +242,9 @@ func TestServerReadsDeploymentGroups(t *testing.T) {
 		status   int
 		code     string
 	}{
-		{"outsider", f.svc, http.StatusForbidden, "deployment_group_read_forbidden"},
-		{"outsider", missing, http.StatusForbidden, "deployment_group_read_forbidden"},
-		{"admin", missing, http.StatusNotFound, "deployment_group_read_not-found"},
+		{"outsider", f.svc, http.StatusForbidden, "deployment-group_read_forbidden"},
+		{"outsider", missing, http.StatusForbidden, "deployment-group_read_forbidden"},
+		{"admin", missing, http.StatusNotFound, "deployment-group_read_not-found"},
 	} {
 		rest := f.rest(c.user, http.MethodGet, "deployment-groups/"+c.id, "")
 		require.Equal(t, c.status, rest.status, "%s: %v", c.user, rest.data)
