@@ -60,12 +60,14 @@ from ai.backend.storage.services.artifacts.types import (
 )
 from ai.backend.storage.storages.object_storage import ObjectStorage
 from ai.backend.storage.storages.storage_pool import StoragePool
+from ai.backend.storage.storages.vfolder_storage import VFolderStorage
 from ai.backend.storage.storages.vfs_storage import VFSStorage
 from ai.backend.storage.types import BucketCopyOptions
 
 log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _DOWNLOAD_PROGRESS_UPDATE_INTERVAL: Final[int] = 30
+_VFOLDER_DOWNLOAD_CHUNK_SIZE: Final[int] = 1024 * 1024
 _relative_path_adapter: Final[TypeAdapter[str]] = TypeAdapter(VFolderRelativePath)
 
 
@@ -623,17 +625,25 @@ class ReservoirService:
 class ReservoirDownloadStep(ImportStep[None]):
     """Step to copy files from Reservoir (effectively direct copy to download storage)"""
 
+    _registry_configs: dict[str, ReservoirConfig]
+    _download_storage: AbstractStorage
+    _manager_client_pool: ManagerHTTPClientPool
+    _redis_client: ValkeyArtifactDownloadTrackingClient
+    _source_bucket: str | None
+
     def __init__(
         self,
         registry_configs: dict[str, ReservoirConfig],
         download_storage: AbstractStorage,
         manager_client_pool: ManagerHTTPClientPool,
         redis_client: ValkeyArtifactDownloadTrackingClient,
+        source_bucket: str | None = None,
     ) -> None:
         self._registry_configs = registry_configs
         self._download_storage = download_storage
         self._manager_client_pool = manager_client_pool
         self._redis_client = redis_client
+        self._source_bucket = source_bucket
 
     @property
     @override
@@ -682,6 +692,8 @@ class ReservoirDownloadStep(ImportStep[None]):
             storage_type = "vfs"
         elif isinstance(self._download_storage, ObjectStorage):
             storage_type = "object_storage"
+        elif isinstance(self._download_storage, VFolderStorage):
+            storage_type = "vfolder"
         else:
             storage_type = "unknown"
 
@@ -712,6 +724,24 @@ class ReservoirDownloadStep(ImportStep[None]):
             downloaded_files, bytes_copied = await self._handle_object_storage_download(
                 registry_config, download_storage_name, context, model_prefix
             )
+        elif storage_type == "vfolder":
+            # The files are at the default prefix in the remote, whatever the prefix here is.
+            dest_path = cast(VFolderStorage, self._download_storage).resolve_path(model_prefix)
+            if self._source_bucket is not None:
+                bytes_copied = await self._download_bucket_to_path(
+                    registry_config, self._source_bucket, context, default_prefix, dest_path
+                )
+            else:
+                bytes_copied = await self._handle_vfs_download(
+                    registry_config, context, default_prefix, dest_path
+                )
+            file_obj = FileObjectData(
+                path=str(dest_path),
+                size=bytes_copied,
+                type="directory",
+                download_url="",  # Not applicable for a vfolder
+            )
+            downloaded_files.append((file_obj, model_prefix))
         else:
             raise ReservoirStorageConfigInvalidError(
                 f"Unsupported storage type: {storage_type} (storage class: {type(self._download_storage)})"
@@ -736,9 +766,9 @@ class ReservoirDownloadStep(ImportStep[None]):
 
         # Use the pre-resolved download storage object
         storage = self._download_storage
-        if not isinstance(storage, VFSStorage):
+        if not isinstance(storage, (VFSStorage, VFolderStorage)):
             raise StorageNotFoundError(
-                f"Download storage is not a VFS storage type: {type(storage)}"
+                f"Download storage is not a VFS or vfolder storage type: {type(storage)}"
             )
 
         manager_client = self._manager_client_pool.get_or_create(context.registry_name)
@@ -868,6 +898,64 @@ class ReservoirDownloadStep(ImportStep[None]):
 
         return downloaded_files, bytes_copied
 
+    async def _download_bucket_to_path(
+        self,
+        registry_config: ReservoirConfig,
+        bucket_name: str,
+        context: ImportStepContext,
+        model_prefix: str,
+        dest_path: Path,
+    ) -> int:
+        """Download the objects of the model in the remote bucket to a local directory."""
+        s3_client = self._get_source_s3_client(registry_config, bucket_name)
+        keys, size_map, total_bytes = await self._list_all_keys_and_sizes(
+            s3_client=s3_client,
+            # Without the trailing slash, `v1` also matches `v1.1`.
+            prefix=f"{model_prefix}/",
+        )
+        if not keys:
+            raise ArtifactStorageEmptyError()
+        # Check every path before anything is written.
+        relative_paths = [self._model_relative_path(key, model_prefix) for key in keys]
+
+        model_id = context.model.model_id
+        revision = context.model.resolve_revision(ArtifactRegistryType.RESERVOIR)
+        await self._redis_client.init_artifact_download(
+            model_id=model_id,
+            revision=revision,
+            file_info_list=[(key, size_map[key]) for key in keys],
+        )
+
+        for key, relative_path in zip(keys, relative_paths, strict=True):
+            local_path = await run_in_executor_with_context(
+                None, self._prepare_local_path, dest_path, relative_path
+            )
+            data_stream = ReservoirS3FileDownloadStreamReader(
+                src_s3_client=s3_client,
+                key=key,
+                size=size_map[key],
+                options=BucketCopyOptions(concurrency=1, progress_log_interval_bytes=0),
+                download_chunk_size=_VFOLDER_DOWNLOAD_CHUNK_SIZE,
+                content_type=None,
+                redis_client=self._redis_client,
+                model_id=model_id,
+                revision=revision,
+            )
+            async with aiofiles.open(local_path, "wb") as f:
+                async for chunk in data_stream.read():
+                    await f.write(chunk)
+        return total_bytes
+
+    def _get_source_s3_client(self, source_cfg: ReservoirConfig, bucket_name: str) -> S3Client:
+        """Get S3 client for the object storage of the remote Reservoir"""
+        return S3Client(
+            bucket_name=bucket_name,
+            endpoint_url=source_cfg.endpoint,
+            region_name=source_cfg.object_storage_region,
+            aws_access_key_id=source_cfg.object_storage_access_key,
+            aws_secret_access_key=source_cfg.object_storage_secret_key,
+        )
+
     def _get_s3_client(
         self, storage_pool: AbstractStoragePool, storage_name: str
     ) -> tuple[S3Client, str]:
@@ -925,13 +1013,7 @@ class ReservoirDownloadStep(ImportStep[None]):
             raise StorageNotFoundError(f"Storage '{storage_name}' is not an ObjectStorage type")
 
         # List all objects under prefix
-        src_s3_client = S3Client(
-            bucket_name=bucket_name,
-            endpoint_url=source_cfg.endpoint,
-            region_name=source_cfg.object_storage_region,
-            aws_access_key_id=source_cfg.object_storage_access_key,
-            aws_secret_access_key=source_cfg.object_storage_secret_key,
-        )
+        src_s3_client = self._get_source_s3_client(source_cfg, bucket_name)
 
         target_keys, size_map, total_bytes = await self._list_all_keys_and_sizes(
             s3_client=src_s3_client,
@@ -1109,6 +1191,7 @@ def create_reservoir_import_pipeline(
     event_producer: EventProducer,
     manager_client_pool: ManagerHTTPClientPool,
     redis_client: ValkeyArtifactDownloadTrackingClient,
+    source_bucket: str | None = None,
 ) -> ImportPipeline:
     """Create ImportPipeline for Reservoir based on storage step mappings."""
     steps: list[ImportStep[Any]] = []
@@ -1127,6 +1210,7 @@ def create_reservoir_import_pipeline(
                 download_storage,
                 manager_client_pool,
                 redis_client,
+                source_bucket,
             )
         )
 

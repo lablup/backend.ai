@@ -1037,6 +1037,43 @@ class TestImportArtifactRevisionAction:
 
         situation.storage_proxy_client.import_reservoir_models.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("storage_type", "expected"),
+        [
+            (ArtifactStorageType.OBJECT_STORAGE, "test-bucket"),
+            (ArtifactStorageType.VFS_STORAGE, None),
+        ],
+    )
+    async def test_reservoir_import_request_names_the_source_bucket(
+        self,
+        service: ArtifactRevisionService,
+        mock_remote_client: MagicMock,
+        mock_artifact_repository: MagicMock,
+        mock_config_provider: MagicMock,
+        mock_vfs_storage_repository: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        mock_background_task_manager: MagicMock,
+        reservoir_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+        storage_type: ArtifactStorageType,
+        expected: str | None,
+    ) -> None:
+        situation = reservoir_import_started_first_by_another_request
+        mock_artifact_repository.mark_artifact_revision_pulling.side_effect = None
+        mock_config_provider.config.reservoir.config.storage_type = storage_type.value
+        mock_config_provider.config.reservoir.config.subpath = ""
+        mock_vfs_storage_repository.get_by_name = AsyncMock(return_value=MagicMock(host="host"))
+        registry = MagicMock()
+        registry.name = "remote"
+        mock_reservoir_repository.get_registry_data_by_artifact_id = AsyncMock(
+            return_value=registry
+        )
+
+        await service.import_revision(ImportArtifactRevisionAction(situation.revision.id))
+        await mock_background_task_manager.start.call_args.args[0](MagicMock())
+
+        request = situation.storage_proxy_client.import_reservoir_models.await_args.args[0]
+        assert request.source_bucket == expected
+
     async def test_reservoir_import_request_failure_sets_status_to_failed(
         self,
         mock_remote_client: MagicMock,

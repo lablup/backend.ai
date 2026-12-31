@@ -72,6 +72,7 @@ class ReservoirRegistryAPIHandler:
             event_producer=self._reservoir_service._event_producer,
             manager_client_pool=self._reservoir_service._manager_client_pool,
             redis_client=self._reservoir_service._redis_client,
+            source_bucket=body.parsed.source_bucket,
         )
 
         task_id = await self._reservoir_service.import_models_batch(

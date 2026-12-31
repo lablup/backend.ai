@@ -13,6 +13,7 @@ from ai.backend.common.data.storage.types import (
     ArtifactStorageImportStep,
     ArtifactStorageTarget,
 )
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.type_adapters import VFolderIDField
 from ai.backend.common.types import BackendAISchema, QuotaConfig
 
@@ -446,6 +447,15 @@ class ReservoirImportModelsReq(BaseRequestModel):
                 "archive": {"vfolder_id": "xxx", "volume_name": "volume1"},
             },
         ],
+    )
+    source_bucket: str | None = Field(
+        default=None,
+        description=f"""
+        Added in {NEXT_RELEASE_VERSION}.
+        Bucket of the remote Reservoir that holds the models. None when its storage is not an
+        object storage. Used when the models are imported to a vfolder.
+        """,
+        examples=["backendai-storage"],
     )
     # Used by storage proxy to fetch verification results from remote reservoir.
     # Must have 1:1 correspondence with the models list.

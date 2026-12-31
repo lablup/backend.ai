@@ -594,6 +594,11 @@ class ArtifactRevisionService:
                                         if vfolder_target is not None
                                         else reservoir_config.resolve_storage_step_selection()
                                     ),
+                                    source_bucket=(
+                                        namespace
+                                        if storage_type == ArtifactStorageType.OBJECT_STORAGE.value
+                                        else None
+                                    ),
                                     artifact_revision_ids=[str(action.artifact_revision_id)],
                                     storage_prefix=action.storage_prefix,
                                 )
