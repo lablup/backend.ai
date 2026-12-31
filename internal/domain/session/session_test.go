@@ -274,3 +274,30 @@ func TestCheckStart(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckAddressable(t *testing.T) {
+	t.Parallel()
+	cur := func(state session.State, desired session.DesiredState) session.Session {
+		return session.Session{State: state, DesiredState: desired}
+	}
+	replica := cur(session.StateRunning, session.DesiredRunning)
+	replica.ReplicaID = new(uuid.Must(uuid.NewV7()))
+	for what, c := range map[string]struct {
+		cur  session.Session
+		want error
+	}{
+		"running":               {cur(session.StateRunning, session.DesiredRunning), nil},
+		"stop requested":        {cur(session.StateRunning, session.DesiredStopped), nil},
+		"stopping":              {cur(session.StateStopping, session.DesiredStopped), nil},
+		"stopped":               {cur(session.StateStopped, session.DesiredStopped), nil},
+		"termination requested": {cur(session.StateRunning, session.DesiredTerminated), errcode.Conflict},
+		"terminating":           {cur(session.StateTerminating, session.DesiredTerminated), errcode.Conflict},
+		"terminated":            {cur(session.StateTerminated, session.DesiredTerminated), errcode.Conflict},
+		"cancelled":             {cur(session.StateCancelled, session.DesiredRunning), errcode.Conflict},
+		"a replica":             {replica, errcode.InvalidInput},
+	} {
+		if err := session.CheckAddressable(errcode.Create, c.cur); !errors.Is(err, c.want) {
+			t.Errorf("CheckAddressable of %s = %v, want %v", what, err, c.want)
+		}
+	}
+}

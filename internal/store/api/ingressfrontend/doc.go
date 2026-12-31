@@ -1,8 +1,8 @@
 // Package ingressfrontendstore is the API server store of the ingress frontends (BEP-1092).
 //
-// CreateFrontend adds a frontend to an ingress of a deployment. It asks the UPDATE of the ingress
-// and writes through ingressclaim. The locks are taken in the order deployment, ingress,
-// resource group, ingress gateway group, backend, frontend.
+// CreateFrontend adds a frontend to an ingress of a session or a deployment. It asks the UPDATE
+// of the ingress and writes through ingressclaim. The locks are taken in the order session or
+// deployment, ingress, resource group, ingress gateway group, backend, frontend.
 //
 // CreateIngress makes an ingress of a deployment with its frontends in one transaction. It asks
 // the UPDATE of the deployment and the CREATE of an ingress in its project, and locks the
@@ -10,7 +10,8 @@
 // caller may not read answers as a missing one.
 //
 // CreateIngress, CreateFrontend, UpdateFrontend and MoveFrontend leave frontends pending and wake
-// the deployment worker after the commit; an UpdateFrontend that writes nothing does not.
+// the worker of the target, session or deployment, after the commit; an UpdateFrontend that writes
+// nothing does not.
 // PurgeFrontend does not: the releasing frontends are read by the periodic job
 // worker/periodic/releasedfrontend, which takes no wake-up.
 //
@@ -20,11 +21,13 @@
 // deployment worker; a release alone wakes nothing.
 //
 // UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
-// ingress. They lock the deployment first. They take the frontends of deployments, not of sessions.
+// ingress. They lock the session or the deployment first. A replica session, an ended one and one
+// being terminated take no new address (session.CheckAddressable); a release is not refused for
+// the state.
 //
 // MoveFrontend moves the frontend to another ingress gateway group through
 // ingressclaim.Writer.Regroup, which holds the previous address until the worker closes it. Its
-// locks are taken in the order deployment, ingress, ingress gateway groups (current, previous and
+// locks are taken in the order session or deployment, ingress, ingress gateway groups (current, previous and
 // new, by id), backend, frontends.
 //
 // The four writes answer a caller that may not read the ingress the same InvalidInput as for a

@@ -108,7 +108,7 @@ const (
 	PortPreferred PortEnforcement = "preferred"
 )
 
-// CreateInput is a new frontend of an ingress of a deployment.
+// CreateInput is a new frontend of an ingress of a session or a deployment.
 type CreateInput struct {
 	IngressID ingress.IngressID
 	GroupID   ingressgatewaygroup.IngressGatewayGroupID
@@ -131,7 +131,7 @@ type CreateIngressInput struct {
 	Frontends []CreateInput
 }
 
-// UpdateInput is a change of the name and port of a frontend of a deployment.
+// UpdateInput is a change of the name and port of a frontend of a session or a deployment.
 type UpdateInput struct {
 	ID ingressfrontend.FrontendID
 	// Subdomain and Port are the new name and port. Nil keeps the current one.
@@ -141,7 +141,7 @@ type UpdateInput struct {
 	Enforcement PortEnforcement
 }
 
-// MoveInput is a move of a frontend of a deployment to another ingress gateway group.
+// MoveInput is a move of a frontend of a session or a deployment to another ingress gateway group.
 type MoveInput struct {
 	ID      ingressfrontend.FrontendID
 	GroupID ingressgatewaygroup.IngressGatewayGroupID
