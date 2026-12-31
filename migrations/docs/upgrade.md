@@ -176,7 +176,8 @@ The list is not complete. A migration that stops names what it found.
 | `0138` | An access token or login whose ingress frontend has no row (the row ids), which only a write around the foreign key leaves, or access tokens of one ingress with the same hash and different users (the token ids) | Delete the rows of the listed ids, keeping the token of one user, and run it again |
 | `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
 | `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Delete the rows, after creating a token for those that need one (see below), and run it again |
-| `0144` | A deployment group component whose stored values are not those of version 1 with a boolean `OpenToPublic`, an integer `RoutePort` of 1 to 65535 and an array of ports (up to 20 ids). The upgrade path does not make one | Remove the listed components and add them again, or correct their `spec`, and run it again |
+| `0144` | A deployment group component whose stored values are not those of version 1 with a boolean `OpenToPublic`, an integer `RoutePort` of 1 to 65535 and `Ports` that are null or an array of objects with an integer `Port` of 1 to 65535 and a string `Protocol` (up to 20 ids). The upgrade path does not make one | Remove the listed components and add them again, or correct their `spec`, and run it again |
+| `0144` | A `waiting` deployment group component whose `RoutePort` is not one of the ports of its revision, a revision with no port aside (up to 20 component ids, each with the port). The upgrade path does not make one | See below |
 | `0144` | A `waiting` deployment group component with a public setting or a route port on an HTTP or preopen port, and no default ingress gateway group of the setting (up to 20 component ids, each with the purpose) | See below |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
@@ -258,6 +259,15 @@ The time `0140` applied is read with a margin of up to 26 hours. Tell the rows a
 3. A row written before that time can also be a token `0140` did not move because its deployment had no ingress frontend, which has one now. Create a token with `createIngressAccessToken` if it is still needed.
 4. For a row written after that time, an old manager wrote it. Create a token with `createIngressAccessToken` on the ingress of the deployment.
 5. Delete the listed rows with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)` and run `manager migrate up` again.
+
+For `0144` and a waiting component with a `RoutePort` its revision does not have, set it to a port of the revision, or to `null`, with the manager and the worker stopped, and run it again. With `null`, a public component takes the first port and another one is not specified.
+
+```sql
+SELECT id, spec -> 'Deployment' -> 'RoutePort', spec -> 'Revision' -> 'Ports'
+FROM public.deployment_group_components WHERE id IN ('<component id>');
+UPDATE public.deployment_group_components
+SET spec = jsonb_set(spec, '{Deployment,RoutePort}', '<port or null>') WHERE id = '<component id>';
+```
 
 For `0144` and a waiting component with no default group, do one of these with the manager and the worker stopped, and run it again. The error names up to 20, so it may stop again.
 

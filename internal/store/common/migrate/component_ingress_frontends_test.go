@@ -165,19 +165,64 @@ func TestComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
 	}
 }
 
+// A waiting component whose route port its revision does not have stops the file, which changes
+// nothing, and applies once the value is corrected. A component that is not waiting, and one with
+// no port, do not stop it.
+func TestComponentFrontendsStopOnARoutePortOfNoRevision(t *testing.T) {
+	t.Parallel()
+	c := openComponentSpecs(t)
+	const http = `[{"Port":8000,"Protocol":"http"}]`
+	open := c.add("open", oldSpec(`,"OpenToPublic":true,"RoutePort":9000`, http))
+	closed := c.add("closed", oldSpec(`,"RoutePort":9001`, http))
+	c.add("made", oldSpec(`,"RoutePort":9000`, http))
+	mustExec(t, c.db, `UPDATE public.deployment_group_components SET state = 'created' WHERE name = 'made'`)
+	others := []string{c.add("empty", oldSpec(`,"RoutePort":9000`, `[]`)), c.add("null", oldSpec(`,"RoutePort":9000`, `null`))}
+	const specs = `SELECT string_agg(spec::text, ',' ORDER BY name) FROM public.deployment_group_components`
+	before := queryText(t, c.db, specs)
+
+	err := upThrough(t, c.db, componentFrontendsStep)
+
+	wantError(t, err, "not a port of their revision", open+" (port 9000)", closed+" (port 9001)")
+	for _, id := range others {
+		if strings.Contains(err.Error(), id) {
+			t.Errorf("err = %v, names a component with no port", err)
+		}
+	}
+	wantText(t, c.db, before, specs)
+
+	mustExec(t, c.db, `UPDATE public.deployment_group_components
+		SET spec = jsonb_set(spec, '{Deployment,RoutePort}', '8000') WHERE name IN ('open', 'closed')`)
+	mustUpThrough(t, c.db, componentFrontendsStep)
+
+	for name, want := range map[string]string{
+		"open": "2 n public:8000", "closed": "2 n authenticated:8000", "made": "2 n authenticated:9000",
+		"empty": "2 n none", "null": "2 n none",
+	} {
+		if got := c.deploymentPart(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // Stored values of another form stop the file, which changes nothing and names the components.
 func TestComponentFrontendsStopOnAnotherForm(t *testing.T) {
 	t.Parallel()
 	for name, spec := range map[string]string{
-		"not an object":       `[]`,
-		"another version":     `{"Version":3,"Deployment":{},"Revision":{}}`,
-		"no deployment":       `{"Version":1,"Revision":{}}`,
-		"converted":           `{"Version":1,"Deployment":{"Frontends":[]},"Revision":{}}`,
-		"open not a boolean":  oldSpec(`,"OpenToPublic":"true"`, `[]`),
-		"port not a number":   oldSpec(`,"RoutePort":"9000"`, `[]`),
-		"port out of range":   oldSpec(`,"RoutePort":70000`, `[]`),
-		"port not an integer": oldSpec(`,"RoutePort":80.5`, `[]`),
-		"ports not an array":  oldSpec(``, `{}`),
+		"not an object":        `[]`,
+		"another version":      `{"Version":3,"Deployment":{},"Revision":{}}`,
+		"no deployment":        `{"Version":1,"Revision":{}}`,
+		"converted":            `{"Version":1,"Deployment":{"Frontends":[]},"Revision":{}}`,
+		"open not a boolean":   oldSpec(`,"OpenToPublic":"true"`, `[]`),
+		"port not a number":    oldSpec(`,"RoutePort":"9000"`, `[]`),
+		"port out of range":    oldSpec(`,"RoutePort":70000`, `[]`),
+		"port not an integer":  oldSpec(`,"RoutePort":80.5`, `[]`),
+		"ports not an array":   oldSpec(``, `{}`),
+		"port entry a number":  oldSpec(``, `[8000]`),
+		"entry port a string":  oldSpec(``, `[{"Port":"a","Protocol":"http"}]`),
+		"entry port missing":   oldSpec(``, `[{"Protocol":"http"}]`),
+		"entry port not whole": oldSpec(``, `[{"Port":80.5,"Protocol":"http"}]`),
+		"entry port too large": oldSpec(``, `[{"Port":3000000000,"Protocol":"http"}]`),
+		"entry protocol":       oldSpec(``, `[{"Port":8000,"Protocol":1}]`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -192,6 +237,9 @@ func TestComponentFrontendsStopOnAnotherForm(t *testing.T) {
 				t.Errorf("err = %v, names a component that converts", err)
 			}
 			wantText(t, c.db, "true", `SELECT spec -> 'Deployment' ->> 'OpenToPublic' FROM public.deployment_group_components WHERE name = 'good'`)
+
+			mustExec(t, c.db, `UPDATE public.deployment_group_components SET spec = $1 WHERE name = 'bad'`, oldSpec(``, `[]`))
+			mustUpThrough(t, c.db, componentFrontendsStep)
 		})
 	}
 }

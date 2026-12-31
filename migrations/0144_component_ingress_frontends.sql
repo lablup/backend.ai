@@ -4,7 +4,9 @@
 -- default authenticated one, on the chosen port. A component with neither is not specified, null.
 -- A component whose port is not HTTP or preopen gets no frontend, an empty list. With no default
 -- group of the setting, a waiting component stops the file, so that it is not made with no
--- address, and any other gets an empty list.
+-- address, and any other gets an empty list. A waiting component whose route port is not one of
+-- the ports of its revision stops the file too: the worker does not make it. Another such
+-- component is converted as it is, and one with no port has no route port to compare.
 
 -- +goose Up
 
@@ -31,6 +33,17 @@ BEGIN
                   ELSE true
               END
            OR COALESCE(jsonb_typeof(c.spec -> 'Revision' -> 'Ports'), 'null') NOT IN ('null', 'array')
+           OR EXISTS (
+               SELECT 1
+               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.spec -> 'Revision' -> 'Ports') = 'array'
+                   THEN c.spec -> 'Revision' -> 'Ports' ELSE '[]'::jsonb END) AS e(value)
+               -- The branches of a CASE are evaluated in order, so no cast runs on another form.
+               WHERE CASE
+                   WHEN jsonb_typeof(e.value) IS DISTINCT FROM 'object' THEN true
+                   WHEN jsonb_typeof(e.value -> 'Protocol') IS DISTINCT FROM 'string' THEN true
+                   WHEN jsonb_typeof(e.value -> 'Port') IS DISTINCT FROM 'number' THEN true
+                   ELSE (e.value ->> 'Port')::numeric NOT BETWEEN 1 AND 65535 OR (e.value ->> 'Port')::numeric % 1 <> 0
+               END)
         ORDER BY c.id
         LIMIT 20) b;
     IF bad IS NOT NULL THEN
@@ -40,19 +53,31 @@ BEGIN
     -- The protocol is that of the chosen port, and of the first port when the values have none.
     CREATE TEMPORARY TABLE pg_temp.component_addresses ON COMMIT DROP AS
     SELECT c.id, s.open, s.route_port, p.protocol IS NOT DISTINCT FROM 'http' OR p.protocol IS NOT DISTINCT FROM 'preopen' AS http,
-        g.id AS group_id
+        g.id AS group_id, COALESCE(p.port <> s.route_port, false) AS port_missing
     FROM public.deployment_group_components c
     CROSS JOIN LATERAL (
         SELECT COALESCE((c.spec -> 'Deployment' ->> 'OpenToPublic')::boolean, false) AS open,
             (c.spec -> 'Deployment' ->> 'RoutePort')::numeric::integer AS route_port) s
     LEFT JOIN LATERAL (
-        SELECT e.value ->> 'Protocol' AS protocol
+        SELECT e.value ->> 'Protocol' AS protocol, (e.value ->> 'Port')::numeric AS port
         FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.spec -> 'Revision' -> 'Ports') = 'array'
             THEN c.spec -> 'Revision' -> 'Ports' ELSE '[]'::jsonb END) WITH ORDINALITY AS e(value, position)
-        ORDER BY ((e.value ->> 'Port')::integer IS NOT DISTINCT FROM s.route_port) DESC, e.position
+        ORDER BY ((e.value ->> 'Port')::numeric IS NOT DISTINCT FROM s.route_port) DESC, e.position
         LIMIT 1) p ON true
     LEFT JOIN public.ingress_gateway_groups g
         ON g.is_default AND g.purpose = CASE WHEN s.open THEN 'public' ELSE 'authenticated' END;
+
+    SELECT string_agg(b.id::text || ' (port ' || b.route_port || ')', ', ' ORDER BY b.id) INTO bad
+    FROM (
+        SELECT a.id, a.route_port
+        FROM pg_temp.component_addresses a
+        JOIN public.deployment_group_components c ON c.id = a.id
+        WHERE c.state = 'waiting' AND a.port_missing
+        ORDER BY a.id
+        LIMIT 20) b;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'the route port of waiting deployment group components is not a port of their revision: %', bad;
+    END IF;
 
     SELECT string_agg(b.id::text || ' (' || b.purpose || ')', ', ' ORDER BY b.id) INTO bad
     FROM (
