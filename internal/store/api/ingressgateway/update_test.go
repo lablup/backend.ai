@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -81,6 +82,11 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, o targets, f frontend) (uuid
 	}
 	if _, err := tx.Exec(ctx, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ($2, $3) RETURNING id, entity_type, entity_id)
 		INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id) SELECT $1::uuid, entity_type, entity_id, $4::text, id FROM i`, backend, kind, target, app); err != nil {
+		return id, err
+	}
+	// A registration of an ingress gateway adds its node to the ingresses that use the group.
+	if _, err := tx.Exec(ctx, `INSERT INTO virtual_entities (entity_type, entity_id)
+		SELECT 'ingress', ingress_id FROM ingress_backends WHERE id = $1`, backend); err != nil {
 		return id, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)
@@ -438,5 +444,156 @@ END $$`)
 	wg.Wait()
 	if created != nil {
 		t.Errorf("Create = %v", created)
+	}
+}
+
+// ingressesIn is the ingresses of the frontends of ids.
+func (e *env) ingressesIn(t *testing.T, ids ...uuid.UUID) []string {
+	t.Helper()
+	return e.strings(t, `SELECT DISTINCT ingress_id::text FROM ingress_frontends WHERE id = ANY($1) ORDER BY 1`, ids)
+}
+
+// scopedIn is the ingresses the scope owns and governs.
+func (e *env) scopedIn(t *testing.T, scope uuid.UUID) []string {
+	t.Helper()
+	return e.strings(t, `SELECT i.entity_id::text FROM virtual_entities s
+		JOIN entity_memberships m ON m.virtual_entity_id = s.id AND NOT m.capped
+		JOIN virtual_entities i ON i.id = m.member_entity_id AND i.entity_type = 'ingress'
+		JOIN scope_bindings b ON b.virtual_entity_id = i.id AND b.scope_entity_id = s.id
+		WHERE s.entity_id = $1 ORDER BY 1`, scope)
+}
+
+func (e *env) strings(t *testing.T, sql string, arg any) []string {
+	t.Helper()
+	rows, err := e.pool.Query(t.Context(), sql, arg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestGatewayCreateTakesTheIngressesOfTheGroup(t *testing.T) {
+	e := newEnv(t)
+	s := e.scene(t)
+	// A previous address that was never written is not open.
+	unwritten := s.pended["previous group"]
+	o := e.targets(t)
+	var closed uuid.UUID
+	err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) (err error) {
+		closed, err = insertFrontend(t.Context(), tx, o, frontend{group: s.other, previous: s.web, resourceGroup: e.resourceGroup(t, "rg-c", s.here), state: "pending"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE ingress_frontends SET url = NULL WHERE id = $1`, closed)
+
+	created, err := e.store.Create(e.admin, input(target{group: s.web, cluster: s.here}, "apps"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := e.ingressesIn(t, s.pended["applied"], s.pended["failed"], s.pended["a session"], unwritten, s.excluded["releasing"])
+	if got := e.scopedIn(t, created.ID.UUID()); !slices.Equal(got, want) || len(want) != 5 {
+		t.Errorf("ingresses of the ingress gateway = %v, want %v", got, want)
+	}
+	if got := e.scopedIn(t, s.web.UUID()); len(got) != 0 {
+		t.Errorf("ingresses of the ingress gateway group = %v", got)
+	}
+
+	e.exec(t, `DELETE FROM ingress_frontends`)
+	if _, err := e.store.Purge(e.admin, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.scopedIn(t, created.ID.UUID()); len(got) != 0 {
+		t.Errorf("ingresses of a purged ingress gateway = %v", got)
+	}
+}
+
+// createAfter starts a create of the ingress gateway while tx is open, commits tx once the create
+// waits for it and returns the id of the ingress gateway.
+func (e *env) createAfter(t *testing.T, tx pgx.Tx, in ingressgateway.CreateInput) uuid.UUID {
+	t.Helper()
+	var (
+		wg      sync.WaitGroup
+		created ingressgateway.IngressGateway
+		failed  error
+	)
+	wg.Go(func() { created, failed = e.store.Create(e.admin, in) })
+	e.exec(t, `DO $$ BEGIN
+	FOR i IN 1..1000 LOOP
+		EXIT WHEN EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock');
+		PERFORM pg_sleep(0.01);
+		PERFORM pg_stat_clear_snapshot();
+	END LOOP;
+	IF NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') THEN
+		RAISE EXCEPTION 'the create did not wait';
+	END IF;
+END $$`)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	if failed != nil {
+		t.Fatal(failed)
+	}
+	return created.ID.UUID()
+}
+
+// A claim holds the ingress gateway group FOR SHARE, which the create waits for, so the ingress
+// of a frontend added during the create is in its scope.
+func TestGatewayCreateWaitsForAClaim(t *testing.T) {
+	e := newEnv(t)
+	to := target{group: e.group(t, "web"), cluster: e.cluster(t, "cluster-a", "backend-ai")}
+	resourceGroup := e.resourceGroup(t, "rg-a", to.cluster)
+	o := e.targets(t)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM ingress_gateway_groups WHERE id = $1 FOR SHARE`, to.group.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	added, err := insertFrontend(t.Context(), tx, o, frontend{group: to.group, resourceGroup: resourceGroup, state: "pending"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway := e.createAfter(t, tx, input(to, "apps"))
+	if got, want := e.scopedIn(t, gateway), e.ingressesIn(t, added); !slices.Equal(got, want) {
+		t.Errorf("ingresses = %v, want %v", got, want)
+	}
+}
+
+// The close of a previous address locks its frontend and takes no lock of the group: the create
+// waits for the frontend and reads what the close committed.
+func TestGatewayCreateWaitsForTheCloseOfAPreviousAddress(t *testing.T) {
+	e := newEnv(t)
+	web, other := e.group(t, "web"), e.group(t, "other")
+	here := e.cluster(t, "cluster-a", "backend-ai")
+	resourceGroup := e.resourceGroup(t, "rg-a", here)
+	o := e.targets(t)
+	var moved uuid.UUID
+	err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) (err error) {
+		moved, err = insertFrontend(t.Context(), tx, o, frontend{group: other, previous: web, resourceGroup: resourceGroup, state: "applied"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE ingress_frontends SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL WHERE id = $1`, moved); err != nil {
+		t.Fatal(err)
+	}
+	gateway := e.createAfter(t, tx, input(target{group: web, cluster: here}, "apps"))
+	if got := e.scopedIn(t, gateway); len(got) != 0 {
+		t.Errorf("ingresses = %v, want none", got)
 	}
 }
