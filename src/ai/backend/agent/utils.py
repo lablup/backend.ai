@@ -167,8 +167,7 @@ async def ensure_krunner_extractor_image(docker: Docker) -> None:
     _, stderr = await proc.communicate(input=image_tar)
     if proc.returncode != 0:
         raise AgentInitializationError(
-            "Failed to load the krunner extractor image "
-            f"(exit code {proc.returncode}): {stderr.decode(errors='replace').strip()}"
+            f"Failed to load krunner extractor image (exit {proc.returncode}): {stderr.decode()}"
         )
 
 

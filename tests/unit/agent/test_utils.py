@@ -341,11 +341,9 @@ class TestEnsureKrunnerExtractorImage:
     async def test_reports_a_failed_load(self, docker_load: AsyncMock) -> None:
         inspect = AsyncMock(side_effect=DockerError(404, "No such image"))
         docker_load.return_value.returncode = 1
-        docker_load.return_value.communicate.return_value = (None, b"no space left on device\n")
+        docker_load.return_value.communicate.return_value = (None, b"no space left on device")
 
-        with pytest.raises(
-            AgentInitializationError, match=r"\(exit code 1\): no space left on device"
-        ):
+        with pytest.raises(AgentInitializationError, match=r"\(exit 1\): no space left on device"):
             await utils.ensure_krunner_extractor_image(self._docker(inspect))
 
     async def test_does_not_load_when_the_daemon_fails(self, docker_load: AsyncMock) -> None:
