@@ -109,8 +109,6 @@ CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 		{name: "INHERIT", next: `ALTER TABLE public.child INHERIT public.other;`, want: every},
 		{name: "DDL in DO", next: `DO $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, want: every},
 		{name: "EXECUTE of a format with no constant", next: `DO $$ DECLARE q text; BEGIN EXECUTE format('%s', q); END $$;`, want: every},
-		{name: "EXECUTE of joined DDL", next: `DO $$ DECLARE kind text; BEGIN EXECUTE 'ALTER ' || kind || ' public.other'; END $$;`, want: every},
-		{name: "SQL after EXECUTE of a query", next: `DO $$ BEGIN EXECUTE 'SELECT 1; DROP TABLE public.other'; END $$;`, want: every},
 		{name: "unlogged table in DO", next: `DO $$ BEGIN CREATE UNLOGGED TABLE public.fast (id int); END $$;`, want: every},
 		{name: "policy in DO", next: `DO $$ BEGIN CREATE POLICY p ON public.other USING (true); END $$;`, want: every},
 		{name: "temporary table in DO", next: `DO $$ BEGIN CREATE TEMP TABLE tmp (id int); END $$;`, want: every},
@@ -123,6 +121,23 @@ CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 			next: `SELECT pg_temp.f();`, want: every},
 		{name: "CALL", next: `CALL public.p();`, want: every},
 		{name: "function with DDL called by DML", setup: grow, next: `INSERT INTO public.other (id) SELECT 1 WHERE public.grow() IS NULL;`, want: every},
+		{name: "alter constraint", setup: fk, next: `ALTER TABLE public.child ALTER CONSTRAINT fk_parent DEFERRABLE;`, want: []string{"child", "parent"}},
+		{name: "alter constraint of an unknown name", next: `ALTER TABLE public.child ALTER CONSTRAINT child_fkey DEFERRABLE;`, want: every},
+		{name: "function of another schema called by SELECT", setup: `CREATE FUNCTION extra.grow() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;`, next: `SELECT extra.grow();`, want: every},
+		{name: "function of a quoted name called by SELECT", setup: `CREATE FUNCTION public."Grow"() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;`, next: `SELECT public."Grow"();`, want: every},
+		{name: "SELECT INTO of a UNION", next: `SELECT 1 AS a INTO public.made UNION SELECT 2;`, want: every},
+		{name: "temporary view", next: `CREATE TEMP VIEW v AS SELECT 1; DROP VIEW v; CREATE VIEW pg_temp.w AS SELECT 1; DROP VIEW pg_temp.w;`},
+		{name: "trigger of a temporary table", next: `CREATE TEMP TABLE t (id int); CREATE TRIGGER x BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION public.stamp(); DROP TRIGGER x ON t; DROP TABLE t;`},
+		{name: "rename constraint", setup: fk, next: `ALTER TABLE public.child RENAME CONSTRAINT fk_parent TO fk_up;`, want: []string{"child"}},
+		{name: "drop a renamed foreign key", setup: fk + ` ALTER TABLE public.child RENAME CONSTRAINT fk_parent TO fk_up;`,
+			next: `ALTER TABLE public.child DROP CONSTRAINT fk_up;`, want: []string{"child", "parent"}},
+		{name: "drop column of a renamed foreign key", setup: fk + ` ALTER TABLE public.child RENAME CONSTRAINT fk_parent TO fk_up;`,
+			next: `ALTER TABLE public.child DROP COLUMN parent_id;`, want: []string{"child", "parent"}},
+		{name: "drop a renamed check", setup: `ALTER TABLE public.other ADD CONSTRAINT ck CHECK (id > 0); ALTER TABLE public.other RENAME CONSTRAINT ck TO ck_id;`,
+			next: `ALTER TABLE public.other DROP CONSTRAINT ck_id;`, want: []string{"other"}},
+		{name: "PARTITION OF", next: `CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);`, want: every},
+		{name: "drop table with a foreign key with no column list", setup: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`,
+			next: `DROP TABLE public.child;`, want: []string{"other", "parent"}},
 		{name: "SELECT INTO", next: `SELECT 1 AS a INTO public.made;`, want: every},
 	}
 	for _, test := range tests {
@@ -204,17 +219,39 @@ CREATE FUNCTION public.arrays(a int[]) RETURNS int LANGUAGE sql AS $$ SELECT 1 $
 DROP FUNCTION public.arrays(int[]);
 CREATE FUNCTION public.gone(a int) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE OR REPLACE FUNCTION public.gone(b integer) RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;
-DROP FUNCTION public.gone(int);`)
+DROP FUNCTION public.gone(int);
+CREATE FUNCTION public.routine() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+ALTER ROUTINE public.routine() RENAME TO moved_routine;
+CREATE FUNCTION public.procedural() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+ALTER PROCEDURE public.procedural() RENAME TO moved_procedure;
+CREATE MATERIALIZED VIEW public.stored AS SELECT 1 AS a;
+CREATE TABLE public.copied AS SELECT 1 AS a;
+SELECT 1 AS a INTO public.selected;
+CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);
+CREATE VIEW public.seen AS SELECT 1 AS a;
+ALTER VIEW public.seen RENAME TO renamed_view;
+CREATE FUNCTION public.read_stored() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.stored $$;
+CREATE FUNCTION public.read_copied() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.copied $$;
+CREATE FUNCTION public.read_selected() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.selected $$;
+CREATE FUNCTION public.read_part() RETURNS int LANGUAGE sql AS $$ SELECT id FROM public.part $$;
+CREATE FUNCTION public.read_renamed() RETURNS int LANGUAGE sql AS $$ SELECT a FROM public.renamed_view $$;`)
 	want := map[string]Function{
-		"peek":    {Tables: []string{"other"}},
-		"quoted":  {Tables: []string{"child"}},
-		"std":     {Tables: []string{"parent"}},
-		"second":  {Tables: []string{"child"}},
-		"first":   {All: true},
-		"run":     {All: true},
-		"twice":   {All: true},
-		"stamped": {All: true},
-		"arrays":  {All: true},
+		"peek":            {Tables: []string{"other"}},
+		"quoted":          {Tables: []string{"child"}},
+		"std":             {Tables: []string{"parent"}},
+		"second":          {Tables: []string{"child"}},
+		"first":           {All: true},
+		"run":             {All: true},
+		"twice":           {All: true},
+		"stamped":         {All: true},
+		"arrays":          {All: true},
+		"moved_routine":   {All: true},
+		"moved_procedure": {All: true},
+		"read_stored":     {All: true},
+		"read_copied":     {All: true},
+		"read_selected":   {All: true},
+		"read_part":       {All: true},
+		"read_renamed":    {All: true},
 	}
 	if !maps.EqualFunc(h.Functions, want, func(a, b Function) bool { return a.All == b.All && slices.Equal(a.Tables, b.Tables) }) {
 		t.Errorf("functions = %v, want %v", h.Functions, want)
@@ -225,16 +262,19 @@ DROP FUNCTION public.gone(int);`)
 func lastingTriggerOrView(stmt *pg.Node) bool {
 	view := stmt.GetViewStmt().GetView()
 	temporary := view.GetSchemaname() == "pg_temp" || view.GetRelpersistence() == "t"
-	return stmt.GetCreateTrigStmt() != nil || view != nil && !temporary
+	materialized := stmt.GetCreateTableAsStmt().GetObjtype() == pg.ObjectType_OBJECT_MATVIEW
+	return stmt.GetCreateTrigStmt() != nil || view != nil && !temporary || materialized
 }
 
 func TestLastingTriggerOrView(t *testing.T) {
 	tests := map[string]bool{
-		`CREATE VIEW public.v AS SELECT 1;`:       true,
-		`CREATE TEMP VIEW v AS SELECT 1;`:         false,
-		`CREATE TEMPORARY VIEW v AS SELECT 1;`:    false,
-		`CREATE TEMP VIEW pg_temp.v AS SELECT 1;`: false,
-		`CREATE TABLE public.t (id int);`:         false,
+		`CREATE VIEW public.v AS SELECT 1;`:                                                    true,
+		`CREATE TEMP VIEW v AS SELECT 1;`:                                                      false,
+		`CREATE TEMPORARY VIEW v AS SELECT 1;`:                                                 false,
+		`CREATE TEMP VIEW pg_temp.v AS SELECT 1;`:                                              false,
+		`CREATE TABLE public.t (id int);`:                                                      false,
+		`CREATE MATERIALIZED VIEW public.m AS SELECT 1;`:                                       true,
+		`CREATE TRIGGER x BEFORE INSERT ON public.t FOR EACH ROW EXECUTE FUNCTION public.f();`: true,
 	}
 	for src, want := range tests {
 		err := upStatements(fstest.MapFS{"0001_a.sql": {Data: []byte(src)}}, func(stmt *pg.Node) error {

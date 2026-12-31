@@ -18,16 +18,27 @@ func (h *history) apply(node *pg.Node) bool {
 		*pg.Node_LockStmt, *pg.Node_TruncateStmt, *pg.Node_RefreshMatViewStmt:
 		return false
 	case *pg.Node_SelectStmt:
-		return (n.SelectStmt.GetIntoClause() != nil || h.callsFunction()) && h.every()
+		// The INTO of a UNION is on its leftmost SELECT.
+		leftmost := n.SelectStmt
+		for leftmost.GetLarg() != nil {
+			leftmost = leftmost.GetLarg()
+		}
+		if into := leftmost.GetIntoClause(); into != nil {
+			h.other(into.GetRel().GetRelname())
+			return h.every()
+		}
+		return h.callsFunction() && h.every()
 	case *pg.Node_DoStmt:
 		return h.do(n.DoStmt)
 	case *pg.Node_CreateStmt:
 		return h.createTable(n.CreateStmt)
 	case *pg.Node_CreateTableAsStmt:
-		if rel := n.CreateTableAsStmt.GetInto().GetRel(); h.temporary(rel) {
+		rel := n.CreateTableAsStmt.GetInto().GetRel()
+		if h.temporary(rel) {
 			h.temp[rel.GetRelname()] = true
 			return false
 		}
+		h.other(rel.GetRelname())
 	case *pg.Node_AlterTableStmt:
 		return h.alterTable(n.AlterTableStmt)
 	case *pg.Node_IndexStmt:
@@ -38,6 +49,9 @@ func (h *history) apply(node *pg.Node) bool {
 		h.indexes[n.IndexStmt.GetIdxname()] = name
 		return h.on(name)
 	case *pg.Node_CreateTrigStmt:
+		if h.temporary(n.CreateTrigStmt.GetRelation()) {
+			return false
+		}
 		name, _ := tableName(n.CreateTrigStmt.GetRelation())
 		return h.on(name)
 	case *pg.Node_DropStmt:
@@ -47,7 +61,12 @@ func (h *history) apply(node *pg.Node) bool {
 	case *pg.Node_CreateFunctionStmt:
 		h.createFunction(n.CreateFunctionStmt)
 	case *pg.Node_ViewStmt:
-		h.others[n.ViewStmt.GetView().GetRelname()] = true
+		view := n.ViewStmt.GetView()
+		if h.temporary(view) {
+			h.temp[view.GetRelname()] = true
+			return false
+		}
+		h.other(view.GetRelname())
 	}
 	return h.every()
 }
@@ -55,7 +74,7 @@ func (h *history) apply(node *pg.Node) bool {
 // callsFunction reports whether the statement names a function a migration made.
 func (h *history) callsFunction() bool {
 	return slices.ContainsFunc(h.words, func(word string) bool {
-		return h.functions[word] != nil || h.functions["pg_temp."+word] != nil
+		return h.functions[word] != nil
 	})
 }
 
@@ -72,14 +91,16 @@ func (h *history) do(stmt *pg.DoStmt) bool {
 }
 
 func (h *history) createFunction(stmt *pg.CreateFunctionStmt) {
-	name := qualifiedName(names(stmt.GetFuncname()))
+	parts := names(stmt.GetFuncname())
+	name, temporary := functionName(parts), len(parts) > 1 && parts[0] == "pg_temp"
 	f := h.functions[name]
 	arguments := argumentTypes(stmt)
 	if f == nil {
-		f = &hashedFunction{arguments: arguments}
+		f = &hashedFunction{arguments: arguments, temporary: temporary}
 		h.functions[name] = f
 	}
-	f.overloaded = f.overloaded || f.arguments != arguments
+	f.overloaded = f.overloaded || f.arguments != arguments || f.temporary != temporary
+	f.temporary = f.temporary && temporary
 	f.words = append(f.words, h.words...)
 	for _, node := range stmt.GetOptions() {
 		if def := node.GetDefElem(); def.GetDefname() == "language" {
@@ -115,6 +136,7 @@ func (h *history) createTable(stmt *pg.CreateStmt) bool {
 	name, ok := tableName(stmt.GetRelation())
 	// A partition and a typed table are not a table of their own.
 	if !ok || stmt.GetPartbound() != nil || stmt.GetOfTypename() != nil {
+		h.other(name)
 		return h.every()
 	}
 	table := h.tables[name]
@@ -201,6 +223,12 @@ func (h *history) alterCommand(name string, cmd *pg.AlterTableCmd) {
 	case pg.AlterTableType_AT_AddInherit, pg.AlterTableType_AT_DropInherit,
 		pg.AlterTableType_AT_AttachPartition, pg.AlterTableType_AT_DetachPartition:
 		h.every()
+	case pg.AlterTableType_AT_AlterConstraint:
+		con := cmd.GetDef().GetConstraint().GetConname()
+		parents = h.parents(name, func(fk ForeignKey) bool { return fk.Name == con })
+		if len(parents) == 0 {
+			h.every()
+		}
 	case pg.AlterTableType_AT_DropColumn:
 		parents = h.parents(name, func(fk ForeignKey) bool { return fk.Column == cmd.GetName() })
 		if table.untracked {
@@ -231,14 +259,28 @@ func (h *history) drop(stmt *pg.DropStmt) bool {
 		if stmt.GetRemoveType() == pg.ObjectType_OBJECT_FUNCTION {
 			parts = names(node.GetObjectWithArgs().GetObjname())
 		}
-		if len(parts) == 1 && h.temp[parts[0]] || len(parts) > 1 && parts[0] == "pg_temp" &&
-			stmt.GetRemoveType() == pg.ObjectType_OBJECT_TABLE {
-			delete(h.temp, parts[len(parts)-1])
+		if h.dropsTemporary(stmt.GetRemoveType(), parts) {
 			continue
 		}
 		changed = h.dropObject(stmt.GetRemoveType(), parts) || changed
 	}
 	return changed
+}
+
+// dropsTemporary reports whether the object of a DROP is a temporary table or view, or a
+// trigger of one, and forgets the dropped one.
+func (h *history) dropsTemporary(kind pg.ObjectType, parts []string) bool {
+	switch kind {
+	case pg.ObjectType_OBJECT_TRIGGER:
+		// The list is the table and the trigger.
+		return len(parts) > 1 && h.temp[parts[len(parts)-2]]
+	case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_VIEW:
+		if len(parts) == 1 && h.temp[parts[0]] || len(parts) > 1 && parts[0] == "pg_temp" {
+			delete(h.temp, parts[len(parts)-1])
+			return true
+		}
+	}
+	return false
 }
 
 func (h *history) dropObject(kind pg.ObjectType, parts []string) bool {
@@ -267,8 +309,9 @@ func (h *history) dropObject(kind pg.ObjectType, parts []string) bool {
 		// The list is the table and the trigger.
 		return h.on(qualifiedName(parts[:len(parts)-1]))
 	case pg.ObjectType_OBJECT_FUNCTION:
-		if f := h.functions[name]; f != nil && !f.overloaded {
-			delete(h.functions, name)
+		function := functionName(parts)
+		if f := h.functions[function]; f != nil && !f.overloaded {
+			delete(h.functions, function)
 		} else if f != nil {
 			f.unknown = true
 		}
@@ -309,17 +352,20 @@ func (h *history) rename(stmt *pg.RenameStmt) bool {
 		if table := h.tables[name]; table != nil {
 			delete(h.tables, name)
 			h.tables[renamed] = table
-			h.others[name] = true
+			h.other(name)
+		} else {
+			h.other(renamed) // a view renamed with ALTER TABLE
 		}
 		for index, owner := range h.indexes {
 			if owner == name {
 				h.indexes[index] = renamed
 			}
 		}
-	case pg.ObjectType_OBJECT_FUNCTION:
-		function := qualifiedName(names(stmt.GetObject().GetObjectWithArgs().GetObjname()))
-		delete(h.functions, function)
-		h.functions[renamed] = &hashedFunction{unknown: true}
+	case pg.ObjectType_OBJECT_VIEW, pg.ObjectType_OBJECT_MATVIEW:
+		h.other(renamed)
+	case pg.ObjectType_OBJECT_FUNCTION, pg.ObjectType_OBJECT_PROCEDURE, pg.ObjectType_OBJECT_ROUTINE:
+		delete(h.functions, functionName(names(stmt.GetObject().GetObjectWithArgs().GetObjname())))
+		h.functions[strings.ToLower(renamed)] = &hashedFunction{unknown: true}
 	}
 	return h.every()
 }

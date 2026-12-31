@@ -42,7 +42,8 @@ type hashedTable struct {
 type hashedFunction struct {
 	words      []string // the names in the statements that made it
 	arguments  string   // the input argument types of the last CREATE
-	overloaded bool     // made with other argument types too, so a DROP may leave one
+	temporary  bool     // made in pg_temp
+	overloaded bool     // made with other argument types or schema too, so a DROP may leave one
 	unknown    bool
 }
 
@@ -51,16 +52,23 @@ type history struct {
 	all        []int // the statements that change every table
 	tables     map[string]*hashedTable
 	indexes    map[string]string // index -> table
-	functions  map[string]*hashedFunction
-	others     map[string]bool // views and old table names: a function that names one reads unknown tables
-	temp       map[string]bool // the temporary tables of the current file
-	fks        Constraints
-	words      []string // the names in the current statement
+	// functions is keyed by functionName, and others is in lower case: both are matched
+	// with the words of a statement.
+	functions map[string]*hashedFunction
+	others    map[string]bool // relations with no hash and old table names: naming one reads unknown tables
+	temp      map[string]bool // the temporary tables of the current file
+	fks       Constraints
+	words     []string // the names in the current statement
 }
 
 // ParseHashes applies the Up section of every `*.sql` file of fsys, in name order. A statement
 // that is on one table belongs to it, and one that adds or drops a foreign key to the parent
-// too. DML and temporary tables change nothing. Every other statement changes every table.
+// too. DML that names no function a migration made, SET and DDL on a temporary object change
+// nothing. Every other statement changes every table.
+//
+// Not followed: a foreign key added inside a DO block, so dropping its column or its table
+// later does not change the parent; and a function that runs DDL, called by
+// CREATE TEMP TABLE ... AS SELECT.
 func ParseHashes(fsys fs.FS) (*Hashes, error) {
 	h := &history{
 		tables: map[string]*hashedTable{}, indexes: map[string]string{},
@@ -115,7 +123,7 @@ func (h *history) hashes() *Hashes {
 		}
 	}
 	for name, function := range h.functions {
-		if !strings.HasPrefix(name, "pg_temp.") {
+		if !function.temporary {
 			out.Functions[name] = h.reads(name, function, out.Tables)
 		}
 	}
@@ -127,8 +135,7 @@ func (h *history) hashes() *Hashes {
 func (h *history) reads(name string, function *hashedFunction, live map[string]string) Function {
 	tables := map[string]bool{}
 	for _, word := range function.words {
-		_, temporary := h.functions["pg_temp."+word]
-		if word == "execute" || word != name && (h.functions[word] != nil || temporary) || h.others[word] {
+		if word == "execute" || word != name && h.functions[word] != nil || h.others[word] {
 			return Function{All: true}
 		}
 		if _, ok := live[word]; ok {
@@ -175,6 +182,19 @@ func (h *history) on(name string) bool {
 func (h *history) every() bool {
 	h.all = append(h.all, len(h.statements)-1)
 	return true
+}
+
+// functionName is the name a call is matched by: without the schema, in lower case.
+func functionName(parts []string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.ToLower(parts[len(parts)-1])
+}
+
+// other records a relation that has no hash of its own.
+func (h *history) other(name string) {
+	h.others[strings.ToLower(name)] = true
 }
 
 func (h *history) temporary(rel *pg.RangeVar) bool {
