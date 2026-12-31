@@ -49,7 +49,6 @@ from ai.backend.common.dto.manager.v2.image.types import (
     ImageUsage,
     ImageUsedBy,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.base import (
     BigInt,
@@ -226,16 +225,7 @@ class ImageV2IdentityInfoGQL:
 )
 class ImageV2MetadataInfoGQL:
     digest: str | None = gql_field(description="Config digest (image hash) for verification.")
-    size_bytes: int = gql_field(
-        description="Image size in bytes.",
-        deprecation_reason="Deprecated since 26.10.0. Use `sizeV2`: this field cannot carry a size over 2 GiB.",
-    )
-    size_v2: BigInt | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
-            description="Image size in bytes.",
-        ),
-    )
+    size_bytes: BigInt = gql_field(description="Image size in bytes.")
     created_at: datetime | None = gql_field(
         description="Timestamp when the image was created/registered."
     )

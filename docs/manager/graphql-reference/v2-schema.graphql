@@ -7838,10 +7838,7 @@ type ImageV2MetadataInfo {
   digest: String
 
   """Image size in bytes."""
-  sizeBytes: Int! @deprecated(reason: "Deprecated since 26.10.0. Use `sizeV2`: this field cannot carry a size over 2 GiB.")
-
-  """Added in 26.10.0. Image size in bytes."""
-  sizeV2: BigInt
+  sizeBytes: BigInt!
 
   """Timestamp when the image was created/registered."""
   createdAt: DateTime
@@ -25516,10 +25513,7 @@ type VFolderFileEntryV2 {
   type: String!
 
   """File size in bytes."""
-  size: Int! @deprecated(reason: "Deprecated since 26.10.0. Use `sizeV2`: this field cannot carry a size over 2 GiB.")
-
-  """Added in 26.10.0. File size in bytes."""
-  sizeV2: BigInt
+  size: BigInt!
 
   """POSIX file permission mode."""
   mode: Int!
