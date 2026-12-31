@@ -73,7 +73,9 @@ func newSessionAddresses(t *testing.T, replicas int) *sessionAddresses {
 	e.restartWriter()
 
 	e.cluster = uuid.Must(uuid.NewV7())
-	e.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, e.GroupA, e.cluster)
+	// The fixtures of the session have no row of its resource group.
+	e.exec(`INSERT INTO resource_groups (id, name, scheduling_profile_id, execution_environment_id) VALUES ($1, 'apps', $2, $3)`,
+		e.GroupA, uuid.Must(uuid.NewV7()), e.cluster)
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1) ON CONFLICT DO NOTHING`, e.id)
 	e.exec(`INSERT INTO session_apps (session_id, name, protocol, port)
 		VALUES ($1, 'web', 'http', 8000), ($1, 'other', 'http', 8001), ($1, 'db', 'tcp', 5432)`, e.id)
@@ -126,6 +128,14 @@ func (e *sessionAddresses) gatewayGroup(name, purpose string) uuid.UUID {
 	return id
 }
 
+// applyExtAuthz marks the ext_authz settings of the gateway of the group as applied.
+func (e *sessionAddresses) applyExtAuthz(group uuid.UUID) {
+	e.t.Helper()
+	e.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash, state)
+		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), 'applied'
+		FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group)
+}
+
 // frontend adds a pending frontend of the app, named after it, in the group.
 func (e *sessionAddresses) frontend(app string, group uuid.UUID) uuid.UUID {
 	e.t.Helper()
@@ -135,7 +145,17 @@ func (e *sessionAddresses) frontend(app string, group uuid.UUID) uuid.UUID {
 	e.exec(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) VALUES ('session', $1, $2, $3)`, e.id, app, ingress)
 	e.exec(`INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, state, changed_at)
 		VALUES ($1, $2, $3, $4, 443, 'pending', now())`, id, ingress, group, app)
+	e.claim(id)
 	return id
+}
+
+// claim adds the name and port rows the frontend refers to, for its group, name and port of now.
+func (e *sessionAddresses) claim(frontend uuid.UUID) {
+	e.t.Helper()
+	e.exec(`INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
+		SELECT ingress_gateway_group_id, subdomain, id FROM ingress_frontends WHERE id = $1 ON CONFLICT DO NOTHING`, frontend)
+	e.exec(`INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id)
+		SELECT ingress_gateway_group_id, port, id FROM ingress_frontends WHERE id = $1 ON CONFLICT DO NOTHING`, frontend)
 }
 
 func (e *sessionAddresses) text(sql string, args ...any) (out string) {
@@ -239,6 +259,13 @@ func TestTheAddressOfARunningSessionFollowsItsMainKernel(t *testing.T) {
 		t.Fatal("a session with only a TCP frontend pending is a candidate")
 	}
 
+	// The name row of the old name goes with the rename.
+	e.exec(`DELETE FROM ingress_frontend_subdomains WHERE ingress_frontend_id = $1`, web)
+	e.exec(`UPDATE ingress_frontends SET subdomain = 'renamed', state = 'pending' WHERE id = $1`, web)
+	e.claim(web)
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "applied", "https://renamed.apps.example.com", "")
+
 	first := e.mainKernel()
 	e.run(func() {
 		e.setDesired(e.id, "stopped", false)
@@ -249,7 +276,7 @@ func TestTheAddressOfARunningSessionFollowsItsMainKernel(t *testing.T) {
 	if e.mainKernel() == first {
 		t.Fatal("the session kept its kernel")
 	}
-	e.wantFrontend(web, "pending", "https://web.apps.example.com", "")
+	e.wantFrontend(web, "pending", "https://renamed.apps.example.com", "")
 	e.write(session.StateRunning)
 	e.wantService("restarted", []int32{5432, 8000})
 }
@@ -265,9 +292,7 @@ func TestTheAddressOfAnAuthenticatedGroupWaitsForTheExtAuthzSettings(t *testing.
 		t.Fatalf("written without the settings: registered %q", e.registered())
 	}
 
-	e.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash, state)
-		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), 'applied'
-		FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group)
+	e.applyExtAuthz(group)
 	e.due(web)
 	e.write(session.StateRunning)
 	e.wantFrontend(web, "applied", "https://web.auth.example.com", "")
@@ -277,9 +302,11 @@ func TestThePreviousAddressOfASessionIsClosedAfterTheNewOneApplies(t *testing.T)
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	e.write(session.StateRunning)
-	moved := e.gatewayGroup("moved", "public")
+	moved := e.gatewayGroup("moved", "authenticated")
+	e.applyExtAuthz(moved)
 	e.exec(`UPDATE ingress_frontends SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = subdomain,
 		previous_port = port, ingress_gateway_group_id = $2, state = 'pending', failure_reason = NULL WHERE id = $1`, web, moved)
+	e.claim(web)
 	id := entity.NewFieldID[ingressfrontend.Kind](web)
 	previous := func() string {
 		return e.text(`SELECT coalesce(previous_subdomain, '') FROM ingress_frontends WHERE id = $1`, web)
@@ -301,7 +328,7 @@ func TestThePreviousAddressOfASessionIsClosedAfterTheNewOneApplies(t *testing.T)
 }
 
 func TestTheAddressOfASessionWithReplicasSendsToTheMainKernelAlone(t *testing.T) {
-	e := newSessionAddresses(t, 3)
+	e := newSessionAddresses(t, 2)
 	e.frontend("web", e.group)
 
 	e.write(session.StateRunning)

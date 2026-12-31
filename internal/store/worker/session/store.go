@@ -68,7 +68,8 @@ type Store struct {
 	q       *sqlgen.Queries
 	history *history.Writer
 	objects *runtimeobject.Writer
-	// claim releases the ingress frontends of the sessions that end.
+	// claim releases the ingress frontends of the sessions that end, pends those of the sessions
+	// that run again and records what writing their addresses gave.
 	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
