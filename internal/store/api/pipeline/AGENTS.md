@@ -139,7 +139,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 `checktx.With(ctx)` (package `pipeline/checktx`) is the context of a read that checks its input and runs no statement.
 
 - The reads that open a transaction with `readTx` or `streamTx` (`ReadStream`) open none under it, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`.
-- `Read` and `ReadStream` make no gate decision under it (a `ScopeRequirement` grants its scopes).
+- `Read`, `ReadStream` and `Authorize` make no gate decision under it (a `ScopeRequirement` grants its scopes, and `Authorize` allows the whole query).
 - The gate of `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadNestedReadable`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
 - A write (`writeTx`) fails with `checktx.Err()` before its body.
 - The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first.

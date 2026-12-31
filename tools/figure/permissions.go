@@ -508,7 +508,8 @@ func (l *linker) entryCheck(f *frame, name string, args []*value) (check, bool) 
 			c = unknownCheck(reasonRows)
 			c.filter = true
 		} else {
-			c = l.requirementCheck(f, args[2])
+			// Authorize reads no References.
+			c = l.ofRequirement(f, args[2], l.invoke(f, args[2], "Requirement"))
 		}
 	case "Join", "Leave":
 		c = l.opCheck(l.invoke(f, args[2], "Membership"), nil)

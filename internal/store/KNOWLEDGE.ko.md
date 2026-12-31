@@ -253,7 +253,7 @@ type Writer[T any] interface {
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
-| `MonitorReadRequirement` | superadmin 이나 monitor 역할. READ 에만 씀. 권한 그래프를 읽지 않음 |
+| `MonitorReadRequirement` | superadmin 이나 monitor 역할. READ 에만 씀. 권한 그래프를 읽지 않음. `AnyOfRequirement` 의 선택지가 될 수 없음 |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
 | `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 와 `ReadNestedReadable` 는 끝(session, ingress)을 id 로 판정하지 않고 statement 의 조건으로 판정 |

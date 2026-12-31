@@ -253,7 +253,7 @@ type Writer[T any] interface {
 | `FieldOwnerCandidatesRequirement` | The bit on any one candidate owner of a field row that has several, or else the global READ of the field rows. `FieldOwnerResolver` reads the candidates before the gate. A caller that passes neither gets `InvalidInput`; one that passes the global READ gets the `NotFound` of a missing row |
 | `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
-| `MonitorReadRequirement` | The role superadmin or monitor, for a READ only. Does not read the permission graph |
+| `MonitorReadRequirement` | The role superadmin or monitor, for a READ only. Does not read the permission graph. Not an option of `AnyOfRequirement` |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
 | `NestedRequirement` | Each parent, each end. `ReadNestedSessions` and `ReadNestedReadable` decide the ends (sessions, ingresses) by a condition of the statement, not by their ids |

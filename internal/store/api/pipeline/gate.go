@@ -234,8 +234,8 @@ func validate(req rbac.Requirement) error {
 		}
 		for _, option := range r.Options {
 			switch option.(type) {
-			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement, rbac.AnyOfRequirement:
-				return auditError("an option of an any-of requirement is not a field or any-of requirement")
+			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement, rbac.MonitorReadRequirement, rbac.AnyOfRequirement:
+				return auditError("an option of an any-of requirement is not a field, superadmin-or-monitor or any-of requirement")
 			}
 			if err := validate(option); err != nil {
 				return err

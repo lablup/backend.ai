@@ -111,7 +111,7 @@ func (s *authorizedRead[T]) decide(ctx context.Context, c *call) (Readable, erro
 // allowedCandidates decides the candidates page by page.
 func (c *call) allowedCandidates(ctx context.Context, in Candidates) ([]entity.RuntimeID, error) {
 	op := in.Op.Operation
-	if op.Permission != rbac.PermissionRead || in.PageSize <= 0 || in.MaxAllowed <= 0 || in.MaxDecided <= 0 {
+	if op.Permission != rbac.PermissionRead || in.PageSize <= 0 || in.MaxAllowed <= 0 || in.MaxDecided <= 0 || in.Pages == nil {
 		return nil, auditError("the candidates of " + op.ActionName + " are not a bounded READ")
 	}
 	var allowed []entity.RuntimeID

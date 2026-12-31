@@ -107,6 +107,10 @@ func (s *authorizeStore) Narrowed(ctx context.Context) {
 	_, _ = pipeline.Authorize(ctx, s.env, narrowedFixture{})
 }
 
+func (s *authorizeStore) Referring(ctx context.Context) {
+	_, _ = pipeline.Authorize(ctx, s.env, referringFixture{})
+}
+
 func (s *authorizeStore) Monitored(ctx context.Context) {
 	_, _ = pipeline.Authorize(ctx, s.env, monitorFixture{})
 }
@@ -124,6 +128,16 @@ func (wholeFixture) Read(context.Context, pgx.Tx, pipeline.Readable) (int, error
 type narrowedFixture struct{ wholeFixture }
 
 func (narrowedFixture) Candidates() pipeline.Candidates { return pipeline.Candidates{} }
+
+type referringFixture struct{ wholeFixture }
+
+func (referringFixture) References() []rbac.Requirement {
+	return []rbac.Requirement{rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: rbac.Operation{EntityType: "image", Permission: rbac.PermissionRead}}}}
+}
+
+func (referringFixture) AlwaysReferenced() []rbac.SingleOp {
+	return []rbac.SingleOp{{Operation: rbac.Operation{EntityType: "vfolder", Permission: rbac.PermissionRead}}}
+}
 
 type monitorFixture struct{ wholeFixture }
 
@@ -161,6 +175,7 @@ func TestStoreChecksOfAuthorize(t *testing.T) {
 	for name, want := range map[string]check{
 		"Whole":     {reqs: on(onScope, "session:read")},
 		"Narrowed":  narrowed,
+		"Referring": {reqs: on(onScope, "session:read")},
 		"Monitored": unknownCheck(reasonMonitor),
 	} {
 		obj, _, _ := types.LookupFieldOrMethod(store, true, namedOf(store).Obj().Pkg(), name)

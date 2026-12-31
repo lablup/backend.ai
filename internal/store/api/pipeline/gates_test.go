@@ -189,6 +189,19 @@ func TestAnyOfRequirement(t *testing.T) {
 	})
 }
 
+// Rejected before the transaction, so it needs no database.
+func TestAnyOfRequirementWithMonitorOption(t *testing.T) {
+	req := rbac.AnyOfRequirement{Op: op(), Options: []rbac.Requirement{singleReq(newID()), monitorReq()}}
+	called := false
+	_, err := pipeline.Write(ctxOf(rbac.Monitor), pipeline.Env{}, testWriter[string]{req: req, body: func(context.Context, pgx.Tx) (string, error) {
+		called = true
+		return "", nil
+	}})
+	if err == nil || called {
+		t.Fatalf("got %v, body called = %v, want a rejected requirement", err, called)
+	}
+}
+
 func TestFieldRequirementWithNoGlobalRead(t *testing.T) {
 	tdb := newTestDB(t)
 	h, id := tdb.harness(t), newID()

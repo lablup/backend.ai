@@ -272,6 +272,33 @@ func TestAuthorize(t *testing.T) {
 			t.Fatalf("got %v, want the body error", err)
 		}
 	})
+	t.Run("an error of the requirement that is not a refusal lists no candidate", func(t *testing.T) {
+		h := tdb.harness(t)
+		h.grants.failWith = ErrBody
+		var got asked
+		_, err := pipeline.Authorize(ctxOf(rbac.User), h.env, narrowed(scopeQueryReq(scope), &got, nil, wide))
+		if !errors.Is(err, ErrBody) || got.reads != 0 || len(got.pages) != 0 {
+			t.Fatalf("got %v, %+v", err, got)
+		}
+	})
+	for name, spoil := range map[string]func(*pipeline.Candidates){
+		"not a READ":   func(c *pipeline.Candidates) { c.Op = rbac.BulkOp{Operation: op()} },
+		"no page size": func(c *pipeline.Candidates) { c.PageSize = 0 },
+		"no allowed":   func(c *pipeline.Candidates) { c.MaxAllowed = 0 },
+		"no decided":   func(c *pipeline.Candidates) { c.MaxDecided = -1 },
+		"no pager":     func(c *pipeline.Candidates) { c.Pages = nil },
+	} {
+		t.Run("invalid candidates are rejected: "+name, func(t *testing.T) {
+			h := tdb.harness(t)
+			var got asked
+			q := narrowed(scopeQueryReq(scope), &got, candidateIDs(1), wide)
+			spoil(&q.in)
+			_, err := pipeline.Authorize(ctxOf(rbac.User), h.env, q)
+			if err == nil || errors.Is(err, errcode.Forbidden) || got.reads != 0 || len(got.pages) != 0 {
+				t.Fatalf("got %v, %+v", err, got)
+			}
+		})
+	}
 	t.Run("a requirement that is not a READ is rejected", func(t *testing.T) {
 		h := tdb.harness(t)
 		write := rbac.MonitorReadRequirement{Op: rbac.MonitorReadOp{Operation: op()}}
