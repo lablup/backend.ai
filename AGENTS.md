@@ -103,7 +103,7 @@ Where documents go:
 - A new row's id comes from the database default `uuid_generate_v7()` via `RETURNING`. Go code that must create an id uses `uuid.NewV7()`. golangci-lint `forbidigo` rejects `uuid.New`, `uuid.NewRandom`, `uuid.NewString` and `uuid.NewRandomFromReader`.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - A package depends on `migrations`, directly or through other packages, its test files included, only with an entry and a reason in `tools/migrationdeps/allowed.go`.
-  - Check every dependency with `go run ./tools/migrationdeps`; it prints the import path of one that has no entry. The depguard rule `migrations` rejects a direct import.
+  - Check every dependency with `go run ./tools/migrationdeps`; it prints the import path of one that has no entry. The depguard rule `migrations` rejects a direct import. CI (`build` job) runs the command.
   - `tools/migrationdeps` is an exception to the rule against a separate check command: a linter sees direct imports only.
 - Do not add an alembic migration to main.
 - Do not bypass a hook with `--no-verify`.
