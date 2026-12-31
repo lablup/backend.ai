@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	ingressgatewayid "github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -27,6 +28,8 @@ type Ops interface {
 	SearchOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
 	AdminSearchIngresses(ctx context.Context, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
 	SearchIngressesOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
+	SearchIngressesOfGroup(ctx context.Context, group ingressgatewaygroupid.IngressGatewayGroupID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
+	SearchIngressesOfGateway(ctx context.Context, gateway ingressgatewayid.IngressGatewayID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
 	SearchIngressesOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
 	GetIngress(ctx context.Context, id ingress.IngressID) (ingressfrontend.Ingress, error)
 	BulkGetIngresses(ctx context.Context, ids []ingress.IngressID) (query.Partial[ingress.IngressID, ingressfrontend.Ingress], error)

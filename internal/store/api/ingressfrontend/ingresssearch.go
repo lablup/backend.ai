@@ -58,7 +58,7 @@ func (s *Store) SearchIngressesOfTarget(ctx context.Context, target entity.Runti
 }
 
 // ingressesUnder reads the page of one parent, and the error of a refused parent.
-func (s *Store) ingressesUnder(ctx context.Context, r parentIngressRead) (query.Result[ingressfrontend.Ingress], error) {
+func (s *Store) ingressesUnder(ctx context.Context, r pipeline.NestedReadableReader[ingressParent, query.Result[ingressfrontend.Ingress]]) (query.Result[ingressfrontend.Ingress], error) {
 	res, err := pipeline.ReadNestedReadable(ctx, s.env, r)
 	if err != nil {
 		return query.Result[ingressfrontend.Ingress]{}, err

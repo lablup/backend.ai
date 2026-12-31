@@ -29,6 +29,32 @@ func (r *deploymentResolver) Ingresses(ctx context.Context, obj *gen.Deployment,
 }
 
 // Ingresses is the resolver for the ingresses field.
+func (r *ingressGatewayResolver) Ingresses(ctx context.Context, obj *gen.IngressGateway, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, ingressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Frontends.SearchIngressesOfGateway(ctx, ingressGatewayID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
+}
+
+// Ingresses is the resolver for the ingresses field.
+func (r *ingressGatewayGroupResolver) Ingresses(ctx context.Context, obj *gen.IngressGatewayGroup, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, ingressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Frontends.SearchIngressesOfGroup(ctx, ingressGatewayGroupID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
+}
+
+// Ingresses is the resolver for the ingresses field.
 func (r *projectResolver) Ingresses(ctx context.Context, obj *gen.Project, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
 	in, err := ingressSearch(ctx, ingressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
 	if err != nil {

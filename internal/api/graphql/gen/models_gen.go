@@ -6947,7 +6947,7 @@ type EntityShare struct {
 	TargetEntityType string `json:"targetEntityType"`
 	// UUID of the shared entity.
 	TargetEntityID uuid.UUID `json:"targetEntityId"`
-	// Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by `:` and the app or the port; it is the name alone for the first port of a deployment, and `null` once the deletion of the ingress is wanted.
+	// Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, ingress_gateway, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by `:` and the app or the port; it is the name alone for the first port of a deployment, and `null` once the deletion of the ingress is wanted.
 	TargetName *string `json:"targetName,omitempty"`
 	// UUID of the user who offered the share. `null` after the user is purged.
 	SharerUserID *uuid.UUID `json:"sharerUserId,omitempty"`
@@ -7934,6 +7934,8 @@ type IngressGateway struct {
 	IngressGatewayGroup *IngressGatewayGroup `json:"ingressGatewayGroup,omitempty"`
 	// The execution environment of the ingress gateway. `null` where the caller may not read it.
 	ExecutionEnvironment *ExecutionEnvironment `json:"executionEnvironment,omitempty"`
+	// Added in 27.01.0. The ingresses that use the ingress gateway and that the caller may read; the others are left out of the page and the total. They have an ingress frontend in its ingress gateway group, releasing ones and a previous address still open included, and their session or deployment runs in its execution environment. The caller needs the read permission of the ingress gateway. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (IngressGateway) IsNode() {}
@@ -7984,6 +7986,8 @@ type IngressGatewayGroup struct {
 	Projects *ProjectIngressGatewayGroupPage `json:"projects"`
 	// Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the read permission on ingress gateways in the group gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressGateways *IngressGatewayPage `json:"ingressGateways"`
+	// Added in 27.01.0. The ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included, that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (IngressGatewayGroup) IsNode() {}
