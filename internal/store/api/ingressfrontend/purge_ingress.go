@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -20,13 +21,23 @@ import (
 // deleted at once, with its tokens and shares. A request for one that is being deleted succeeds.
 // A token of it that a dependency of a deployment group refers to is a conflict. It returns the
 // ingress as it is left, or with no frontend as it was.
+//
+// A delete at once of an ingress of a deployment leaves its other frontends pending and wakes the
+// deployment worker after the commit.
 func (s *Store) PurgeIngress(ctx context.Context, id ingress.IngressID) (ingressfrontend.Ingress, error) {
-	return pipeline.Write(ctx, s.env, ingressPurge{s: s, id: id})
+	var pended bool
+	v, err := pipeline.Write(ctx, s.env, ingressPurge{s: s, id: id, pended: &pended})
+	if err == nil && pended {
+		s.wakeup.Notify(deployment.Type())
+	}
+	return v, err
 }
 
 type ingressPurge struct {
 	s  *Store
 	id ingress.IngressID
+	// pended is set to true when the delete leaves frontends of the deployment to be written.
+	pended *bool
 }
 
 func (w ingressPurge) Requirement() rbac.Requirement {
@@ -35,6 +46,7 @@ func (w ingressPurge) Requirement() rbac.Requirement {
 
 // Write locks the session or the deployment and then the ingress.
 func (w ingressPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.Ingress, error) {
+	*w.pended = false
 	var none ingressfrontend.Ingress
 	typ, op := ingress.Kind{}.Type(), errcode.Purge
 	rows := ingressRows{s: w.s}
@@ -64,6 +76,7 @@ func (w ingressPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return none, err
 	}
 	if len(released.Removed) > 0 {
+		*w.pended = before.Target.Type == (entity.DeploymentKind{}).Type()
 		before.Frontends = []ingressfrontend.FrontendInfo{}
 		return before, nil
 	}

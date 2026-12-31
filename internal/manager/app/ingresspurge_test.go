@@ -244,11 +244,17 @@ func TestAPurgeOfAnIngressAndAnAddOrAnIssueAtOnceLeaveNothingBehind(t *testing.T
 	owner := seed.NewUser(t, f.rows.pool, seed.User{Domain: entity.NewID[entity.DomainKind](f.domain)})
 	f.users["owner"], f.auth["owner"] = owner, requestctx.ActorUser{ID: owner, Role: rbac.User}
 
+	// post sends without keeping the answer in the fixture, which two goroutines may not write.
+	post := func(path, body string) answer {
+		r := as(t, "admin").do(http.MethodPost, f.base+"/v2/"+path, body)
+		code, _ := r.body["error_code"].(string)
+		return answer{status: r.status, code: code}
+	}
 	other := map[string]func(ingressID string) answer{
-		"add": func(id string) answer { return f.addREST("admin", id) },
-		"issue": func(id string) answer {
-			return f.rest("admin", http.MethodPost, "ingresses/"+id+"/access-tokens", `{}`)
+		"add": func(id string) answer {
+			return post("ingresses/"+id+"/ingress-frontends", `{"ingress_gateway_group_id":"`+f.group.String()+`"}`)
 		},
+		"issue": func(id string) answer { return post("ingresses/"+id+"/access-tokens", `{}`) },
 	}
 	for name, send := range other {
 		for i := range 5 {
@@ -262,7 +268,7 @@ func TestAPurgeOfAnIngressAndAnAddOrAnIssueAtOnceLeaveNothingBehind(t *testing.T
 			_, err = tx.Exec(ctx, `SELECT FROM deployments WHERE id = (SELECT entity_id FROM ingresses WHERE id = $1) FOR UPDATE`, of)
 			require.NoError(t, err)
 			purged, sent := make(chan answer, 1), make(chan answer, 1)
-			go func() { purged <- f.purgeREST("admin", of) }()
+			go func() { purged <- post("ingresses/"+of+"/purge", "") }()
 			go func() { sent <- send(of) }()
 			require.Eventually(t, func() bool {
 				var waiting int
