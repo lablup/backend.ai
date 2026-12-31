@@ -246,6 +246,30 @@ func TestActivationMakesNoFrontend(t *testing.T) {
 	}
 }
 
+// A revision with no port is taken by a deployment with no ingress and by one whose only
+// ingress is wanted purged.
+func TestActivationOfARevisionWithNoPortOverNoIngress(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		ports []int32
+	}{
+		{name: "no ingress"},
+		{name: "an ingress wanted purged", ports: []int32{8000}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			d, err := e.createOfPorts(t, portsOf{name: "web", ports: c.ports})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.exec(t, `UPDATE ingresses SET desired_state = 'purged' WHERE entity_id = $1`, d.ID.UUID())
+			if err := e.activate(d.ID, e.addRevision(t, d.ID, revisionOfPorts(e.image(t)))); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // A revision that lacks the port of a frontend is refused until the frontend is released, and
 // the released one does not count before it is removed.
 func TestActivationRefusesAMissingFrontendPort(t *testing.T) {

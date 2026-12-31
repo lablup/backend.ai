@@ -43030,7 +43030,7 @@ extend type Mutation {
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict.
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that lacks the port of an ingress frontend or has it as a port that is not HTTP, and a revision with no port while the deployment has an ingress or serves a port answer a conflict.
   """
   activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
   """
@@ -54064,7 +54064,7 @@ extend type Mutation {
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """
-  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict. The caller needs the update permission of the deployment of the same UUID.
+  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way, a deployment whose termination is requested and a revision that lacks the port of an ingress frontend or has it as a port that is not HTTP, and a revision with no port while the deployment has an ingress or serves a port answer a conflict. The caller needs the update permission of the deployment of the same UUID.
   """
   activateModelRevision(modelDeploymentId: UUID!, input: ActivateModelRevisionInput!): ModelDeployment!
   """
