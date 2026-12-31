@@ -25,6 +25,9 @@ class ArtifactCreator(CreatedInGlobal[ArtifactRow], EntityCreator[ArtifactRow, A
 
     The artifact is created in the `global` scope, not under the registry it names; its
     own node is what the rows under it point at.
+
+    ``id`` is set only where the artifact is copied from another installation and has
+    to keep the id it already had.
     """
 
     name: str
@@ -36,6 +39,7 @@ class ArtifactCreator(CreatedInGlobal[ArtifactRow], EntityCreator[ArtifactRow, A
     readonly: bool = True
     description: str | None = None
     extra: Any | None = None
+    id: ArtifactID | None = None
 
     @override
     def entity_id(self, row: ArtifactRow) -> ArtifactID:
@@ -47,7 +51,7 @@ class ArtifactCreator(CreatedInGlobal[ArtifactRow], EntityCreator[ArtifactRow, A
 
     @override
     def build_row(self) -> ArtifactRow:
-        return ArtifactRow(
+        row = ArtifactRow(
             name=self.name,
             type=self.type,
             registry_id=self.registry_id,
@@ -58,6 +62,9 @@ class ArtifactCreator(CreatedInGlobal[ArtifactRow], EntityCreator[ArtifactRow, A
             description=self.description,
             extra=self.extra,
         )
+        if self.id is not None:
+            row.id = self.id
+        return row
 
     @override
     def to_data(self, row: ArtifactRow) -> ArtifactData:
