@@ -221,3 +221,39 @@ func TestRemovingFrontendsLeavesTheGateways(t *testing.T) {
 		e.wantScopes("removal", ingress, webGateway)
 	}
 }
+
+func TestTwoAddressesOfANewIngressLeaveThePosition(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	web, vpn, lan := e.group("web"), e.group("vpn"), e.group("lan")
+	in := e.input(web)
+	here := e.cluster("here", in.Target)
+	gateways := []uuid.UUID{e.gateway(web, here), e.gateway(vpn, here), e.gateway(lan, here)}
+
+	var frontend uuid.UUID
+	if e.marked(func(ctx context.Context, tx pgx.Tx) (err error) {
+		first := in
+		first.Made = &ingressclaim.NewIngresses{}
+		if frontend, err = e.writer.Create(ctx, tx, first); err != nil {
+			return err
+		}
+		second := first
+		second.Group = vpn
+		_, err = e.writer.Create(ctx, tx, second)
+		return err
+	}) {
+		t.Error("a create of an ingress with two addresses changed the position")
+	}
+	ingress := e.ingressOf(frontend)
+	e.wantScopes("create", ingress, gateways[0], gateways[1])
+
+	if !e.marked(func(ctx context.Context, tx pgx.Tx) error {
+		third := in
+		third.Group, third.Made = lan, &ingressclaim.NewIngresses{}
+		_, err := e.writer.Create(ctx, tx, third)
+		return err
+	}) {
+		t.Error("an address added to an ingress did not change the position")
+	}
+	e.wantScopes("add", ingress, gateways...)
+}

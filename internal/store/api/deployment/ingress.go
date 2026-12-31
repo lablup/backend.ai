@@ -83,6 +83,7 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 	if err := checkListedPorts(l.items, l.serving, ""); err != nil {
 		return err
 	}
+	made := &ingressclaim.NewIngresses{}
 	for _, i := range claimOrder(l.items) {
 		f := l.items[i]
 		var port *int
@@ -92,7 +93,7 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 		in := ingressclaim.Input{
 			Target: l.dep.Runtime(), TargetPort: port, Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
-			Path: deployment.FrontendPath(i),
+			Path: deployment.FrontendPath(i), Made: made,
 		}
 		if l.preset {
 			in.Path, in.WholePath = presetRefusalPath, true

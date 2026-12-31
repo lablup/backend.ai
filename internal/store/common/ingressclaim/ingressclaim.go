@@ -3,6 +3,7 @@ package ingressclaim
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -117,6 +118,9 @@ type Input struct {
 	// The request names no port, so a second frontend of the backend in the group names
 	// `ingress_gateway_group_id`.
 	IngressID uuid.UUID
+	// Made, shared by the calls of one transaction, tells a later call that the transaction made
+	// the ingress. Nil is for a transaction with one call.
+	Made *NewIngresses
 
 	// op is the operation the errors name. Empty is errcode.Create.
 	op errcode.Operation
@@ -127,6 +131,23 @@ func (in Input) operation() errcode.Operation {
 		return errcode.Create
 	}
 	return in.op
+}
+
+// NewIngresses holds the ingresses a transaction made with Create. The zero value holds none.
+// A transaction that runs again starts with a new value.
+type NewIngresses struct {
+	ids []uuid.UUID
+}
+
+// made adds the ingress of a call that made it and reports whether the transaction made it.
+func (n *NewIngresses) made(ingress uuid.UUID, now bool) bool {
+	if n == nil {
+		return now
+	}
+	if now {
+		n.ids = append(n.ids, ingress)
+	}
+	return slices.Contains(n.ids, ingress)
 }
 
 // Create holds the name and port of the address and writes its frontend, pending and with no URL,
@@ -170,7 +191,7 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	if err := w.claimPort(ctx, tx, portClaim{in: in, frontend: frontend.ID, port: port, pool: pool}); err != nil {
 		return uuid.Nil, err
 	}
-	if err := w.syncGateways(ctx, tx, gatewaySync{ingresses: []uuid.UUID{frontend.IngressID}, created: created}); err != nil {
+	if err := w.syncGateways(ctx, tx, gatewaySync{ingresses: []uuid.UUID{frontend.IngressID}, created: in.Made.made(frontend.IngressID, created)}); err != nil {
 		return uuid.Nil, err
 	}
 	return frontend.ID, nil

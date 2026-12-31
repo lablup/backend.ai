@@ -20,7 +20,7 @@ const ingressGatewayType entity.Type = "ingress_gateway"
 // gatewaySync names the ingresses whose frontends the transaction changed.
 type gatewaySync struct {
 	ingresses []uuid.UUID
-	// created says the transaction creates the ingresses.
+	// created says the transaction made the ingresses.
 	created bool
 }
 

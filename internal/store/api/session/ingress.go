@@ -50,6 +50,7 @@ func (s *Store) settleFrontends(ctx context.Context, tx pgx.Tx, in session.Creat
 // writeFrontends makes the ingress frontends of the opened items and keeps the group of the
 // others on their apps, under the locks of settleFrontends.
 func (s *Store) writeFrontends(ctx context.Context, tx pgx.Tx, id entity.SessionID, frontends []session.AppFrontend) error {
+	made := &ingressclaim.NewIngresses{}
 	for _, f := range frontends {
 		if !f.Open {
 			group := f.GroupID
@@ -62,7 +63,7 @@ func (s *Store) writeFrontends(ctx context.Context, tx pgx.Tx, id entity.Session
 		_, err := s.claim.Create(ctx, tx, ingressclaim.Input{
 			Target: id.Runtime(), AppName: &f.AppName, Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
-			Path: session.FrontendPath(f.Index),
+			Path: session.FrontendPath(f.Index), Made: made,
 		})
 		if err != nil {
 			return err
