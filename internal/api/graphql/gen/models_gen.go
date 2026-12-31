@@ -4519,9 +4519,9 @@ type CreateIngressAccessTokenPayload struct {
 	Token string `json:"token"`
 }
 
-// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a deployment.
+// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a session or a deployment.
 type CreateIngressFrontendInput struct {
-	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	// UUID of the ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
@@ -9688,9 +9688,9 @@ type ModelRevisionRelationFilter struct {
 	Exists *bool `json:"exists,omitempty"`
 }
 
-// Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+// Added in 27.01.0. Input for moving an ingress frontend of a session or a deployment to another ingress gateway group.
 type MoveIngressFrontendInput struct {
-	// UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+	// UUID of the new ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
@@ -18818,7 +18818,7 @@ type UpdateImageInput struct {
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
 }
 
-// Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+// Added in 27.01.0. Input for updating an ingress frontend of a session or a deployment. A field left out keeps its value.
 type UpdateIngressFrontendInput struct {
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`

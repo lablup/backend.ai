@@ -168,9 +168,9 @@ type CreateDeploymentIngressInput struct {
 	TargetPort *int `json:"target_port" validate:"omitnil,min=1,max=65535"`
 }
 
-// CreateIngressFrontendInput Input for adding an ingress frontend to an ingress of a deployment.
+// CreateIngressFrontendInput Input for adding an ingress frontend to an ingress of a session or a deployment.
 type CreateIngressFrontendInput struct {
-	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
 
 	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
@@ -488,9 +488,9 @@ type IntFilter struct {
 	NotEquals *int `json:"not_equals,omitempty"`
 }
 
-// MoveIngressFrontendInput Input for moving an ingress frontend of a deployment to another ingress gateway group.
+// MoveIngressFrontendInput Input for moving an ingress frontend of a session or a deployment to another ingress gateway group.
 type MoveIngressFrontendInput struct {
-	// IngressGatewayGroupId UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+	// IngressGatewayGroupId UUID of the new ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
 
 	// Port Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
@@ -758,7 +758,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateIngressFrontendInput Input for updating an ingress frontend of a deployment. A property left out keeps its value.
+// UpdateIngressFrontendInput Input for updating an ingress frontend of a session or a deployment. A property left out keeps its value.
 type UpdateIngressFrontendInput struct {
 	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
 	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
@@ -826,13 +826,13 @@ type ServerInterface interface {
 	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission on its ingress.
 	// (GET /v2/ingress-frontends/{ingress_frontend_id})
 	GetIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// UpdateIngressFrontend Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+	// UpdateIngressFrontend Update the name and port of an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
 	// (PATCH /v2/ingress-frontends/{ingress_frontend_id})
 	UpdateIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
 	// MoveIngressFrontend Move an ingress frontend to another ingress gateway group. The previous address stays until the new one is applied, and the access tokens stay. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/move)
 	MoveIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+	// PurgeIngressFrontend Release an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
 	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.
@@ -2558,13 +2558,13 @@ type StrictServerInterface interface {
 	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission on its ingress.
 	// (GET /v2/ingress-frontends/{ingress_frontend_id})
 	GetIngressFrontend(ctx context.Context, request GetIngressFrontendRequestObject) (GetIngressFrontendResponseObject, error)
-	// UpdateIngressFrontend Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+	// UpdateIngressFrontend Update the name and port of an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
 	// (PATCH /v2/ingress-frontends/{ingress_frontend_id})
 	UpdateIngressFrontend(ctx context.Context, request UpdateIngressFrontendRequestObject) (UpdateIngressFrontendResponseObject, error)
 	// MoveIngressFrontend Move an ingress frontend to another ingress gateway group. The previous address stays until the new one is applied, and the access tokens stay. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/move)
 	MoveIngressFrontend(ctx context.Context, request MoveIngressFrontendRequestObject) (MoveIngressFrontendResponseObject, error)
-	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+	// PurgeIngressFrontend Release an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(ctx context.Context, request PurgeIngressFrontendRequestObject) (PurgeIngressFrontendResponseObject, error)
 	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.

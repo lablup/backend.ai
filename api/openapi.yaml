@@ -9605,10 +9605,10 @@ components:
         - token
       type: object
     CreateIngressFrontendInput:
-      description: Input for adding an ingress frontend to an ingress of a deployment.
+      description: Input for adding an ingress frontend to an ingress of a session or a deployment.
       properties:
         ingress_gateway_group_id:
-          description: UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+          description: UUID of the ingress gateway group. The domain and the project of the session or the deployment both allow it.
           format: uuid
           type: string
         port:
@@ -19250,10 +19250,10 @@ components:
           description: The current model revision matches.
       type: object
     MoveIngressFrontendInput:
-      description: Input for moving an ingress frontend of a deployment to another ingress gateway group.
+      description: Input for moving an ingress frontend of a session or a deployment to another ingress gateway group.
       properties:
         ingress_gateway_group_id:
-          description: UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+          description: UUID of the new ingress gateway group. The domain and the project of the session or the deployment both allow it.
           format: uuid
           type: string
         port:
@@ -38394,7 +38394,7 @@ components:
           $ref: '#/components/schemas/ImageType'
       type: object
     UpdateIngressFrontendInput:
-      description: Input for updating an ingress frontend of a deployment. A property left out keeps its value.
+      description: Input for updating an ingress frontend of a session or a deployment. A property left out keeps its value.
       properties:
         port:
           description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.'
@@ -53896,7 +53896,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also a field broke an input rule, the port is outside the pool, the ingress gateway group is no longer allowed, or the ingress frontend is one of a session.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also a field broke an input rule, the port is outside the pool, the ingress gateway group is no longer allowed, or the session is a replica of a deployment.
         "403":
           content:
             application/problem+json:
@@ -53914,8 +53914,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, or the deployment is terminating. `data.errors` names the field of a value in use.
-      summary: Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+          description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, the session has ended or is being terminated, or the deployment is terminating. `data.errors` names the field of a value in use.
+      summary: Update the name and port of an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
   /v2/ingress-frontends/{ingress_frontend_id}/move:
@@ -53946,7 +53946,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the ingress frontend is of a session, the active revision no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart.
+          description: A field broke an input rule, the session is a replica of a deployment, the active revision of a deployment no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart.
         "403":
           content:
             application/problem+json:
@@ -53964,7 +53964,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The ingress frontend is in the group or is releasing, the name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
+          description: The ingress frontend is in the group or is releasing, the name is in use, the port is in use with `strict`, the app or port already has an ingress frontend in the group, the session has ended or is being terminated, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
       summary: Move an ingress frontend to another ingress gateway group. The previous address stays until the new one is applied, and the access tokens stay. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
@@ -53990,7 +53990,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also an ingress frontend of a session.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress.
         "403":
           content:
             application/problem+json:
@@ -54009,7 +54009,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The ingress frontend is already being released.
-      summary: Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+      summary: Release an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
   /v2/ingress-gateway-groups:
@@ -54794,7 +54794,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the ingress is of a session, the active revision no longer has its port, the port is outside the pool of the ingress gateway group, or the ingress gateway group is not allowed. Also no ingress of this id for a caller other than a superadmin, or one the caller may not read; the answer does not tell the two apart.
+          description: A field broke an input rule, the session is a replica of a deployment, the active revision of a deployment no longer has its port, the port is outside the pool of the ingress gateway group, or the ingress gateway group is not allowed. Also no ingress of this id for a caller other than a superadmin, or one the caller may not read; the answer does not tell the two apart.
         "403":
           content:
             application/problem+json:
@@ -54812,7 +54812,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
+          description: The name is in use, the port is in use with `strict`, the app or port already has an ingress frontend in the group, the session has ended or is being terminated, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
       summary: Add an ingress frontend to an ingress. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
