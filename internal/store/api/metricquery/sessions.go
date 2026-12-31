@@ -1,8 +1,10 @@
 package metricquerystore
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,26 +25,13 @@ import (
 func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (sessionDecision, error) {
 	switch req.Scope.Kind {
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment:
-		return pipeline.Read(ctx, s.env, entityRead{s: s, req: req})
+		return pipeline.Authorize(ctx, s.env, entityRead{s: s, req: req})
 	case sessionmetric.ScopeUser, sessionmetric.ScopeProject, sessionmetric.ScopeDomain:
-		return s.authorizeScope(ctx, req)
+		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req})
 	case sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
-		return pipeline.ReadReadable(ctx, s.env, sessionReadOp(), globalRead{s: s, req: req})
+		return pipeline.Authorize(ctx, s.env, globalRead{s: s, req: req})
 	}
 	return sessionDecision{}, sessionmetric.Invalid(fmt.Sprintf("%q is not a kind of scope", string(req.Scope.Kind)))
-}
-
-// authorizeScope is the decision of a user, project or domain scope: the READ of sessions in the
-// scope, else the sessions of the scope the acting user may read.
-func (s *Store) authorizeScope(ctx context.Context, req sessionmetric.Request) (sessionDecision, error) {
-	whole, err := pipeline.ReadScopeEach(ctx, s.env, scopeRead{s: s, req: req})
-	if err != nil {
-		return sessionDecision{}, err
-	}
-	if len(whole) == 1 && whole[0].allowed {
-		return whole[0].decision, nil
-	}
-	return pipeline.ReadReadable(ctx, s.env, sessionReadOp(), partialRead{s: s, req: req})
 }
 
 // sessionReadOp is the READ of each session.
@@ -63,7 +52,7 @@ func (r entityRead) Requirement() rbac.Requirement {
 // ReadTarget is the primary: the nodes of a session that just started are read.
 func (entityRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessionDecision, error) {
+func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (sessionDecision, error) {
 	var ids []uuid.UUID
 	var err error
 	if r.req.Scope.Kind == sessionmetric.ScopeSession {
@@ -96,85 +85,69 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 	return r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
 }
 
-// scopeGrant is the answer of scopeRead: allowed is false for a scope the acting user lacks the
-// READ of sessions in.
-type scopeGrant struct {
-	allowed  bool
-	decision sessionDecision
-}
-
-type scopeParent struct{ id entity.RuntimeID }
-
-func (p scopeParent) Runtime() entity.RuntimeID { return p.id }
-
+// scopeRead is the decision of a user, project or domain scope: the READ of sessions in the
+// scope, else the sessions of the scope the acting user may read.
 type scopeRead struct {
 	s   *Store
 	req sessionmetric.Request
 }
 
-func (scopeRead) Requirement() rbac.ScopeEachRequirement {
-	return rbac.ScopeEachRequirement{Op: rbac.ScopeOp{Operation: sessionmetric.NewReadOperation(sessionmetric.ScopeSession)}}
+func (r scopeRead) Requirement() rbac.Requirement {
+	return rbac.ScopeRequirement{Op: rbac.ScopeOp(sessionReadOp()), Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}}
 }
 
 func (scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r scopeRead) Parents() []scopeParent { return []scopeParent{{id: r.req.Scope.Runtime()}} }
-
-func (scopeRead) Empty(scopeParent) scopeGrant { return scopeGrant{} }
-
-func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]scopeGrant, error) {
-	source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
-	if err != nil {
-		return nil, err
+// Candidates are the sessions of the scope that lived in the time of the query, from the newest.
+// A scope with more than Request.MaxScanned sessions to decide is refused.
+func (r scopeRead) Candidates() pipeline.Candidates {
+	return pipeline.Candidates{
+		Op:       sessionReadOp(),
+		Pages:    &sessionPages{s: r.s, req: r.req, next: sessionCursor{at: r.req.To, id: uuid.Max}},
+		PageSize: r.s.page, MaxAllowed: r.req.MaxSessions, MaxDecided: r.req.MaxScanned,
+		OverDecided: sessionmetric.Invalid(fmt.Sprintf(
+			"the scope has over %d sessions in the time of the query: query a shorter time or a smaller scope", r.req.MaxScanned)),
 	}
-	decision, err := r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
-	if err != nil {
-		return nil, err
-	}
-	return []scopeGrant{{allowed: true, decision: decision}}, nil
 }
 
-// partialRead is the read of the sessions of a scope the acting user may read one by one.
-type partialRead struct {
-	s   *Store
-	req sessionmetric.Request
-}
-
-func (partialRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-// Candidates returns the sessions of the scope that lived in the time of the query and the acting
-// user may read, page by page from the newest. It stops one over Request.MaxSessions, and rejects
-// a scope with more than Request.MaxScanned sessions to decide.
-func (r partialRead) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	var allowed []entity.RuntimeID
-	cursor := sessionCursor{at: r.req.To, id: uuid.Max}
-	for scanned := 0; ; {
-		size := min(r.s.page, r.req.MaxScanned+1-scanned)
-		got, err := r.page(ctx, tx, cursor, size)
+func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
+	// No readable session is not a refusal, so a scope that does not exist is not told from one
+	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
+	// decide, which is refused.
+	grant := sessionmetric.Grant{Partial: !readable.All}
+	for _, rt := range readable.IDs {
+		id, err := entity.As[entity.SessionKind](rt)
 		if err != nil {
-			return nil, translate(err, entity.SessionKind{}.Type())
+			return sessionDecision{}, err
 		}
-		if len(got.ids) > 0 {
-			decision, err := r.s.env.Gate.Bulk(ctx, tx, sessionReadOp(), got.ids)
-			if err != nil {
-				return nil, err
-			}
-			allowed = append(allowed, decision.Allowed...)
-		}
-		if len(allowed) > r.req.MaxSessions {
-			return allowed[:r.req.MaxSessions+1], nil
-		}
-		if len(got.ids) < size {
-			return allowed, nil
-		}
-		// Refused even for a user that reads none of the sessions: an answer that leaves out the
-		// sessions not decided must not be a success.
-		if scanned += len(got.ids); scanned > r.req.MaxScanned {
-			return nil, sessionmetric.Invalid(fmt.Sprintf(
-				"the scope has over %d sessions in the time of the query: query a shorter time or a smaller scope", r.req.MaxScanned))
-		}
-		cursor = got.next
+		grant.Sessions = append(grant.Sessions, id)
 	}
+	// The order of the ids in the query does not depend on the pages.
+	slices.SortFunc(grant.Sessions, func(a, b entity.SessionID) int {
+		x, y := a.UUID(), b.UUID()
+		return bytes.Compare(x[:], y[:])
+	})
+	var err error
+	if grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource)); err != nil {
+		return sessionDecision{}, err
+	}
+	return r.s.sessionSource(ctx, tx, grant)
+}
+
+// sessionPages lists the sessions of a user, project or domain scope page by page.
+type sessionPages struct {
+	s    *Store
+	req  sessionmetric.Request
+	next sessionCursor
+}
+
+func (p *sessionPages) Next(ctx context.Context, tx pgx.Tx, limit int) ([]entity.RuntimeID, error) {
+	got, err := p.page(ctx, tx, limit)
+	if err != nil {
+		return nil, translate(err, entity.SessionKind{}.Type())
+	}
+	p.next = got.next
+	return got.ids, nil
 }
 
 // sessionCursor is the session a page starts below.
@@ -189,33 +162,34 @@ type sessionPage struct {
 	next sessionCursor
 }
 
-// page reads the sessions of the scope below from.
-func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, size int) (sessionPage, error) {
+// page reads the sessions of the scope below p.next.
+func (p *sessionPages) page(ctx context.Context, tx pgx.Tx, size int) (sessionPage, error) {
+	from := p.next
 	out := sessionPage{next: from}
 	add := func(id entity.SessionID, at time.Time) {
 		out.ids = append(out.ids, id.Runtime())
 		out.next = sessionCursor{at: at, id: id.UUID()}
 	}
-	switch r.req.Scope.Kind {
+	switch p.req.Scope.Kind {
 	case sessionmetric.ScopeUser:
-		rows, err := r.s.q.SessionsOfUser(ctx, tx, sqlgen.SessionsOfUserParams{
-			UserID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		rows, err := p.s.q.SessionsOfUser(ctx, tx, sqlgen.SessionsOfUserParams{
+			UserID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
 		})
 		for _, row := range rows {
 			add(row.ID, row.CreatedAt.Time)
 		}
 		return out, err
 	case sessionmetric.ScopeProject:
-		rows, err := r.s.q.SessionsOfProject(ctx, tx, sqlgen.SessionsOfProjectParams{
-			ProjectID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		rows, err := p.s.q.SessionsOfProject(ctx, tx, sqlgen.SessionsOfProjectParams{
+			ProjectID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
 		})
 		for _, row := range rows {
 			add(row.ID, row.CreatedAt.Time)
 		}
 		return out, err
 	case sessionmetric.ScopeDomain:
-		rows, err := r.s.q.SessionsOfDomain(ctx, tx, sqlgen.SessionsOfDomainParams{
-			DomainID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		rows, err := p.s.q.SessionsOfDomain(ctx, tx, sqlgen.SessionsOfDomainParams{
+			DomainID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
 		})
 		for _, row := range rows {
 			add(row.ID, row.CreatedAt.Time)
@@ -227,39 +201,25 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 	return out, nil
 }
 
-func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
-	// No readable session is not a refusal, so a scope that does not exist is not told from one
-	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
-	// decide, which Candidates refuses.
-	grant := sessionmetric.Grant{Partial: true, Sessions: make([]entity.SessionID, len(readable.IDs))}
-	for i, rt := range readable.IDs {
-		id, err := entity.As[entity.SessionKind](rt)
-		if err != nil {
-			return sessionDecision{}, err
-		}
-		grant.Sessions[i] = id
-	}
-	var err error
-	if grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource)); err != nil {
-		return sessionDecision{}, err
-	}
-	return r.s.sessionSource(ctx, tx, grant)
-}
-
 func sessionChoice(asked *datasourceentity.DataSourceID) choice {
 	return choice{kind: entity.SessionKind{}.Type(), asked: asked}
 }
 
-// globalRead is the read of the agent, resource group and global scopes. Only an acting user
-// that reads every session (a superadmin, a monitor) passes.
+// globalRead is the decision of the agent, resource group and global scopes: a superadmin or a
+// monitor.
 type globalRead struct {
 	s   *Store
 	req sessionmetric.Request
 }
 
+func (globalRead) Requirement() rbac.Requirement {
+	return rbac.MonitorReadRequirement{Op: rbac.MonitorReadOp(sessionReadOp())}
+}
+
 func (globalRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (globalRead) Candidates(context.Context, pgx.Tx) ([]entity.RuntimeID, error) { return nil, nil }
+// Candidates are none, so that Read answers a refusal with the error of the metric query.
+func (globalRead) Candidates() pipeline.Candidates { return noCandidates(sessionReadOp()) }
 
 func (r globalRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
 	if !readable.All {

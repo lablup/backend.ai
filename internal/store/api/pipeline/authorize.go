@@ -45,6 +45,9 @@ type Candidates struct {
 	MaxAllowed int
 	// MaxDecided is the most candidates decided. Over it the query is InvalidInput.
 	MaxDecided int
+	// OverDecided is the InvalidInput of a query over MaxDecided, for a caller with its own
+	// code and message. Nil means the one of Op.
+	OverDecided error
 }
 
 // CandidatePager lists the candidates page by page. It keeps its own position.
@@ -137,6 +140,9 @@ func (c *call) allowedCandidates(ctx context.Context, in Candidates) ([]entity.R
 		// Refused even for a user that reads none of them: an answer that leaves out the
 		// candidates not decided must not be a success.
 		if decided += len(page); decided > in.MaxDecided {
+			if in.OverDecided != nil {
+				return nil, in.OverDecided
+			}
 			return nil, invalidInput(op, fmt.Sprintf("over %d %s entities to decide: narrow the query", in.MaxDecided, op.EntityType))
 		}
 	}

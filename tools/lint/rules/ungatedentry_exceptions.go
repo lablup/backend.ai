@@ -1,9 +1,8 @@
 package rules
 
 // ungatedCallers are the functions that use an entry with no single permission decision, each
-// under a case of internal/store/api/pipeline/AGENTS.md or as a temporary exception.
+// under a case of internal/store/api/pipeline/AGENTS.md.
 func ungatedCallers() []ungatedCaller {
-	const temporary = "temporary exception: BAI-3312 moves it to an entry with a permission decision"
 	return []ungatedCaller{
 		{pkg: "login", methods: []string{"read"}, entry: "pipeline.ReadPublic", forwards: true,
 			reason: "the reads of the login, before the requester is known"},
@@ -97,7 +96,5 @@ func ungatedCallers() []ungatedCaller {
 			reason: "the catalog of metric preset categories"},
 		{pkg: "metricpresetcategory", typ: "Store", methods: []string{"PublicSearch"}, entry: "standard.SignedInSearch",
 			reason: "the catalog of metric preset categories"},
-		{pkg: "metricquery", typ: "Store", methods: []string{"AuthorizeSessions", "AuthorizeAgents", "authorizeScope"}, entry: "pipeline.ReadReadable",
-			reason: temporary + " (the permission decision of a metric query)"},
 	}
 }

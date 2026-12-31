@@ -22,7 +22,7 @@ import (
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools *db.Pools
-	// Gate gives ReadPublic the public scope.
+	// Gate gives ReadPublic the public scope and decides the READ of CheckOwn.
 	Gate *rbacstore.Gate
 	// Policy is the block rule. The zero value is loginfailure.Default.
 	Policy loginfailure.Policy

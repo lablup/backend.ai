@@ -195,6 +195,15 @@ func TestAuthorize(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a query over the limit is refused with OverDecided", func(t *testing.T) {
+		h := tdb.harness(t)
+		var got asked
+		q := narrowed(scopeQueryReq(scope), &got, candidateIDs(2), bounds{page: 2, allowed: 10, decided: 1})
+		q.in.OverDecided = ErrBody
+		if _, err := pipeline.Authorize(ctxOf(rbac.User), h.env, q); !errors.Is(err, ErrBody) || got.reads != 0 {
+			t.Fatalf("got %v, %+v", err, got)
+		}
+	})
 	t.Run("a query with no candidates is refused with the scope", func(t *testing.T) {
 		h := tdb.harness(t)
 		var got asked

@@ -137,10 +137,11 @@ func NewEngine(d EngineDeps, o Options) (*Engine, error) {
 }
 
 // grant is what the decision of a scope allows: the conditions of every series selector and the
-// data source.
+// data source. Its fields are exported so that printing a grant hides the secret of the
+// connection: fmt calls no method under an unexported field.
 type grant struct {
-	conditions []metric.Condition
-	source     datasource.Source
+	Conditions []metric.Condition
+	Source     datasource.Source
 }
 
 // authorizer decides the scope of a request over the period the request reads.
@@ -186,17 +187,17 @@ func (e *Engine) query(ctx context.Context, r queryRequest, authorize authorizer
 	if err != nil {
 		return none, err
 	}
-	expr, err := q.restrict(g.conditions, e.options.MaxRewrittenBytes)
+	expr, err := q.restrict(g.Conditions, e.options.MaxRewrittenBytes)
 	if err != nil {
 		return none, err
 	}
-	if g.source.Err != nil {
-		return none, g.source.Err
+	if g.Source.Err != nil {
+		return none, g.Source.Err
 	}
 	limited, cancel := context.WithTimeout(ctx, e.options.Timeout)
 	defer cancel()
-	res, err := e.metrics.Query(limited, g.source.Connection, metric.Query{
-		Expr: expr, Conditions: g.conditions, At: at, Range: r.in.Range,
+	res, err := e.metrics.Query(limited, g.Source.Connection, metric.Query{
+		Expr: expr, Conditions: g.Conditions, At: at, Range: r.in.Range,
 		Timeout: e.options.Timeout, MaxResponseBytes: e.options.MaxResponseBytes,
 	})
 	if err != nil && overTime(ctx, limited) {
@@ -242,13 +243,13 @@ func (e *Engine) values(ctx context.Context, r valuesRequest, authorize authoriz
 	if err != nil {
 		return nil, err
 	}
-	if g.source.Err != nil {
-		return nil, g.source.Err
+	if g.Source.Err != nil {
+		return nil, g.Source.Err
 	}
 	limited, cancel := context.WithTimeout(ctx, e.options.Timeout)
 	defer cancel()
-	res, err := e.metrics.LabelValues(limited, g.source.Connection, metric.ValuesQuery{
-		Label: r.label, Conditions: g.conditions, Start: read.start, End: read.end, Limit: e.options.MaxValues,
+	res, err := e.metrics.LabelValues(limited, g.Source.Connection, metric.ValuesQuery{
+		Label: r.label, Conditions: g.Conditions, Start: read.start, End: read.end, Limit: e.options.MaxValues,
 		Timeout: e.options.Timeout, MaxResponseBytes: e.options.MaxResponseBytes,
 	})
 	if err != nil && overTime(ctx, limited) {

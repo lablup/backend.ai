@@ -52,7 +52,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - The decision and `Read` run in one `REPEATABLE READ READ ONLY` transaction on the read target.
 - `Requirement` is one READ (one entity, a scope, `MonitorReadRequirement`). `References()` is not read.
 - When the `Requirement` is rejected, a `CandidateAuthorizer` gets the candidates `Gate.Bulk` allows. `Read` runs for an empty list too. For a query with no candidates a rejection is an error.
-- Over `MaxDecided` the call is `InvalidInput`. Over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over.
+- Over `MaxDecided` the call is `InvalidInput` (`OverDecided` when set). Over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over.
 - `CandidatePager` keeps its own position and returns each candidate once over all the pages.
 
 ## Requirement forms

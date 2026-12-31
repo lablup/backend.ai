@@ -19,10 +19,11 @@
 //     monitor. An agent scope takes the data source of its agent; the others take that of the
 //     request, else the default one.
 //
-// The connection of the data source, secret included, is read in the transaction that passed the
-// decision, through the DataSources the package declares (the data source store implements it). A
-// refused query reads none. A secret that cannot be read is datasource.Source.Err, not an error of
-// the decision.
+// pipeline.Authorize decides every scope. The decision of the scope, that of each session and
+// the read of the connection of the data source, secret included, are one transaction. The
+// connection is read through the DataSources the package declares (the data source store
+// implements it). A refused query reads none. A secret that cannot be read is
+// datasource.Source.Err, not an error of the decision.
 //
 // It imports internal/domain, internal/store/common and internal/store/api.
 package metricquerystore
