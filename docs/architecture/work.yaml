@@ -101,7 +101,7 @@ panels:
         kind: field
         owner: app_ingress
         label: {en: "Backend, frontend", ko: "backend, frontend"}
-        note: {en: "The app or port that takes the requests, and its addresses. No API makes one of a session app yet", ko: "요청을 받는 앱이나 포트와 그 주소. 세션 앱의 것을 만드는 API 는 아직 없음"}
+        note: {en: "The app or port that takes the requests, and its addresses. The ingress of a session app is made when the session is created; no API adds an ingress later yet", ko: "요청을 받는 앱이나 포트와 그 주소. 세션 앱의 ingress 는 세션 생성 때 만듦. 이미 있는 세션에 새 ingress 를 추가하는 API 는 아직 없음"}
         tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: ingress_access_token
         type: IngressAccessToken

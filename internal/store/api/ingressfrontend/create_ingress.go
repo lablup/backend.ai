@@ -107,12 +107,13 @@ func (w ingressWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return none, err
 	}
 	frontends := make([]uuid.UUID, 0, len(w.in.Frontends))
+	made := &ingressclaim.NewIngresses{}
 	for _, i := range groupOrder(w.in.Frontends) {
 		f := w.in.Frontends[i]
 		id, err := w.s.claim.Create(ctx, tx, ingressclaim.Input{
 			Target: w.in.DeploymentID.Runtime(), TargetPort: w.in.TargetPort, Group: f.GroupID.Runtime(),
 			Protocol: ingressclaim.ProtocolHTTP, Subdomain: f.Subdomain, Port: f.Port,
-			Enforcement: ingressclaim.PortEnforcement(f.Enforcement), Path: ingressfrontend.FrontendPath(i),
+			Enforcement: ingressclaim.PortEnforcement(f.Enforcement), Path: ingressfrontend.FrontendPath(i), Made: made,
 		})
 		if err != nil {
 			return none, err

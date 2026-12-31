@@ -29,6 +29,7 @@ const (
 	ReasonNoDomain         = "the ingress gateway group has no domain"
 	ReasonNoExtAuthz       = "the ext_authz settings of the ingress gateway are not applied"
 	ReasonNoGroups         = "the deployment has no replica group to send requests to"
+	ReasonNoApp            = "the session has no app of the name of the backend"
 
 	ReasonNoPreviousExtAuthz = "the ext_authz settings of the ingress gateway of the previous address are not applied"
 )
@@ -112,6 +113,8 @@ func (t Target) Plan() Plan {
 		p.State, p.Reason = FrontendFailed, ReasonNoIngressGateway
 	case t.Domain == "":
 		p.State, p.Reason = FrontendFailed, ReasonNoDomain
+	case t.Session != nil && !slices.ContainsFunc(t.Backends, func(b Backend) bool { return b.ID == t.Backend }):
+		p.State, p.Reason = FrontendFailed, ReasonNoApp
 	case t.Authenticated && !t.ExtAuthzApplied:
 		p.State, p.Reason = FrontendPending, ReasonNoExtAuthz
 	case t.nowhereToSend():

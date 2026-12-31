@@ -42,7 +42,7 @@ func inputRules() map[string]inputRule {
 				"projectId": perRun, "userId": perRun, "name": perRun, "resourceGroupId": perRun,
 				"agentIds": perRun, "dependencies": perRun, "networkId": perRun, "sessionGroupId": perRun,
 				"callbackUrl": outward, "sessionTemplateId": template, "deviceModelId": device, "recipe": "a recipe does not start from a recipe",
-				"runsImageCommand": "only a request chooses it",
+				"runsImageCommand": "only a request chooses it", "ingressFrontends": outward,
 			},
 			children: map[string]string{
 				"kernelGroups": "CreateSessionKernelGroupInput", "mounts": "KernelGroupVFolderMountInput",

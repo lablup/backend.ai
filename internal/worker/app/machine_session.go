@@ -35,6 +35,13 @@ func (sessionMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 			return err
 		}
 	}
+	if d.addresses != nil {
+		writes, err := sessionmachine.AddressActions(sessions, d.addresses)
+		if err != nil {
+			return err
+		}
+		actions.Sessions = append(actions.Sessions, writes...)
+	}
 	ses, err := sessionmachine.New(sessions, sessionmachine.Options{WaitTimeout: d.sessionWait}, actions.Sessions...)
 	if err != nil {
 		return err

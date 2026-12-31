@@ -197,7 +197,7 @@ func startedSession(in session.CreateInput, started recipe.Started) (session.Cre
 	out := session.CreateInput{
 		ProjectID: in.ProjectID, UserID: in.UserID, Name: in.Name, AgentIDs: in.AgentIDs, Dependencies: in.Dependencies,
 		NetworkID: in.NetworkID, SessionGroupID: in.SessionGroupID, CallbackURL: in.CallbackURL, RunsImageCommand: in.RunsImageCommand,
-		ResourceGroupID: &started.ResourceGroupID, Started: &started.Recipe,
+		ResourceGroupID: &started.ResourceGroupID, Started: &started.Recipe, IngressFrontends: in.IngressFrontends,
 		ClusterSize: s.ClusterSize, Tier: s.Tier, Priority: s.Priority, IsPreemptible: s.IsPreemptible, Tag: s.Tag,
 	}
 	if s.SessionType != nil {

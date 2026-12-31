@@ -13,7 +13,154 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
+
+const addressBackends = `-- name: AddressBackends :many
+SELECT b.id, a.port
+FROM ingress_backends b
+JOIN session_apps a ON a.session_id = b.entity_id AND a.name = b.app_name
+WHERE b.entity_type = 'session' AND b.entity_id = $1::uuid
+ORDER BY b.id
+`
+
+type AddressBackendsRow struct {
+	ID   ingressfrontend.BackendID
+	Port int32
+}
+
+// Every backend of the session with the port of its app. A backend whose app the session does not
+// have is left out: it has no port.
+func (q *Queries) AddressBackends(ctx context.Context, db DBTX, sessionID uuid.UUID) ([]AddressBackendsRow, error) {
+	rows, err := db.Query(ctx, addressBackends, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AddressBackendsRow{}
+	for rows.Next() {
+		var i AddressBackendsRow
+		if err := rows.Scan(&i.ID, &i.Port); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addressCandidates = `-- name: AddressCandidates :many
+SELECT s.id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'session'
+JOIN sessions s ON s.id = b.entity_id
+WHERE f.state = 'pending' AND s.state = $1::text AND NOT (s.id = ANY($2::uuid[]))
+    AND (f.failure_reason IS NULL OR f.failure_reason = $3::text
+        OR f.updated_at <= now() - make_interval(secs => $4::float8))
+    AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
+    -- The main kernel of AddressMainKernel, the one a write sends to.
+    AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+        WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $5)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST($6::float8 * power(2, LEAST(l.attempts - 1, $7::int)), $8::float8) * interval '1 second' > now()
+    )
+GROUP BY s.id
+ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), s.id
+LIMIT $9
+`
+
+type AddressCandidatesParams struct {
+	FromState       string
+	Skip            []uuid.UUID
+	UnreachedReason string
+	RecheckSecs     float64
+	Phase           pgtype.Text
+	BaseSeconds     float64
+	MaxExponent     int32
+	MaxSeconds      float64
+	Lim             int32
+}
+
+// The sessions of the state whose main kernel runs, with a pending ingress frontend to write, by
+// the rule of the deployments: one not tried since it became pending, one whose cluster could not
+// be asked (the backoff decides) or one last tried the recheck time ago. The frontends of TCP apps
+// are not written. One not tried comes first, then the one tried longest ago.
+func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCandidatesParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, addressCandidates,
+		arg.FromState,
+		arg.Skip,
+		arg.UnreachedReason,
+		arg.RecheckSecs,
+		arg.Phase,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addressMainKernel = `-- name: AddressMainKernel :many
+SELECT k.id, (k.state = 'running')::boolean AS running
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+WHERE k.session_id = $1::uuid AND k.is_current
+ORDER BY k.local_rank
+LIMIT 1
+`
+
+type AddressMainKernelRow struct {
+	ID      uuid.UUID
+	Running bool
+}
+
+// The running main kernel of the session, the one of the lowest rank of its main group.
+func (q *Queries) AddressMainKernel(ctx context.Context, db DBTX, sessionID uuid.UUID) ([]AddressMainKernelRow, error) {
+	rows, err := db.Query(ctx, addressMainKernel, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AddressMainKernelRow{}
+	for rows.Next() {
+		var i AddressMainKernelRow
+		if err := rows.Scan(&i.ID, &i.Running); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const allKernelsCandidates = `-- name: AllKernelsCandidates :many
 SELECT s.id
@@ -1750,6 +1897,28 @@ func (q *Queries) GetReplicaUserAssignment(ctx context.Context, db DBTX, arg Get
 	return i, err
 }
 
+const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
+SELECT EXISTS (
+    SELECT 1
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'session'
+    JOIN sessions s ON s.id = b.entity_id
+    WHERE f.state = 'pending' AND f.failure_reason IS NULL AND s.state = $1::text
+        AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
+        AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+            WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
+)
+`
+
+// Whether a session of the state with a running main kernel, the one of AddressMainKernel, has a
+// frontend not tried since it became pending.
+func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, fromState string) (bool, error) {
+	row := db.QueryRow(ctx, hasUntriedAddresses, fromState)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const idleExpired = `-- name: IdleExpired :many
 SELECT s.id
 FROM sessions s
@@ -2706,6 +2875,35 @@ func (q *Queries) ListSlotTypeNames(ctx context.Context, db DBTX, ids []uuid.UUI
 	return items, nil
 }
 
+const lockAddressSession = `-- name: LockAddressSession :many
+SELECT s.state
+FROM sessions s
+WHERE s.id = $1
+FOR NO KEY UPDATE
+`
+
+// Conflicts with the share lock of a write of a frontend of the session and with the lock of its
+// end, so that each waits for the other.
+func (q *Queries) LockAddressSession(ctx context.Context, db DBTX, id entity.SessionID) ([]string, error) {
+	rows, err := db.Query(ctx, lockAddressSession, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var state string
+		if err := rows.Scan(&state); err != nil {
+			return nil, err
+		}
+		items = append(items, state)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgent = `-- name: LockAgent :one
 SELECT resource_group_id, schedulable, agent_label_selected(agents.resource_group_id, agents.execution_environment_id, agents.node_label_value) AS selected
 FROM agents WHERE id = $1 FOR SHARE
@@ -3299,6 +3497,44 @@ func (q *Queries) ObservedKernels(ctx context.Context, db DBTX, arg ObservedKern
 	items := []uuid.UUID{}
 	for rows.Next() {
 		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingAddressFrontends = `-- name: PendingAddressFrontends :many
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE b.entity_type = 'session' AND b.entity_id = $1::uuid AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = $2::text
+        OR f.updated_at <= now() - make_interval(secs => $3::float8))
+    AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = b.entity_id AND a.name = b.app_name AND a.protocol = 'tcp')
+ORDER BY f.id
+`
+
+type PendingAddressFrontendsParams struct {
+	SessionID       uuid.UUID
+	UnreachedReason string
+	RecheckSecs     float64
+}
+
+// The pending frontends of the session that are due, by the rule of AddressCandidates.
+func (q *Queries) PendingAddressFrontends(ctx context.Context, db DBTX, arg PendingAddressFrontendsParams) ([]ingressfrontend.FrontendID, error) {
+	rows, err := db.Query(ctx, pendingAddressFrontends, arg.SessionID, arg.UnreachedReason, arg.RecheckSecs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressfrontend.FrontendID{}
+	for rows.Next() {
+		var id ingressfrontend.FrontendID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

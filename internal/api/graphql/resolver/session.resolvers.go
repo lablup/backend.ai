@@ -29,7 +29,7 @@ func (r *mutationResolver) CreateSession(ctx context.Context, input gen.CreateSe
 	}
 	s, err := ops.Create(ctx, in)
 	if err != nil {
-		return nil, err
+		return nil, ingressFrontendInputError(err)
 	}
 	return r.sessionNodeOf(ctx, ops, s)
 }

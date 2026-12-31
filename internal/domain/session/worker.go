@@ -33,7 +33,13 @@ const (
 	PhasePrepareKernels   = "prepare_kernels"
 	PhaseCreateKernels    = "create_kernels"
 	PhaseTerminateKernels = "terminate_kernels"
+	// PhaseWriteAddress writes the pending ingress frontends of a session.
+	PhaseWriteAddress = "write_address"
 )
+
+// CodeAddressUnreached is the code of a session whose cluster could not be asked to write the
+// address of an app.
+const CodeAddressUnreached = "address_unreached"
 
 // Transition is a transition of a session.
 type Transition = worker.Transition[State, DesiredState]

@@ -32,7 +32,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="scaling_rule"><rect class="box exists" x="34" y="582" width="915" height="50" rx="0"/><text class="t" x="44" y="603">자동 확장 규칙</text><text class="s" x="44" y="620">지표 기준</text></g>
 <g id="designated_agent"><rect class="box exists" x="34" y="648" width="915" height="50" rx="0"/><rect class="ln" x="37" y="651" width="909" height="44"/><text class="t" x="44" y="669">지정한 agent</text><text class="s" x="44" y="686">연결</text></g>
 <g id="app_ingress"><rect class="box exists" x="16" y="714" width="933" height="50" rx="7"/><text class="t" x="26" y="735">ingress</text><text class="s" x="26" y="752">세션이나 배포의 앱 하나를 엶</text></g>
-<g id="ingress_frontend"><rect class="box partial" x="34" y="780" width="915" height="50" rx="0"/><text class="t" x="44" y="801">backend, frontend (일부)</text><text class="s" x="44" y="818">요청을 받는 앱이나 포트와 그 주소. 세션 앱의 것을 만드는 API 는 아직 없음</text></g>
+<g id="ingress_frontend"><rect class="box partial" x="34" y="780" width="915" height="50" rx="0"/><text class="t" x="44" y="801">backend, frontend (일부)</text><text class="s" x="44" y="818">요청을 받는 앱이나 포트와 그 주소. 세션 앱의 ingress 는 세션 생성 때 만듦. 이미 있는 세션에 새 ingress 를 추가하는 API 는 아직 없음</text></g>
 <g id="ingress_access_token"><rect class="box exists" x="34" y="846" width="915" height="50" rx="0"/><text class="t" x="44" y="867">ingress 접근 토큰</text><text class="s" x="44" y="884">프로그램이 앱에 접근할 때 보냄</text></g>
 <path class="ln" d="M25 351V392H34"/>
 <path class="ln" d="M25 351V458H34"/>

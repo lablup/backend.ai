@@ -63,7 +63,7 @@ type machineDeps struct {
 	// labels writes the traffic labels of the Pods of the replicas. Nil is a worker with no
 	// execution environment.
 	labels replicamachine.Labels
-	// addresses writes the addresses of the apps of the deployments. Nil is a worker with no
+	// addresses writes the addresses of the apps of the deployments and the sessions. Nil is a worker with no
 	// execution environment, whose ingress frontends stay pending.
 	addresses appaddress.Writer
 	// kernels and networks are the runtimes of the session and network Machines. Nil leaves

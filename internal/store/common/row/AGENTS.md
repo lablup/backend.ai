@@ -41,3 +41,4 @@ A family has no parent: the method sets differ, so a spec of one family does not
 - `Update` and `RequestPurge` report a missing row as `Missing` and no error; the store builds the NotFound for its entity.
 - A spec is a value the store builds per call. It holds no state across calls.
 - A package of `store/common` that creates and purges an entity itself holds a `Graph` and calls `CreateIn` and `PurgeIn`: it does not import `graph`.
+- It adds and takes a scope of such an entity with `AddMembershipIn` and `RemoveMembershipIn`. With `Membership.Created` the add leaves the change mark as it is, as `LinkCreated` does.

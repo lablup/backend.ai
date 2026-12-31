@@ -74,7 +74,7 @@ SELECT n.id, b.ingress_id, @ingress_gateway_group_id::uuid,
        COALESCE(sqlc.narg(subdomain)::text, replace(n.id::text, '-', '')), @port::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
 JOIN ingress_backends b ON b.id = @ingress_backend_id::uuid
-RETURNING id::uuid AS id, subdomain;
+RETURNING id::uuid AS id, ingress_id::uuid AS ingress_id, subdomain;
 
 -- name: DeleteClaimFrontend :exec
 DELETE FROM ingress_frontends
@@ -155,7 +155,7 @@ SELECT EXISTS (
     WHERE ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND port = @port
       AND ingress_frontend_id = @ingress_frontend_id::uuid) AS found;
 
--- name: MoveClaimFrontend :exec
+-- name: MoveClaimFrontend :one
 -- The previous address is the first one: it is set when there is none, kept by a later move and
 -- cleared by a move back to it. The url stays, open until the worker writes the new one. Every
 -- expression reads the row before the update.
@@ -179,7 +179,8 @@ SET ingress_gateway_group_id = @ingress_gateway_group_id::uuid,
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE id = @id::uuid;
+WHERE id = @id::uuid
+RETURNING ingress_id::uuid AS ingress_id;
 
 -- name: ReleaseClaimFrontend :exec
 UPDATE ingress_frontends
@@ -189,10 +190,12 @@ SET state = 'releasing',
     updated_at = now()
 WHERE id = @id::uuid;
 
--- name: ClearClaimPrevious :execrows
+-- name: ClearClaimPrevious :many
+-- No row for a frontend with no previous address.
 UPDATE ingress_frontends
 SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL, updated_at = now()
-WHERE id = @id::uuid AND previous_ingress_gateway_group_id IS NOT NULL;
+WHERE id = @id::uuid AND previous_ingress_gateway_group_id IS NOT NULL
+RETURNING ingress_id::uuid AS ingress_id;
 
 -- name: DeleteUnusedSubdomainClaims :exec
 -- The names the frontend holds that are neither its current nor its previous one.
@@ -295,14 +298,15 @@ WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND 
 ORDER BY f.id
 FOR UPDATE OF f;
 
--- name: DeleteUnwrittenClaimFrontends :exec
+-- name: DeleteUnwrittenClaimFrontends :many
 -- A frontend is written outside once an external object is registered for it in
 -- runtime_objects. The names, ports and logins go with the row.
 DELETE FROM ingress_frontends f
 WHERE f.id = ANY(@ids::uuid[])
   AND NOT EXISTS (
       SELECT 1 FROM runtime_objects o
-      WHERE o.target_type = 'ingress_frontend' AND o.target_id = f.id);
+      WHERE o.target_type = 'ingress_frontend' AND o.target_id = f.id)
+RETURNING f.ingress_id::uuid AS ingress_id;
 
 -- name: ReleaseClaimFrontends :exec
 UPDATE ingress_frontends
@@ -336,9 +340,10 @@ WHERE d.id = @id::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR
         SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
         WHERE b.entity_type = 'deployment' AND b.entity_id = d.id);
 
--- name: DeleteReleasedClaimFrontend :execrows
+-- name: DeleteReleasedClaimFrontend :many
 DELETE FROM ingress_frontends
-WHERE id = @id::uuid AND state = 'releasing';
+WHERE id = @id::uuid AND state = 'releasing'
+RETURNING ingress_id::uuid AS ingress_id;
 
 -- name: LockClaimDeployment :one
 SELECT state
@@ -441,3 +446,34 @@ SET state = @state::text, failure_reason = NULLIF(@failure_reason::text, ''),
     url = COALESCE(NULLIF(@url::text, ''), url),
     changed_at = CASE WHEN state = @state::text THEN changed_at ELSE now() END, updated_at = now()
 WHERE id = @id::uuid;
+
+-- name: ListClaimGatewayChanges :many
+-- The ingress gateway scopes to add to (added) and to take from the ingresses of ingress_ids. An
+-- ingress is in the scope of each kubernetes ingress gateway, in the cluster of the resource group
+-- of its target, of a group a frontend of it uses: the current one, of a releasing frontend too,
+-- and the previous one while the frontend has a url. SearchIngressesOfGateway reads by the same
+-- rule.
+WITH wanted AS (
+    SELECT n.id AS ingress_id, g.id AS ingress_gateway_id
+    FROM ingresses n
+    JOIN ingress_frontends f ON f.ingress_id = n.id
+    CROSS JOIN LATERAL (VALUES (f.ingress_gateway_group_id),
+        (CASE WHEN f.url IS NOT NULL THEN f.previous_ingress_gateway_group_id END)) AS u(group_id)
+    LEFT JOIN deployments d ON n.entity_type = 'deployment' AND d.id = n.entity_id
+    LEFT JOIN sessions s ON n.entity_type = 'session' AND s.id = n.entity_id
+    JOIN resource_groups rg ON rg.id = COALESCE(d.resource_group_id, s.resource_group_id)
+    JOIN ingress_gateways g ON g.ingress_gateway_group_id = u.group_id
+        AND g.execution_environment_id = rg.execution_environment_id AND g.kind = 'kubernetes'
+    WHERE n.id = ANY(@ingress_ids::uuid[])
+), held AS (
+    SELECT e.entity_id AS ingress_id, sc.entity_id AS ingress_gateway_id
+    FROM virtual_entities e
+    JOIN entity_memberships m ON m.member_entity_id = e.id AND NOT m.capped
+    JOIN virtual_entities sc ON sc.id = m.virtual_entity_id AND sc.entity_type = 'ingress_gateway'
+    WHERE e.entity_type = 'ingress' AND e.entity_id = ANY(@ingress_ids::uuid[])
+)
+SELECT a.ingress_id::uuid AS ingress_id, a.ingress_gateway_id::uuid AS ingress_gateway_id, true::boolean AS added
+FROM (SELECT ingress_id, ingress_gateway_id FROM wanted EXCEPT SELECT ingress_id, ingress_gateway_id FROM held) AS a
+UNION ALL
+SELECT r.ingress_id::uuid, r.ingress_gateway_id::uuid, false::boolean
+FROM (SELECT ingress_id, ingress_gateway_id FROM held EXCEPT SELECT ingress_id, ingress_gateway_id FROM wanted) AS r;

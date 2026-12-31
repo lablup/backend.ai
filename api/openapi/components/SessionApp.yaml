@@ -9,6 +9,11 @@ SessionApp:
     port:
       description: Port the app listens on.
       type: integer
+    ingress_gateway_group_id:
+      description: UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+      format: uuid
+      nullable: true
+      type: string
   required:
   - name
   - protocol
