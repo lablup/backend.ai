@@ -6,7 +6,9 @@
 //     gateway group. The gate is the global CREATE with the READ of the ingress gateway group and of the
 //     execution environment it names. It locks the execution environment FOR SHARE and checks
 //     the Gateway against its namespace, so an update or a purge of the environment waits for
-//     the create to end.
+//     the create to end. The ingresses that use the group in the execution environment join the
+//     scope of the new ingress gateway (BEP-1092), the rule ingressclaim keeps them by; a purge
+//     takes the scope with the node.
 //   - Update and Purge are one line each that calls internal/store/api/standard. The gate is the
 //     UPDATE and the HARD_DELETE of the ingress gateway.
 //   - A create, and an update that changes a value, make the ingress frontends of the group that
@@ -14,8 +16,8 @@
 //     the environment of the resource group of its target.
 //   - A purge is refused while such a frontend exists, in any state.
 //   - The lock order is the ingress gateway group, then the execution environment, then the ingress gateway, then
-//     the ingress frontends. A purge locks the group FOR NO KEY UPDATE, which a claim of an
-//     address (FOR SHARE) waits for.
+//     the ingress frontends. A create and a purge lock the group FOR NO KEY UPDATE, which a claim
+//     of an address (FOR SHARE) waits for.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     ingressGatewayRows. The gate is the READ of the ingress gateway.
 //   - GlobalSearch is one line that calls internal/store/api/standard. SearchOfExecutionEnvironment

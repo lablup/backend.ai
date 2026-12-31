@@ -159,7 +159,7 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	if err != nil {
 		return uuid.Nil, atPath(in, err)
 	}
-	backend, err := w.backend(ctx, tx, in)
+	backend, created, err := w.backend(ctx, tx, in)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -167,10 +167,13 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := w.claimPort(ctx, tx, portClaim{in: in, frontend: frontend, port: port, pool: pool}); err != nil {
+	if err := w.claimPort(ctx, tx, portClaim{in: in, frontend: frontend.ID, port: port, pool: pool}); err != nil {
 		return uuid.Nil, err
 	}
-	return frontend, nil
+	if err := w.syncGateways(ctx, tx, gatewaySync{ingresses: []uuid.UUID{frontend.IngressID}, created: created}); err != nil {
+		return uuid.Nil, err
+	}
+	return frontend.ID, nil
 }
 
 // lockSession locks a session target and refuses one that has ended: the end of a session
@@ -301,8 +304,8 @@ func (w *Writer) wantedPort(in Input, pool []int32) (int32, error) {
 }
 
 // backend returns the backend of the target, app and target port, locked. One that is not there
-// is made with its ingress.
-func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
+// is made with its ingress, and the call then reports true.
+func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, bool, error) {
 	p := sqlgen.UpsertClaimBackendParams{EntityType: string(in.Target.Type), EntityID: in.Target.UUID}
 	if in.AppName != nil {
 		p.AppName = pgtype.Text{String: *in.AppName, Valid: true}
@@ -311,33 +314,34 @@ func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, e
 		p.Port = pgtype.Int4{Int32: int32(*in.TargetPort), Valid: true}
 	}
 	if in.IngressID != uuid.Nil {
-		return w.backendOfIngress(ctx, tx, in, p)
+		id, err := w.backendOfIngress(ctx, tx, in, p)
+		return id, false, err
 	}
 	there, found, err := db.Optional(w.q.LockClaimTargetBackend(ctx, tx, sqlgen.LockClaimTargetBackendParams{
 		EntityType: p.EntityType, EntityID: p.EntityID, AppName: p.AppName, Port: p.Port,
 	}))
 	if err != nil {
-		return uuid.Nil, translate(err, in)
+		return uuid.Nil, false, translate(err, in)
 	}
 	if found {
-		return there, nil
+		return there, false, nil
 	}
 	ingress, err := w.createIngress(ctx, tx, in)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, false, err
 	}
 	p.IngressID = ingress
 	got, err := w.q.UpsertClaimBackend(ctx, tx, p)
 	if err != nil {
-		return uuid.Nil, translate(err, in)
+		return uuid.Nil, false, translate(err, in)
 	}
 	// Another create made the backend first: it has an ingress of its own.
 	if got.IngressID != ingress {
 		if err := w.purgeIngresses(ctx, tx, []uuid.UUID{ingress}); err != nil {
-			return uuid.Nil, err
+			return uuid.Nil, false, err
 		}
 	}
-	return got.ID, nil
+	return got.ID, got.IngressID == ingress, nil
 }
 
 // backendOfIngress returns the backend of in.IngressID, locked, when it is the one of p.
@@ -364,7 +368,8 @@ type newFrontend struct {
 // claimName inserts the frontend and holds its name in the group. The row of the name refers to
 // the frontend, so the frontend goes first; one whose assigned name is taken is deleted and
 // inserted again under another id.
-func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.UUID, error) {
+func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (sqlgen.InsertClaimFrontendRow, error) {
+	var none sqlgen.InsertClaimFrontendRow
 	p := sqlgen.InsertClaimFrontendParams{IngressBackendID: f.backend, IngressGatewayGroupID: f.in.Group.UUID, Port: f.port}
 	if f.in.Subdomain != nil {
 		p.Subdomain = pgtype.Text{String: *f.in.Subdomain, Valid: true}
@@ -374,33 +379,33 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 		if db.UniqueViolated(err) {
 			const msg = "the app already has an address in the ingress gateway group"
 			if f.in.IngressID != uuid.Nil {
-				return uuid.Nil, inUse(f.in, "ingress_gateway_group_id", msg)
+				return none, inUse(f.in, "ingress_gateway_group_id", msg)
 			}
 			if f.in.TargetPort != nil {
-				return uuid.Nil, inUse(f.in, "target_port", msg)
+				return none, inUse(f.in, "target_port", msg)
 			}
-			return uuid.Nil, refuse(f.in, errcode.Conflict, msg)
+			return none, refuse(f.in, errcode.Conflict, msg)
 		}
 		if err != nil {
-			return uuid.Nil, translate(err, f.in)
+			return none, translate(err, f.in)
 		}
 		held, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
 			IngressGatewayGroupID: f.in.Group.UUID, Subdomain: row.Subdomain, IngressFrontendID: row.ID,
 		})
 		if err != nil {
-			return uuid.Nil, translate(err, f.in)
+			return none, translate(err, f.in)
 		}
 		if held > 0 {
-			return row.ID, nil
+			return row, nil
 		}
 		if f.in.Subdomain != nil {
-			return uuid.Nil, inUse(f.in, "subdomain", "the name is in use in the ingress gateway group")
+			return none, inUse(f.in, "subdomain", "the name is in use in the ingress gateway group")
 		}
 		if err := w.q.DeleteClaimFrontend(ctx, tx, row.ID); err != nil {
-			return uuid.Nil, translate(err, f.in)
+			return none, translate(err, f.in)
 		}
 	}
-	return uuid.Nil, refuse(f.in, errcode.Conflict, "no free name was found")
+	return none, refuse(f.in, errcode.Conflict, "no free name was found")
 }
 
 // portClaim is the port to hold for a frontend. port is 0 when any free one does.

@@ -295,6 +295,22 @@ func (q *Queries) InsertGraphShare(ctx context.Context, db DBTX, arg InsertGraph
 	return id, err
 }
 
+const insertMemberBindings = `-- name: InsertMemberBindings :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT m, $1::uuid, NULL FROM unnest($2::uuid[]) AS m
+ON CONFLICT DO NOTHING
+`
+
+type InsertMemberBindingsParams struct {
+	ScopeNodeID   uuid.UUID
+	MemberNodeIds []uuid.UUID
+}
+
+func (q *Queries) InsertMemberBindings(ctx context.Context, db DBTX, arg InsertMemberBindingsParams) error {
+	_, err := db.Exec(ctx, insertMemberBindings, arg.ScopeNodeID, arg.MemberNodeIds)
+	return err
+}
+
 const insertPresetRole = `-- name: InsertPresetRole :one
 INSERT INTO roles (name, source, state, auto_assign, role_preset_id, scope_type, scope_id)
 VALUES ($1, 'system', 'ready', $2, $3, $4, $5)
@@ -372,6 +388,37 @@ func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphN
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const selectGraphNodes = `-- name: SelectGraphNodes :many
+SELECT id
+FROM virtual_entities
+WHERE entity_type = $1 AND entity_id = ANY($2::uuid[])
+`
+
+type SelectGraphNodesParams struct {
+	EntityType string
+	EntityIds  []uuid.UUID
+}
+
+func (q *Queries) SelectGraphNodes(ctx context.Context, db DBTX, arg SelectGraphNodesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, selectGraphNodes, arg.EntityType, arg.EntityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectPresetRoleExists = `-- name: SelectPresetRoleExists :one
@@ -592,6 +639,38 @@ func (q *Queries) UpsertGraphShare(ctx context.Context, db DBTX, arg UpsertGraph
 	var i UpsertGraphShareRow
 	err := row.Scan(&i.ID, &i.Capped)
 	return i, err
+}
+
+const upsertMemberMemberships = `-- name: UpsertMemberMemberships :many
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT $1::uuid, m, false FROM unnest($2::uuid[]) AS m
+ON CONFLICT (virtual_entity_id, member_entity_id) DO UPDATE SET capped = false
+RETURNING id
+`
+
+type UpsertMemberMembershipsParams struct {
+	ScopeNodeID   uuid.UUID
+	MemberNodeIds []uuid.UUID
+}
+
+func (q *Queries) UpsertMemberMemberships(ctx context.Context, db DBTX, arg UpsertMemberMembershipsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, upsertMemberMemberships, arg.ScopeNodeID, arg.MemberNodeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertScopeMemberships = `-- name: UpsertScopeMemberships :many

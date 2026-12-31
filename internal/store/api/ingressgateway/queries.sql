@@ -34,15 +34,16 @@ FOR SHARE;
 -- the ingress gateway, then the ingress frontends.
 
 -- name: LockIngressGatewayGroupOfWrite :exec
--- The lock of a create and of an update. It blocks an update and a purge of the ingress gateway group.
+-- The lock of an update. It blocks an update and a purge of the ingress gateway group.
 SELECT id
 FROM ingress_gateway_groups
 WHERE id = @id
 FOR SHARE;
 
--- name: LockIngressGatewayGroupOfPurge :exec
--- It also blocks a claim of an address in the group, which locks the group FOR SHARE, so no
--- ingress frontend is added between the check and the delete.
+-- name: LockIngressGatewayGroupAgainstClaims :exec
+-- The lock of a create and of a purge. It also blocks a claim of an address in the group, which
+-- locks the group FOR SHARE: no ingress frontend is added between the check of a purge and its
+-- delete, and a create adds to its scope every ingress that uses the group.
 SELECT id
 FROM ingress_gateway_groups
 WHERE id = @id
@@ -117,3 +118,22 @@ SELECT EXISTS (
               SELECT 1 FROM deployments d
               JOIN resource_groups g ON g.id = d.resource_group_id
               WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)));
+
+-- name: ListIngressesOfNewIngressGateway :many
+-- The ingresses an ingress gateway of the group in the execution environment takes into its scope,
+-- by the rule of ingressclaim (ListClaimGatewayChanges): a frontend of the group, a releasing one
+-- included, or a previous address of it while the frontend has a url, on a target whose resource
+-- group is of the execution environment.
+SELECT DISTINCT f.ingress_id::uuid AS id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE (f.ingress_gateway_group_id = @ingress_gateway_group_id
+        OR (f.previous_ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND f.url IS NOT NULL))
+  AND (EXISTS (
+          SELECT 1 FROM sessions s
+          JOIN resource_groups g ON g.id = s.resource_group_id
+          WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)
+    OR EXISTS (
+          SELECT 1 FROM deployments d
+          JOIN resource_groups g ON g.id = d.resource_group_id
+          WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid));
