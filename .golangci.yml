@@ -245,6 +245,16 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/kernelentrypoint/app
+        # The layers a client may import are the lines of docs/architecture/code (BEP-1107); test
+        # files are under this rule too.
+        clients:
+          files:
+            - ${base-path}/internal/clients/**
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: a client of an outside system does not import the DB driver
+            - pkg: database/sql
+              desc: a client of an outside system does not import the SQL packages
         # The kernel entrypoint is a static binary with the standard library alone.
         kernel-entrypoint:
           list-mode: original
