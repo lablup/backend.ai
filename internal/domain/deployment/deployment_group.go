@@ -200,10 +200,10 @@ func (in CreateDeploymentGroupInput) Validate() error {
 
 // Validate checks the component of an add. Its dependencies are checked against the group.
 func (in AddDeploymentGroupComponentInput) Validate() error {
-	return in.Component.validate(errcode.Update, in.Component.Create.ProjectID, "")
+	return in.Component.validate(errcode.Update, in.Component.Create.ProjectID, AddedComponentPath)
 }
 
-// validate checks the component; path is the field path prefix of the refusals of its addresses.
+// validate checks the component; path is the field path prefix of its refusals.
 func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project entity.ProjectID, path string) error {
 	if !validComponentName(c.Name) {
 		return invalidGroup(op, fmt.Sprintf("a component name is 1 to %d lower case letters, digits and '-'", MaxDeploymentGroupComponentLength))

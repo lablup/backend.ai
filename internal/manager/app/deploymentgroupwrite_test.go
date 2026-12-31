@@ -238,6 +238,23 @@ func TestServerWritesDeploymentGroups(t *testing.T) {
 	require.Equal(t, http.StatusOK, removed.status, "%v", removed.data)
 	require.Len(t, removed.data["components"], 1)
 
+	// The refusal of a list of a preset names the preset of the component of its kind.
+	preset := f.rows.scan(`INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ, ingress_frontends_specified)
+		VALUES ($1, 'refused', 1, $2, '{}', '{}', true) RETURNING id`, f.world.Variant, model.Revision.ImageID.UUID())
+	f.exec(`INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, target_port, ingress_gateway_group_id)
+		SELECT $1, 1, 9999, id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`, preset)
+	presetBody := func(key func(rest, gql string) string) map[string]any {
+		out := modelBody(key, "preset")
+		spec := out[key("model_deployment", "modelDeployment")].(map[string]any)
+		spec[key("initial_revision", "initialRevision")].(map[string]any)[key("revision_preset_id", "revisionPresetId")] = preset.String()
+		return out
+	}
+	require.Equal(t, "components[0].model_deployment.initial_revision.revision_preset_id",
+		f.fieldOf("admin", "/v2/deployment-groups", f.createBody("bad", presetBody(restKey))))
+	require.Equal(t, "components[0].modelDeployment.initialRevision.revisionPresetId", f.fieldOf("admin", "/admin/gql", f.body(map[string]any{
+		"query": createGroupMutation, "variables": f.createInput("bad", presetBody(gqlKey)),
+	})))
+
 	// A component is added to a ready group.
 	add := func(name string) string {
 		return f.body(map[string]any{"project_id": f.project.String(), "component": f.component(groupComponent{name: name, dependsOn: []any{"db"}})})
@@ -257,6 +274,27 @@ func TestServerWritesDeploymentGroups(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, r.status, "%s: %v", user, r.data)
 		require.NotEmpty(t, f.gql(user, removeComponentMutation, map[string]any{"id": made, "name": "web"}).code, user)
 	}
+	require.Equal(t, rows, f.written())
+	// A refusal of an add names the component of the request.
+	addBody := func(component map[string]any) string {
+		return f.body(map[string]any{"project_id": f.project.String(), "component": component})
+	}
+	addQuery := func(component map[string]any) string {
+		return f.body(map[string]any{"query": addComponentMutation, "variables": map[string]any{
+			"id": made, "input": map[string]any{"projectId": f.project.String(), "component": component},
+		}})
+	}
+	path := "deployment-groups/" + made + "/components"
+	require.Equal(t, "component.ingress_frontends[0].ingress_gateway_group_id", f.fieldOf("admin", "/v2/"+path,
+		addBody(f.component(groupComponent{name: "bad", ports: true, frontends: unknown}))))
+	require.Equal(t, "component.ingressFrontends[0].ingressGatewayGroupId", f.fieldOf("admin", "/admin/gql",
+		addQuery(f.component(groupComponent{name: "bad", camel: true, ports: true, frontends: unknownGQL}))))
+	require.Equal(t, "component.deployment.initial_revision.environ", f.fieldOf("admin", "/v2/"+path,
+		addBody(f.component(groupComponent{name: "bad", environ: reserved}))))
+	require.Equal(t, "component.model_deployment.initial_revision.revision_preset_id",
+		f.fieldOf("admin", "/v2/"+path, addBody(presetBody(restKey))))
+	require.Equal(t, "component.modelDeployment.initialRevision.revisionPresetId",
+		f.fieldOf("admin", "/admin/gql", addQuery(presetBody(gqlKey))))
 	require.Equal(t, rows, f.written())
 	added := f.rest("writer", http.MethodPost, "deployment-groups/"+made+"/components", add("job"))
 	require.Equal(t, http.StatusCreated, added.status, "%v", added.data)

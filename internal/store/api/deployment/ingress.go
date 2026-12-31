@@ -221,6 +221,8 @@ type componentAddresses struct {
 	ports deployment.RevisionPorts
 	// path is the field path prefix of the refusals of the component.
 	path string
+	// kind names the input of the request that holds the revision, under path.
+	kind deployment.DeploymentGroupComponentKind
 }
 
 // componentFrontends returns the frontends a component is stored with and refuses those the
@@ -246,7 +248,7 @@ func (s *Store) componentFrontends(ctx context.Context, tx pgx.Tx, c componentAd
 	}
 	if c.preset != nil {
 		return s.presetFrontends(ctx, tx, presetList{
-			items: c.preset, serving: []deployment.RevisionPorts{c.ports}, use: c.use, path: c.path})
+			items: c.preset, serving: []deployment.RevisionPorts{c.ports}, use: c.use, path: c.path + string(c.kind) + "."})
 	}
 	if !c.ports.Addressable(nil) {
 		return nil, nil

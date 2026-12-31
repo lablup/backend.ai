@@ -258,7 +258,7 @@ components:
       description: 'A component of a request: deployment or model_deployment, exactly one, names the kind it is made as.'
       properties:
         depends_on:
-          description: Names of the components this one depends on. A component another depends on needs a port.
+          description: 'Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made, and the group fails after dependency_timeout_seconds.'
           items:
             type: string
           maxItems: 99
@@ -1466,6 +1466,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group.
         "409":
           content:
             application/problem+json:
@@ -1498,6 +1504,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group.
         "409":
           content:
             application/problem+json:

@@ -47,6 +47,9 @@ func ComponentPath(index int) string {
 	return fmt.Sprintf("components[%d].", index)
 }
 
+// AddedComponentPath is the field path prefix of the component of an add to a deployment group.
+const AddedComponentPath = "component."
+
 // targetPortRange is the refusal of a target port out of range, empty for a port in range.
 func targetPortRange(port int) string {
 	if port >= 1 && port <= maxPortNumber {

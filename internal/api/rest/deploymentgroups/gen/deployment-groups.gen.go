@@ -346,7 +346,7 @@ type DeploymentGroupComponent struct {
 
 // DeploymentGroupComponentInput A component of a request: deployment or model_deployment, exactly one, names the kind it is made as.
 type DeploymentGroupComponentInput struct {
-	// DependsOn Names of the components this one depends on. A component another depends on needs a port.
+	// DependsOn Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made, and the group fails after dependency_timeout_seconds.
 	DependsOn *[]string `json:"depends_on,omitempty" validate:"omitnil,max=99"`
 
 	// Deployment The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.
@@ -1822,6 +1822,20 @@ func (response PurgeDeploymentGroup403ApplicationProblemPlusJSONResponse) VisitP
 	return err
 }
 
+type PurgeDeploymentGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PurgeDeploymentGroup409ApplicationProblemPlusJSONResponse Problem
 
 func (response PurgeDeploymentGroup409ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentGroupResponse(w http.ResponseWriter) error {
@@ -1868,6 +1882,20 @@ func (response TerminateDeploymentGroup403ApplicationProblemPlusJSONResponse) Vi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateDeploymentGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateDeploymentGroup404ApplicationProblemPlusJSONResponse) VisitTerminateDeploymentGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }

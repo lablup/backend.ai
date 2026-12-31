@@ -5928,7 +5928,7 @@ type DeploymentGroupComponent struct {
 type DeploymentGroupComponentInput struct {
 	// Name, unique in its group: 1 to 63 lower case letters, digits and `-`.
 	Name string `json:"name" validate:"min=1,max=63"`
-	// Names of the components this one depends on. A component another depends on needs a port.
+	// Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made, and the group fails after `dependencyTimeoutSeconds`.
 	DependsOn []string `json:"dependsOn,omitempty" validate:"omitnil,max=99"`
 	// Ingress frontends of the deployment, each port and group once. Left out or `null` is one in the default authenticated ingress gateway group on the first port, when that port is HTTP. An empty list is no address.
 	IngressFrontends []*DeploymentGroupIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
