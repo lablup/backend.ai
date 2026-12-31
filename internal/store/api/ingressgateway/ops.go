@@ -69,11 +69,13 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.in.Validate(); err != nil {
 		return ingressgateway.IngressGateway{}, err
 	}
-	if err := w.s.q.LockIngressGatewayGroupAgainstClaims(ctx, tx, w.in.IngressGatewayGroupID); err != nil {
-		return ingressgateway.IngressGateway{}, db.TranslateError(err, ingressgateway.Type(), errcode.Create)
-	}
+	// The environment before the group: a claim holds the resource group while it waits for the
+	// group, and a change of the environment holds it while it waits for the resource group.
 	if err := w.checkCluster(ctx, tx); err != nil {
 		return ingressgateway.IngressGateway{}, err
+	}
+	if err := w.s.q.LockIngressGatewayGroupAgainstClaims(ctx, tx, w.in.IngressGatewayGroupID); err != nil {
+		return ingressgateway.IngressGateway{}, db.TranslateError(err, ingressgateway.Type(), errcode.Create)
 	}
 	created, err := row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, settings: settings})
 	if err != nil {

@@ -30,8 +30,9 @@ FROM execution_environments
 WHERE id = @id
 FOR SHARE;
 
--- The lock order of the ingress gateway writes is the ingress gateway group, then the execution environment, then
--- the ingress gateway, then the ingress frontends.
+-- A create locks the execution environment, then the ingress gateway group, then the ingress frontends. An update
+-- locks the group, the environment, the ingress gateway, then the frontends; its group lock is shared, so no claim
+-- waits for it.
 
 -- name: LockIngressGatewayGroupOfWrite :exec
 -- The lock of an update. It blocks an update and a purge of the ingress gateway group.

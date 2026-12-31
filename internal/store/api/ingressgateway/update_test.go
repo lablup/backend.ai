@@ -515,7 +515,7 @@ func TestGatewayCreateTakesTheIngressesOfTheGroup(t *testing.T) {
 
 // createAfter starts a create of the ingress gateway while tx is open, commits tx once the create
 // waits for it and returns the id of the ingress gateway.
-func (e *env) createAfter(t *testing.T, tx pgx.Tx, in ingressgateway.CreateInput) uuid.UUID {
+func (e *env) createAfter(t *testing.T, tx pgx.Tx, in ingressgateway.CreateInput, waiting func()) uuid.UUID {
 	t.Helper()
 	var (
 		wg      sync.WaitGroup
@@ -533,6 +533,7 @@ func (e *env) createAfter(t *testing.T, tx pgx.Tx, in ingressgateway.CreateInput
 		RAISE EXCEPTION 'the create did not wait';
 	END IF;
 END $$`)
+	waiting()
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +563,7 @@ func TestGatewayCreateWaitsForAClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gateway := e.createAfter(t, tx, input(to, "apps"))
+	gateway := e.createAfter(t, tx, input(to, "apps"), func() {})
 	if got, want := e.scopedIn(t, gateway), e.ingressesIn(t, added); !slices.Equal(got, want) {
 		t.Errorf("ingresses = %v, want %v", got, want)
 	}
@@ -592,8 +593,28 @@ func TestGatewayCreateWaitsForTheCloseOfAPreviousAddress(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), `UPDATE ingress_frontends SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL WHERE id = $1`, moved); err != nil {
 		t.Fatal(err)
 	}
-	gateway := e.createAfter(t, tx, input(target{group: web, cluster: here}, "apps"))
+	gateway := e.createAfter(t, tx, input(target{group: web, cluster: here}, "apps"), func() {})
 	if got := e.scopedIn(t, gateway); len(got) != 0 {
 		t.Errorf("ingresses = %v, want none", got)
 	}
+}
+
+// A create that waits for a change of the execution environment holds no lock of the group, which
+// a claim that the change waits for may be waiting for.
+func TestGatewayCreateLocksTheEnvironmentBeforeTheGroup(t *testing.T) {
+	e := newEnv(t)
+	to := target{group: e.group(t, "web"), cluster: e.cluster(t, "cluster-a", "backend-ai")}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM execution_environments WHERE id = $1 FOR NO KEY UPDATE`, to.cluster.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	e.createAfter(t, tx, input(to, "apps"), func() {
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM ingress_gateway_groups WHERE id = $1 FOR SHARE NOWAIT`, to.group.UUID()); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
