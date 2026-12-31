@@ -133,6 +133,15 @@ func New(p *db.Pools) Deps { return Deps{Pools: p} }
 // inPackageDB renames the package of src to db, the package of the directory of poolsSrc.
 func inPackageDB(src string) string { return strings.Replace(src, "package p\n", "package db\n", 1) }
 
+// migrationsSrc imports the migrations on line 3.
+func migrationsSrc(rejected bool) string {
+	src := "package p\n\nimport \"github.com/lablup/backend.ai/migrations\"\n\nfunc UsesFS() { _ = migrations.FS }\n"
+	if rejected {
+		return markDepguard(src, 3)
+	}
+	return src
+}
+
 // markDepguard appends `// want depguard` to the given lines of src.
 func markDepguard(src string, lines ...int) string {
 	parts := strings.Split(src, "\n")
@@ -316,6 +325,12 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/embed.go":      "package p\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want bai\n",
 		"migrations/m.go":                  "package migrations\n\nimport \"embed\"\n\n//go:embed *.go\nvar FS embed.FS\n",
+		// Only the excluded directories import the migrations.
+		"internal/service/x/migrations.go":      migrationsSrc(true),
+		"internal/service/x/migrations_test.go": strings.Replace(migrationsSrc(true), "func UsesFS(", "func UsesFSInTest(", 1),
+		"internal/dbtest/seed/migrations.go":    migrationsSrc(true),
+		"internal/dbtest/migrations.go":         migrationsSrc(false),
+		"tools/v1db/migrations.go":              migrationsSrc(false),
 		// A `//nolint` needs a linter name and an explanation.
 		"internal/service/x/nolint.go":       "package p\n\n// want-below nolintlint\nvar N = 1 //nolint\n",
 		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:bai\n",
