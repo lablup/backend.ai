@@ -45,103 +45,15 @@ class BaseFilterAdapter:
             in_factory: Factory for IN (list membership) operations
 
         Returns:
-            QueryCondition if any filter field is set, None otherwise
+            QueryCondition that applies every operation set, None if no field is set
         """
-        # equals operations
-        if string_filter.equals is not None:
-            return equals_factory(
-                StringMatchSpec(string_filter.equals, case_insensitive=False, negated=False)
-            )
-        if string_filter.i_equals is not None:
-            return equals_factory(
-                StringMatchSpec(string_filter.i_equals, case_insensitive=True, negated=False)
-            )
-        if string_filter.not_equals is not None:
-            return equals_factory(
-                StringMatchSpec(string_filter.not_equals, case_insensitive=False, negated=True)
-            )
-        if string_filter.i_not_equals is not None:
-            return equals_factory(
-                StringMatchSpec(string_filter.i_not_equals, case_insensitive=True, negated=True)
-            )
-
-        # contains operations
-        if string_filter.contains is not None:
-            return contains_factory(
-                StringMatchSpec(string_filter.contains, case_insensitive=False, negated=False)
-            )
-        if string_filter.i_contains is not None:
-            return contains_factory(
-                StringMatchSpec(string_filter.i_contains, case_insensitive=True, negated=False)
-            )
-        if string_filter.not_contains is not None:
-            return contains_factory(
-                StringMatchSpec(string_filter.not_contains, case_insensitive=False, negated=True)
-            )
-        if string_filter.i_not_contains is not None:
-            return contains_factory(
-                StringMatchSpec(string_filter.i_not_contains, case_insensitive=True, negated=True)
-            )
-
-        # starts_with operations
-        if string_filter.starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(string_filter.starts_with, case_insensitive=False, negated=False)
-            )
-        if string_filter.i_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(string_filter.i_starts_with, case_insensitive=True, negated=False)
-            )
-        if string_filter.not_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(string_filter.not_starts_with, case_insensitive=False, negated=True)
-            )
-        if string_filter.i_not_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(
-                    string_filter.i_not_starts_with, case_insensitive=True, negated=True
-                )
-            )
-
-        # ends_with operations
-        if string_filter.ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(string_filter.ends_with, case_insensitive=False, negated=False)
-            )
-        if string_filter.i_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(string_filter.i_ends_with, case_insensitive=True, negated=False)
-            )
-        if string_filter.not_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(string_filter.not_ends_with, case_insensitive=False, negated=True)
-            )
-        if string_filter.i_not_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(string_filter.i_not_ends_with, case_insensitive=True, negated=True)
-            )
-
-        # IN operations
-        if string_filter.in_ is not None:
-            return in_factory(
-                StringInMatchSpec(values=string_filter.in_, case_insensitive=False, negated=False)
-            )
-        if string_filter.not_in is not None:
-            return in_factory(
-                StringInMatchSpec(values=string_filter.not_in, case_insensitive=False, negated=True)
-            )
-        if string_filter.i_in is not None:
-            return in_factory(
-                StringInMatchSpec(values=string_filter.i_in, case_insensitive=True, negated=False)
-            )
-        if string_filter.i_not_in is not None:
-            return in_factory(
-                StringInMatchSpec(
-                    values=string_filter.i_not_in, case_insensitive=True, negated=True
-                )
-            )
-
-        return None
+        return string_filter.build_query_condition(
+            contains_factory=contains_factory,
+            equals_factory=equals_factory,
+            starts_with_factory=starts_with_factory,
+            ends_with_factory=ends_with_factory,
+            in_factory=in_factory,
+        )
 
     @final
     def convert_uuid_filter(
@@ -159,21 +71,11 @@ class BaseFilterAdapter:
             in_factory: Factory for IN operations (IN, NOT IN)
 
         Returns:
-            QueryCondition if any filter field is set, None otherwise
+            QueryCondition that applies every operation set, None if no field is set
         """
-        # Equality operations
-        if uuid_filter.equals is not None:
-            return equals_factory(UUIDEqualMatchSpec(value=uuid_filter.equals, negated=False))
-        if uuid_filter.not_equals is not None:
-            return equals_factory(UUIDEqualMatchSpec(value=uuid_filter.not_equals, negated=True))
-
-        # IN operations
-        if uuid_filter.in_ is not None:
-            return in_factory(UUIDInMatchSpec(values=uuid_filter.in_, negated=False))
-        if uuid_filter.not_in is not None:
-            return in_factory(UUIDInMatchSpec(values=uuid_filter.not_in, negated=True))
-
-        return None
+        return uuid_filter.build_query_condition(
+            equals_factory=equals_factory, in_factory=in_factory
+        )
 
     @final
     def convert_int_filter(

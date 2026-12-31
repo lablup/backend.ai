@@ -284,10 +284,8 @@ class TestBaseFilterAdapter:
         assert result is None
         assert len(called_with) == 0
 
-    def test_convert_string_filter_priority(self) -> None:
-        """Test that equals has priority over contains when both are set"""
-        # This shouldn't happen in practice due to pydantic validation,
-        # but test the priority order anyway
+    def test_convert_string_filter_applies_every_operation(self) -> None:
+        """Test that every operation applies when several are set"""
         string_filter = StringFilter(equals="exact", contains="partial")
         adapter = BaseFilterAdapter()
         called_with: dict[str, CapturedSpec] = {}
@@ -296,12 +294,10 @@ class TestBaseFilterAdapter:
         result = adapter.convert_string_filter(string_filter, *factories)
 
         assert result is not None
-        # equals should be called, not contains
-        assert "equals" in called_with
-        assert called_with["equals"].value == "exact"
-        assert called_with["equals"].case_insensitive is False
-        assert called_with["equals"].negated is False
-        assert "contains" not in called_with
+        assert called_with == {
+            "equals": CapturedSpec("exact", case_insensitive=False, negated=False),
+            "contains": CapturedSpec("partial", case_insensitive=False, negated=False),
+        }
 
     def test_convert_string_filter_in(self) -> None:
         """Test string filter conversion with IN operator"""

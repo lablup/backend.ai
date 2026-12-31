@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import operator
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Protocol, Self, TypeVar
+from functools import reduce
+from typing import Any, Protocol, Self, TypeVar
 
 from pydantic import Field
 
@@ -26,6 +28,21 @@ class _Invertible(Protocol):
 
 def _negate[T: _Invertible](condition: Callable[[], T]) -> Callable[[], T]:
     return lambda: ~condition()
+
+
+class _Conjunctive(Protocol):
+    """A condition expression which ``&`` joins with AND."""
+
+    def __and__(self, other: Any, /) -> Self: ...
+
+
+def _join_all[T: _Conjunctive](conditions: list[Callable[[], T]]) -> Callable[[], T] | None:
+    """Join the conditions with AND. None if there is no condition."""
+    if not conditions:
+        return None
+    if len(conditions) == 1:
+        return conditions[0]
+    return lambda: reduce(operator.and_, [condition() for condition in conditions])
 
 
 class DateFilter(BaseRequestModel):
@@ -308,14 +325,14 @@ class StringFilter(BaseRequestModel):
         default=None, description="Value is not in the provided list (case-insensitive)"
     )
 
-    def build_query_condition(
+    def build_query_condition[T: _Conjunctive](
         self,
-        contains_factory: Callable[[StringMatchSpec], _QC],
-        equals_factory: Callable[[StringMatchSpec], _QC],
-        starts_with_factory: Callable[[StringMatchSpec], _QC],
-        ends_with_factory: Callable[[StringMatchSpec], _QC],
-        in_factory: Callable[[StringInMatchSpec], _QC],
-    ) -> _QC | None:
+        contains_factory: Callable[[StringMatchSpec], Callable[[], T]],
+        equals_factory: Callable[[StringMatchSpec], Callable[[], T]],
+        starts_with_factory: Callable[[StringMatchSpec], Callable[[], T]],
+        ends_with_factory: Callable[[StringMatchSpec], Callable[[], T]],
+        in_factory: Callable[[StringInMatchSpec], Callable[[], T]],
+    ) -> Callable[[], T] | None:
         """Build a query condition from this filter using the provided factory callables.
 
         Args:
@@ -326,99 +343,47 @@ class StringFilter(BaseRequestModel):
             in_factory: Factory for IN (list membership) operations
 
         Returns:
-            _QC if any filter field is set, None otherwise
+            The condition that applies every operation set, None if no filter field is set
         """
-        # equals operations
-        if self.equals is not None:
-            return equals_factory(
-                StringMatchSpec(self.equals, case_insensitive=False, negated=False)
+        match_operations: list[
+            tuple[str | None, bool, bool, Callable[[StringMatchSpec], Callable[[], T]]]
+        ] = [
+            (self.equals, False, False, equals_factory),
+            (self.i_equals, True, False, equals_factory),
+            (self.not_equals, False, True, equals_factory),
+            (self.i_not_equals, True, True, equals_factory),
+            (self.contains, False, False, contains_factory),
+            (self.i_contains, True, False, contains_factory),
+            (self.not_contains, False, True, contains_factory),
+            (self.i_not_contains, True, True, contains_factory),
+            (self.starts_with, False, False, starts_with_factory),
+            (self.i_starts_with, True, False, starts_with_factory),
+            (self.not_starts_with, False, True, starts_with_factory),
+            (self.i_not_starts_with, True, True, starts_with_factory),
+            (self.ends_with, False, False, ends_with_factory),
+            (self.i_ends_with, True, False, ends_with_factory),
+            (self.not_ends_with, False, True, ends_with_factory),
+            (self.i_not_ends_with, True, True, ends_with_factory),
+        ]
+        conditions = [
+            factory(StringMatchSpec(value, case_insensitive=case_insensitive, negated=negated))
+            for value, case_insensitive, negated, factory in match_operations
+            if value is not None
+        ]
+        in_operations: list[tuple[list[str] | None, bool, bool]] = [
+            (self.in_, False, False),
+            (self.not_in, False, True),
+            (self.i_in, True, False),
+            (self.i_not_in, True, True),
+        ]
+        conditions.extend(
+            in_factory(
+                StringInMatchSpec(values=values, case_insensitive=case_insensitive, negated=negated)
             )
-        if self.i_equals is not None:
-            return equals_factory(
-                StringMatchSpec(self.i_equals, case_insensitive=True, negated=False)
-            )
-        if self.not_equals is not None:
-            return equals_factory(
-                StringMatchSpec(self.not_equals, case_insensitive=False, negated=True)
-            )
-        if self.i_not_equals is not None:
-            return equals_factory(
-                StringMatchSpec(self.i_not_equals, case_insensitive=True, negated=True)
-            )
-
-        # contains operations
-        if self.contains is not None:
-            return contains_factory(
-                StringMatchSpec(self.contains, case_insensitive=False, negated=False)
-            )
-        if self.i_contains is not None:
-            return contains_factory(
-                StringMatchSpec(self.i_contains, case_insensitive=True, negated=False)
-            )
-        if self.not_contains is not None:
-            return contains_factory(
-                StringMatchSpec(self.not_contains, case_insensitive=False, negated=True)
-            )
-        if self.i_not_contains is not None:
-            return contains_factory(
-                StringMatchSpec(self.i_not_contains, case_insensitive=True, negated=True)
-            )
-
-        # starts_with operations
-        if self.starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(self.starts_with, case_insensitive=False, negated=False)
-            )
-        if self.i_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(self.i_starts_with, case_insensitive=True, negated=False)
-            )
-        if self.not_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(self.not_starts_with, case_insensitive=False, negated=True)
-            )
-        if self.i_not_starts_with is not None:
-            return starts_with_factory(
-                StringMatchSpec(self.i_not_starts_with, case_insensitive=True, negated=True)
-            )
-
-        # ends_with operations
-        if self.ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(self.ends_with, case_insensitive=False, negated=False)
-            )
-        if self.i_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(self.i_ends_with, case_insensitive=True, negated=False)
-            )
-        if self.not_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(self.not_ends_with, case_insensitive=False, negated=True)
-            )
-        if self.i_not_ends_with is not None:
-            return ends_with_factory(
-                StringMatchSpec(self.i_not_ends_with, case_insensitive=True, negated=True)
-            )
-
-        # IN operations
-        if self.in_ is not None:
-            return in_factory(
-                StringInMatchSpec(values=self.in_, case_insensitive=False, negated=False)
-            )
-        if self.not_in is not None:
-            return in_factory(
-                StringInMatchSpec(values=self.not_in, case_insensitive=False, negated=True)
-            )
-        if self.i_in is not None:
-            return in_factory(
-                StringInMatchSpec(values=self.i_in, case_insensitive=True, negated=False)
-            )
-        if self.i_not_in is not None:
-            return in_factory(
-                StringInMatchSpec(values=self.i_not_in, case_insensitive=True, negated=True)
-            )
-
-        return None
+            for values, case_insensitive, negated in in_operations
+            if values is not None
+        )
+        return _join_all(conditions)
 
 
 class UUIDFilter(BaseRequestModel):
@@ -435,11 +400,11 @@ class UUIDFilter(BaseRequestModel):
     not_equals: uuid.UUID | None = Field(default=None, description="Not equals UUID")
     not_in: list[uuid.UUID] | None = Field(default=None, description="UUID is not in list")
 
-    def build_query_condition(
+    def build_query_condition[T: _Conjunctive](
         self,
-        equals_factory: Callable[[UUIDEqualMatchSpec], _QC],
-        in_factory: Callable[[UUIDInMatchSpec], _QC],
-    ) -> _QC | None:
+        equals_factory: Callable[[UUIDEqualMatchSpec], Callable[[], T]],
+        in_factory: Callable[[UUIDInMatchSpec], Callable[[], T]],
+    ) -> Callable[[], T] | None:
         """Build a query condition from this filter using the provided factory callables.
 
         Args:
@@ -447,17 +412,20 @@ class UUIDFilter(BaseRequestModel):
             in_factory: Factory function for IN operations (IN, NOT IN)
 
         Returns:
-            _QC if any filter field is set, None otherwise
+            The condition that applies every operation set, None if no filter field is set
         """
+        conditions: list[Callable[[], T]] = []
         if self.equals is not None:
-            return equals_factory(UUIDEqualMatchSpec(value=self.equals, negated=False))
+            conditions.append(equals_factory(UUIDEqualMatchSpec(value=self.equals, negated=False)))
         if self.not_equals is not None:
-            return equals_factory(UUIDEqualMatchSpec(value=self.not_equals, negated=True))
+            conditions.append(
+                equals_factory(UUIDEqualMatchSpec(value=self.not_equals, negated=True))
+            )
         if self.in_ is not None:
-            return in_factory(UUIDInMatchSpec(values=self.in_, negated=False))
+            conditions.append(in_factory(UUIDInMatchSpec(values=self.in_, negated=False)))
         if self.not_in is not None:
-            return in_factory(UUIDInMatchSpec(values=self.not_in, negated=True))
-        return None
+            conditions.append(in_factory(UUIDInMatchSpec(values=self.not_in, negated=True)))
+        return _join_all(conditions)
 
 
 class ListGroupQuery(BaseRequestModel):

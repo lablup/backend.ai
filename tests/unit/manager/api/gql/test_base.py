@@ -428,12 +428,11 @@ class TestStringFilter:
         assert result is None
         assert len(calls) == 0
 
-    def test_filter_priority_equals_first(self) -> None:
-        """Test that equals has priority over contains when both set."""
+    def test_equals_and_contains_both_apply(self) -> None:
+        """Test that equals and contains both apply when both set."""
         calls, _, (contains_f, equals_f, starts_with_f, ends_with_f, in_f) = self.make_factory(
             "test"
         )
-        # When multiple filters are set, equals should take priority
         filter_ = StringFilterDTO(equals="exact", contains="substring")
         result = filter_.build_query_condition(
             contains_factory=contains_f,
@@ -443,12 +442,13 @@ class TestStringFilter:
             in_factory=in_f,
         )
         assert result is not None
-        assert len(calls) == 1
-        assert calls[0][0] == "equals"
-        assert calls[0][1].value == "exact"
+        assert [(name, spec.value) for name, spec in calls] == [
+            ("equals", "exact"),
+            ("contains", "substring"),
+        ]
 
-    def test_filter_priority_contains_over_starts_with(self) -> None:
-        """Test that contains has priority over starts_with when both set."""
+    def test_contains_and_starts_with_both_apply(self) -> None:
+        """Test that contains and starts_with both apply when both set."""
         calls, _, (contains_f, equals_f, starts_with_f, ends_with_f, in_f) = self.make_factory(
             "test"
         )
@@ -461,12 +461,13 @@ class TestStringFilter:
             in_factory=in_f,
         )
         assert result is not None
-        assert len(calls) == 1
-        assert calls[0][0] == "contains"
-        assert calls[0][1].value == "substring"
+        assert [(name, spec.value) for name, spec in calls] == [
+            ("contains", "substring"),
+            ("starts_with", "prefix"),
+        ]
 
-    def test_filter_priority_starts_with_over_ends_with(self) -> None:
-        """Test that starts_with has priority over ends_with when both set."""
+    def test_starts_with_and_ends_with_both_apply(self) -> None:
+        """Test that starts_with and ends_with both apply when both set."""
         calls, _, (contains_f, equals_f, starts_with_f, ends_with_f, in_f) = self.make_factory(
             "test"
         )
@@ -479,9 +480,10 @@ class TestStringFilter:
             in_factory=in_f,
         )
         assert result is not None
-        assert len(calls) == 1
-        assert calls[0][0] == "starts_with"
-        assert calls[0][1].value == "prefix"
+        assert [(name, spec.value) for name, spec in calls] == [
+            ("starts_with", "prefix"),
+            ("ends_with", "suffix"),
+        ]
 
     def test_not_contains_filter(self) -> None:
         """Test that not_contains filter produces negated StringMatchSpec."""
@@ -683,8 +685,8 @@ class TestStringFilter:
         assert in_calls[0][1].case_insensitive is True
         assert in_calls[0][1].negated is True
 
-    def test_in_ignored_when_equals_present(self) -> None:
-        """``equals`` has higher priority than ``in``; ``in_factory`` is not invoked."""
+    def test_in_and_equals_both_apply(self) -> None:
+        """``equals`` and ``in`` both apply when both set."""
         (
             match_calls,
             in_calls,
@@ -708,4 +710,4 @@ class TestStringFilter:
         assert len(match_calls) == 1
         assert match_calls[0][0] == "equals"
         assert match_calls[0][1].value == "exact"
-        assert len(in_calls) == 0
+        assert [spec.values for _, spec in in_calls] == [["a", "b"]]
