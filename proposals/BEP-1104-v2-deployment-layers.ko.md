@@ -98,17 +98,18 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | 대상 | 판단 |
 |---|---|
 | model deployment 의 조회와 수정 | 그 `deployment` 의 READ, UPDATE. deployment API 와 model deployment API 의 판단이 같음 |
-| model deployment 의 생성, 종료, purge | `deployment` 의 CREATE(project scope), SOFT_DELETE, HARD_DELETE. deployment API 로 요청한 종료와 purge 는 아래 쓰기 규칙을 따름 |
+| model deployment 의 생성, 종료, purge | `deployment` 의 CREATE(project scope), SOFT_DELETE, HARD_DELETE. 생성에는 project scope 의 ingress CREATE 도 필요(`ingressFrontends` 를 적지 않은 요청 포함, 빈 목록을 적은 요청만 예외). deployment API 로 요청한 종료와 purge 는 아래 쓰기 규칙을 따름 |
 | 검색(`scopedDeployments`, `scopedModelDeployments`) | `deployment` 의 READ. deployment 검색은 `managedBy` 필터로 구분 |
-| group 의 생성 | component 가 아직 없으므로 project scope 의 `deployment_group` CREATE 와 `deployment` CREATE |
-| group 의 component 추가 | group 의 UPDATE 와 project scope 의 `deployment` CREATE |
+| group 의 생성 | component 가 아직 없으므로 project scope 의 `deployment_group` CREATE 와 `deployment` CREATE, ingress CREATE(`ingressFrontends` 를 적지 않은 경우 포함, 모든 component 가 빈 목록을 적은 요청만 예외) |
+| group 의 종료 | group 의 SOFT_DELETE 와 각 component 의 SOFT_DELETE |
+| group 의 component 추가 | group 의 UPDATE 와 project scope 의 `deployment` CREATE, ingress CREATE(`ingressFrontends` 를 적지 않은 요청 포함, 빈 목록을 적은 요청만 예외) |
 | group 의 component 삭제 | component 를 종료하므로 group 의 UPDATE 와 그 component 의 SOFT_DELETE |
 
 | 이관 대상 | 규칙 |
 |---|---|
 | 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 의 값을 업그레이드의 SQL migration `0111_migrate_model_values.sql` 이 model revision 으로 옮김. 모델 vfolder 는 `0112_model_folder_mounts.sql` 이 deployment revision 의 mount 로 추가. table 의 옛 칼럼과 preset 값 table 은 `0120_drop_revision_model_columns.sql` 이 삭제 |
 | 조회 | deployment API 의 revision 조회와 필터에는 모델 칸이 없음. 모델 값은 model deployment API 로 조회. |
-| 쓰기 | deployment API 의 생성과 revision 추가는 모델 칸을 받지 않으며, model deployment 가 소유한 deployment 의 revision 추가는 409. owned deployment 의 revision 활성화는 deployment API 로도 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `deployment` 의 SOFT_DELETE, HARD_DELETE). 기존 모델 deployment(모델 칸이 있는 revision 을 가진 deployment)는 `0111` 이 모두 model deployment 로 이관하므로 deployment API 는 이관하지 않음. 나머지 수정은 위의 owned deployment 수정 표를 따름 |
+| 쓰기 | deployment API 의 생성과 revision 추가는 모델 칸을 받지 않으며, model deployment 가 소유한 deployment 의 revision 추가는 409. owned deployment 의 revision 활성화는 deployment API 로도 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `deployment` 의 SOFT_DELETE, HARD_DELETE). 기존 모델 deployment(모델 칸이 있는 revision 을 가진 deployment)는 `0111` 이 모두 model deployment 로 이관하므로 deployment API 는 이관하지 않음. 나머지 수정은 위의 "owned deployment 의 수정" 표를 따름 |
 | 포트, health check, 명령 | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 포트 채우기 작업이 storage proxy 로 읽어 채움. 같은 작업이 새 model revision 과 같은 계산으로 model definition 의 시작 명령, bootstrap script, environ(preset 값 포함), 지표 주소를 함께 채워 main 에서 실행되던 그대로 실행. 저장된 startup command 는 main 이 model deployment 에서 실행하지 않았으므로 비우고, 정의에 명령이 없으면 image 의 명령을 실행. `BACKEND_MODEL_PATH` 는 정의의 마지막 model 의 `model_path`, `max_retries` 0 은 1. 모델 vfolder 의 mount 대상 경로는 저장된 값 유지. 이 계산이 거절하는 model definition 은 시작 명령 없이 포트와 health check 만 채움. 채우기 전에는 기존 ingress frontend 와 replica 를 유지하고 그 revision 의 새 replica 를 생성하지 않으며(target 이 그런 revision 이면 current revision 의 replica 를 replica 수보다 적게 줄이지 않음), 그 revision 의 활성화(rollback)를 허용 |
 | 권한 | `0114_model_deployments_as_deployments.sql` 이 앞 migration 이 만든 `model_deployment` 의 역할, 역할 프리셋, 공유, label, 감사 기록을 같은 id 의 `deployment` 로 옮기고 그 종류를 삭제. 역할과 프리셋은 두 종류의 비트를 합침. 받는 쪽 하나가 한 deployment 를 두 종류로 공유받은 경우 업그레이드를 멈춤 |
 | API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
