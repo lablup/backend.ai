@@ -15,11 +15,16 @@ func wrongCode(op errcode.Operation) error {
 }
 
 // secondFactorBlocked answers with 429 while the failures of the user and the client address of
-// the request have reached the limit of the block (loginfailure.Policy).
+// the request have reached the limit of the block (loginfailure.Policy). A self-service change
+// checks as the acting user.
 func (f *Flow) secondFactorBlocked(ctx context.Context, p pending) error {
-	blocked, err := f.d.Failures.Blocked(ctx, loginfailure.SecondFactorKey(p.facts.ID, clientIP(ctx)))
+	check := f.d.Failures.Blocked
+	if p.selfService {
+		check = f.d.Failures.BlockedOwn
+	}
+	blocked, err := check(ctx, loginfailure.SecondFactorKey(p.facts.ID, clientIP(ctx)))
 	if err != nil {
-		return internal(p.op, err)
+		return storeError(p.op, err)
 	}
 	if blocked {
 		if !p.selfService {
@@ -116,9 +121,9 @@ func storeError(op errcode.Operation, err error) error {
 func (f *Flow) EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnrollment, error) {
 	const op = errcode.Create
 	actor, _ := requestctx.ActingUser(ctx)
-	facts, found, err := f.d.Store.UserByID(ctx, actor.ID)
+	facts, found, err := f.d.Store.OwnUserByID(ctx, actor.ID)
 	if err != nil {
-		return login.TOTPEnrollment{}, internal(op, err)
+		return login.TOTPEnrollment{}, storeError(op, err)
 	}
 	if !found {
 		return login.TOTPEnrollment{}, login.Unauthorized(op)
@@ -168,9 +173,9 @@ type totpChange struct {
 func (f *Flow) changeTOTP(ctx context.Context, c totpChange, code string) error {
 	op := c.op
 	actor, _ := requestctx.ActingUser(ctx)
-	facts, found, err := f.d.Store.UserByID(ctx, actor.ID)
+	facts, found, err := f.d.Store.OwnUserByID(ctx, actor.ID)
 	if err != nil {
-		return internal(op, err)
+		return storeError(op, err)
 	}
 	if !found {
 		return login.Unauthorized(op)

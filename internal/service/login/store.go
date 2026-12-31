@@ -23,6 +23,9 @@ type Store interface {
 	UserByName(ctx context.Context, name string) (login.Facts, bool, error)
 	// UserByID reads a user.
 	UserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error)
+	// OwnUserByID reads the acting user itself, decided by its READ: any other user is Forbidden,
+	// except for a superadmin.
+	OwnUserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error)
 
 	// IssueChallenge stores a challenge. The challenges of the same login-start cookie that are
 	// stored are removed first, so one login has one challenge. It removes the expired
@@ -81,6 +84,9 @@ type Store interface {
 type Failures interface {
 	// Blocked reports whether the key has failed the allowed count and is still blocked.
 	Blocked(ctx context.Context, key loginfailure.Key) (bool, error)
+	// BlockedOwn is Blocked of the second factor key of the acting user, decided by its READ: the
+	// key of another user is Forbidden, except for a superadmin.
+	BlockedOwn(ctx context.Context, key loginfailure.Key) (bool, error)
 	// Record counts one failed login of the key.
 	Record(ctx context.Context, key loginfailure.Key) error
 	// Clear forgets the count of the key.

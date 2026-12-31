@@ -1,6 +1,7 @@
 package loginfailurestore_test
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"testing"
@@ -11,7 +12,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -221,4 +225,98 @@ func insertUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.UserKind](id)
+}
+
+// newGatedStore is newStore with the gate of the permission graph, which CheckOwn reads.
+func newGatedStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := loginfailurestore.New(loginfailurestore.Deps{
+		Pools:  db.NewPools(pool, nil, nil, ""),
+		Gate:   rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Policy: loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, pool
+}
+
+func actorCtx(t *testing.T, id entity.UserID, role rbac.SystemRole) context.Context {
+	t.Helper()
+	u := requestctx.ActorUser{ID: id, Role: role}
+	ctx := requestctx.WithRequestID(t.Context(), "request-login-failure")
+	ctx = requestctx.WithClientIP(ctx, ipA())
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// grantSelf adds the permission graph node of the user, which owns and governs itself, with a role
+// of its own scope that holds the permission of the user type.
+func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, permission rbac.Permission) {
+	t.Helper()
+	run := func(sql string, args ...any) {
+		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	userType := string(entity.UserKind{}.Type())
+	var node, role uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, userType, user.UUID()).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	run(`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`, node)
+	run(`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`, node)
+	if err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+name(), userType, user.UUID()).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	run(`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, userType, int16(permission))
+	run(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+}
+
+func wantForbidden(t *testing.T, what string, err error) {
+	t.Helper()
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
+		t.Errorf("%s: %v, want Forbidden", what, err)
+	}
+}
+
+func TestAUserChecksItsOwnBlockAndASuperadminAnyBlock(t *testing.T) {
+	s, pool := newGatedStore(t)
+	user, admin := insertUser(t, pool), insertUser(t, pool)
+	grantSelf(t, pool, user, rbac.PermissionRead)
+	k := loginfailure.SecondFactorKey(user, ipA())
+	record(t, s, k, allowed-1)
+	if err := s.CheckOwn(actorCtx(t, user, rbac.User), k); err != nil {
+		t.Fatalf("check under the limit = %v, want none", err)
+	}
+	record(t, s, k, 1)
+	for what, ctx := range map[string]context.Context{
+		"the user": actorCtx(t, user, rbac.User), "a superadmin": actorCtx(t, admin, rbac.Superadmin),
+	} {
+		if err := s.CheckOwn(ctx, k); !errors.Is(err, loginfailure.ErrBlocked) {
+			t.Errorf("check by %s = %v, want blocked", what, err)
+		}
+	}
+}
+
+func TestAUserAndAMonitorDoNotCheckTheBlockOfAnotherUser(t *testing.T) {
+	s, pool := newGatedStore(t)
+	owner, other := insertUser(t, pool), insertUser(t, pool)
+	grantSelf(t, pool, other, rbac.PermissionRead)
+	k := loginfailure.SecondFactorKey(owner, ipA())
+	record(t, s, k, allowed)
+	wantForbidden(t, "user", s.CheckOwn(actorCtx(t, other, rbac.User), k))
+	wantForbidden(t, "monitor", s.CheckOwn(actorCtx(t, other, rbac.Monitor), k))
+}
+
+func TestAUserWithoutTheReadOfItselfDoesNotCheckItsBlock(t *testing.T) {
+	s, pool := newGatedStore(t)
+	user := insertUser(t, pool)
+	grantSelf(t, pool, user, rbac.PermissionUpdate)
+	wantForbidden(t, "without the READ", s.CheckOwn(actorCtx(t, user, rbac.User), loginfailure.SecondFactorKey(user, ipA())))
 }

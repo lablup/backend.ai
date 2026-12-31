@@ -274,6 +274,14 @@ func totpOperation(action string, code errcode.Operation) rbac.SingleOp {
 	}}
 }
 
+// ReadTOTPUserOperation is the read of the user before a change of its TOTP key: a READ of the
+// user, for the user itself and a superadmin (rbac.Operation.SelfOnly).
+func ReadTOTPUserOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.UserKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "get_user_totp", CodeOperation: errcode.Read, SelfOnly: true,
+	}}
+}
+
 // EnrollTOTPOperation is the start of an enrollment of the acting user: an update of the user.
 func EnrollTOTPOperation() rbac.SingleOp { return totpOperation("enroll_user_totp", errcode.Create) }
 
