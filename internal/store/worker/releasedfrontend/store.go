@@ -65,10 +65,10 @@ func (s *Store) Due(ctx context.Context, grace time.Duration, limit int) ([]ingr
 	return out, nil
 }
 
-// Remove deletes the releasing frontend, whose routes are deleted, and wakes the deployment
-// Machine when the addresses of other frontends have to be written again.
+// Remove deletes the releasing frontend, whose routes are deleted, and wakes the session or the
+// deployment Machine when the addresses of other frontends have to be written again.
 func (s *Store) Remove(ctx context.Context, id ingressfrontend.FrontendID) error {
-	pended := false
+	var pended entity.Type
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		pended, err = s.claim.RemoveReleased(ctx, tx, id.UUID(), targets{})
@@ -77,8 +77,8 @@ func (s *Store) Remove(ctx context.Context, id ingressfrontend.FrontendID) error
 	if err != nil {
 		return fmt.Errorf("remove the ingress frontend %s: %w", id, err)
 	}
-	if pended {
-		s.wake.Notify(entity.DeploymentKind{}.Type())
+	if pended != "" {
+		s.wake.Notify(pended)
 	}
 	return nil
 }

@@ -23,13 +23,17 @@ const frontendType entity.Type = "ingress_frontend"
 
 // DeleteIngresses deletes the ingresses of the targets of one type with their backends, their
 // permission graph rows and their shares. A target keeps its node until then. The frontends are
-// deleted before: an ingress that has one is a conflict.
+// deleted before: an ingress that has one is a conflict. The purges are recorded with the actor
+// of the context.
 func (w *Writer) DeleteIngresses(ctx context.Context, tx pgx.Tx, typ entity.Type, targets []uuid.UUID) error {
 	ids, err := w.q.ListClaimTargetIngresses(ctx, tx, sqlgen.ListClaimTargetIngressesParams{EntityType: string(typ), EntityIds: targets})
 	if err != nil {
 		return db.TranslateError(err, typ, errcode.Purge)
 	}
-	return w.purgeIngresses(ctx, tx, ids)
+	if err := w.purgeIngresses(ctx, tx, ids); err != nil {
+		return err
+	}
+	return recordPurged(ctx, tx, w.history, ids)
 }
 
 // Backend is the backend of one ingress of a target.

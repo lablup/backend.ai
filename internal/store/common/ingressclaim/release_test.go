@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
@@ -25,7 +26,7 @@ func (e *env) sessionInput(group entity.RuntimeID, name string) ingressclaim.Inp
 
 // end moves the session to the state and releases its frontends, as the worker does.
 func (e *env) end(tx pgx.Tx, session entity.RuntimeID, state string) error {
-	ctx := e.t.Context()
+	ctx := requestctx.WithActor(e.t.Context(), requestctx.WorkerActor())
 	if _, err := tx.Exec(ctx, `UPDATE sessions SET state = $2, terminated_at = now() WHERE id = $1`, session.UUID, state); err != nil {
 		return err
 	}
@@ -35,6 +36,17 @@ func (e *env) end(tx pgx.Tx, session entity.RuntimeID, state string) error {
 func (e *env) release(session entity.RuntimeID, state string) error {
 	e.t.Helper()
 	return dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error { return e.end(tx, session, state) })
+}
+
+// purges counts the history rows of the purge requests and of the completed purges of the
+// ingresses.
+func (e *env) purges() (requested, completed int) {
+	e.t.Helper()
+	requested = e.count(`SELECT count(*) FROM transition_history WHERE target_type = 'ingress'
+		AND category = 'desired_state' AND to_state = 'purged'`)
+	completed = e.count(`SELECT count(*) FROM transition_history WHERE target_type = 'ingress'
+		AND category = 'state' AND from_state = 'purging' AND to_state = 'purged'`)
+	return requested, completed
 }
 
 // written registers an external object for the frontend, as its writer does.
@@ -102,6 +114,24 @@ func TestReleaseSessionFrontends(t *testing.T) {
 	if got := e.address(elsewhere).state; got != "pending" {
 		t.Fatalf("frontend of another session = %s, want pending", got)
 	}
+	// Every ingress of the ended session is wanted purged, and the one with no frontend is gone.
+	wantPurges := func(when string) {
+		t.Helper()
+		if requested, completed := e.purges(); requested != 3 || completed != 1 {
+			t.Fatalf("%s: %d purges requested and %d completed, want 3 and 1", when, requested, completed)
+		}
+		if n := e.count(`SELECT count(*) FROM ingresses WHERE desired_state = 'purged' AND entity_id = $1`, unwritten.Target.UUID); n != 2 {
+			t.Fatalf("%s: ingresses wanted purged = %d, want 2", when, n)
+		}
+		if n := e.count(`SELECT count(*) FROM ingresses WHERE desired_state IS NOT NULL AND entity_id <> $1`, unwritten.Target.UUID); n != 0 {
+			t.Fatalf("%s: ingresses of another session wanted purged = %d, want none", when, n)
+		}
+	}
+	wantPurges("end")
+	if err := e.release(unwritten.Target, "terminated"); err != nil {
+		t.Fatal(err)
+	}
+	wantPurges("end again")
 	if _, err := e.create(e.sessionInput(web, "app")); err != nil {
 		t.Fatalf("the name again = %v", err)
 	}

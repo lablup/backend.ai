@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -140,9 +141,10 @@ func TestDeleteIngresses(t *testing.T) {
 	if _, err := e.create(other); err != nil {
 		t.Fatal(err)
 	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	remove := func() error {
 		return dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-			return e.writer.DeleteIngresses(t.Context(), tx, in.Target.Type, []uuid.UUID{in.Target.UUID})
+			return e.writer.DeleteIngresses(ctx, tx, in.Target.Type, []uuid.UUID{in.Target.UUID})
 		})
 	}
 	// A frontend holds back its ingress.
@@ -162,7 +164,7 @@ func TestDeleteIngresses(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return e.writer.DeleteIngresses(t.Context(), tx, in.Target.Type, []uuid.UUID{in.Target.UUID})
+		return e.writer.DeleteIngresses(ctx, tx, in.Target.Type, []uuid.UUID{in.Target.UUID})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +181,9 @@ func TestDeleteIngresses(t *testing.T) {
 	// Nothing left to delete is no error.
 	if err := remove(); err != nil {
 		t.Fatal(err)
+	}
+	if _, completed := e.purges(); completed != 2 {
+		t.Fatalf("completed purges = %d, want one of each deleted ingress", completed)
 	}
 	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
 		return graph.New().Teardown(t.Context(), tx, in.Target)
