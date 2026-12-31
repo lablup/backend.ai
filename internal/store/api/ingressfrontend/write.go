@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -150,21 +151,35 @@ func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngre
 // port is on a backend of its own, so the claim does not see a frontend of the other one in the
 // group.
 func (w createWrite) checkPort(ctx context.Context, tx pgx.Tx, backend backendOfIngress, serving []deployment.RevisionPorts) error {
-	typ, op := deployment.Type(), errcode.Create
-	others, err := otherPortForms(backend.port, serving)
+	op := errcode.Create
+	others, err := otherPortForms(op, backend.port, serving)
 	if err != nil {
 		return err
 	}
-	for _, port := range others {
-		found, err := w.s.q.HasFrontendOfPort(ctx, tx, sqlgen.HasFrontendOfPortParams{
-			DeploymentID: backend.target.UUID, Port: port, IngressGatewayGroupID: w.in.GroupID,
+	return w.s.checkOtherForm(ctx, tx, otherForm{op: op, deployment: backend.target.UUID, forms: others, group: w.in.GroupID})
+}
+
+// otherForm is a look for a frontend of the other form of the first port in a group.
+type otherForm struct {
+	op         errcode.Operation
+	deployment uuid.UUID
+	forms      []pgtype.Int4
+	group      ingressgatewaygroup.IngressGatewayGroupID
+}
+
+// checkOtherForm refuses a group that has a frontend of the port in its other form.
+func (s *Store) checkOtherForm(ctx context.Context, tx pgx.Tx, in otherForm) error {
+	typ := deployment.Type()
+	for _, port := range in.forms {
+		found, err := s.q.HasFrontendOfPort(ctx, tx, sqlgen.HasFrontendOfPortParams{
+			DeploymentID: in.deployment, Port: port, IngressGatewayGroupID: in.group,
 		})
 		if err != nil {
-			return db.TranslateError(err, typ, op)
+			return db.TranslateError(err, typ, in.op)
 		}
 		if found {
 			const msg = "the port already has an address in the ingress gateway group"
-			return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
+			return errcode.NewField(typ, "ingress_frontend", in.op, errcode.Conflict).WithMsg(msg).
 				Wrap(entityext.FieldErrors{{Path: "ingress_gateway_group_id", Rule: "in_use", Msg: msg}})
 		}
 	}
@@ -173,10 +188,10 @@ func (w createWrite) checkPort(ctx context.Context, tx pgx.Tx, backend backendOf
 
 // otherPortForms checks the port of an ingress, nil for the first port, against serving, the
 // active revisions. The first port of a revision has two forms, nil and its number, and it
-// returns those that port does not name.
-func otherPortForms(port *int, serving []deployment.RevisionPorts) ([]pgtype.Int4, error) {
+// returns those that port does not name. op is the operation of a refusal.
+func otherPortForms(op errcode.Operation, port *int, serving []deployment.RevisionPorts) ([]pgtype.Int4, error) {
 	if port != nil {
-		if err := deployment.CheckFrontendPort(errcode.Create, int32(*port), serving); err != nil {
+		if err := deployment.CheckFrontendPort(op, int32(*port), serving); err != nil {
 			return nil, err
 		}
 		first := func(r deployment.RevisionPorts) bool {
@@ -187,7 +202,7 @@ func otherPortForms(port *int, serving []deployment.RevisionPorts) ([]pgtype.Int
 		}
 		return nil, nil
 	}
-	if err := deployment.CheckFirstPort(errcode.Create, serving); err != nil {
+	if err := deployment.CheckFirstPort(op, serving); err != nil {
 		return nil, err
 	}
 	var others []pgtype.Int4

@@ -968,6 +968,7 @@ type ComplexityRoot struct {
 		EntityLabels            func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                      func(childComplexity int) int
 		IngressFrontends        func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
+		Ingresses               func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		ManagedBy               func(childComplexity int) int
 		Name                    func(childComplexity int) int
 		OpenToPublic            func(childComplexity int) int
@@ -2315,6 +2316,7 @@ type ComplexityRoot struct {
 		LinkUserIdleChecker                          func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
 		LinkUserResourceGroup                        func(childComplexity int, input UserResourceGroupPairInput) int
 		MergeDeviceModels                            func(childComplexity int, input MergeDeviceModelsInput) int
+		MoveIngressFrontend                          func(childComplexity int, id uuid.UUID, input MoveIngressFrontendInput) int
 		PartialBulkAddRolePermission                 func(childComplexity int, input PartialBulkAddRolePermissionInput) int
 		PartialBulkAddRolePresetPermission           func(childComplexity int, input PartialBulkAddRolePresetPermissionInput) int
 		PartialBulkCleanupArtifactRevision           func(childComplexity int, input PartialBulkCleanupArtifactRevisionInput) int
@@ -4716,6 +4718,7 @@ type ComplexityRoot struct {
 		ID                   func(childComplexity int) int
 		IdleChecks           func(childComplexity int, limit *int, offset *int) int
 		IngressFrontends     func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
+		Ingresses            func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		Interpolation        func(childComplexity int) int
 		IsPreemptible        func(childComplexity int) int
 		KernelGroups         func(childComplexity int, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) int
@@ -8957,6 +8960,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Deployment.ingresses":
+		if e.ComplexityRoot.Deployment.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_Deployment_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Deployment.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Deployment.managedBy":
 		if e.ComplexityRoot.Deployment.ManagedBy == nil {
 			break
@@ -15499,6 +15513,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MergeDeviceModels(childComplexity, args["input"].(MergeDeviceModelsInput)), true
+	case "Mutation.moveIngressFrontend":
+		if e.ComplexityRoot.Mutation.MoveIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_moveIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MoveIngressFrontend(childComplexity, args["id"].(uuid.UUID), args["input"].(MoveIngressFrontendInput)), true
 	case "Mutation.partialBulkAddRolePermission":
 		if e.ComplexityRoot.Mutation.PartialBulkAddRolePermission == nil {
 			break
@@ -29141,6 +29166,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Session.ingresses":
+		if e.ComplexityRoot.Session.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_Session_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Session.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Session.interpolation":
 		if e.ComplexityRoot.Session.Interpolation == nil {
 			break
@@ -33190,6 +33226,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ModelMountConfigInput", ec.unmarshalInputModelMountConfigInput),
 			graphql.NewInputUnmarshaler("ModelRevisionFilter", ec.unmarshalInputModelRevisionFilter),
 			graphql.NewInputUnmarshaler("ModelRevisionRelationFilter", ec.unmarshalInputModelRevisionRelationFilter),
+			graphql.NewInputUnmarshaler("MoveIngressFrontendInput", ec.unmarshalInputMoveIngressFrontendInput),
 			graphql.NewInputUnmarshaler("MyHeldPermissionsInput", ec.unmarshalInputMyHeldPermissionsInput),
 			graphql.NewInputUnmarshaler("NetworkFilter", ec.unmarshalInputNetworkFilter),
 			graphql.NewInputUnmarshaler("NetworkOrderBy", ec.unmarshalInputNetworkOrderBy),
@@ -48786,6 +48823,28 @@ input UpdateIngressFrontendInput {
   portEnforcement: IngressPortEnforcement = null
 }
 
+"""
+Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+"""
+input MoveIngressFrontendInput {
+  """
+  UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to keep the current one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out. With ` + "`" + `PREFERRED` + "`" + `, a port in use takes a free port of the pool.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving ` + "`" + `targetPort` + "`" + ` out and naming the first port are the same port. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
@@ -48799,6 +48858,10 @@ extend type Mutation {
   Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Move an ingress frontend of a deployment to another ingress gateway group. It keeps its id and waits to be applied, and the previous address stays until the new one is applied. The access tokens of the ingress stay. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + `, and a group that another ingress frontend of the port is in, answer a conflict. So do the group the ingress frontend is in, a releasing ingress frontend, a terminating deployment and an ingress being deleted. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress frontend of a session answer a bad request.
+  """
+  moveIngressFrontend(id: UUID!, input: MoveIngressFrontendInput!): IngressFrontend!
   """
   Added in 27.01.0. Release an ingress frontend of a deployment: it becomes ` + "`" + `RELEASING` + "`" + ` and is removed once its address is closed. The caller needs the update permission of the ingress. A releasing ingress frontend answers a conflict.
   """
@@ -49583,6 +49646,20 @@ type IngressPage {
 extend type Project {
   """
   Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Deployment {
+  """
+  Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
@@ -73855,6 +73932,8 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_entityLabels(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Deployment_ingressFrontends(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_Deployment_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Deployment", field.Name)
 }
@@ -79731,6 +79810,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_recipeChangedFields(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Session_ingressFrontends(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_Session_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }

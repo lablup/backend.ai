@@ -71,6 +71,15 @@ func (r *mutationResolver) UpdateIngressFrontend(ctx context.Context, id uuid.UU
 	return ingressFrontendNode(v), nil
 }
 
+// MoveIngressFrontend is the resolver for the moveIngressFrontend field.
+func (r *mutationResolver) MoveIngressFrontend(ctx context.Context, id uuid.UUID, input gen.MoveIngressFrontendInput) (*gen.IngressFrontend, error) {
+	v, err := r.Frontends.MoveFrontend(ctx, ingressFrontendMove(id, input))
+	if err != nil {
+		return nil, ingressFrontendInputError(err)
+	}
+	return ingressFrontendNode(v), nil
+}
+
 // PurgeIngressFrontend is the resolver for the purgeIngressFrontend field.
 func (r *mutationResolver) PurgeIngressFrontend(ctx context.Context, id uuid.UUID) (*gen.IngressFrontend, error) {
 	v, err := r.Frontends.PurgeFrontend(ctx, ingressFrontendID(id))

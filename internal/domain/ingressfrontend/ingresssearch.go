@@ -60,3 +60,12 @@ func SearchIngressesOfProjectOperation() rbac.BulkOp {
 		ActionName: "search_ingresses", CodeOperation: errcode.Search,
 	}}
 }
+
+// SearchIngressesOfTargetOperation is the search of the ingresses of one session or deployment
+// of the type target: the READ of the target, then of each ingress.
+func SearchIngressesOfTargetOperation(target entity.Type) rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: target, Permission: rbac.PermissionRead,
+		ActionName: "search_ingresses", CodeOperation: errcode.Search,
+	}}
+}

@@ -42,6 +42,14 @@ func UpdateOperation() rbac.SingleOp {
 	}}
 }
 
+// MoveOperation is the move of a frontend to another ingress gateway group: the UPDATE of its ingress.
+func MoveOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
+		ActionName: "move_ingress_frontend", CodeOperation: errcode.Update,
+	}}
+}
+
 // PurgeOperation is the release of a frontend: the UPDATE of its ingress.
 func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{

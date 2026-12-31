@@ -54,6 +54,48 @@ func (h *Handler) SearchIngressesOfProject(ctx context.Context, req gen.SearchIn
 	return gen.SearchIngressesOfProject200JSONResponse(ingressPage(res)), nil
 }
 
+// SearchIngressesOfDeployment reads one page of the ingresses of a deployment.
+func (h *Handler) SearchIngressesOfDeployment(ctx context.Context, req gen.SearchIngressesOfDeploymentRequestObject) (gen.SearchIngressesOfDeploymentResponseObject, error) {
+	var page pageBody
+	var filter ingressfrontend.IngressFilter
+	if b := req.Body; b != nil {
+		page = pageBody{Limit: b.Limit, Offset: b.Offset, OrderBy: b.OrderBy}
+		if b.Filter != nil {
+			filter = ingressFilter(*b.Filter)
+		}
+	}
+	in, err := ingressSearchInput(filter, page)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchIngressesOfTarget(ctx, deploymentTarget(req.DeploymentId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressesOfDeployment200JSONResponse(ingressPage(res)), nil
+}
+
+// SearchIngressesOfSession reads one page of the ingresses of a session.
+func (h *Handler) SearchIngressesOfSession(ctx context.Context, req gen.SearchIngressesOfSessionRequestObject) (gen.SearchIngressesOfSessionResponseObject, error) {
+	var page pageBody
+	var filter ingressfrontend.IngressFilter
+	if b := req.Body; b != nil {
+		page = pageBody{Limit: b.Limit, Offset: b.Offset, OrderBy: b.OrderBy}
+		if b.Filter != nil {
+			filter = ingressFilter(*b.Filter)
+		}
+	}
+	in, err := ingressSearchInput(filter, page)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchIngressesOfTarget(ctx, sessionTarget(req.SessionId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressesOfSession200JSONResponse(ingressPage(res)), nil
+}
+
 // pageBody is the order and the page of an ingress search body.
 type pageBody struct {
 	Limit   *int

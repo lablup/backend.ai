@@ -42,7 +42,24 @@ func (r adminIngressRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 // project. An ingress shared with the project is not one of them. An ingress the acting user may
 // not read is in neither the page nor the total.
 func (s *Store) SearchIngressesOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error) {
-	res, err := pipeline.ReadNestedReadable(ctx, s.env, projectIngressRead{s: s, project: project, in: in})
+	return s.ingressesUnder(ctx, parentIngressRead{
+		s: s, parent: ingressParent{id: project.Runtime()}, op: ingressfrontend.SearchIngressesOfProjectOperation(),
+		where: ownedByProject(project), in: in,
+	})
+}
+
+// SearchIngressesOfTarget reads one page of the ingresses of a session or a deployment, with the
+// READ of it. An ingress the acting user may not read is in neither the page nor the total.
+func (s *Store) SearchIngressesOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error) {
+	return s.ingressesUnder(ctx, parentIngressRead{
+		s: s, parent: ingressParent{id: target}, op: ingressfrontend.SearchIngressesOfTargetOperation(target.Type),
+		where: ofTarget(target), in: in,
+	})
+}
+
+// ingressesUnder reads the page of one parent, and the error of a refused parent.
+func (s *Store) ingressesUnder(ctx context.Context, r parentIngressRead) (query.Result[ingressfrontend.Ingress], error) {
+	res, err := pipeline.ReadNestedReadable(ctx, s.env, r)
 	if err != nil {
 		return query.Result[ingressfrontend.Ingress]{}, err
 	}
@@ -52,27 +69,37 @@ func (s *Store) SearchIngressesOfProject(ctx context.Context, project entity.Pro
 	return res.Successes[0], nil
 }
 
-type projectIngressRead struct {
-	s       *Store
-	project entity.ProjectID
-	in      ingressfrontend.IngressSearchInput
+// ingressParent is the project, the session or the deployment of a search as a pipeline.ID.
+type ingressParent struct {
+	id entity.RuntimeID
 }
 
-func (projectIngressRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: ingressfrontend.SearchIngressesOfProjectOperation()}
+func (p ingressParent) Runtime() entity.RuntimeID { return p.id }
+
+// parentIngressRead is the search of the ingresses under one parent that where matches.
+type parentIngressRead struct {
+	s      *Store
+	parent ingressParent
+	op     rbac.BulkOp
+	where  search.Cond
+	in     ingressfrontend.IngressSearchInput
 }
 
-func (projectIngressRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (r parentIngressRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: r.op}
+}
 
-func (r projectIngressRead) Parents() []entity.ProjectID { return []entity.ProjectID{r.project} }
+func (parentIngressRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r parentIngressRead) Parents() []ingressParent { return []ingressParent{r.parent} }
 
 // ReadableBy is the condition of the ingresses the user may read.
-func (projectIngressRead) ReadableBy(user entity.UserID) search.Cond {
+func (parentIngressRead) ReadableBy(user entity.UserID) search.Cond {
 	return readableIngress(user)
 }
 
-func (r projectIngressRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID, readable search.Cond) ([]query.Result[ingressfrontend.Ingress], error) {
-	res, err := r.s.ingressPage(ctx, tx, r.in, search.And(ownedByProject(r.project), readable))
+func (r parentIngressRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressParent, readable search.Cond) ([]query.Result[ingressfrontend.Ingress], error) {
+	res, err := r.s.ingressPage(ctx, tx, r.in, search.And(r.where, readable))
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +112,14 @@ func readableIngress(user entity.UserID) search.Cond {
 
 func ownedByProject(project entity.ProjectID) search.Cond {
 	return search.OwnedBy(schema.IngressesID, ingress.Kind{}.Type(), project.Runtime())
+}
+
+// ofTarget matches the ingresses whose backend sends the requests to target.
+func ofTarget(target entity.RuntimeID) search.Cond {
+	return search.And(
+		search.Eq(schema.IngressesEntityType, string(target.Type)),
+		search.Eq(schema.IngressesEntityID, target.UUID),
+	)
 }
 
 // ingressPage reads one page of the ingresses under the filter and the condition of the parent,

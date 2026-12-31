@@ -5623,6 +5623,8 @@ type Deployment struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	// Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (Deployment) IsNode() {}
@@ -9437,6 +9439,18 @@ type ModelRevisionRelationFilter struct {
 	None *ModelRevisionFilter `json:"none,omitempty"`
 	// `true` for a model deployment with a current model revision, `false` for one with none.
 	Exists *bool `json:"exists,omitempty"`
+}
+
+// Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+type MoveIngressFrontendInput struct {
+	// UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out. With `PREFERRED`, a port in use takes a free port of the pool.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 type Mutation struct {
@@ -16307,7 +16321,9 @@ type Session struct {
 	RecipeChangedFields []string `json:"recipeChangedFields"`
 	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	RecipeSource     recipe.Source        `json:"-"`
+	// Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses    *IngressPage  `json:"ingresses"`
+	RecipeSource recipe.Source `json:"-"`
 }
 
 func (Session) IsNode() {}
