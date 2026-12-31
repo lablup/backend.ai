@@ -10,6 +10,7 @@ import strawberry
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types.scalar import ScalarDefinition
 
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET
 from ai.backend.manager.api.gql.base import BigInt
 from ai.backend.manager.errors.api import GraphQLFieldNotSelected
@@ -30,7 +31,7 @@ def _scalar_map() -> Mapping[object, ScalarDefinition]:
     return {
         BigInt: strawberry.scalar(
             name="BigInt",
-            description="Integer that may exceed the 32-bit range of Int.",
+            description=f"Added in {NEXT_RELEASE_VERSION}. Integer that may exceed the 32-bit range of Int.",
             serialize=int,
             parse_value=int,
         ),
