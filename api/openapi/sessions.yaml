@@ -258,6 +258,14 @@ components:
           description: UUID of the image.
           format: uuid
           type: string
+        ingress_frontends:
+          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.'
+          items:
+            $ref: '#/components/schemas/SessionIngressFrontendInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
         interpolation:
           $ref: '#/components/schemas/ServiceArgumentInterpolationInput'
         is_preemptible:
@@ -1421,7 +1429,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: A field broke an input rule, or an item of `ingress_frontends` names an app the session does not have, a TCP app, a port outside the pool of its ingress gateway group or a group that is not allowed; `data.errors` names the field of the item, and nothing is created.
         '403':
           content:
             application/problem+json:
@@ -1439,7 +1447,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is taken by an unfinished session, or the project or a named entity is not in a state that allows the session.
+          description: The name is taken by an unfinished session, or the project or a named entity is not in a state that allows the session, or a name or a `strict` port of `ingress_frontends` is in use.
       summary: Create a session. The worker places and starts it.
       tags:
       - sessions

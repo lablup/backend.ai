@@ -5037,6 +5037,8 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
+	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	IngressFrontends []*SessionIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
 	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`
 	// Number of kernels. Left out is 1.
@@ -16566,6 +16568,8 @@ type SessionApp struct {
 	Protocol SessionAppProtocol `json:"protocol"`
 	// Port the app listens on.
 	Port int `json:"port"`
+	// Added in 27.01.0. UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+	IngressGatewayGroupID *uuid.UUID `json:"ingressGatewayGroupId,omitempty"`
 }
 
 // Added in 27.01.0. One option of the command of an app.
@@ -16854,6 +16858,20 @@ type SessionIdleCheckTargetInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 	// UUID of the session.
 	SessionID uuid.UUID `json:"sessionId" validate:"required"`
+}
+
+// Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than `appName` are those of `CreateIngressFrontendInput`.
+type SessionIngressFrontendInput struct {
+	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.
+	AppName string `json:"appName" validate:"required"`
+	// UUID of the ingress gateway group. The domain and the project of the session both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. A label of a series.

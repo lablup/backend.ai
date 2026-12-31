@@ -1721,6 +1721,11 @@ components:
     SessionApp:
       description: An app of the main kernel of a session.
       properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+          format: uuid
+          nullable: true
+          type: string
         name:
           description: Name of the app. The name of a preopen port is its number.
           type: string

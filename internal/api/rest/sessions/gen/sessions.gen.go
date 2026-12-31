@@ -21,16 +21,16 @@ import (
 
 // Defines values for AgentSelectionPolicy.
 const (
-	Preferred AgentSelectionPolicy = "preferred"
-	Strict    AgentSelectionPolicy = "strict"
+	AgentSelectionPolicyPreferred AgentSelectionPolicy = "preferred"
+	AgentSelectionPolicyStrict    AgentSelectionPolicy = "strict"
 )
 
 // Valid indicates whether the value is a known member of the AgentSelectionPolicy enum.
 func (e AgentSelectionPolicy) Valid() bool {
 	switch e {
-	case Preferred:
+	case AgentSelectionPolicyPreferred:
 		return true
-	case Strict:
+	case AgentSelectionPolicyStrict:
 		return true
 	default:
 		return false
@@ -97,6 +97,24 @@ func (e IdleCheckPhase) Valid() bool {
 	case NotChecked:
 		return true
 	case ReadyToCheck:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IngressPortEnforcement.
+const (
+	IngressPortEnforcementPreferred IngressPortEnforcement = "preferred"
+	IngressPortEnforcementStrict    IngressPortEnforcement = "strict"
+)
+
+// Valid indicates whether the value is a known member of the IngressPortEnforcement enum.
+func (e IngressPortEnforcement) Valid() bool {
+	switch e {
+	case IngressPortEnforcementPreferred:
+		return true
+	case IngressPortEnforcementStrict:
 		return true
 	default:
 		return false
@@ -716,6 +734,9 @@ type CreateSessionInput struct {
 	// ImageId UUID of the image.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
 
+	// IngressFrontends Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	IngressFrontends *[]SessionIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
+
 	// Interpolation Variable syntax of the service arguments.
 	Interpolation *ServiceArgumentInterpolationInput `json:"interpolation,omitempty"`
 
@@ -936,6 +957,9 @@ type FieldError struct {
 
 // IdleCheckPhase The result of the last check of a session: `NOT_CHECKED`, `READY_TO_CHECK`, `ACTIVE`, `IDLE`, `IDLE_EXPIRED` or `EXCLUDED`.
 type IdleCheckPhase string
+
+// IngressPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+type IngressPortEnforcement string
 
 // IntFilter Filter for integer fields supporting equality and comparison operations.
 type IntFilter struct {
@@ -1884,6 +1908,9 @@ type SessionAggregateValues struct {
 
 // SessionApp An app of the main kernel of a session.
 type SessionApp struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+	IngressGatewayGroupId *openapi_types.UUID `json:"ingress_gateway_group_id"`
+
 	// Name Name of the app. The name of a preopen port is its number.
 	Name string `json:"name"`
 
@@ -2209,6 +2236,24 @@ type SessionIdleCheckPage struct {
 
 	// TotalCount Number of session idle checks that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
+}
+
+// SessionIngressFrontendInput An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The properties other than `app_name` are those of the input of an add of an ingress frontend.
+type SessionIngressFrontendInput struct {
+	// AppName Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.
+	AppName string `json:"app_name" validate:"required"`
+
+	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the session both allow it.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
+
+	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
+
+	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
+
+	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
 }
 
 // SessionNetworkType The network of a session: `VOLATILE` (made for the session), `PERSISTENT` (a `Network` of a project) or `HOST`.

@@ -1,0 +1,37 @@
+SessionIngressFrontendInput:
+  description: An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The properties other than `app_name` are those of the input of an add of an ingress frontend.
+  properties:
+    app_name:
+      description: 'Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image.'
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: required
+    ingress_gateway_group_id:
+      description: UUID of the ingress gateway group. The domain and the project of the session both allow it.
+      format: uuid
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: required
+    port:
+      description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.'
+      maximum: 65535
+      minimum: 1
+      nullable: true
+      type: integer
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1,max=65535
+    port_enforcement:
+      $ref: '#/components/schemas/IngressPortEnforcement'
+      description: '`strict` when left out.'
+    subdomain:
+      description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.'
+      maxLength: 63
+      minLength: 1
+      nullable: true
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1,max=63
+  required:
+  - app_name
+  - ingress_gateway_group_id
+  type: object

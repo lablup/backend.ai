@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -183,6 +184,9 @@ func appResponses(apps []session.App) []gen.SessionApp {
 	out := make([]gen.SessionApp, len(apps))
 	for i, a := range apps {
 		out[i] = gen.SessionApp{Name: a.Name, Protocol: gen.SessionAppProtocol(a.Protocol), Port: int(a.Port)}
+		if a.GroupID != nil {
+			out[i].IngressGatewayGroupId = new(a.GroupID.UUID())
+		}
 	}
 	return out
 }
@@ -282,6 +286,22 @@ func idPtr[K entity.Kind](id *openapi_types.UUID) *entity.ID[K] {
 	return &v
 }
 
+// frontendInputs converts the ingress frontends of a create. The list is not nil, apart from one
+// left out.
+func frontendInputs(in []gen.SessionIngressFrontendInput) []session.AppFrontendInput {
+	out := make([]session.AppFrontendInput, len(in))
+	for i, f := range in {
+		out[i] = session.AppFrontendInput{
+			AppName: f.AppName, GroupID: entity.NewID[ingressgatewaygroupentity.Kind](f.IngressGatewayGroupId),
+			Subdomain: f.Subdomain, Port: f.Port,
+		}
+		if f.PortEnforcement != nil {
+			out[i].Enforcement = session.PortEnforcement(*f.PortEnforcement)
+		}
+	}
+	return out
+}
+
 // createInput converts the body of a create.
 func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	out := session.CreateInput{
@@ -322,6 +342,9 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	}
 	if x := b.Batch; x != nil {
 		out.Batch = &session.BatchInput{StartupCommand: x.StartupCommand, StartsAt: x.StartsAt, TimeoutSec: int32Ptr(x.TimeoutSec)}
+	}
+	if b.IngressFrontends != nil {
+		out.IngressFrontends = frontendInputs(*b.IngressFrontends)
 	}
 	var err error
 	if b.Recipe != nil {
@@ -459,9 +482,9 @@ func createClusterMode(m gen.ClusterMode) (session.ClusterMode, error) {
 
 func agentSelectionPolicy(p gen.AgentSelectionPolicy) (session.AgentSelectionPolicy, error) {
 	switch p {
-	case gen.Strict:
+	case gen.AgentSelectionPolicyStrict:
 		return session.AgentStrict, nil
-	case gen.Preferred:
+	case gen.AgentSelectionPolicyPreferred:
 		return session.AgentPreferred, nil
 	}
 	return "", notAnEnumValue("agent selection policy", string(p))

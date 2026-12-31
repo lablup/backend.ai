@@ -4832,9 +4832,10 @@ type ComplexityRoot struct {
 	}
 
 	SessionApp struct {
-		Name     func(childComplexity int) int
-		Port     func(childComplexity int) int
-		Protocol func(childComplexity int) int
+		IngressGatewayGroupID func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		Port                  func(childComplexity int) int
+		Protocol              func(childComplexity int) int
 	}
 
 	SessionAppRequest struct {
@@ -29790,6 +29791,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SessionAggregateValues.Count(childComplexity), true
 
+	case "SessionApp.ingressGatewayGroupId":
+		if e.ComplexityRoot.SessionApp.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionApp.IngressGatewayGroupID(childComplexity), true
 	case "SessionApp.name":
 		if e.ComplexityRoot.SessionApp.Name == nil {
 			break
@@ -34044,6 +34051,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionGroupPlacementEnforcementEnumFilter", ec.unmarshalInputSessionGroupPlacementEnforcementEnumFilter),
 			graphql.NewInputUnmarshaler("SessionGroupScope", ec.unmarshalInputSessionGroupScope),
 			graphql.NewInputUnmarshaler("SessionIdleCheckTargetInput", ec.unmarshalInputSessionIdleCheckTargetInput),
+			graphql.NewInputUnmarshaler("SessionIngressFrontendInput", ec.unmarshalInputSessionIngressFrontendInput),
 			graphql.NewInputUnmarshaler("SessionMetricLabelValuesInput", ec.unmarshalInputSessionMetricLabelValuesInput),
 			graphql.NewInputUnmarshaler("SessionMetricNamesInput", ec.unmarshalInputSessionMetricNamesInput),
 			graphql.NewInputUnmarshaler("SessionMetricQueryInput", ec.unmarshalInputSessionMetricQueryInput),
@@ -66482,6 +66490,10 @@ type SessionApp {
   Port the app listens on.
   """
   port: Int!
+  """
+  Added in 27.01.0. UUID of the ingress gateway group the create named for the app with no name and no port. ` + "`" + `null` + "`" + ` when it named none, for an app with an ingress frontend and after the group is purged.
+  """
+  ingressGatewayGroupId: UUID
 }
 
 """
@@ -67202,6 +67214,32 @@ input CreateSessionKernelGroupInput {
 }
 
 """
+Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + ` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than ` + "`" + `appName` + "`" + ` are those of ` + "`" + `CreateIngressFrontendInput` + "`" + `.
+"""
+input SessionIngressFrontendInput {
+  """
+  Name of an HTTP app of the session: ` + "`" + `ttyd` + "`" + `, a preopen port as its number or an HTTP app of the image.
+  """
+  appName: String! @goTag(key: "validate", value: "required")
+  """
+  UUID of the ingress gateway group. The domain and the project of the session both allow it.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
+"""
 Added in 27.01.0. Input for creating a session. Left out values come from ` + "`" + `sessionTemplateId` + "`" + `, then from the session profile and the scheduling profile; a value in the input wins. ` + "`" + `imageId` + "`" + `, ` + "`" + `deviceModelId` + "`" + `, ` + "`" + `resources` + "`" + `, ` + "`" + `shmem` + "`" + `, ` + "`" + `environ` + "`" + `, ` + "`" + `mounts` + "`" + `, ` + "`" + `preopenPorts` + "`" + ` and ` + "`" + `bootstrapScript` + "`" + ` apply to every group when ` + "`" + `kernelGroups` + "`" + ` is left out; ` + "`" + `clusterSize` + "`" + ` above 1 makes one ` + "`" + `main` + "`" + ` group and the rest ` + "`" + `sub` + "`" + `.
 """
 input CreateSessionInput {
@@ -67253,6 +67291,10 @@ input CreateSessionInput {
   Bootstrap script. At most 65,536 characters.
   """
   bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+  """
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + `. Left out or ` + "`" + `null` + "`" + ` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+  """
+  ingressFrontends: [SessionIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for ` + "`" + `INTERACTIVE` + "`" + `. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is ` + "`" + `false` + "`" + `.
   """
@@ -67666,7 +67708,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with ` + "`" + `desiredState` + "`" + ` ` + "`" + `RUNNING` + "`" + ` and ` + "`" + `state` + "`" + ` ` + "`" + `PENDING` + "`" + `; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named.
+  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with ` + "`" + `desiredState` + "`" + ` ` + "`" + `RUNNING` + "`" + ` and ` + "`" + `state` + "`" + ` ` + "`" + `PENDING` + "`" + `; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With ` + "`" + `ingressFrontends` + "`" + `, a name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; ` + "`" + `extensions.errors` + "`" + ` names the field of the item, and nothing is created.
   """
   createSession(input: CreateSessionInput!): Session!
   """
@@ -80758,6 +80800,8 @@ func (ec *executionContext) childFields_SessionApp(ctx context.Context, field gr
 		return ec.fieldContext_SessionApp_protocol(ctx, field)
 	case "port":
 		return ec.fieldContext_SessionApp_port(ctx, field)
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_SessionApp_ingressGatewayGroupId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionApp", field.Name)
 }
