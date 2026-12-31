@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -18,10 +19,9 @@ import (
 func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
 	op := errcode.Create
 	in := deployment.CreateInput{
-		ProjectID:    entity.NewID[entity.ProjectKind](b.ProjectId),
-		Name:         b.Name,
-		OpenToPublic: b.OpenToPublic,
-		Strategy:     b.Strategy,
+		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId),
+		Name:      b.Name,
+		Strategy:  b.Strategy,
 	}
 	if b.Tags != nil {
 		in.Tags = *b.Tags
@@ -36,8 +36,8 @@ func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, erro
 	case b.Recipe == nil:
 		return in, deploymentapi.InvalidInput(op, "resource_group_id is needed without recipe")
 	}
-	if in.RoutePort, err = deploymentapi.Int32Ptr(op, "route_port", b.RoutePort); err != nil {
-		return in, err
+	if b.IngressFrontends != nil {
+		in.Frontends = frontendInputs(*b.IngressFrontends)
 	}
 	if in.ReplicaCount, err = deploymentapi.Int32Ptr(op, "replica_count", b.ReplicaCount); err != nil {
 		return in, err
@@ -71,6 +71,22 @@ func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, erro
 	}
 	in.Revision.Activate = true
 	return in, nil
+}
+
+// frontendInputs converts the ingress frontends of a create. The list is not nil, apart from
+// one left out.
+func frontendInputs(in []gen.DeploymentIngressFrontendInput) []deployment.FrontendInput {
+	out := make([]deployment.FrontendInput, len(in))
+	for i, f := range in {
+		out[i] = deployment.FrontendInput{
+			GroupID:    entity.NewID[ingressgatewaygroupid.Kind](f.IngressGatewayGroupId),
+			TargetPort: f.TargetPort, Subdomain: f.Subdomain, Port: f.Port,
+		}
+		if f.PortEnforcement != nil {
+			out[i].Enforcement = deployment.PortEnforcement(*f.PortEnforcement)
+		}
+	}
+	return out
 }
 
 // revisionInput converts the first model revision of a create.

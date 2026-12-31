@@ -6,7 +6,7 @@ PresetIngressFrontend:
       format: uuid
       type: string
     target_port:
-      description: 'Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.'
+      description: 'Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.'
       nullable: true
       type: integer
   required:

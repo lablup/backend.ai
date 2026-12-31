@@ -41,5 +41,6 @@
 //     BATCH drops the batch setting below it, unless the same layer writes them.
 //   - A vfolder input whose destination is that of the model mount of the recipe sets the model
 //     folder. A mount that ends with no folder is left out.
+//   - A request that lists ingress frontends (ListsFrontends) leaves out the routePort of the recipe.
 //   - A deleted reference left in the result is rejected.
 package recipe

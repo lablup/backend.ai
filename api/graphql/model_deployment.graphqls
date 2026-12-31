@@ -247,13 +247,9 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
   """
-  openToPublic: Boolean = null
-  """
-  The port the route opens, one of the ports of the model definition. `null` chooses none.
-  """
-  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  ingressFrontends: [DeploymentIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more.
   """
@@ -802,7 +798,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """

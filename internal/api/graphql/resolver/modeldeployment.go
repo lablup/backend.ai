@@ -90,8 +90,8 @@ func modelRecipeRequest(op errcode.Operation) recipeapi.Request {
 // converted as those of createDeployment: they mean the same.
 func modelCreateInput(in gen.CreateModelDeploymentInput, written writtenValue) (deployment.CreateInput, error) {
 	out := gen.CreateDeploymentInput{
-		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic,
-		RoutePort: in.RoutePort, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
+		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: in.Name, Tags: in.Tags,
+		IngressFrontends: in.IngressFrontends, ReplicaCount: in.ReplicaCount, Strategy: in.Strategy, StrategySettings: in.StrategySettings,
 		RevisionHistoryLimit: in.RevisionHistoryLimit, AgentIds: in.AgentIds, Recipe: in.Recipe,
 	}
 	got, err := deploymentFields(out, written, modelRecipeRequest(errcode.Create))

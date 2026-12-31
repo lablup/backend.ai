@@ -1,0 +1,6 @@
+IngressPortEnforcement:
+  description: "What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group."
+  enum:
+  - strict
+  - preferred
+  type: string

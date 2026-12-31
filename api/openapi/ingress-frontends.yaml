@@ -108,12 +108,6 @@ components:
       required:
       - ingress_gateway_group_id
       type: object
-    IngressPortEnforcement:
-      description: "What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group."
-      enum:
-      - strict
-      - preferred
-      type: string
     IngressFrontend:
       description: "One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it."
       properties:

@@ -89,7 +89,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`), and deletes the backends last: the session lock orders it with `Create` | tests |
 | A writer of an external object of a frontend registers it in `runtime_objects` with the target `ingress_frontend` and the frontend id, under the row lock of the session | review |
 | A statement that writes several rows of `ingress_frontends` locks them first in the order of their ids | tests |
-| A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress gateway group | review |
+| A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress gateway group. A create with a list of ingress frontends does not read it and locks the groups in the order of their ids | review |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
 
 ## All packages

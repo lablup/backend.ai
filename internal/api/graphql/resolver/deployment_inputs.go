@@ -236,12 +236,32 @@ func deploymentCreateInput(in gen.CreateDeploymentInput, written writtenValue, o
 	return out, nil
 }
 
+// deploymentFrontends converts the ingress frontends of a create. A list left out stays nil, apart
+// from an empty one.
+func deploymentFrontends(in []*gen.DeploymentIngressFrontendInput) []deployment.FrontendInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]deployment.FrontendInput, len(in))
+	for i, f := range in {
+		out[i] = deployment.FrontendInput{
+			GroupID: ingressGatewayGroupID(f.IngressGatewayGroupID), TargetPort: f.TargetPort,
+			Subdomain: f.Subdomain, Port: f.Port,
+		}
+		if f.PortEnforcement != nil {
+			out[i].Enforcement = deployment.PortEnforcement(strings.ToLower(string(*f.PortEnforcement)))
+		}
+	}
+	return out
+}
+
 // deploymentFields converts the fields of createDeployment other than initialRevision, which
 // createModelDeployment has too.
 func deploymentFields(in gen.CreateDeploymentInput, written writtenValue, of recipeapi.Request) (deployment.CreateInput, error) {
 	out := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](in.ProjectID),
-		Name:      in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
+		Name:      in.Name, Tags: in.Tags, Strategy: in.Strategy,
+		Frontends: deploymentFrontends(in.IngressFrontends),
 	}
 	var err error
 	if in.Recipe != nil {
@@ -257,9 +277,6 @@ func deploymentFields(in gen.CreateDeploymentInput, written writtenValue, of rec
 		}
 	case in.Recipe == nil:
 		return out, deploymentapi.InvalidInput(errcode.Create, "resourceGroupId is needed without recipe")
-	}
-	if out.RoutePort, err = optInt32(errcode.Create, "routePort", in.RoutePort); err != nil {
-		return out, err
 	}
 	if out.ReplicaCount, err = optInt32(errcode.Create, "replicaCount", in.ReplicaCount); err != nil {
 		return out, err

@@ -27,6 +27,8 @@ type MergeInput struct {
 	Request Settings
 	// RevisionOnly adds a revision to a deployment: the values of the deployment are left out.
 	RevisionOnly bool
+	// ListsFrontends leaves out the route port: the list of the request says the addresses.
+	ListsFrontends bool
 }
 
 // Merged is the result of Merge. An input is named inputs.<name>, any other value by its path.
@@ -196,6 +198,9 @@ func (m merger) layers(settings ...Settings) ([]tree, error) {
 			for _, key := range []string{"tags", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit"} {
 				delete(out[i], key)
 			}
+		}
+		if m.in.ListsFrontends {
+			delete(out[i], "routePort")
 		}
 	}
 	return out, nil
