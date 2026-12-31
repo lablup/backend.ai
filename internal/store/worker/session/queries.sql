@@ -1661,8 +1661,9 @@ WHERE f.state = 'pending' AND s.state = @from_state::text AND NOT (s.id = ANY(@s
     AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
         OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
     AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
-    AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-        WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+    -- The main kernel of AddressMainKernel, the one a write sends to.
+    AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+        WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1718,8 +1719,8 @@ WHERE b.entity_type = 'session' AND b.entity_id = @session_id::uuid
 ORDER BY b.id;
 
 -- name: HasUntriedAddresses :one
--- Whether a session of the state with a running main kernel has a frontend not tried since it
--- became pending.
+-- Whether a session of the state with a running main kernel, the one of AddressMainKernel, has a
+-- frontend not tried since it became pending.
 SELECT EXISTS (
     SELECT 1
     FROM ingress_frontends f
@@ -1727,6 +1728,6 @@ SELECT EXISTS (
     JOIN sessions s ON s.id = b.entity_id
     WHERE f.state = 'pending' AND f.failure_reason IS NULL AND s.state = @from_state::text
         AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
-        AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+        AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+            WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
 );

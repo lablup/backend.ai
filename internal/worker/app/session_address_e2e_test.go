@@ -12,10 +12,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerreleased "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
@@ -413,4 +415,128 @@ func TestTheAddressOfAnEndedSessionIsNotWrittenAndTheSessionIsKept(t *testing.T)
 		t.Fatalf("registered after the removal = %q, want %q", got, want)
 	}
 	kept("registered Service")
+}
+
+// wakes listens for the wake-ups of e.wake and returns a function that reads whether one of the
+// sessions was sent since it was last called. It waits for a mark made after the call, so that a
+// wake-up marked before it has been sent.
+func (e *sessionAddresses) wakes() func() bool {
+	t := e.t
+	t.Helper()
+	conn, err := e.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), `LISTEN `+pgx.Identifier{wakeup.Channel}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		// The context of the test ends before its cleanups run.
+		_ = e.wake.Run(t.Context())
+	}()
+	t.Cleanup(func() {
+		defer conn.Release()
+		<-sent
+	})
+	return func() (woken bool) {
+		t.Helper()
+		wait, stop := context.WithTimeout(t.Context(), waitFor)
+		defer stop()
+		// The second mark is sent in a later flush than every mark made before the call.
+		for _, barrier := range []entity.Type{"barrier-one", "barrier-two"} {
+			e.wake.Notify(barrier)
+			for got := entity.Type(""); got != barrier; {
+				n, err := conn.Conn().WaitForNotification(wait)
+				if err != nil {
+					t.Fatalf("wait for the %s: %v", barrier, err)
+				}
+				got = entity.Type(n.Payload)
+				woken = woken || got == session.Type()
+			}
+		}
+		return woken
+	}
+}
+
+// record records a pass of the state that wrote nothing.
+func (e *sessionAddresses) record(state session.State) {
+	e.t.Helper()
+	ctx := requestctx.WithActor(e.t.Context(), requestctx.WorkerActor())
+	if err := e.store.RecordAddresses(ctx, state, e.sessionID(), nil); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// A session with two kernels in its main group, of which only the one of rank 1 runs, has no
+// main kernel to send to yet.
+func TestASessionWhoseMainKernelDoesNotRunIsNotACandidate(t *testing.T) {
+	e := newSessionAddresses(t, 2)
+	web := e.frontend("web", e.group)
+	e.exec(`UPDATE sessions SET state = 'creating' WHERE id = $1`, e.id)
+	e.exec(`UPDATE kernels SET state = 'creating' WHERE id = $1`, e.main)
+	woken := e.wakes()
+
+	if e.write(session.StateCreating) {
+		t.Error("a candidate with the main kernel not running")
+	}
+	e.record(session.StateCreating)
+	if woken() {
+		t.Error("woken for a frontend that cannot be written yet")
+	}
+	e.wantFrontend(web, "pending", "", "")
+
+	e.exec(`UPDATE kernels SET state = 'running' WHERE id = $1`, e.main)
+	e.record(session.StateCreating)
+	if !woken() {
+		t.Error("not woken once the main kernel runs")
+	}
+}
+
+// A pass ends the failures of its own write in the state it wrote alone.
+func TestAPassRecordsACompletionOnlyAfterAFailureOfItsOwnState(t *testing.T) {
+	writeFailed := func(state session.State) history.Changes {
+		return history.Changes{Failures: []history.Failure{{State: lifecycle.State(state),
+			Phase: session.PhaseWriteAddress, ErrorCode: session.CodeAddressUnreached}}}
+	}
+	moved := func(from, to session.State, result history.Result) history.Changes {
+		return history.Changes{States: []history.StateChange{{From: lifecycle.State(from), To: lifecycle.State(to), Result: result}}}
+	}
+	for name, c := range map[string]struct {
+		rows []history.Changes
+		want string
+	}{
+		"another transition failed during the write": {
+			rows: []history.Changes{moved(session.StateRunning, session.StateTerminating, history.ResultFailure)}, want: "0"},
+		"the write failed while creating": {
+			rows: []history.Changes{writeFailed(session.StateCreating),
+				moved(session.StateCreating, session.StateRunning, history.ResultSuccess)}, want: "0"},
+		"the write failed while running": {rows: []history.Changes{writeFailed(session.StateRunning)}, want: "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSessionAddresses(t, 1)
+			ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+			for _, changes := range c.rows {
+				for i := range changes.Failures {
+					changes.Failures[i].Target = e.sessionID().Runtime()
+				}
+				for i := range changes.States {
+					changes.States[i].Target = e.sessionID().Runtime()
+				}
+				err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error { return history.New().Record(ctx, tx, changes) })
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			e.record(session.StateRunning)
+
+			got := e.text(`SELECT count(*)::text FROM transition_history
+				WHERE target_id = $1 AND phase = $2 AND result = 'success'`, e.id, session.PhaseWriteAddress)
+			if got != c.want {
+				t.Fatalf("completions of the write = %s, want %s", got, c.want)
+			}
+		})
+	}
 }

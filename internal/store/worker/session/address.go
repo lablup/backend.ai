@@ -219,7 +219,10 @@ func (s *Store) recordAddressResult(ctx context.Context, tx pgx.Tx, p addressPas
 	if err != nil {
 		return fmt.Errorf("read the last row of the phase: %w", err)
 	}
-	if len(last) == 0 || last[0].Result != string(history.ResultFailure) {
+	// The last row may be the failure of another transition, which moved the session during the
+	// write: only a failure that kept it in this state is one of the write.
+	if len(last) == 0 || last[0].Result != string(history.ResultFailure) ||
+		last[0].FromState.String != string(state) || last[0].ToState != string(state) {
 		return nil
 	}
 	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{{

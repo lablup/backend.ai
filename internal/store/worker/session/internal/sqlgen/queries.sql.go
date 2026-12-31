@@ -60,8 +60,9 @@ WHERE f.state = 'pending' AND s.state = $1::text AND NOT (s.id = ANY($2::uuid[])
     AND (f.failure_reason IS NULL OR f.failure_reason = $3::text
         OR f.updated_at <= now() - make_interval(secs => $4::float8))
     AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
-    AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-        WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+    -- The main kernel of AddressMainKernel, the one a write sends to.
+    AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+        WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1904,13 +1905,13 @@ SELECT EXISTS (
     JOIN sessions s ON s.id = b.entity_id
     WHERE f.state = 'pending' AND f.failure_reason IS NULL AND s.state = $1::text
         AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
-        AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
-            WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+        AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+            WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
 )
 `
 
-// Whether a session of the state with a running main kernel has a frontend not tried since it
-// became pending.
+// Whether a session of the state with a running main kernel, the one of AddressMainKernel, has a
+// frontend not tried since it became pending.
 func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, fromState string) (bool, error) {
 	row := db.QueryRow(ctx, hasUntriedAddresses, fromState)
 	var exists bool
