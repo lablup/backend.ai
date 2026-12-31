@@ -518,18 +518,21 @@ func (r *Runtime) keep(l launch, spec corev1.PodSpec, cur metav1.Object) error {
 // writable and set no grace period), with the node pool in the hashed spec (an earlier version),
 // without the health check (an earlier version, or a revision that had none yet), with another kind
 // of a mount (an earlier version, which mounted the root, or a vfolder renamed from or to `.local`),
-// with another runtime path (the label of the image changed since), or several of them.
+// with another runtime path (the label of the image changed since), with the first health check
+// delayed by its initial delay (an earlier version), or several of them.
 func (r *Runtime) hashedEarlier(l launch, cur corev1.PodSpec, hash string) (bool, error) {
 	l.req.RuntimePath = runtimePathOf(cur)
 	for _, previous := range []bool{false, true} {
-		l.p.previous = previous
-		got, err := r.hashOf(l, r.hashedSpec(l.req, l.p, l.hasPull))
-		if err != nil || got == hash {
-			return err == nil, err
-		}
-		found, err := r.hashedWithInputs(l, cur, hash)
-		if err != nil || found {
-			return found, err
+		for _, delayedCheck := range []bool{false, true} {
+			l.p.previous, l.p.delayedCheck = previous, delayedCheck
+			got, err := r.hashOf(l, r.hashedSpec(l.req, l.p, l.hasPull))
+			if err != nil || got == hash {
+				return err == nil, err
+			}
+			found, err := r.hashedWithInputs(l, cur, hash)
+			if err != nil || found {
+				return found, err
+			}
 		}
 	}
 	return false, nil

@@ -31,7 +31,8 @@
 // a change of the pool value is a spec conflict.
 //
 // An object made without the health check of the request is no spec conflict either, and is left
-// with its probes.
+// with its probes. So is an object of an earlier version, whose readiness probe waits the
+// initial delay of the health check before the first check.
 //
 // The Pod of the main kernel of a replica declares the revision ports of the request
 // (KernelRequest.RevisionPorts), the first one with the name ServicePortName, and each number
@@ -126,7 +127,8 @@
 //
 // A kernel whose request has a health check has an HTTP readiness probe of it, and the readiness
 // probe of the kernel entrypoint is its startup probe. It is running once its container started,
-// and ObserveHealth answers Pod Ready as the health of the application.
+// and ObserveHealth answers Pod Ready as the health of the application. The probe starts at
+// once: the initial delay of the health check does not delay the first check.
 // An HTTP probe takes every status from 200 to 399 as success, so the expected status code of the
 // health check is not compared: a kernel that expects a code outside that range is never healthy.
 //

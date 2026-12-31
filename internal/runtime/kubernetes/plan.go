@@ -52,6 +52,8 @@ type plan struct {
 	gang     bool
 	// previous makes the spec as the version before the inputs of the kernel entrypoint did.
 	previous bool
+	// delayedCheck makes the spec as the version that delayed the first health check did.
+	delayedCheck bool
 }
 
 // pvcs returns the PVC names of the mounts, each once.
