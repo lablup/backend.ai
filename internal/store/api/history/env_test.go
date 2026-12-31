@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -69,10 +71,8 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool, opts historystore.Options) 
 		t.Fatal(err)
 	}
 	deps := historystore.Deps{
-		Pools:     pools,
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Positions: writepos.New(),
-		Options:   opts,
+		Pipeline: pipeline.Env{Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Positions: writepos.New()},
+		Options:  opts,
 	}
 	store, err := historystore.New(deps)
 	if err != nil {
@@ -197,4 +197,26 @@ func ids(p history.CursorPage) []uuid.UUID {
 		out[i] = it.Record.ID.UUID()
 	}
 	return out
+}
+
+func TestNewRequiresTheValuesOfTheEnv(t *testing.T) {
+	full := pipeline.Env{
+		Pools:     db.NewPools(nil, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Positions: writepos.New(),
+	}
+	for name, drop := range map[string]func(*pipeline.Env){
+		"Pools":     func(e *pipeline.Env) { e.Pools = nil },
+		"Gate":      func(e *pipeline.Env) { e.Gate = nil },
+		"Positions": func(e *pipeline.Env) { e.Positions = nil },
+	} {
+		env := full
+		drop(&env)
+		if _, err := historystore.New(historystore.Deps{Pipeline: env}); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("no %s: New = %v, want the error that it is required", name, err)
+		}
+	}
+	if _, err := historystore.New(historystore.Deps{Pipeline: full}); err != nil {
+		t.Errorf("complete env: %v", err)
+	}
 }

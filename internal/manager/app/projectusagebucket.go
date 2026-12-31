@@ -18,7 +18,7 @@ type projectUsageBucketSlot struct {
 }
 
 func (s *projectUsageBucketSlot) build(d storeDeps) error {
-	store, err := usagebucketstore.New(usagebucket.KindProject, usagebucketstore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions})
+	store, err := usagebucketstore.New(usagebucket.KindProject, usagebucketstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

@@ -18,6 +18,7 @@ import (
 	secretpool "github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -79,7 +80,7 @@ func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
 	d := allColumns(t)
-	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), clientipmaskingstoretest.Recorder(t), writepos.New()
+	d.Pipeline = pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}
 	s, err := loginstore.New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -534,8 +535,8 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := loginstore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(),
-		Carry: cols.Carry, TOTPKey: cols.TOTPKey, ProviderSecret: cols.ProviderSecret, IDToken: cols.IDToken,
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Carry:    cols.Carry, TOTPKey: cols.TOTPKey, ProviderSecret: cols.ProviderSecret, IDToken: cols.IDToken,
 	}
 	without := func(mod func(*loginstore.Deps)) loginstore.Deps {
 		d := full
@@ -543,10 +544,10 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 		return d
 	}
 	for name, d := range map[string]loginstore.Deps{
-		"no pools":                    without(func(d *loginstore.Deps) { d.Pools = nil }),
-		"no gate":                     without(func(d *loginstore.Deps) { d.Gate = nil }),
-		"no audit":                    without(func(d *loginstore.Deps) { d.Audit = nil }),
-		"no positions":                without(func(d *loginstore.Deps) { d.Positions = nil }),
+		"no pools":                    without(func(d *loginstore.Deps) { d.Pipeline.Pools = nil }),
+		"no gate":                     without(func(d *loginstore.Deps) { d.Pipeline.Gate = nil }),
+		"no audit":                    without(func(d *loginstore.Deps) { d.Pipeline.Audit = nil }),
+		"no positions":                without(func(d *loginstore.Deps) { d.Pipeline.Positions = nil }),
 		"no carry":                    without(func(d *loginstore.Deps) { d.Carry = nil }),
 		"a carry not tied":            without(func(d *loginstore.Deps) { d.Carry = plainCarry }),
 		"no key":                      without(func(d *loginstore.Deps) { d.TOTPKey = nil }),

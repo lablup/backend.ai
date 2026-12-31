@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -31,9 +33,8 @@ func newStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
 	s, err := loginfailurestore.New(loginfailurestore.Deps{
-		Pools:  db.NewPools(pool, nil, nil, ""),
-		Gate:   rbacstore.NewGate(nil, rbacstore.Singletons{}),
-		Policy: loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(nil, rbacstore.Singletons{})},
+		Policy:   loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +191,7 @@ func TestAnIncompleteKeyIsRejected(t *testing.T) {
 }
 
 func TestPolicyValidation(t *testing.T) {
-	deps := loginfailurestore.Deps{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(nil, rbacstore.Singletons{})}
+	deps := loginfailurestore.Deps{Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(nil, rbacstore.Singletons{})}}
 	for name, p := range map[string]loginfailure.Policy{
 		"short block": {BlockDuration: time.Millisecond, AllowedFailCount: 1},
 		"no count":    {BlockDuration: time.Minute, AllowedFailCount: -1},
@@ -236,9 +237,8 @@ func newGatedStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	s, err := loginfailurestore.New(loginfailurestore.Deps{
-		Pools:  db.NewPools(pool, nil, nil, ""),
-		Gate:   rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Policy: loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)},
+		Policy:   loginfailure.Policy{BlockDuration: time.Hour, AllowedFailCount: allowed},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -319,4 +319,24 @@ func TestAUserWithoutTheReadOfItselfDoesNotCheckItsBlock(t *testing.T) {
 	user := insertUser(t, pool)
 	grantSelf(t, pool, user, rbac.PermissionUpdate)
 	wantForbidden(t, "without the READ", s.CheckOwn(actorCtx(t, user, rbac.User), loginfailure.SecondFactorKey(user, ipA())))
+}
+
+func TestNewRequiresTheValuesOfTheEnv(t *testing.T) {
+	full := pipeline.Env{
+		Pools: db.NewPools(nil, nil, nil, ""),
+		Gate:  rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+	}
+	for name, drop := range map[string]func(*pipeline.Env){
+		"Pools": func(e *pipeline.Env) { e.Pools = nil },
+		"Gate":  func(e *pipeline.Env) { e.Gate = nil },
+	} {
+		env := full
+		drop(&env)
+		if _, err := loginfailurestore.New(loginfailurestore.Deps{Pipeline: env}); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("no %s: New = %v, want the error that it is required", name, err)
+		}
+	}
+	if _, err := loginfailurestore.New(loginfailurestore.Deps{Pipeline: full}); err != nil {
+		t.Errorf("complete env: %v", err)
+	}
 }

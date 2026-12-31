@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -41,7 +42,7 @@ func newTOTPStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	d := allColumns(t)
-	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), singletons), clientipmaskingstoretest.Recorder(t), writepos.New()
+	d.Pipeline = pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}
 	s, err := loginstore.New(d)
 	if err != nil {
 		t.Fatal(err)

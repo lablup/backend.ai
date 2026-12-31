@@ -3,6 +3,7 @@ package usagebucketstore_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/usagebucket"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	usagebucketstore "github.com/lablup/backend.ai/internal/store/api/usagebucket"
@@ -62,9 +64,7 @@ func newEnv(t *testing.T, kind usagebucket.Kind) *env {
 	}
 	grant := owners{}
 	store, err := usagebucketstore.New(kind, usagebucketstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(grant, singletons),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grant, singletons), Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -418,4 +418,26 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	eachKind(t, func(t *testing.T, e *env) {
 		searchtest.CheckOrderIndexes(t, e.pool, usagebucketstore.SpecOf(e.store), usagebucketstore.OrderOf(e.store))
 	})
+}
+
+func TestNewRequiresTheValuesOfTheEnv(t *testing.T) {
+	full := pipeline.Env{
+		Pools:     db.NewPools(nil, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Positions: writepos.New(),
+	}
+	for name, drop := range map[string]func(*pipeline.Env){
+		"Pools":     func(e *pipeline.Env) { e.Pools = nil },
+		"Gate":      func(e *pipeline.Env) { e.Gate = nil },
+		"Positions": func(e *pipeline.Env) { e.Positions = nil },
+	} {
+		env := full
+		drop(&env)
+		if _, err := usagebucketstore.New(usagebucket.KindUser, usagebucketstore.Deps{Pipeline: env}); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("no %s: New = %v, want the error that it is required", name, err)
+		}
+	}
+	if _, err := usagebucketstore.New(usagebucket.KindUser, usagebucketstore.Deps{Pipeline: full}); err != nil {
+		t.Errorf("complete env: %v", err)
+	}
 }

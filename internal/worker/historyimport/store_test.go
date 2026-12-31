@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -126,9 +127,7 @@ func searchAsSuperadmin(t *testing.T, pool *pgxpool.Pool, target history.Target)
 		t.Fatal(err)
 	}
 	store, err := historystore.New(historystore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

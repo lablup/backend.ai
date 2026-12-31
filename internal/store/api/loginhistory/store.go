@@ -12,10 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/loginhistory"
 	"github.com/lablup/backend.ai/internal/store/api/loginhistory/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -32,10 +29,9 @@ type Options struct {
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Positions *writepos.Recorder
-	Options   Options
+	// Pipeline runs the reads; a read needs no Audit.
+	Pipeline pipeline.Env
+	Options  Options
 }
 
 // Store runs the reads of login_history. Build it with New.
@@ -50,11 +46,11 @@ type Store struct {
 // New returns the Store.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("login history store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("login history store: Gate is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("login history store: Positions is required")
 	case d.Options.Settle < 0:
 		return nil, fmt.Errorf("login history store: settle window must not be negative: %s", d.Options.Settle)
@@ -75,8 +71,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		// A read records no audit entry, so the env has no recorder.
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
+		env:      d.Pipeline,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),

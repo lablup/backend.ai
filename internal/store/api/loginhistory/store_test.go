@@ -3,6 +3,7 @@ package loginhistorystore_test
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginhistorystore "github.com/lablup/backend.ai/internal/store/api/loginhistory"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -35,8 +37,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *loginhistorystore.Store {
 		t.Fatal(err)
 	}
 	s, err := loginhistorystore.New(loginhistorystore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,4 +201,26 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	spec, orders := loginhistorystore.SpecOf(newStore(t, pool))
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+func TestNewRequiresTheValuesOfTheEnv(t *testing.T) {
+	full := pipeline.Env{
+		Pools:     db.NewPools(nil, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Positions: writepos.New(),
+	}
+	for name, drop := range map[string]func(*pipeline.Env){
+		"Pools":     func(e *pipeline.Env) { e.Pools = nil },
+		"Gate":      func(e *pipeline.Env) { e.Gate = nil },
+		"Positions": func(e *pipeline.Env) { e.Positions = nil },
+	} {
+		env := full
+		drop(&env)
+		if _, err := loginhistorystore.New(loginhistorystore.Deps{Pipeline: env}); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("no %s: New = %v, want the error that it is required", name, err)
+		}
+	}
+	if _, err := loginhistorystore.New(loginhistorystore.Deps{Pipeline: full}); err != nil {
+		t.Errorf("complete env: %v", err)
+	}
 }

@@ -99,6 +99,7 @@
 - A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`../common/graph/AGENTS.md`).
 - After the commit, a request that changed the state a reconciler reads calls `Notify` of the wake-up (`../common/wakeup/AGENTS.md`). `standard` does it, not `pipeline`.
 - `standard.Purge` notifies when it changed `desired_state`; a repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
+- An entity store takes `pipeline.Env` as `Deps.Pipeline`, built once by the assembly, and holds no `db.Pools`. `New` returns an error when a value of `Env` it uses is missing.
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool.
 - A read (`Read`, `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadNestedReadable`, `ReadScopeEach`, `ReadReadable`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value).
 - It runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`.

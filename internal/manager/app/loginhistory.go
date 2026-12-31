@@ -17,7 +17,7 @@ type loginHistorySlot struct {
 }
 
 func (s *loginHistorySlot) build(d storeDeps) error {
-	store, err := loginhistorystore.New(loginhistorystore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions})
+	store, err := loginhistorystore.New(loginhistorystore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

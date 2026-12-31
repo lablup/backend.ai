@@ -15,15 +15,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/loginfailure/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools *db.Pools
-	// Gate gives ReadPublic the public scope and decides the READ of CheckOwn.
-	Gate *rbacstore.Gate
+	// Pipeline runs the operations; they need no Audit and no Positions. Its Gate gives
+	// ReadPublic the public scope and decides the READ of CheckOwn.
+	Pipeline pipeline.Env
 	// Policy is the block rule. The zero value is loginfailure.Default.
 	Policy loginfailure.Policy
 }
@@ -38,9 +37,9 @@ type Store struct {
 // New returns the Store.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("login failure store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("login failure store: Gate is required")
 	}
 	policy := d.Policy
@@ -50,7 +49,7 @@ func New(d Deps) (*Store, error) {
 	if err := policy.Validate(); err != nil {
 		return nil, err
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate}, q: sqlgen.New(), policy: policy}, nil
+	return &Store{env: d.Pipeline, q: sqlgen.New(), policy: policy}, nil
 }
 
 // inet is the address as an inet column holds it: an IPv4-mapped IPv6 address is the IPv4 one.

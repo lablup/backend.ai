@@ -8,10 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/history/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -34,12 +31,9 @@ const DefaultMaxOffset = 10000
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	// Pools is the primary pool and the standby pool a read declared ReadStandbyPermissionOnly
-	// may use.
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Positions *writepos.Recorder
-	Options   Options
+	// Pipeline runs the reads; a read needs no Audit.
+	Pipeline pipeline.Env
+	Options  Options
 }
 
 // Store runs the searches of transition_history that the API server uses. Build it with New.
@@ -56,11 +50,11 @@ type Store struct {
 // New returns the Store. It builds the search spec and the searcher of the table.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("history store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("history store: Gate is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("history store: Positions is required")
 	case d.Options.MaxOffset < 0:
 		return nil, fmt.Errorf("history store: max offset must not be negative: %d", d.Options.MaxOffset)
@@ -98,8 +92,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		// A read records no audit entry, so the env has no recorder.
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
+		env:      d.Pipeline,
 		spec:     spec,
 		searcher: search.New(spec, recordScanner{}),
 
