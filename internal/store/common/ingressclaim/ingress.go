@@ -89,6 +89,12 @@ func (w *Writer) ReleaseTarget(ctx context.Context, tx pgx.Tx, target entity.Run
 	if err != nil {
 		return none, translate(err, claim)
 	}
+	return w.wantPurged(ctx, tx, claim, ids)
+}
+
+// wantPurged records that the ingresses are wanted purged and deletes those with no frontend.
+func (w *Writer) wantPurged(ctx context.Context, tx pgx.Tx, claim Input, ids []uuid.UUID) (Released, error) {
+	var none Released
 	requested, err := w.q.MarkClaimIngressesPurged(ctx, tx, ids)
 	if err != nil {
 		return none, translate(err, claim)

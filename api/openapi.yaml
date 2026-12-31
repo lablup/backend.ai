@@ -11675,7 +11675,7 @@ components:
           type: string
         open_to_public:
           deprecated: true
-          description: 'Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_gateway_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).'
+          description: 'Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_gateway_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).'
           type: boolean
         owner_id:
           description: UUID of the user the sessions run as.
@@ -11738,7 +11738,7 @@ components:
           type: string
         url:
           deprecated: true
-          description: 'Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address. Deprecated: use `url` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).'
+          description: 'Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, and `open_to_public` stays `true` while a previous public address is open. Deprecated: use `url` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).'
           nullable: true
           type: string
       required:
@@ -14269,7 +14269,7 @@ components:
             $ref: '#/components/schemas/PermissionBit'
           type: array
         recipient_email:
-          description: Email address of a recipient with no account.
+          description: Email address the share was offered to. null once a user accepts it, who is then the recipient.
           nullable: true
           type: string
         recipient_entity_id:
@@ -51713,7 +51713,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share.
+      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/cancel:
@@ -51827,7 +51827,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected.
+      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/revoke:
@@ -51890,7 +51890,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule.
-      summary: Search the shares the caller offered or received. With no limit the page has 10 shares.
+      summary: Search the shares the caller offered or received. A share to the caller's email address, in any letter case, counts as received. With no limit the page has 10 shares.
       tags:
         - entity-shares
   /v2/entity-shares/scoped/search:
@@ -54223,6 +54223,44 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
       summary: Add an ingress frontend to an ingress. The caller needs the update permission of the ingress.
+      tags:
+        - ingress-frontends
+  /v2/ingresses/{ingress_id}/purge:
+    post:
+      operationId: purgeIngress
+      parameters:
+        - in: path
+          name: ingress_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingress'
+          description: The ingress, its ingress frontends waiting to be removed. One with no ingress frontend is deleted and answered as it was.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the delete permission on the ingress, or a caller other than a superadmin named no ingress.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress of this id. Only a superadmin gets this answer.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A dependency of a deployment group uses an access token of the ingress.
+      summary: Delete an ingress. Its addresses are released and it is deleted with its access tokens and shares once they are closed. The caller needs the delete permission on the ingress.
       tags:
         - ingress-frontends
   /v2/ingresses/search:

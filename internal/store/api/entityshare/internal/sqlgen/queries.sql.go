@@ -14,6 +14,40 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 )
 
+const claimEntityShare = `-- name: ClaimEntityShare :one
+UPDATE entity_shares
+SET recipient_entity_type = 'user', recipient_entity_id = $1::uuid, recipient_email = NULL, updated_at = now()
+WHERE id = $2
+RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
+          target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
+`
+
+type ClaimEntityShareParams struct {
+	UserID uuid.UUID
+	ID     entity.EntityShareID
+}
+
+// A share offered to an email address becomes the share of the user that accepts it.
+func (q *Queries) ClaimEntityShare(ctx context.Context, db DBTX, arg ClaimEntityShareParams) (EntityShare, error) {
+	row := db.QueryRow(ctx, claimEntityShare, arg.UserID, arg.ID)
+	var i EntityShare
+	err := row.Scan(
+		&i.ID,
+		&i.SharerUserID,
+		&i.RecipientEntityType,
+		&i.RecipientEntityID,
+		&i.RecipientEmail,
+		&i.TargetEntityType,
+		&i.TargetEntityID,
+		&i.PermissionCap,
+		&i.ExpiresAt,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getEntityShare = `-- name: GetEntityShare :one
 SELECT id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
        target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
@@ -92,6 +126,16 @@ func (q *Queries) InsertEntityShare(ctx context.Context, db DBTX, arg InsertEnti
 	return i, err
 }
 
+const lockEmailKey = `-- name: LockEmailKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// The key of the email address, held to the end of the transaction (user.EmailLockKey).
+func (q *Queries) LockEmailKey(ctx context.Context, db DBTX, key string) error {
+	_, err := db.Exec(ctx, lockEmailKey, key)
+	return err
+}
+
 const lockEntityShare = `-- name: LockEntityShare :one
 SELECT id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
        target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
@@ -124,18 +168,21 @@ const lockLiveShareOfEmail = `-- name: LockLiveShareOfEmail :many
 SELECT id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
        target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
 FROM entity_shares
-WHERE recipient_email = $1
+WHERE lower(recipient_email::text) = lower($1::text)
   AND target_entity_type = $2 AND target_entity_id = $3
   AND status IN ('pending', 'accepted')
+ORDER BY recipient_email::text <> $1::text, id
 FOR UPDATE
 `
 
 type LockLiveShareOfEmailParams struct {
-	RecipientEmail pgtype.Text
+	RecipientEmail string
 	TargetType     string
 	TargetID       uuid.UUID
 }
 
+// Email addresses compare in lower case. The share of the very address comes first: a database
+// may hold live shares of addresses that differ only in case.
 func (q *Queries) LockLiveShareOfEmail(ctx context.Context, db DBTX, arg LockLiveShareOfEmailParams) ([]EntityShare, error) {
 	rows, err := db.Query(ctx, lockLiveShareOfEmail, arg.RecipientEmail, arg.TargetType, arg.TargetID)
 	if err != nil {
@@ -317,6 +364,30 @@ func (q *Queries) LockSharedIngress(ctx context.Context, db DBTX, id ingress.Ing
 	return items, nil
 }
 
+const lockUserRow = `-- name: LockUserRow :many
+SELECT id FROM users WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) LockUserRow(ctx context.Context, db DBTX, id entity.UserID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lockUserRow, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceEntityShareOffer = `-- name: ReplaceEntityShareOffer :one
 UPDATE entity_shares
 SET sharer_user_id = $1, permission_cap = $2,
@@ -356,6 +427,41 @@ func (q *Queries) ReplaceEntityShareOffer(ctx context.Context, db DBTX, arg Repl
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const selectEmailRecipient = `-- name: SelectEmailRecipient :many
+SELECT (u.email_verified AND lower(u.email::text) = lower($1::text) AND NOT EXISTS (
+    SELECT 1 FROM users o WHERE lower(o.email::text) = lower($1::text) AND o.id <> u.id
+))::boolean AS is_recipient
+FROM users u
+WHERE u.id = $2
+`
+
+type SelectEmailRecipientParams struct {
+	Email string
+	ID    entity.UserID
+}
+
+// Whether the user is the recipient of a share offered to the email address: its email is the
+// address in lower case and verified, and no other account has it (ix_users_lower_email).
+func (q *Queries) SelectEmailRecipient(ctx context.Context, db DBTX, arg SelectEmailRecipientParams) ([]bool, error) {
+	rows, err := db.Query(ctx, selectEmailRecipient, arg.Email, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []bool{}
+	for rows.Next() {
+		var is_recipient bool
+		if err := rows.Scan(&is_recipient); err != nil {
+			return nil, err
+		}
+		items = append(items, is_recipient)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectEntityNode = `-- name: SelectEntityNode :one

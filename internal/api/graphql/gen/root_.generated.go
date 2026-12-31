@@ -2542,6 +2542,7 @@ type ComplexityRoot struct {
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
+		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
 		PurgeIngressFrontend                         func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGateway                          func(childComplexity int, id uuid.UUID) int
@@ -17786,6 +17787,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeImage(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngress":
+		if e.ComplexityRoot.Mutation.PurgeIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeIngressAccessToken == nil {
 			break
@@ -41832,7 +41844,7 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting ` + "`" + `true` + "`" + ` puts the ingress frontend in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment with no ingress frontend is ` + "`" + `false` + "`" + `. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose, or still has its previous address of such a group open while it moves to another one. Setting ` + "`" + `true` + "`" + ` puts the ingress frontend in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment with no ingress frontend is ` + "`" + `false` + "`" + `. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean! @deprecated(reason: "Use ` + "`" + `ingressGatewayGroupPurpose` + "`" + ` of ` + "`" + `ingressFrontends` + "`" + `.")
   """
@@ -41844,7 +41856,7 @@ type Deployment implements Node {
   """
   managedBy: DeploymentManager
   """
-  Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. ` + "`" + `null` + "`" + ` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so ` + "`" + `openToPublic` + "`" + ` can be ` + "`" + `false` + "`" + ` while ` + "`" + `url` + "`" + ` is still the previous public address.
+  Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. ` + "`" + `null` + "`" + ` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, and ` + "`" + `openToPublic` + "`" + ` stays ` + "`" + `true` + "`" + ` while a previous public address is open.
   """
   url: String @deprecated(reason: "Use ` + "`" + `url` + "`" + ` of ` + "`" + `ingressFrontends` + "`" + `.")
   """
@@ -45242,7 +45254,7 @@ type EntityShare implements Node {
   """
   recipientEntityId: UUID
   """
-  Email address of a recipient with no account.
+  Email address the share was offered to. ` + "`" + `null` + "`" + ` once a user accepts it, who is then the recipient.
   """
   recipientEmail: String
   """
@@ -45445,7 +45457,7 @@ extend type Query {
   """
   scopedEntityShares(scope: EntityShareScope!, filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntitySharePage!
   """
-  Added in 27.01.0. Search the shares the caller offered or received. ` + "`" + `sides` + "`" + ` selects the side, at least one; left out, both. A share to the caller's email address counts as received. With no ` + "`" + `limit` + "`" + ` the page has 10 shares.
+  Added in 27.01.0. Search the shares the caller offered or received. ` + "`" + `sides` + "`" + ` selects the side, at least one; left out, both. A share to the caller's email address, in any letter case, counts as received. With no ` + "`" + `limit` + "`" + ` the page has 10 shares.
   """
   myEntityShares(sides: [EntityShareSide!] = null @goTag(key: "validate", value: "omitnil,min=1"), filter: ScopedEntityShareFilter = null, orderBy: [EntityShareOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntitySharePage!
 }
@@ -45456,11 +45468,11 @@ extend type Mutation {
   """
   createEntityShare(input: CreateEntityShareInput!): EntityShare!
   """
-  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share.
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
   """
   acceptEntityShare(id: UUID!): EntityShare!
   """
-  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected.
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
   """
   rejectEntityShare(id: UUID!): EntityShare!
   """
@@ -50221,6 +50233,13 @@ extend type Session {
   Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Delete an ingress. Its ingress frontends become ` + "`" + `RELEASING` + "`" + `, and it is deleted with its access tokens and shares once their addresses are closed. One with no ingress frontend is deleted at once and answered as it was. A request for an ingress being deleted succeeds. The caller needs the delete permission on the ingress. An ingress with an access token that a dependency of a deployment group uses answers a conflict.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }
 
 extend type Query {

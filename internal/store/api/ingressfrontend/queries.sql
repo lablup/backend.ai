@@ -98,6 +98,26 @@ FROM ingress_frontends
 WHERE ingress_id = ANY(@ids::uuid[])
 ORDER BY created_at DESC, id DESC;
 
+-- name: LockPurgedIngress :one
+-- The row lock of an ingress being deleted, which a token issue and a share of it wait for.
+SELECT id
+FROM ingresses
+WHERE id = @id::uuid
+FOR UPDATE;
+
+-- name: LockSessionOfIngress :one
+SELECT id
+FROM sessions
+WHERE id = @id::uuid
+FOR UPDATE;
+
+-- name: IngressTokenReferred :one
+-- Whether a dependency of a deployment group refers to a token of the ingress.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_access_tokens a
+    JOIN deployment_group_dependencies d ON d.access_token_id = a.id
+    WHERE a.ingress_id = @ingress_id::uuid) AS found;
+
 -- name: GetIngressGatewayPlace :one
 -- The group and the execution environment of an ingress gateway, of a kind the worker writes the
 -- addresses on.

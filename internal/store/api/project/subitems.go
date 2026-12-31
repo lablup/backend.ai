@@ -124,7 +124,7 @@ func (s *Store) publishDeployments(ctx context.Context, tx pgx.Tx, items []deplo
 		for j, f := range of {
 			publications[j] = ingressfrontend.Publication{
 				ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
-				Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
+				Public: f.Public, PreviousPublic: f.PreviousPublic, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
 			}
 		}
 		address := ingressfrontend.PublicAddressOf(publications)
