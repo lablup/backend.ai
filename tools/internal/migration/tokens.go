@@ -59,15 +59,15 @@ func unquote(s string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(body, "'"), "''", "'")
 }
 
-// identifiers returns the names a text of tokens may refer to: the identifiers and the
-// keywords, a quoted one without its quotes.
+// identifiers returns the names a text of tokens may refer to: the identifiers, the keywords
+// and the words of the string constants, a quoted one without its quotes.
 func identifiers(toks []sqlToken) []string {
 	var out []string
 	for _, t := range toks {
 		switch {
-		case t.kind == pg.Token_SCONST && strings.HasPrefix(t.text, "$"):
-			if body, err := tokens(unquote(t.text)); err == nil {
-				out = append(out, identifiers(body)...)
+		case t.kind == pg.Token_SCONST:
+			if inner, err := tokens(unquote(t.text)); err == nil {
+				out = append(out, identifiers(inner)...)
 			}
 		case strings.HasPrefix(t.text, `"`):
 			out = append(out, strings.Trim(t.text, `"`))
@@ -78,76 +78,29 @@ func identifiers(toks []sqlToken) []string {
 	return out
 }
 
-// hasDynamicSQL reports whether a function body runs a text as SQL.
-func hasDynamicSQL(toks []sqlToken) bool {
-	return slices.Contains(identifiers(toks), "execute")
+// isWord reports whether one of the tokens is the word, outside a string constant.
+func isWord(toks []sqlToken, word string) bool {
+	return slices.ContainsFunc(toks, func(t sqlToken) bool { return strings.EqualFold(t.text, word) })
 }
 
-// ddlFinder looks for DDL on a lasting object in the body of a DO block or of a temporary
-// function. temp is the names of the temporary objects of the file.
-type ddlFinder struct {
-	temp map[string]bool
-}
-
-// has reports whether body may run DDL. A text it cannot read counts as DDL.
-func (f ddlFinder) has(body string) bool {
-	toks, err := tokens(body)
-	if err != nil {
-		return true
-	}
-	words := make([]string, len(toks))
+// calls returns the names followed by `(`, with the schema pg_temp, in the string constants
+// too.
+func calls(toks []sqlToken) []string {
+	var out []string
 	for i, t := range toks {
-		words[i] = strings.ToLower(t.text)
-	}
-	for i, word := range words {
-		switch word {
-		case "grant", "revoke":
-			return true
-		case "create", "alter", "drop":
-			if f.lasting(words[i+1:]) {
-				return true
-			}
-		case "execute":
-			if f.executes(toks[i+1:]) {
-				return true
+		if t.kind == pg.Token_SCONST {
+			if inner, err := tokens(unquote(t.text)); err == nil {
+				out = append(out, calls(inner)...)
 			}
 		}
-	}
-	return false
-}
-
-// lasting reports whether the words after CREATE, ALTER or DROP name a lasting object.
-func (f ddlFinder) lasting(rest []string) bool {
-	kinds := []string{
-		"table", "index", "unique", "function", "procedure", "type", "view", "trigger", "sequence",
-		"schema", "extension", "domain", "materialized", "or", "constraint",
-	}
-	if len(rest) == 0 || !slices.Contains(kinds, rest[0]) {
-		return false // ON COMMIT DROP, DROP NOT NULL, a temporary object
-	}
-	fillers := append(kinds, "replace", "if", "not", "exists", "only")
-	for _, word := range rest {
-		if !slices.Contains(fillers, word) {
-			return word != "pg_temp" && !f.temp[word]
+		if i == 0 || t.text != "(" {
+			continue
 		}
-	}
-	return true
-}
-
-// executes reports whether the text of an EXECUTE may be DDL. Only a string constant, alone
-// or as the first argument of format, can be read.
-func (f ddlFinder) executes(rest []sqlToken) bool {
-	if len(rest) > 1 && strings.EqualFold(rest[0].text, "pg_catalog") && rest[1].text == "." {
-		rest = rest[2:]
-	}
-	if len(rest) > 0 && strings.EqualFold(rest[0].text, "format") {
-		rest = rest[1:]
-		if len(rest) > 0 && rest[0].text == "(" {
-			rest = rest[1:]
+		name := strings.ToLower(strings.Trim(toks[i-1].text, `"`))
+		if i > 2 && toks[i-2].text == "." && strings.EqualFold(toks[i-3].text, "pg_temp") {
+			name = "pg_temp." + name
 		}
+		out = append(out, name)
 	}
-	if len(rest) == 0 || rest[0].kind != pg.Token_SCONST {
-		return true
-	}
-	return f.has(unquote(rest[0].text))
+	return out
 }

@@ -42,8 +42,36 @@ func ParseHashes(fsys fs.FS) (*Hashes, error) {
 	return h.hashes(), nil
 }
 
-// hashes computes the values from the collected statements.
+// hashes links the objects by name and computes the values.
 func (h *history) hashes() *Hashes {
+	h.link()
+	reads, unknown := map[objectID]map[string]bool{}, map[objectID]bool{}
+	for id := range h.objects {
+		reads[id], unknown[id] = h.reads(id)
+	}
+	related := map[objectID][]objectID{}
+	reached := map[objectID]bool{}
+	for id := range h.objects {
+		if id.kind != kindTable {
+			continue
+		}
+		related[id] = h.related(id, reads)
+		for _, used := range related[id] {
+			reached[used] = true
+		}
+	}
+	// A change of a function no table reaches, or of one that reads unknown tables, would
+	// otherwise leave every value as it is.
+	for id := range h.objects {
+		if id.kind == kindFunction && (unknown[id] || !reached[id]) {
+			for _, used := range h.closure(id) {
+				h.all = append(h.all, h.objects[used].stmts...)
+			}
+		}
+	}
+	slices.Sort(h.all)
+	h.all = slices.Compact(h.all)
+
 	out := &Hashes{Tables: map[string]string{}, Functions: map[string]Function{}}
 	for _, i := range h.all {
 		out.AllTables = append(out.AllTables, h.statements[i])
@@ -53,39 +81,81 @@ func (h *history) hashes() *Hashes {
 		whole[i] = i
 	}
 	out.Schema = h.sum(whole)
-
-	reads := map[objectID]map[string]bool{}
-	for id := range h.objects {
-		reads[id] = h.reads(id, map[objectID]bool{})
-	}
 	for id, object := range h.objects {
 		switch {
 		case id.kind == kindTable && object.live:
-			out.Tables[id.name] = h.sum(h.related(id, reads))
+			stmts := slices.Clone(h.all)
+			for _, used := range related[id] {
+				stmts = append(stmts, h.objects[used].stmts...)
+			}
+			slices.Sort(stmts)
+			out.Tables[id.name] = h.sum(slices.Compact(stmts))
 		case id.kind == kindFunction && object.live:
-			out.Functions[id.name] = Function{All: object.unknown, Tables: h.liveTables(reads[id])}
+			out.Functions[id.name] = Function{All: unknown[id], Tables: h.liveTables(reads[id])}
 		}
 	}
 	return out
 }
 
-// reads returns the tables a function or a view reads, through what it uses too.
-func (h *history) reads(id objectID, seen map[objectID]bool) map[string]bool {
-	out := map[string]bool{}
-	object := h.objects[id]
-	if object == nil || seen[id] || id.kind == kindTable {
-		return out
-	}
-	seen[id] = true
-	for name := range object.mentions {
-		for _, table := range h.namesOf(name) {
-			out[table] = true
+// link records as used every function, view, type and sequence a function or a view names.
+func (h *history) link() {
+	for id, object := range h.objects {
+		for name := range object.mentions {
+			for _, kind := range []objectKind{kindFunction, kindView, kindType, kindSequence} {
+				if used := (objectID{kind, name}); used != id && h.objects[used] != nil {
+					object.uses[used] = true
+				}
+			}
 		}
 	}
-	for used := range object.uses {
-		maps.Copy(out, h.reads(used, seen))
+}
+
+// closure returns the object and everything it uses.
+func (h *history) closure(from ...objectID) []objectID {
+	seen := map[objectID]bool{}
+	var out []objectID
+	for len(from) > 0 {
+		id := from[0]
+		from = from[1:]
+		if object := h.objects[id]; object != nil && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+			from = slices.AppendSeq(from, maps.Keys(object.uses))
+		}
 	}
 	return out
+}
+
+// reads returns the tables a function or a view reads, through what it uses too, and whether
+// they cannot be decided.
+func (h *history) reads(id objectID) (map[string]bool, bool) {
+	out, unknown := map[string]bool{}, false
+	if id.kind == kindTable {
+		return out, false
+	}
+	for _, used := range h.closure(id) {
+		if used.kind == kindTable {
+			continue
+		}
+		unknown = unknown || h.objects[used].unknown
+		for name := range h.objects[used].mentions {
+			for _, table := range h.namesOf(name) {
+				out[table] = true
+			}
+		}
+	}
+	return out, unknown
+}
+
+// related returns the table, the objects that read it and what those use.
+func (h *history) related(table objectID, reads map[objectID]map[string]bool) []objectID {
+	from := []objectID{table}
+	for id := range h.objects {
+		if reads[id][table.name] {
+			from = append(from, id)
+		}
+	}
+	return h.closure(from...)
 }
 
 // namesOf returns the tables a name may stand for: the table of the name and the ones it was
@@ -112,32 +182,6 @@ func (h *history) liveTables(tables map[string]bool) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// related returns the statements of the table, of the objects that read it and of what those
-// use, with the statements of every table, in the order of the migrations.
-func (h *history) related(table objectID, reads map[objectID]map[string]bool) []int {
-	queue := []objectID{table}
-	for id := range h.objects {
-		if reads[id][table.name] {
-			queue = append(queue, id)
-		}
-	}
-	seen := map[objectID]bool{}
-	stmts := slices.Clone(h.all)
-	for len(queue) > 0 {
-		id := queue[0]
-		queue = queue[1:]
-		object := h.objects[id]
-		if object == nil || seen[id] {
-			continue
-		}
-		seen[id] = true
-		stmts = append(stmts, object.stmts...)
-		queue = slices.AppendSeq(queue, maps.Keys(object.uses))
-	}
-	slices.Sort(stmts)
-	return slices.Compact(stmts)
 }
 
 func (h *history) sum(stmts []int) string {

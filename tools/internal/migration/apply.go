@@ -2,28 +2,38 @@ package migration
 
 import (
 	"slices"
+	"strings"
 
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
 // apply adds the statement to the objects it belongs to. It reports false for a statement
-// that is not part of the schema: DML, a session setting and DDL on a temporary object.
+// that is not part of the schema.
 func (h *history) apply(node *pg.Node, s *statement) bool {
+	// A call of a function that may run DDL changes every table.
+	ran := h.callsDDL(s.refs.functions, map[string]bool{})
+	applied := false
+	fn := node.GetCreateFunctionStmt()
+	if fn != nil {
+		h.routines[qualifiedName(names(fn.GetFuncname()))] = functionRoutine(fn, s.src)
+	}
+	switch {
+	// The body of a temporary function counts where it is called.
+	case fn != nil && strings.HasPrefix(qualifiedName(names(fn.GetFuncname())), "pg_temp."):
+	case h.harmless(node):
+	case node.GetDoStmt() != nil:
+		ran = ran || h.runsDDL(doRoutine(node.GetDoStmt()), map[string]bool{})
+	default:
+		applied = h.ddl(node, s)
+	}
+	return ran && h.every(s) || applied
+}
+
+// ddl applies a statement that changes the schema.
+func (h *history) ddl(node *pg.Node, s *statement) bool {
 	switch n := node.GetNode().(type) {
-	case *pg.Node_SelectStmt:
-		return n.SelectStmt.GetIntoClause() != nil && h.every(s)
-	case *pg.Node_InsertStmt, *pg.Node_UpdateStmt, *pg.Node_DeleteStmt, *pg.Node_VariableSetStmt,
-		*pg.Node_LockStmt, *pg.Node_TruncateStmt, *pg.Node_RefreshMatViewStmt:
-		return false
 	case *pg.Node_CreateStmt:
 		return h.createTable(n.CreateStmt, s)
-	case *pg.Node_CreateTableAsStmt:
-		rel := n.CreateTableAsStmt.GetInto().GetRel()
-		if h.temporary(rel) {
-			h.temp[rel.GetRelname()] = true
-			return false
-		}
-		return h.every(s)
 	case *pg.Node_ViewStmt:
 		return h.createView(n.ViewStmt, s)
 	case *pg.Node_AlterTableStmt:
@@ -47,12 +57,7 @@ func (h *history) apply(node *pg.Node, s *statement) bool {
 	case *pg.Node_AlterDomainStmt:
 		return h.named(objectID{kindType, qualifiedName(names(n.AlterDomainStmt.GetTypeName()))}, s)
 	case *pg.Node_CreateSeqStmt:
-		rel := n.CreateSeqStmt.GetSequence()
-		if h.temporary(rel) {
-			h.temp[rel.GetRelname()] = true
-			return false
-		}
-		return h.create(objectID{kindSequence, rel.GetRelname()}, s)
+		return h.create(objectID{kindSequence, n.CreateSeqStmt.GetSequence().GetRelname()}, s)
 	case *pg.Node_AlterSeqStmt:
 		return h.alterSequence(n.AlterSeqStmt, s)
 	case *pg.Node_DropStmt:
@@ -63,8 +68,6 @@ func (h *history) apply(node *pg.Node, s *statement) bool {
 		return h.comment(n.CommentStmt, s)
 	case *pg.Node_GrantStmt:
 		return h.referenced(s) || h.every(s)
-	case *pg.Node_DoStmt:
-		return h.do(n.DoStmt, s)
 	}
 	return h.every(s)
 }
@@ -84,25 +87,20 @@ func (h *history) named(id objectID, s *statement) bool {
 	}
 	h.add(id, s)
 	h.depend(id, s)
-	if h.objects[id].unknown {
-		h.all = append(h.all, s.index)
-	}
 	return true
 }
 
 func (h *history) createTable(stmt *pg.CreateStmt, s *statement) bool {
-	rel := stmt.GetRelation()
-	if h.temporary(rel) {
-		h.temp[rel.GetRelname()] = true
-		return false
-	}
-	name, ok := tableName(rel)
+	name, ok := tableName(stmt.GetRelation())
 	if !ok {
 		return h.every(s)
 	}
 	// A partition and a typed table have no column list: they are not a table of their own.
 	if stmt.GetPartbound() != nil || stmt.GetOfTypename() != nil {
 		return h.referencedExcept(name, s) || h.every(s)
+	}
+	if len(stmt.GetInhRelations()) > 0 {
+		return h.unsupported("INHERITS")
 	}
 	id := objectID{kindTable, name}
 	h.create(id, s)
@@ -162,19 +160,11 @@ func (h *history) constraint(table string, con *pg.Constraint, columns []string)
 }
 
 func (h *history) createView(stmt *pg.ViewStmt, s *statement) bool {
-	rel := stmt.GetView()
-	if h.temporary(rel) {
-		h.temp[rel.GetRelname()] = true
-		return false
-	}
-	id := objectID{kindView, rel.GetRelname()}
+	id := objectID{kindView, stmt.GetView().GetRelname()}
 	h.create(id, s)
 	for _, ref := range s.refs.relations {
 		if name, ok := tableName(ref); ok && name != id.name {
 			h.get(id).mentions[name] = true
-			if view := (objectID{kindView, name}); h.objects[view] != nil {
-				h.get(id).uses[view] = true
-			}
 		}
 	}
 	return true
@@ -182,9 +172,6 @@ func (h *history) createView(stmt *pg.ViewStmt, s *statement) bool {
 
 func (h *history) alterTable(stmt *pg.AlterTableStmt, s *statement) bool {
 	rel := stmt.GetRelation()
-	if h.temporary(rel) {
-		return false
-	}
 	name, _ := tableName(rel)
 	if !h.exists(objectID{kindTable, name}) {
 		return h.relation(rel, s) || h.every(s)
@@ -205,6 +192,8 @@ func (h *history) alterCommand(table string, cmd *pg.AlterTableCmd, s *statement
 		h.column(table, cmd.GetDef().GetColumnDef())
 	case pg.AlterTableType_AT_AddConstraint:
 		h.constraint(table, cmd.GetDef().GetConstraint(), nil)
+	case pg.AlterTableType_AT_AddInherit:
+		h.unsupported("INHERIT")
 	case pg.AlterTableType_AT_DropConstraint:
 		h.dropConstraint(table, cmd.GetName(), s)
 		if cmd.GetBehavior() == pg.DropBehavior_DROP_CASCADE {
@@ -237,9 +226,6 @@ func (h *history) dropConstraint(table, name string, s *statement) {
 
 func (h *history) createIndex(stmt *pg.IndexStmt, s *statement) bool {
 	rel := stmt.GetRelation()
-	if h.temporary(rel) {
-		return false
-	}
 	name, _ := tableName(rel)
 	if !h.relation(rel, s) {
 		return h.every(s)
@@ -250,78 +236,47 @@ func (h *history) createIndex(stmt *pg.IndexStmt, s *statement) bool {
 	return true
 }
 
+// createTrigger records the function of a trigger on a table. A trigger on anything else
+// changes every table.
 func (h *history) createTrigger(stmt *pg.CreateTrigStmt, s *statement) bool {
-	rel := stmt.GetRelation()
-	if h.temporary(rel) {
-		return false
-	}
-	if !h.relation(rel, s) {
+	name, _ := tableName(stmt.GetRelation())
+	table := objectID{kindTable, name}
+	if !h.exists(table) {
 		return h.every(s)
 	}
+	h.add(table, s)
+	h.depend(table, s)
 	function := objectID{kindFunction, qualifiedName(names(stmt.GetFuncname()))}
 	if h.objects[function] != nil {
-		h.get(objectID{kindTable, rel.GetRelname()}).uses[function] = true
+		h.get(table).uses[function] = true
 	}
 	return true
 }
 
 func (h *history) createFunction(stmt *pg.CreateFunctionStmt, s *statement) bool {
-	name := names(stmt.GetFuncname())
-	if len(name) > 1 && name[0] == "pg_temp" {
-		// A temporary function is gone after the migration, but what it ran stays.
-		return h.runsDDL(stmt.GetOptions()) && h.every(s)
+	name := qualifiedName(names(stmt.GetFuncname()))
+	r := h.routines[name]
+	id := objectID{kindFunction, name}
+	signature := argumentTypes(stmt)
+	if h.exists(id) && h.get(id).signature != signature {
+		return h.unsupported("an overloaded function")
 	}
-	id := objectID{kindFunction, qualifiedName(name)}
+	body, err := tokens(r.body)
+	if err != nil {
+		return h.unsupported("this function body")
+	}
 	h.create(id, s)
 	o := h.get(id)
-	for _, word := range identifiers(s.toks) {
+	o.signature = signature
+	for _, word := range slices.Concat(identifiers(s.toks), identifiers(body)) {
 		o.mentions[word] = true
-		for _, kind := range []objectKind{kindFunction, kindView} {
-			if used := (objectID{kind, word}); used != id && h.objects[used] != nil {
-				o.uses[used] = true
-			}
-		}
 	}
-	if hasDynamicSQL(s.toks) {
-		o.unknown = true
-	}
-	// A function whose tables cannot be decided belongs to every table from now on.
-	if o.unknown {
-		h.all = append(h.all, s.index)
-	}
+	o.unknown = o.unknown || isWord(body, "execute") || r.language != "sql" && r.language != "plpgsql"
 	return true
 }
 
-// runsDDL reports whether the body of a function or a DO block, its `as` option, may run DDL.
-func (h *history) runsDDL(options []*pg.Node) bool {
-	finder := ddlFinder{temp: h.temp}
-	for _, option := range options {
-		def := option.GetDefElem()
-		if def.GetDefname() != "as" {
-			continue
-		}
-		// DO gives a string, CREATE FUNCTION a list of them.
-		bodies := def.GetArg().GetList().GetItems()
-		if len(bodies) == 0 {
-			bodies = []*pg.Node{def.GetArg()}
-		}
-		if slices.ContainsFunc(bodies, func(body *pg.Node) bool { return finder.has(body.GetString_().GetSval()) }) {
-			return true
-		}
-	}
-	return false
-}
-
-func (h *history) do(stmt *pg.DoStmt, s *statement) bool {
-	return h.runsDDL(stmt.GetArgs()) && h.every(s)
-}
-
 func (h *history) alterSequence(stmt *pg.AlterSeqStmt, s *statement) bool {
-	rel := stmt.GetSequence()
-	if h.temporary(rel) {
-		return false
-	}
-	id := objectID{kindSequence, rel.GetRelname()}
+	id := objectID{kindSequence, stmt.GetSequence().GetRelname()}
 	if !h.exists(id) {
 		return h.every(s)
 	}

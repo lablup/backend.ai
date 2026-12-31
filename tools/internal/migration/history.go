@@ -1,7 +1,9 @@
 package migration
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
@@ -30,6 +32,8 @@ type object struct {
 	live     bool
 	fks      []foreignKey
 	checks   map[string]bool // the named constraints that are not a foreign key
+	// the argument types of a function
+	signature string
 }
 
 // foreignKey is a foreign key of a table. name and columns are empty where the statement
@@ -48,15 +52,21 @@ type history struct {
 	indexes    map[string]string // index -> table
 	renamed    map[string]string // old table name -> new name
 	temp       map[string]bool   // the temporary objects of the current file
+	routines   map[string]routine
+	err        error // a statement of a form that is not supported
 }
 
 func newHistory() *history {
-	return &history{objects: map[objectID]*object{}, indexes: map[string]string{}, renamed: map[string]string{}}
+	return &history{
+		objects: map[objectID]*object{}, indexes: map[string]string{}, renamed: map[string]string{},
+		routines: map[string]routine{},
+	}
 }
 
-// statement is a statement being applied: its index and what it refers to.
+// statement is a statement being applied: its index, its text in the file and what it refers to.
 type statement struct {
 	index int
+	src   string
 	text  string
 	toks  []sqlToken
 	refs  refs
@@ -65,11 +75,11 @@ type statement struct {
 func (h *history) file(file upFile) error {
 	h.temp = map[string]bool{}
 	for _, raw := range file.stmts {
-		end := len(file.src)
+		start, end := int(raw.GetStmtLocation()), len(file.src)
 		if raw.GetStmtLen() > 0 {
-			end = int(raw.GetStmtLocation() + raw.GetStmtLen())
+			end = start + int(raw.GetStmtLen())
 		}
-		src := file.src[raw.GetStmtLocation():end]
+		src := file.src[start:end]
 		text, err := canonical(src)
 		if err != nil {
 			return err
@@ -78,15 +88,25 @@ func (h *history) file(file upFile) error {
 		if err != nil {
 			return err
 		}
-		s := &statement{index: len(h.statements), text: text, toks: toks}
+		s := &statement{index: len(h.statements), src: src, text: text, toks: toks}
 		s.refs.walk(raw.GetStmt().ProtoReflect())
 		h.statements = append(h.statements, Statement{File: file.name, SQL: text})
 		if !h.apply(raw.GetStmt(), s) {
 			// Not DDL, or DDL on a temporary object: it is not part of the schema.
 			h.statements = h.statements[:s.index]
 		}
+		if h.err != nil && len(toks) > 0 {
+			line := 1 + strings.Count(file.src[:start+strings.Index(src, toks[0].text)], "\n")
+			return fmt.Errorf("line %d: %w", line, h.err)
+		}
 	}
 	return nil
+}
+
+// unsupported fails the parse: a statement of this form may leave a value unchanged.
+func (h *history) unsupported(form string) bool {
+	h.err = fmt.Errorf("%s is not supported by the table hashes (tools/internal/migration)", form)
+	return true
 }
 
 // get returns the object, made when it is new.

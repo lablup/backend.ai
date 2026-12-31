@@ -1,10 +1,25 @@
 package migration
 
 import (
-	"strings"
-
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
+
+// isTemporary reports whether a name list is a temporary object. A name with the schema
+// public is not one.
+func (h *history) isTemporary(parts []string) bool {
+	return len(parts) > 1 && parts[0] == "pg_temp" || len(parts) == 1 && h.temp[parts[0]]
+}
+
+// droppedName returns the name list of an object of a DROP statement.
+func droppedName(kind pg.ObjectType, node *pg.Node) []string {
+	switch kind {
+	case pg.ObjectType_OBJECT_TYPE:
+		return names(node.GetTypeName().GetNames())
+	case pg.ObjectType_OBJECT_FUNCTION:
+		return names(node.GetObjectWithArgs().GetObjname())
+	}
+	return names(node.GetList().GetItems())
+}
 
 func (h *history) drop(stmt *pg.DropStmt, s *statement) bool {
 	kept := false
@@ -18,17 +33,12 @@ func (h *history) drop(stmt *pg.DropStmt, s *statement) bool {
 
 // dropObject applies DROP to one object. It reports false for a temporary one.
 func (h *history) dropObject(stmt *pg.DropStmt, node *pg.Node, s *statement) bool {
-	parts := names(node.GetList().GetItems())
-	switch stmt.GetRemoveType() {
-	case pg.ObjectType_OBJECT_TYPE:
-		parts = names(node.GetTypeName().GetNames())
-	case pg.ObjectType_OBJECT_FUNCTION:
-		parts = names(node.GetObjectWithArgs().GetObjname())
-	}
-	name := qualifiedName(parts)
-	if strings.HasPrefix(name, "pg_temp.") || h.temp[name] {
+	parts := droppedName(stmt.GetRemoveType(), node)
+	if h.isTemporary(parts) {
+		delete(h.temp, parts[len(parts)-1])
 		return false
 	}
+	name := qualifiedName(parts)
 	switch stmt.GetRemoveType() {
 	case pg.ObjectType_OBJECT_TABLE:
 		return h.dropTable(name, s)
@@ -88,9 +98,6 @@ func (h *history) dropTable(name string, s *statement) bool {
 
 func (h *history) rename(stmt *pg.RenameStmt, s *statement) bool {
 	rel := stmt.GetRelation()
-	if rel != nil && h.temporary(rel) {
-		return false
-	}
 	switch stmt.GetRenameType() {
 	case pg.ObjectType_OBJECT_TABLE:
 		return h.renameTable(stmt, s)
@@ -105,6 +112,8 @@ func (h *history) rename(stmt *pg.RenameStmt, s *statement) bool {
 		h.indexes[stmt.GetNewname()] = table
 		h.add(objectID{kindTable, table}, s)
 		return true
+	case pg.ObjectType_OBJECT_FUNCTION:
+		return h.unsupported("a rename of a function")
 	}
 	return h.every(s)
 }

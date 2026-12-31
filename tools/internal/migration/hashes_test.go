@@ -1,12 +1,16 @@
 package migration
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
+
+	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
 // The tables of hashBase: child has no foreign key yet, peek reads other, and the default of
@@ -80,7 +84,31 @@ CREATE OR REPLACE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $
 		{name: "DDL in DO", next: `DO $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, want: every},
 		{name: "dynamic DDL in DO", next: `DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD COLUMN x int', 'other'); END $$;`, want: every},
 		{name: "EXECUTE of a variable", next: `DO $$ DECLARE q text; BEGIN EXECUTE q; END $$;`, want: every},
-		{name: "DDL in a temporary function", next: `CREATE FUNCTION pg_temp.f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DROP INDEX public.ix_other_note; END $$;`, want: every},
+		{name: "DDL in a temporary function", next: `CREATE FUNCTION pg_temp.f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DROP INDEX public.ix_other_note; END $$; SELECT pg_temp.f();`, want: every},
+		{name: "temporary function with DDL called in DO", next: `CREATE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ DROP TABLE public.other; SELECT 1 $$; DO $$ BEGIN PERFORM pg_temp.f(); END $$;`, want: every},
+		{name: "function with DDL called by a constant query", setup: `CREATE FUNCTION public.grow() RETURNS void LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`,
+			next: `DO $$ BEGIN EXECUTE 'SELECT public.grow()'; END $$;`, want: every},
+		{name: "function with DDL called later", setup: `CREATE FUNCTION public.grow() RETURNS void LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, next: `SELECT public.grow();`, want: every},
+		{name: "EXECUTE of a format with no constant", next: `DO $$ DECLARE q text; BEGIN EXECUTE format('%s', q); END $$;`, want: every},
+		{name: "EXECUTE of joined DDL", next: `DO $$ DECLARE kind text; BEGIN EXECUTE 'ALTER ' || kind || ' public.other'; END $$;`, want: every},
+		{name: "unlogged table in DO", next: `DO $$ BEGIN CREATE UNLOGGED TABLE public.fast (id int); END $$;`, want: every},
+		{name: "policy in DO", next: `DO $$ BEGIN CREATE POLICY p ON public.other USING (true); END $$;`, want: every},
+		{name: "drop of a lasting table after a temporary one", next: `CREATE TEMP TABLE tmp (id int); DO $$ BEGIN DROP TABLE tmp, public.other; END $$;`, want: every},
+		{name: "public name of a temporary table", next: `CREATE TEMP TABLE other (id int); ALTER TABLE public.other ADD COLUMN x int;`, want: []string{"other"}},
+		{name: "name of a dropped temporary table", next: `CREATE TEMP TABLE other (id int); DROP TABLE other; ALTER TABLE other ADD COLUMN x int;`, want: []string{"other"}},
+		{name: "function body in quotes", setup: `CREATE FUNCTION public.quoted() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM public.child';`,
+			next: `CREATE OR REPLACE FUNCTION public.quoted() RETURNS bigint LANGUAGE sql AS 'SELECT 0 FROM public.child';`, want: []string{"child"}},
+		{name: "function that nothing reaches", setup: `CREATE FUNCTION public.pure() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;`,
+			next: `CREATE OR REPLACE FUNCTION public.pure() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: every},
+		{name: "function of another language", next: `CREATE FUNCTION public.native() RETURNS int LANGUAGE c AS 'lib', 'f';`, want: every},
+		{name: "sequence in a function body", setup: `CREATE SEQUENCE public.s; CREATE FUNCTION public.next_no() RETURNS bigint LANGUAGE sql AS $$ SELECT nextval('public.s') + count(*) FROM public.other $$;`,
+			next: `ALTER SEQUENCE public.s INCREMENT BY 2;`, want: []string{"other"}},
+		{name: "type in a function body", setup: `CREATE FUNCTION public.colors() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.other WHERE note = 'red'::public.color::text $$;`,
+			next: `ALTER TYPE public.color ADD VALUE 'blue';`, want: []string{"child", "other"}},
+		{name: "trigger of a view", setup: `CREATE VIEW public.v AS SELECT id FROM public.other;`,
+			next: `CREATE TRIGGER t INSTEAD OF INSERT ON public.v FOR EACH ROW EXECUTE FUNCTION public.stamp();`, want: every},
+		{name: "statements that are not DDL", next: `MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN DELETE; SET CONSTRAINTS ALL IMMEDIATE; ANALYZE public.other;
+DO $$ BEGIN MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN DELETE; SET CONSTRAINTS ALL IMMEDIATE; ANALYZE public.other; END $$;`},
 		{name: "unknown index", next: `DROP INDEX IF EXISTS public.ix_missing;`, want: every},
 		{name: "unknown DDL", next: `CREATE SCHEMA extra;`, want: every},
 		{name: "function with dynamic SQL", next: `CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;`, want: every},
@@ -159,6 +187,56 @@ CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXE
 	}
 	if !h.Functions["run"].All || len(h.AllTables) != 1 {
 		t.Errorf("run = %+v, all tables = %v", h.Functions["run"], h.AllTables)
+	}
+}
+
+// A function body is linked by name after every statement was read.
+func TestParseHashesLaterFunctions(t *testing.T) {
+	h := parseHashes(t, hashBase, `-- +goose Up
+CREATE FUNCTION public.first() RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RETURN public.second(); END $$;
+CREATE FUNCTION public.second() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.child $$;
+CREATE FUNCTION public.runs() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM public.dynamic(); END $$;
+CREATE FUNCTION public.dynamic() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'SELECT 1'; END $$;`)
+	if got := h.Functions["first"]; got.All || !slices.Equal(got.Tables, []string{"child"}) {
+		t.Errorf("first = %+v", got)
+	}
+	if !h.Functions["runs"].All {
+		t.Errorf("runs = %+v", h.Functions["runs"])
+	}
+}
+
+func TestParseHashesRejects(t *testing.T) {
+	tests := []struct{ name, src string }{
+		{"function rename", `ALTER FUNCTION public.peek() RENAME TO look;`},
+		{"overload", `CREATE FUNCTION public.peek(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;`},
+		{"INHERITS", `CREATE TABLE public.sub (x int) INHERITS (public.other);`},
+		{"INHERIT", `ALTER TABLE public.child INHERIT public.other;`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fsys := fstest.MapFS{
+				"0001_a.sql": {Data: []byte(hashBase)},
+				"0002_b.sql": {Data: []byte("-- +goose Up\n" + test.src)},
+			}
+			_, err := ParseHashes(fsys)
+			if err == nil || !strings.Contains(err.Error(), "0002_b.sql: line 2:") {
+				t.Errorf("error = %v", err)
+			}
+		})
+	}
+}
+
+// The hash file has no line for a trigger or a view, so a reader of it cannot follow one.
+func TestMigrationsHaveNoTriggerOrView(t *testing.T) {
+	err := upStatements(os.DirFS("../../../migrations"), func(stmt *pg.Node) error {
+		view := stmt.GetViewStmt().GetView()
+		if stmt.GetCreateTrigStmt() != nil || view != nil && view.GetSchemaname() != "pg_temp" {
+			return errors.New("add the tables it reads to table_hashes.txt (tools/dbschema) before adding a trigger or a view")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
 	}
 }
 
