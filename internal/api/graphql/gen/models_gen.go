@@ -5057,6 +5057,8 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
+	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	IngressFrontends []*SessionIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
 	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`
 	// Number of kernels. Left out is 1.
@@ -12256,7 +12258,7 @@ type PermissionScope struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created.
 	IngressFrontends []*PresetIngressFrontend `json:"ingressFrontends,omitempty"`
 	// Number of replicas.
 	ReplicaCount int `json:"replicaCount"`
@@ -12270,7 +12272,7 @@ type PresetDeploymentDefaults struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created.
 	IngressFrontends []*PresetIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more. Default 1.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -16669,6 +16671,8 @@ type SessionApp struct {
 	Protocol SessionAppProtocol `json:"protocol"`
 	// Port the app listens on.
 	Port int `json:"port"`
+	// Added in 27.01.0. UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+	IngressGatewayGroupID *uuid.UUID `json:"ingressGatewayGroupId,omitempty"`
 }
 
 // Added in 27.01.0. One option of the command of an app.
@@ -16957,6 +16961,20 @@ type SessionIdleCheckTargetInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 	// UUID of the session.
 	SessionID uuid.UUID `json:"sessionId" validate:"required"`
+}
+
+// Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than `appName` are those of `CreateIngressFrontendInput`.
+type SessionIngressFrontendInput struct {
+	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+	AppName string `json:"appName" validate:"min=1,max=256"`
+	// UUID of the ingress gateway group. The domain and the project of the session both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. A label of a series.
@@ -19008,7 +19026,7 @@ type UpdateNotificationRuleInput struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 type UpdatePresetDeploymentDefaultsInput struct {
-	// Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created.
 	IngressFrontends graphql.Omittable[[]*PresetIngressFrontendInput] `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`

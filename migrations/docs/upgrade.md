@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`, `0150`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -106,6 +106,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0139`: stop the manager and the worker. A share that is offered, accepted or withdrawn, or an ingress that is released, while the file runs can make it fail or be left out. It stops on no data.
 - `0140`: stop the manager and the worker. An old manager issues and purges rows of `deployment_access_tokens`, which app requests do not read, and its reads and purges of ingress access tokens name `deployment_group_id`, which `0140` drops. An old worker fails to create a component with a dependency, and its delete of a component, like the group purge of an old manager, fails at the commit. Start only the new ones after the run.
 - `0143`: stop the manager. An old one reads `deployment_access_tokens`, which `0143` drops, and one older than the removal of the old token API writes it too. Start only the new manager after the run.
+- `0150`: stop the manager and the worker. An old one changes an ingress frontend or registers an ingress gateway without the ingress gateway scopes of the ingresses. Start only the new ones after the run.
 
 ## After the run
 
@@ -119,7 +120,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends; `0135` drops its columns of them.
   - A public deployment of `main` with no ingress frontend, one whose route port is not HTTP or one with no current and target revision, reads `openToPublic` false. So does a public one that was terminating or terminated on `main`.
   - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
-  - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept: the next activation may give its first HTTP port an authenticated ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, add an ingress frontend in a public ingress gateway group with `createIngressFrontend`, or with `createDeploymentIngress` when the deployment has no ingress of the port.
+  - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept, no activation gives it an ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, add an ingress frontend in a public ingress gateway group with `createIngressFrontend`, or with `createDeploymentIngress` when the deployment has no ingress of the port.
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
@@ -183,6 +184,7 @@ The list is not complete. A migration that stops names what it found.
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, whose `RoutePort` is not one of the ports of its revision, a revision with no port aside (up to 20 component ids, each with the port). The upgrade path does not make one | See below |
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, with a public setting or a route port on an HTTP or preopen port, and no default ingress gateway group of the setting (up to 20 component ids, each with the purpose) | See below |
 | `0146` | A deployment revision preset with a public setting and no default ingress gateway group of the setting (up to 20 preset ids, each with the purpose) | Set a default group of the listed purpose, or clear the setting of the listed presets (`UPDATE deployment_revision_presets SET open_to_public = NULL WHERE id IN (...)`, which makes them not specified), and run it again |
+| `0150` | An ingress or an ingress gateway that the ingress is to join with no permission graph node (up to 20 pairs). The upgrade path does not make one | Add the node of the listed id (`ingress` or `ingress_gateway`) with its self own and govern rows, for an ingress also the own and govern rows of the project and the user of its target, and run it again. With the node alone it passes, but a role of the ingress gateway does not reach the ingress |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 

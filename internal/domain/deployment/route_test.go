@@ -68,19 +68,30 @@ func TestCheckRouteRequest(t *testing.T) {
 func TestActivationCheck(t *testing.T) {
 	chosen := int32(90)
 	pending := deployment.RevisionPorts{NamesModel: true}
+	tcp := deployment.RevisionPorts{Ports: []deployment.Port{{Port: 90, Protocol: deployment.PortTCP}}}
+	port := deployment.ActivationBackend{Port: &chosen, Addressed: true}
+	first := deployment.ActivationBackend{Addressed: true}
+	released := deployment.ActivationBackend{Port: &chosen}
+	served := []deployment.RevisionPorts{ports(90)}
 	for name, tt := range map[string]struct {
-		in      deployment.Activation
-		refused bool
+		backends []deployment.ActivationBackend
+		serving  []deployment.RevisionPorts
+		next     deployment.RevisionPorts
+		refused  bool
 	}{
-		"the chosen port stays":         {deployment.Activation{Route: deployment.RouteSettings{Port: &chosen}, Serving: []deployment.RevisionPorts{ports(90)}, Next: ports(80, 90)}, false},
-		"the chosen port goes":          {deployment.Activation{Route: deployment.RouteSettings{Port: &chosen}, Serving: []deployment.RevisionPorts{ports(90)}, Next: ports(80)}, true},
-		"no ports over a route":         {deployment.Activation{Serving: []deployment.RevisionPorts{ports(80)}, Next: ports()}, true},
-		"no ports over a public one":    {deployment.Activation{Route: deployment.RouteSettings{OpenToPublic: true}, Next: ports()}, true},
-		"no ports with no route":        {deployment.Activation{Serving: []deployment.RevisionPorts{ports()}, Next: ports()}, false},
-		"a pending revision over ports": {deployment.Activation{Route: deployment.RouteSettings{OpenToPublic: true, Port: &chosen}, Serving: []deployment.RevisionPorts{ports(90)}, Next: pending}, false},
-		"other ports without a choice":  {deployment.Activation{Serving: []deployment.RevisionPorts{ports(80)}, Next: ports(90)}, false},
+		"the port of a frontend stays":       {[]deployment.ActivationBackend{port}, served, ports(80, 90), false},
+		"the port of a frontend goes":        {[]deployment.ActivationBackend{port}, served, ports(80), true},
+		"the port of a frontend is not HTTP": {[]deployment.ActivationBackend{port}, served, tcp, true},
+		"the port of a release goes":         {[]deployment.ActivationBackend{released}, served, ports(80), false},
+		"the first port of a frontend moves": {[]deployment.ActivationBackend{first}, served, ports(80), false},
+		"the first port is not HTTP":         {[]deployment.ActivationBackend{first}, nil, tcp, true},
+		"no ports over an ingress":           {[]deployment.ActivationBackend{released}, nil, ports(), true},
+		"no ports over a served port":        {nil, served, ports(), true},
+		"no ports with nothing served":       {nil, []deployment.RevisionPorts{ports()}, ports(), false},
+		"a pending revision over an ingress": {[]deployment.ActivationBackend{port}, served, pending, false},
+		"other ports with no ingress":        {nil, served, ports(80), false},
 	} {
-		err := tt.in.Check(errcode.Update)
+		err := deployment.Activation{Backends: tt.backends, Serving: tt.serving, Next: tt.next}.Check(errcode.Update)
 		if kind, ok := errcode.KindOf(err); tt.refused != (err != nil) || (err != nil && (!ok || kind != errcode.Conflict)) {
 			t.Errorf("%s: %v", name, err)
 		}

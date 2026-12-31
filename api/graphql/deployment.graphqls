@@ -1226,7 +1226,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -1234,7 +1234,7 @@ extend type Mutation {
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict.
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that lacks the port of an ingress frontend or has it as a port that is not HTTP, and a revision with no port while the deployment has an ingress or serves a port answer a conflict.
   """
   activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
   """

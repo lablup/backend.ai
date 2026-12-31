@@ -106,7 +106,7 @@ func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
 	}
 	private := func(t *testing.T, e *env, id entity.DeploymentID) {
 		t.Helper()
-		if got := e.frontends(t, id); got != "authenticated:first" {
+		if got := e.frontends(t, id); got != "" {
 			t.Errorf("frontends = %q", got)
 		}
 	}

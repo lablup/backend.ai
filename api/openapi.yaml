@@ -10663,6 +10663,12 @@ components:
           description: UUID of the image.
           format: uuid
           type: string
+        ingress_frontends:
+          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.'
+          items:
+            $ref: '#/components/schemas/SessionIngressFrontendInput'
+          maxItems: 100
+          type: array
         interpolation:
           $ref: '#/components/schemas/ServiceArgumentInterpolationInput'
         is_preemptible:
@@ -24904,7 +24910,7 @@ components:
       description: The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontend'
           nullable: true
@@ -24930,7 +24936,7 @@ components:
       description: The values a deployment created from the preset starts with.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100
@@ -34202,6 +34208,11 @@ components:
     SessionApp:
       description: An app of the main kernel of a session.
       properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+          format: uuid
+          nullable: true
+          type: string
         name:
           description: Name of the app. The name of a preopen port is its number.
           type: string
@@ -34820,6 +34831,37 @@ components:
       required:
         - idle_checker_id
         - session_id
+      type: object
+    SessionIngressFrontendInput:
+      description: An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The properties other than `app_name` are those of the input of an add of an ingress frontend.
+      properties:
+        app_name:
+          description: 'Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.'
+          maxLength: 256
+          minLength: 1
+          type: string
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group. The domain and the project of the session both allow it.
+          format: uuid
+          type: string
+        port:
+          description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.'
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
+        port_enforcement:
+          $ref: '#/components/schemas/IngressPortEnforcement'
+          description: '`strict` when left out.'
+        subdomain:
+          description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.'
+          maxLength: 63
+          minLength: 1
+          nullable: true
+          type: string
+      required:
+        - app_name
+        - ingress_gateway_group_id
       type: object
     SessionMetricLabel:
       description: A label of a series.
@@ -38747,7 +38789,7 @@ components:
       description: The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingress_frontends` and `revision_history_limit` sent as `null` are cleared.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created.
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100
@@ -49378,7 +49420,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The revision is the current one with no deployment under way, the termination is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
+          description: The revision is the current one with no deployment under way, the termination is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
       summary: Make a revision of the deployment its target revision.
       tags:
         - deployments
@@ -56966,7 +57008,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
       summary: Activate the deployment revision of a model revision.
       tags:
         - model-deployments
@@ -67223,7 +67265,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: A field broke an input rule, or an item of `ingress_frontends` names an app the session does not have, a TCP app, a port outside the pool of its ingress gateway group or a group that is not allowed; `data.errors` names the item or the field of the item, and nothing is created.
         "403":
           content:
             application/problem+json:
@@ -67241,7 +67283,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is taken by an unfinished session, or the project or a named entity is not in a state that allows the session.
+          description: The name is taken by an unfinished session, or the project or a named entity is not in a state that allows the session, or a name or a `strict` port of `ingress_frontends` is in use.
       summary: Create a session. The worker places and starts it.
       tags:
         - sessions

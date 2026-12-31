@@ -8511,6 +8511,10 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null
   """
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+  """
+  ingressFrontends: [SessionIngressFrontendInput!] = null
+  """
   Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
   """
   runsImageCommand: Boolean = null
@@ -20977,7 +20981,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with. T
 """
 type PresetDeploymentDefaults {
   """
-  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created.
   """
   ingressFrontends: [PresetIngressFrontend!]
   """
@@ -21003,7 +21007,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created.
   """
   ingressFrontends: [PresetIngressFrontendInput!] = null
   """
@@ -28354,6 +28358,10 @@ type SessionApp {
   Port the app listens on.
   """
   port: Int!
+  """
+  Added in 27.01.0. UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+  """
+  ingressGatewayGroupId: UUID
 }
 
 """
@@ -28864,6 +28872,32 @@ input SessionIdleCheckTargetInput {
   UUID of the session.
   """
   sessionId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than `appName` are those of `CreateIngressFrontendInput`.
+"""
+input SessionIngressFrontendInput {
+  """
+  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+  """
+  appName: String!
+  """
+  UUID of the ingress gateway group. The domain and the project of the session both allow it.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+  """
+  port: Int = null
+  """
+  `STRICT` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
 }
 
 """
@@ -32478,7 +32512,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with, f
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created.
   """
   ingressFrontends: [PresetIngressFrontendInput!] = null
   """
@@ -35517,7 +35551,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with `recipe` to read the recipe. It names no model: create a model deployment with `createModelDeployment`. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -35525,7 +35559,7 @@ extend type Mutation {
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict.
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that lacks the port of an ingress frontend or has it as a port that is not HTTP, and a revision with no port while the deployment has an ingress or serves a port answer a conflict.
   """
   activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
   """
@@ -36148,7 +36182,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the field of the item, and nothing is created.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with `recipe` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with `STRICT` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
@@ -36156,7 +36190,7 @@ extend type Mutation {
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """
-  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict. The caller needs the update permission of the deployment of the same UUID.
+  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way, a deployment whose termination is requested and a revision that lacks the port of an ingress frontend or has it as a port that is not HTTP, and a revision with no port while the deployment has an ingress or serves a port answer a conflict. The caller needs the update permission of the deployment of the same UUID.
   """
   activateModelRevision(modelDeploymentId: UUID!, input: ActivateModelRevisionInput!): ModelDeployment!
   """
@@ -36874,7 +36908,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named.
+  Added in 27.01.0. Create a session. The row, its kernel groups, kernels and resource requests are written in one transaction with `desiredState` `RUNNING` and `state` `PENDING`; the worker does the rest. Needs the create permission of the session in the project scope and the read permission of the image, the virtual folders, the network, the session group and the session template named. With `ingressFrontends`, a name in use or a port in use with `STRICT` answers a conflict, and an app the session does not have, a TCP app, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; `extensions.errors` names the item or the field of the item, and nothing is created.
   """
   createSession(input: CreateSessionInput!): Session!
   """

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -83,6 +82,7 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 	if err := checkListedPorts(l.items, l.serving, ""); err != nil {
 		return err
 	}
+	made := &ingressclaim.NewIngresses{}
 	for _, i := range claimOrder(l.items) {
 		f := l.items[i]
 		var port *int
@@ -92,7 +92,7 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 		in := ingressclaim.Input{
 			Target: l.dep.Runtime(), TargetPort: port, Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
-			Path: deployment.FrontendPath(i),
+			Path: deployment.FrontendPath(i), Made: made,
 		}
 		if l.preset {
 			in.Path, in.WholePath = presetRefusalPath, true
@@ -348,85 +348,6 @@ func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) er
 		return err
 	}
 	return s.claim.SetTargetPort(ctx, tx, ingressclaim.TargetPort{Target: target, Frontend: id, Port: intPort(c.after.port)})
-}
-
-// frontendActivation is the activation of the revision next of the deployment of route, which
-// serves current.
-type frontendActivation struct {
-	route   routeOf
-	current uuid.NullUUID
-	next    uuid.UUID
-}
-
-// activateFrontend makes a frontend for a deployment with none that activates a revision, and
-// is a conflict while a releasing one holds the place of the frontend the revision needs. A
-// revision that the frontend of the deployment cannot send to is a conflict while the served
-// revision can take the frontend, and removes the frontend when it cannot: a rollout canceled
-// back to it leaves the deployment with no frontend. The tokens of its ingress stay. With no served revision
-// yet, it is a conflict while the deployment is open to the public or a replica that takes
-// requests can take the frontend.
-//
-// The deployment row lock does not hold the replicas: the worker can give a replica traffic
-// after they are read here.
-func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, a frontendActivation) error {
-	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: a.next, Valid: true})
-	if err != nil {
-		return err
-	}
-	target := a.route.dep.Runtime()
-	frontends, err := s.claim.Frontends(ctx, tx, target)
-	if err != nil {
-		return err
-	}
-	if len(frontends) == 0 {
-		// A releasing frontend holds its place until the worker removes it.
-		releasing, err := s.claim.HasFrontends(ctx, tx, target)
-		if err != nil {
-			return err
-		}
-		if releasing {
-			if slices.ContainsFunc(next, func(p deployment.RevisionPorts) bool { return p.Addressable(a.route.port) }) {
-				return deployment.Conflict(errcode.Update,
-					"the ingress frontend of the deployment is waiting to be removed; activate the revision again once its address is closed")
-			}
-			return nil
-		}
-		return s.createFrontend(ctx, tx, a.route, next)
-	}
-	addressable := func(p deployment.RevisionPorts) bool { return p.Addressable(a.route.port) }
-	if !slices.ContainsFunc(next, func(p deployment.RevisionPorts) bool { return !addressable(p) }) {
-		return nil
-	}
-	needed, err := s.frontendNeeded(ctx, tx, a, addressable)
-	if err != nil {
-		return err
-	}
-	if needed {
-		return deployment.Conflict(errcode.Update, "the deployment has an ingress frontend and the revision has no HTTP port for it")
-	}
-	return s.claim.DeleteFrontends(ctx, tx, target)
-}
-
-// frontendNeeded says whether the frontend has to stay for what the deployment of a serves
-// now, addressable telling the revisions that can take it.
-func (s *Store) frontendNeeded(ctx context.Context, tx pgx.Tx, a frontendActivation, addressable func(deployment.RevisionPorts) bool) (bool, error) {
-	ids := []uuid.NullUUID{a.current}
-	if !a.current.Valid {
-		if a.route.open {
-			return true, nil
-		}
-		// A first rollout has replicas with traffic before it has a current revision.
-		replicas, err := s.q.ListServingReplicaRevisions(ctx, tx, a.route.dep)
-		if err != nil {
-			return false, db.TranslateError(err, deployment.Type(), errcode.Update)
-		}
-		ids = replicas
-	}
-	served, err := s.revisionPorts(ctx, tx, errcode.Update, ids...)
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(served, addressable), nil
 }
 
 func equalPorts(a, b *int32) bool {

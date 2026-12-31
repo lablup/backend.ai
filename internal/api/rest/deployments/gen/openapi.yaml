@@ -3410,7 +3410,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The revision is the current one with no deployment under way, the termination is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
+          description: The revision is the current one with no deployment under way, the termination is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
       summary: Make a revision of the deployment its target revision.
       tags:
         - deployments
