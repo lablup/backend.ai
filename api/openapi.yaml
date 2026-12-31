@@ -9192,13 +9192,19 @@ components:
         - frontends
       type: object
     CreateDeploymentInput:
-      description: Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+      description: Input for creating a deployment. A value left out takes the system default (1 replica, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
       properties:
         agent_ids:
           description: UUIDs of the agents to link. They have to be in the resource group.
           items:
             format: uuid
             type: string
+          type: array
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.'
+          items:
+            $ref: '#/components/schemas/DeploymentIngressFrontendInput'
+          maxItems: 100
           type: array
         initial_revision:
           $ref: '#/components/schemas/InitialDeploymentRevisionInput'
@@ -9208,9 +9214,6 @@ components:
           maxLength: 256
           minLength: 1
           type: string
-        open_to_public:
-          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
-          type: boolean
         project_id:
           description: UUID of the project.
           format: uuid
@@ -9228,11 +9231,6 @@ components:
           type: string
         revision_history_limit:
           description: Number of revisions to keep, 1 or more.
-          minimum: 1
-          type: integer
-        route_port:
-          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
-          maximum: 65535
           minimum: 1
           type: integer
         strategy:
@@ -9864,6 +9862,12 @@ components:
             format: uuid
             type: string
           type: array
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.'
+          items:
+            $ref: '#/components/schemas/DeploymentIngressFrontendInput'
+          maxItems: 100
+          type: array
         initial_revision:
           $ref: '#/components/schemas/InitialModelRevisionInput'
           description: The first model revision. Needed without `recipe`.
@@ -9872,9 +9876,6 @@ components:
           maxLength: 256
           minLength: 1
           type: string
-        open_to_public:
-          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
-          type: boolean
         project_id:
           description: UUID of the project.
           format: uuid
@@ -9892,11 +9893,6 @@ components:
           type: string
         revision_history_limit:
           description: Number of revisions to keep, 1 or more.
-          minimum: 1
-          type: integer
-        route_port:
-          description: The port the route opens, one of the ports of the model definition. `null` chooses none.
-          maximum: 65535
           minimum: 1
           type: integer
         strategy:
@@ -10095,7 +10091,7 @@ components:
         common_settings:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.'
+          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `routePort`, the port the address in the default authenticated ingress gateway group is on. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.'
         configurations:
           description: The run configurations, 1 to 20. Their order here is their order in the recipe.
           items:
@@ -12399,6 +12395,37 @@ components:
           type: integer
       required:
         - port
+      type: object
+    DeploymentIngressFrontendInput:
+      description: An ingress frontend a create of a deployment asks for. The properties other than `target_port` are those of the input of an add of an ingress frontend.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+          format: uuid
+          type: string
+        port:
+          description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.'
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
+        port_enforcement:
+          $ref: '#/components/schemas/IngressPortEnforcement'
+          description: '`strict` when left out.'
+        subdomain:
+          description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.'
+          maxLength: 63
+          minLength: 1
+          nullable: true
+          type: string
+        target_port:
+          description: Port of the deployment that takes the requests, an HTTP or preopen port of the first revision.
+          maximum: 65535
+          minimum: 1
+          type: integer
+      required:
+        - ingress_gateway_group_id
+        - target_port
       type: object
     DeploymentManager:
       description: The entity that owns a deployment and is the only one to change its revisions.
@@ -24684,7 +24711,7 @@ components:
       description: The values a deployment created from the preset starts with.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100
@@ -24714,7 +24741,7 @@ components:
           format: uuid
           type: string
         target_port:
-          description: Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+          description: Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.
           nullable: true
           type: integer
       required:
@@ -24728,7 +24755,7 @@ components:
           format: uuid
           type: string
         target_port:
-          description: Port of the deployment. Left out is the `route_port` of the request, and with none the first port of each revision.
+          description: Port of the deployment. Left out is the first port of each revision.
           maximum: 65535
           minimum: 1
           type: integer
@@ -48734,7 +48761,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: A field broke an input rule. A port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group, a group that is not allowed, and a body with `open_to_public` or `route_port` are a bad request too.
         "403":
           content:
             application/problem+json:
@@ -48752,7 +48779,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project is not ready, the resource group is not active or the recipe is deleted.
+          description: The project is not ready, the resource group is not active, the recipe is deleted, or a name or a port with `strict` of an ingress frontend is in use.
       summary: Create a deployment.
       tags:
         - deployments
@@ -56316,7 +56343,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the model definition has no port or an invalid value, or there is no such project, resource group, revision preset or runtime variant, or the model definition file cannot be used.
+          description: A field broke an input rule, the model definition has no port or an invalid value, or there is no such project, resource group, revision preset or runtime variant, or the model definition file cannot be used. A port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group, a group that is not allowed, and a body with `open_to_public` or `route_port` are a bad request too.
         "403":
           content:
             application/problem+json:
@@ -56334,7 +56361,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project or the resource group does not take new deployments, the recipe is deleted, or the runtime variant or the revision preset changed while the request was read.
+          description: The project or the resource group does not take new deployments, the recipe is deleted, the runtime variant or the revision preset changed while the request was read, or a name or a port with `strict` of an ingress frontend is in use.
         "503":
           content:
             application/problem+json:

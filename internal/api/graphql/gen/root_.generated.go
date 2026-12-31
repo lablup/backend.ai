@@ -33462,6 +33462,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DeploymentGroupScope", ec.unmarshalInputDeploymentGroupScope),
 			graphql.NewInputUnmarshaler("DeploymentGroupStateEnumFilter", ec.unmarshalInputDeploymentGroupStateEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentHealthCheckInput", ec.unmarshalInputDeploymentHealthCheckInput),
+			graphql.NewInputUnmarshaler("DeploymentIngressFrontendInput", ec.unmarshalInputDeploymentIngressFrontendInput),
 			graphql.NewInputUnmarshaler("DeploymentManagerEnumFilter", ec.unmarshalInputDeploymentManagerEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentMetricsEndpointInput", ec.unmarshalInputDeploymentMetricsEndpointInput),
 			graphql.NewInputUnmarshaler("DeploymentOrderBy", ec.unmarshalInputDeploymentOrderBy),
@@ -42791,7 +42792,33 @@ type ScopedDeploymentAggregate {
 }
 
 """
-Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, ` + "`" + `rolling` + "`" + `). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+Added in 27.01.0. An ingress frontend a create of a deployment asks for. The fields other than ` + "`" + `targetPort` + "`" + ` are those of ` + "`" + `CreateIngressFrontendInput` + "`" + `.
+"""
+input DeploymentIngressFrontendInput {
+  """
+  Port of the deployment that takes the requests, an HTTP or preopen port of the first revision.
+  """
+  targetPort: Int! @goTag(key: "validate", value: "required,min=1,max=65535")
+  """
+  UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
+"""
+Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, 10 revisions, ` + "`" + `rolling` + "`" + `). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
   """
@@ -42815,13 +42842,9 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
   """
-  openToPublic: Boolean = null
-  """
-  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
-  """
-  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  ingressFrontends: [DeploymentIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more.
   """
@@ -42999,7 +43022,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with ` + "`" + `recipe` + "`" + ` to read the recipe. It names no model: create a model deployment with ` + "`" + `createModelDeployment` + "`" + `.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder, and with ` + "`" + `recipe` + "`" + ` to read the recipe. It names no model: create a model deployment with ` + "`" + `createModelDeployment` + "`" + `. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; ` + "`" + `extensions.errors` + "`" + ` names the field of the item, and nothing is created.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -43720,7 +43743,7 @@ Added in 27.01.0. An ingress frontend a deployment created from the preset has. 
 """
 type PresetIngressFrontend {
   """
-  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the first port of each revision; no frontend is made when that port is not HTTP.
   """
   targetPort: Int
   """
@@ -43734,7 +43757,7 @@ Added in 27.01.0. An ingress frontend of the values of a deployment preset.
 """
 input PresetIngressFrontendInput {
   """
-  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision.
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the first port of each revision.
   """
   targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
@@ -43774,7 +43797,7 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `openToPublic` + "`" + ` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `ingressFrontends` + "`" + ` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
   ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
@@ -53482,13 +53505,9 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
   """
-  openToPublic: Boolean = null
-  """
-  The port the route opens, one of the ports of the model definition. ` + "`" + `null` + "`" + ` chooses none.
-  """
-  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  ingressFrontends: [DeploymentIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more.
   """
@@ -54037,7 +54056,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create deployments in the project, to read the image, each folder and each linked agent, and with ` + "`" + `recipe` + "`" + ` to read the recipe. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict, and a port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group and a group that is not allowed answer a bad request; ` + "`" + `extensions.errors` + "`" + ` names the field of the item, and nothing is created.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
@@ -57348,7 +57367,7 @@ input CreateRecipeInput {
   """
   scope: RecipeScopeInput!
   """
-  Settings every configuration starts from: fields of the create input of the kind (` + "`" + `CreateSessionInput` + "`" + `, ` + "`" + `CreateDeploymentInput` + "`" + ` or ` + "`" + `CreateModelDeploymentInput` + "`" + `). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (` + "`" + `cuda.device` + "`" + `). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as ` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `, one of them at most in a list of resources.
+  Settings every configuration starts from: fields of the create input of the kind (` + "`" + `CreateSessionInput` + "`" + `, ` + "`" + `CreateDeploymentInput` + "`" + ` or ` + "`" + `CreateModelDeploymentInput` + "`" + `). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes ` + "`" + `routePort` + "`" + `, the port the address in the default authenticated ingress gateway group is on. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (` + "`" + `cuda.device` + "`" + `). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as ` + "`" + `cuda.mem` + "`" + `, ` + "`" + `cuda.shares` + "`" + ` or ` + "`" + `cuda.device` + "`" + `, one of them at most in a list of resources.
   """
   commonSettings: JSON!
   """

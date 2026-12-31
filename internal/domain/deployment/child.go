@@ -238,11 +238,12 @@ type CreateInput struct {
 	Name            string
 	Tags            []string
 	OpenToPublic    *bool
-	// RoutePort is the port the route opens; nil chooses none.
+	// RoutePort is the port the route opens; nil chooses none. A request does not write it: it
+	// is that of a recipe.
 	RoutePort *int32
-	// Frontends are the ingress frontends asked for. Nil is one frontend in the default group
-	// of the public setting on the route port, and an empty list is none. With a list,
-	// OpenToPublic, that of the preset and RoutePort are not read.
+	// Frontends are the ingress frontends asked for. Nil is not specified: those of the preset,
+	// else one frontend in the default group of the public setting on the route port. An empty
+	// list is none. With a list, OpenToPublic, that of the preset and RoutePort are not read.
 	Frontends            []FrontendInput
 	ReplicaCount         *int32
 	Strategy             *string

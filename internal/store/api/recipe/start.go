@@ -48,7 +48,9 @@ func (s *Store) Start(ctx context.Context, in recipe.StartInput) (recipe.Started
 	}
 	in.DeviceModelID = device
 	read.recipe = v
-	read.overlay = recipe.MergeInput{Request: in.Written, Values: in.Values, RevisionOnly: in.DeploymentID != nil}
+	read.overlay = recipe.MergeInput{
+		Request: in.Written, Values: in.Values, RevisionOnly: in.DeploymentID != nil, ListsFrontends: in.ListsFrontends,
+	}
 	got, err := pipeline.Read(ctx, s.std.Pipeline, read)
 	if err != nil {
 		// A read records nothing, and the create a start stands for records its refusal.

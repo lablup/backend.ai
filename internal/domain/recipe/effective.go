@@ -39,7 +39,7 @@ func EffectiveSettings(in MergeInput) (Effective, error) {
 	}
 	common := in.Common
 	m := merger{in: in}
-	layers, err := m.layers(common, in.Configuration, in.Request)
+	layers, _, err := m.layers(common, in.Configuration, in.Request)
 	if err != nil {
 		return Effective{}, err
 	}

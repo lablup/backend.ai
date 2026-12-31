@@ -103,9 +103,11 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 		}
 		left(name, deployments, recipeOf(name, "deployment", map[string]any{"initialRevision": revision(extra)}, []any{}), fix)
 	}
+	var authenticated uuid.UUID
+	w.Scan(t, &authenticated, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`)
 	left("route", deployments, recipeOf("route", "deployment", map[string]any{
 		"routePort": 9000, "initialRevision": revision(map[string]any{"ports": []any{map[string]any{"port": 8000, "protocol": "HTTP"}}}),
-	}, []any{}), map[string]any{"route_port": 8000})
+	}, []any{}), map[string]any{"ingress_frontends": []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": authenticated}}})
 	canary := map[string]any{"step_weight": 10}
 	left("strategy", deployments, recipeOf("strategy", "deployment", map[string]any{
 		"strategySettings": canary, "initialRevision": revision(nil),

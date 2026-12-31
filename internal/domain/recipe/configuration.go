@@ -89,7 +89,7 @@ func RequiredSlotRefusal(required []string, common Settings, configurations []Co
 	}
 	m := merger{in: MergeInput{Common: common}}
 	for _, c := range configurations {
-		layers, err := m.layers(common, c.Settings)
+		layers, _, err := m.layers(common, c.Settings)
 		if err != nil {
 			return "", err
 		}

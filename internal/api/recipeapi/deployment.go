@@ -34,7 +34,7 @@ func (f deploymentsFromRecipes) Create(ctx context.Context, in deployment.Create
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
-	start.ProjectID = &in.ProjectID
+	start.ProjectID, start.ListsFrontends = &in.ProjectID, in.Frontends != nil
 	if in.ResourceGroupID != (entity.ResourceGroupID{}) {
 		start.ResourceGroupID = &in.ResourceGroupID
 	}

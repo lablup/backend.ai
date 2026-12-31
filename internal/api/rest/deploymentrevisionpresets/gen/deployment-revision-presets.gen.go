@@ -485,7 +485,7 @@ type PresetDeploymentDefaults struct {
 
 // PresetDeploymentDefaultsInput The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends *[]PresetIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// ReplicaCount Number of replicas, 0 or more. Default 1.
@@ -506,7 +506,7 @@ type PresetIngressFrontend struct {
 	// IngressGatewayGroupId UUID of the ingress gateway group.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
 
-	// TargetPort Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+	// TargetPort Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.
 	TargetPort *int `json:"target_port"`
 }
 
@@ -515,7 +515,7 @@ type PresetIngressFrontendInput struct {
 	// IngressGatewayGroupId UUID of the ingress gateway group.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
 
-	// TargetPort Port of the deployment. Left out is the `route_port` of the request, and with none the first port of each revision.
+	// TargetPort Port of the deployment. Left out is the first port of each revision.
 	TargetPort *int `json:"target_port,omitempty" validate:"omitnil,min=1,max=65535"`
 }
 

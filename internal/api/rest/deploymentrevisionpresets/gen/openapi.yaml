@@ -533,7 +533,7 @@ components:
       description: The values a deployment created from the preset starts with.
       properties:
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingress_frontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
           items:
             $ref: '#/components/schemas/PresetIngressFrontendInput'
           maxItems: 100
@@ -571,7 +571,7 @@ components:
           format: uuid
           type: string
         target_port:
-          description: Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+          description: Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.
           nullable: true
           type: integer
       required:
@@ -587,7 +587,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: required
         target_port:
-          description: Port of the deployment. Left out is the `route_port` of the request, and with none the first port of each revision.
+          description: Port of the deployment. Left out is the first port of each revision.
           maximum: 65535
           minimum: 1
           type: integer
