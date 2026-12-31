@@ -1,14 +1,9 @@
 package ingressgatewaygroupsrest
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"net/netip"
-	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/ingressgatewaygroupapi"
 	"github.com/lablup/backend.ai/internal/api/rest/ingressgatewaygroups/gen"
@@ -36,37 +31,10 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressgatewaygroupapi.Ops, v
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
-		Middlewares:      []gen.MiddlewareFunc{rejectPurpose},
-	})
-}
-
-// rejectPurpose answers 400 to an update body that names purpose. The decoder of the strict
-// server drops a field its input does not have, so the update would pass as if the purpose had
-// changed. GraphQL rejects it while the request is parsed, with the same code.
-func rejectPurpose(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPatch {
-			next.ServeHTTP(w, r)
-			return
-		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			problem.RequestError(w, r, err)
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		// The decoder reads the first value, as the strict server does, which reports a body
-		// that is not an object.
-		var fields map[string]json.RawMessage
-		if json.NewDecoder(bytes.NewReader(body)).Decode(&fields) == nil {
-			for name := range fields {
-				if strings.EqualFold(name, "purpose") {
-					problem.RequestError(w, r, errors.New("the purpose of an ingress gateway group does not change"))
-					return
-				}
-			}
-		}
-		next.ServeHTTP(w, r)
+		// The purpose does not change: GraphQL rejects it while the request is parsed.
+		Middlewares: []gen.MiddlewareFunc{problem.RejectFields(problem.Removed{
+			Method: http.MethodPatch, Message: "the purpose of an ingress gateway group does not change", Fields: []string{"purpose"},
+		})},
 	})
 }
 

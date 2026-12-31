@@ -277,7 +277,7 @@ type ListIngressFrontendsByIDRow struct {
 }
 
 // The gateway_ columns are the ingress gateway the frontend uses, chosen as the worker does
-// (AddressTarget of store/worker/deployment); gateway_kind is empty with none. The previous_
+// (AddressSource of store/common/ingressaddress); gateway_kind is empty with none. The previous_
 // columns are the previous address while it is open, that of a frontend with a url;
 // previous_group_name is empty with none.
 func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListIngressFrontendsByIDRow, error) {

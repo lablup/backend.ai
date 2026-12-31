@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -33,10 +34,9 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 // with it too.
 func CreateInput(b gen.CreateDeploymentInput) (deployment.CreateInput, error) {
 	in := deployment.CreateInput{
-		ProjectID:    entity.NewID[entity.ProjectKind](b.ProjectId),
-		Name:         b.Name,
-		OpenToPublic: b.OpenToPublic,
-		Strategy:     b.Strategy,
+		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId),
+		Name:      b.Name,
+		Strategy:  b.Strategy,
 	}
 	if b.Tags != nil {
 		in.Tags = *b.Tags
@@ -56,8 +56,8 @@ func CreateInput(b gen.CreateDeploymentInput) (deployment.CreateInput, error) {
 	case b.Recipe == nil:
 		return in, deploymentapi.InvalidInput(errcode.Create, "resource_group_id is needed without recipe")
 	}
-	if in.RoutePort, err = deploymentapi.Int32Ptr(errcode.Create, "route_port", b.RoutePort); err != nil {
-		return in, err
+	if b.IngressFrontends != nil {
+		in.Frontends = frontendInputs(*b.IngressFrontends)
 	}
 	if in.ReplicaCount, err = deploymentapi.Int32Ptr(errcode.Create, "replica_count", b.ReplicaCount); err != nil {
 		return in, err
@@ -98,6 +98,22 @@ func (h *Handler) ActivateDeploymentRevision(ctx context.Context, req gen.Activa
 		return nil, err
 	}
 	return gen.ActivateDeploymentRevision202JSONResponse(response(d)), nil
+}
+
+// frontendInputs converts the ingress frontends of a create. The list is not nil, apart from
+// one left out.
+func frontendInputs(in []gen.DeploymentIngressFrontendInput) []deployment.FrontendInput {
+	out := make([]deployment.FrontendInput, len(in))
+	for i, f := range in {
+		out[i] = deployment.FrontendInput{
+			GroupID:    entity.NewID[ingressgatewaygroupid.Kind](f.IngressGatewayGroupId),
+			TargetPort: f.TargetPort, Subdomain: f.Subdomain, Port: f.Port,
+		}
+		if f.PortEnforcement != nil {
+			out[i].Enforcement = deployment.PortEnforcement(*f.PortEnforcement)
+		}
+	}
+	return out
 }
 
 // rawJSON encodes a JSON value of a request.

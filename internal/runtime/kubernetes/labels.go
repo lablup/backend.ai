@@ -19,6 +19,7 @@ const (
 	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
 	// first also on the Service of its group. LabelReceiving is there only while the replica
 	// receives requests.
+	// The Service of the apps of a session has LabelSession and selects by LabelKernel.
 	LabelReplicaGroup = "backend.ai/replica-group-id"
 	LabelReceiving    = "backend.ai/receives-requests"
 	// LabelFrontend is the ingress frontend of an HTTPRoute.

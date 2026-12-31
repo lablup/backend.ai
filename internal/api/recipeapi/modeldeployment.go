@@ -85,7 +85,7 @@ func modelStart(op errcode.Operation, in deployment.CreateInput) (recipe.StartIn
 	if err != nil {
 		return out, err
 	}
-	out.ProjectID = &in.ProjectID
+	out.ProjectID, out.ListsFrontends = &in.ProjectID, in.Frontends != nil
 	if in.ResourceGroupID != (entity.ResourceGroupID{}) {
 		out.ResourceGroupID = &in.ResourceGroupID
 	}

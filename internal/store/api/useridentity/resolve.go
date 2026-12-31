@@ -72,11 +72,15 @@ func (w *resolveWrite) existing(ctx context.Context, tx pgx.Tx, m member, row uu
 	if err := s.touch(ctx, tx, row, m.id); err != nil {
 		return outcome{}, err
 	}
-	audits, err := s.sync(ctx, tx, m)
+	confirmed, err := s.confirmEmail(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
 	}
-	return outcome{result: useridentity.Result{Kind: useridentity.KindExisting, UserID: m.user}, audits: audits}, nil
+	synced, err := s.sync(ctx, tx, m)
+	if err != nil {
+		return outcome{}, err
+	}
+	return outcome{result: useridentity.Result{Kind: useridentity.KindExisting, UserID: m.user}, audits: append(confirmed, synced...)}, nil
 }
 
 // trustedEmail links the user that has the verified email of the identity.
@@ -113,11 +117,16 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if err != nil {
 		return outcome{}, err
 	}
+	confirmed, err := s.confirmEmail(ctx, tx, m)
+	if err != nil {
+		return outcome{}, err
+	}
 	synced, err := s.sync(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
 	}
-	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append([]pipeline.LoginAudit{linkAudit(m, row)}, synced...)}, nil
+	audits := append([]pipeline.LoginAudit{linkAudit(m, row)}, confirmed...)
+	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append(audits, synced...)}, nil
 }
 
 // create makes the user of a first login. A username or an email that belongs to a user is a
@@ -178,12 +187,13 @@ func refused(err error) error {
 // createInput is the input of the creation of a user with the values of the template.
 func createInput(p useridentity.Provider, nu useridentity.NewUser) user.CreateInput {
 	in := user.CreateInput{
-		DomainID:         *p.Template.DomainID,
-		Email:            nu.Email,
-		Username:         nu.Username,
-		IsActive:         &nu.Active,
-		EmailVerified:    &nu.EmailVerified,
-		ResourcePolicyID: p.Template.ResourcePolicyID,
+		DomainID:               *p.Template.DomainID,
+		Email:                  nu.Email,
+		Username:               nu.Username,
+		IsActive:               &nu.Active,
+		EmailVerified:          &nu.EmailVerified,
+		EmailOwnershipVerified: &nu.EmailOwnershipVerified,
+		ResourcePolicyID:       p.Template.ResourcePolicyID,
 	}
 	if nu.FullName != "" {
 		in.FullName = &nu.FullName
@@ -263,13 +273,18 @@ func (w *linkWrite) again(ctx context.Context, tx pgx.Tx, m member, linked sqlge
 	return w.done(ctx, tx, m, outcome{result: useridentity.Result{Kind: useridentity.KindExisting}})
 }
 
-// done syncs the memberships and completes o with the user and the entries of the sync.
+// done confirms the email, syncs the memberships and completes o with the user and the entries
+// of both.
 func (w *linkWrite) done(ctx context.Context, tx pgx.Tx, m member, o outcome) (outcome, error) {
+	confirmed, err := w.s.confirmEmail(ctx, tx, m)
+	if err != nil {
+		return outcome{}, err
+	}
 	synced, err := w.s.sync(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
 	}
 	o.result.UserID = m.user
-	o.audits = append(o.audits, synced...)
+	o.audits = append(append(o.audits, confirmed...), synced...)
 	return o, nil
 }

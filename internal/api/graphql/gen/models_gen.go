@@ -4337,7 +4337,7 @@ type CreateDeploymentIngressInput struct {
 	Frontends []*CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
 }
 
-// Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
+// Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
@@ -4349,10 +4349,8 @@ type CreateDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
-	OpenToPublic *bool `json:"openToPublic,omitempty"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
-	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	IngressFrontends []*DeploymentIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Deployment strategy, a name `deploymentStrategies` returns.
@@ -4673,10 +4671,8 @@ type CreateModelDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
-	OpenToPublic *bool `json:"openToPublic,omitempty"`
-	// The port the route opens, one of the ports of the model definition. `null` chooses none.
-	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	IngressFrontends []*DeploymentIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Deployment strategy, a name `deploymentStrategies` returns.
@@ -4791,7 +4787,7 @@ type CreateRecipeInput struct {
 	Kind RecipeKind `json:"kind"`
 	// Scope the recipe belongs to.
 	Scope *RecipeScopeInput `json:"scope"`
-	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.
+	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `routePort`, the port the address in the default authenticated ingress gateway group is on. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.
 	CommonSettings any `json:"commonSettings"`
 	// The values that differ from user to user, at most 100.
 	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
@@ -6075,6 +6071,20 @@ type DeploymentHealthCheckInput struct {
 	MaxWaitTime *float64 `json:"maxWaitTime,omitempty" validate:"omitnil,gt=0"`
 	// Status code of a healthy response, 101 to 599. Default 200.
 	ExpectedStatusCode *int `json:"expectedStatusCode,omitempty" validate:"omitnil,min=101,max=599"`
+}
+
+// Added in 27.01.0. An ingress frontend a create of a deployment asks for. The fields other than `targetPort` are those of `CreateIngressFrontendInput`.
+type DeploymentIngressFrontendInput struct {
+	// Port of the deployment that takes the requests, an HTTP or preopen port of the first revision.
+	TargetPort int `json:"targetPort" validate:"required,min=1,max=65535"`
+	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. Filter for `DeploymentManager`. The operators that are set apply together. A deployment nothing owns matches the not operators.
@@ -12260,7 +12270,7 @@ type PresetDeploymentDefaults struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
 	IngressFrontends []*PresetIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more. Default 1.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -12274,7 +12284,7 @@ type PresetDeploymentDefaultsInput struct {
 
 // Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
 type PresetIngressFrontend struct {
-	// Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+	// Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.
 	TargetPort *int `json:"targetPort,omitempty"`
 	// UUID of the ingress gateway group.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
@@ -12282,7 +12292,7 @@ type PresetIngressFrontend struct {
 
 // Added in 27.01.0. An ingress frontend of the values of a deployment preset.
 type PresetIngressFrontendInput struct {
-	// Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+	// Port of the deployment. `null` is the first port of each revision.
 	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// UUID of the ingress gateway group.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`

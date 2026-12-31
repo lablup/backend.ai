@@ -3,7 +3,6 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
-	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	ingressrules "github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -64,14 +64,10 @@ type addressRead struct {
 
 func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfrontend.FrontendID) (addressRead, error) {
 	var none addressRead
-	rows, err := s.q.AddressTarget(ctx, db, id)
-	if err != nil || len(rows) == 0 {
-		if err != nil {
-			err = fmt.Errorf("read the frontend: %w", err)
-		}
+	t, ok, err := s.addresses.AddressSource(ctx, db, id.UUID())
+	if err != nil || !ok {
 		return none, err
 	}
-	t := rows[0]
 	backends, err := s.q.AddressBackends(ctx, db, t.DeploymentID)
 	if err != nil {
 		return none, fmt.Errorf("read the backends: %w", err)
@@ -83,7 +79,8 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 	target := appaddress.Target{
 		Frontend: id, EnvironmentID: t.ExecutionEnvironmentID, Subdomain: t.Subdomain, Domain: t.Domain, Port: t.Port,
 		Authenticated: t.Authenticated, HasIngressGateway: t.HasIngressGateway, GatewayNamespace: t.GatewayNamespace,
-		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Backend: t.BackendID, Timeout: s.addressTimeout,
+		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Timeout: s.addressTimeout,
+		Backend: entity.NewFieldID[ingressfrontend.BackendKind](t.BackendID),
 	}
 	if t.PreviousSubdomain != "" {
 		target.Previous = &appaddress.PreviousTarget{
@@ -125,8 +122,8 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		for _, w := range writes {
 			frontends = append(frontends, w.Plan.Address.Frontend.UUID())
 		}
-		if err := s.q.LockAddressFrontends(ctx, tx, frontends); err != nil {
-			return fmt.Errorf("lock the frontends: %w", err)
+		if err := s.claim.LockFrontends(ctx, tx, frontends); err != nil {
+			return err
 		}
 		before, err := s.shownURL(ctx, tx, id)
 		if err != nil {
@@ -141,19 +138,11 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			if now.state == "" {
 				continue
 			}
-			set := sqlgen.SetFrontendAddressParams{ID: w.Plan.Address.Frontend, State: string(w.State), FailureReason: w.Reason}
-			if !reflect.DeepEqual(now.target.Plan(), w.Plan) {
-				set.State, set.FailureReason = frontendIsPending, ""
-			} else if w.State == appaddress.FrontendApplied {
-				set.Url = w.Plan.URL
-			}
-			if err := s.q.SetFrontendAddress(ctx, tx, set); err != nil {
-				return fmt.Errorf("record the address: %w", err)
-			}
-			if set.State == string(appaddress.FrontendApplied) {
-				if err := s.claim.ClosePrevious(ctx, tx, set.ID.UUID()); err != nil {
-					return err
-				}
+			record := w.Record(now.target.Plan())
+			err = s.claim.RecordAddress(ctx, tx, ingressclaim.AddressRecord{Frontend: w.Plan.Address.Frontend.UUID(),
+				State: string(record.State), Reason: record.Reason, URL: record.URL})
+			if err != nil {
+				return err
 			}
 			if w.Unreached {
 				unreached = w.Reason

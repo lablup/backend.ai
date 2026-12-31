@@ -54,3 +54,33 @@ func TestMergeNamesTheChangedFields(t *testing.T) {
 		})
 	}
 }
+
+// A request that lists ingress frontends leaves out the route port of the recipe and names it
+// changed.
+func TestMergeNamesTheRoutePortAListLeavesOut(t *testing.T) {
+	const kind = recipe.KindDeployment
+	for name, tc := range map[string]struct {
+		common, configuration string
+		changed               []string
+	}{
+		"of the common settings": {`{"routePort":9000,"replicaCount":1}`, `{}`, []string{"replicaCount", "routePort"}},
+		"of the configuration":   {`{"replicaCount":1}`, `{"routePort":9000}`, []string{"replicaCount", "routePort"}},
+		"with no route port":     {`{"replicaCount":1}`, `{}`, []string{"replicaCount"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := recipe.Merge(recipe.MergeInput{
+				Common: parse(t, kind, tc.common), Configuration: parse(t, kind, tc.configuration),
+				Request: request(t, kind, `{"replicaCount":2}`), ListsFrontends: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Changed, tc.changed) {
+				t.Errorf("changed = %v, want %v", got.Changed, tc.changed)
+			}
+			if port := got.Settings.(*recipe.DeploymentSettings).RoutePort; port != nil {
+				t.Errorf("route port = %d, want none", *port)
+			}
+		})
+	}
+}

@@ -108,7 +108,7 @@ func (r *mutationResolver) CreateModelDeployment(ctx context.Context, input gen.
 	}
 	m, err := r.Deployments.CreateModel(ctx, in)
 	if err != nil {
-		return nil, err
+		return nil, ingressFrontendInputError(err)
 	}
 	return modelDeploymentNode(m), nil
 }

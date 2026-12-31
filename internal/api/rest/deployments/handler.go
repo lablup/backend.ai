@@ -48,6 +48,11 @@ func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator)
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
+		Middlewares: []gen.MiddlewareFunc{problem.RejectFields(problem.Removed{
+			Method: http.MethodPost, Path: baseURL + "/v2/deployments",
+			Message: "open_to_public and route_port are not taken: list the addresses in ingress_frontends",
+			Fields:  []string{"open_to_public", "route_port"},
+		})},
 	})
 }
 

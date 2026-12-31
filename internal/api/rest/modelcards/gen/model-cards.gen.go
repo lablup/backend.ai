@@ -800,7 +800,7 @@ type PresetIngressFrontend struct {
 	// IngressGatewayGroupId UUID of the ingress gateway group.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
 
-	// TargetPort Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+	// TargetPort Port of the deployment. `null` is the first port of each revision; no frontend is made when that port is not HTTP.
 	TargetPort *int `json:"target_port"`
 }
 

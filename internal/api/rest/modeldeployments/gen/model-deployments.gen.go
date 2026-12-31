@@ -110,6 +110,24 @@ func (e DeploymentState) Valid() bool {
 	}
 }
 
+// Defines values for IngressPortEnforcement.
+const (
+	Preferred IngressPortEnforcement = "preferred"
+	Strict    IngressPortEnforcement = "strict"
+)
+
+// Valid indicates whether the value is a known member of the IngressPortEnforcement enum.
+func (e IngressPortEnforcement) Valid() bool {
+	switch e {
+	case Preferred:
+		return true
+	case Strict:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderDirection.
 const (
 	Asc  OrderDirection = "asc"
@@ -384,14 +402,14 @@ type CreateModelDeploymentInput struct {
 	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
 
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	IngressFrontends *[]DeploymentIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
+
 	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
 	InitialRevision *InitialModelRevisionInput `json:"initial_revision,omitempty" validate:"required_without=Recipe"`
 
 	// Name Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
-
-	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
-	OpenToPublic *bool `json:"open_to_public,omitempty"`
 
 	// ProjectId UUID of the project.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
@@ -407,9 +425,6 @@ type CreateModelDeploymentInput struct {
 
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
-
-	// RoutePort The port the route opens, one of the ports of the model definition. `null` chooses none.
-	RoutePort *int `json:"route_port,omitempty" validate:"omitnil,min=1,max=65535"`
 
 	// Strategy Deployment strategy, a name `deploymentStrategies` returns.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
@@ -464,6 +479,24 @@ type DeploymentDesiredStateEnumFilter struct {
 
 	// NotIn At least one value.
 	NotIn *[]DeploymentDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// DeploymentIngressFrontendInput An ingress frontend a create of a deployment asks for. The properties other than `target_port` are those of the input of an add of an ingress frontend.
+type DeploymentIngressFrontendInput struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
+
+	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
+
+	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
+
+	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
+
+	// TargetPort Port of the deployment that takes the requests, an HTTP or preopen port of the first revision.
+	TargetPort int `json:"target_port" validate:"required,min=1,max=65535"`
 }
 
 // DeploymentRevisionMount An extra folder a revision mounts.
@@ -549,6 +582,9 @@ type FieldError struct {
 	// Rule The rule the field broke, for example min, max, email.
 	Rule string `json:"rule"`
 }
+
+// IngressPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+type IngressPortEnforcement string
 
 // InitialModelRevisionInput The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.
 type InitialModelRevisionInput struct {

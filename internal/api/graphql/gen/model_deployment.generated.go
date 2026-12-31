@@ -2025,7 +2025,7 @@ func (ec *executionContext) unmarshalInputCreateModelDeploymentInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision", "recipe"}
+	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "name", "tags", "ingressFrontends", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision", "recipe"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2060,20 +2060,13 @@ func (ec *executionContext) unmarshalInputCreateModelDeploymentInput(ctx context
 				return it, err
 			}
 			it.Tags = data
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		case "ingressFrontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressFrontends"))
+			data, err := ec.unmarshalODeploymentIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentIngressFrontendInputᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.OpenToPublic = data
-		case "routePort":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("routePort"))
-			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RoutePort = data
+			it.IngressFrontends = data
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)

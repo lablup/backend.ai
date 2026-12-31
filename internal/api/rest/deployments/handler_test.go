@@ -316,10 +316,11 @@ func TestRoutePort(t *testing.T) {
 		t.Errorf("out of range = %d, want 400", status)
 	}
 	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments", map[string]any{
-		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web", "route_port": 8000,
-		"initial_revision": map[string]any{"image_id": uuid.Must(uuid.NewV7())},
+		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web",
+		"ingress_frontends": []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": uuid.Must(uuid.NewV7())}},
+		"initial_revision":  map[string]any{"image_id": uuid.Must(uuid.NewV7())},
 	})
-	if status != http.StatusCreated || ops.created[0].RoutePort == nil || *ops.created[0].RoutePort != 8000 {
+	if status != http.StatusCreated || len(ops.created[0].Frontends) != 1 || ops.created[0].Frontends[0].TargetPort != 8000 {
 		t.Fatalf("create = %d %v", status, got)
 	}
 }

@@ -337,7 +337,7 @@ components:
       - cooldown_seconds
       type: object
     CreateDeploymentInput:
-      description: 'Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.'
+      description: 'Input for creating a deployment. A value left out takes the system default (1 replica, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.'
       properties:
         agent_ids:
           description: UUIDs of the agents to link. They have to be in the resource group.
@@ -350,6 +350,14 @@ components:
         initial_revision:
           $ref: '#/components/schemas/InitialDeploymentRevisionInput'
           description: The first revision. Needed without `recipe`.
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.'
+          items:
+            $ref: '#/components/schemas/DeploymentIngressFrontendInput'
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100,dive
         name:
           description: Name. 1 to 256 characters, not only spaces.
           maxLength: 256
@@ -357,9 +365,6 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: min=1,max=256
-        open_to_public:
-          description: "Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group."
-          type: boolean
         project_id:
           description: UUID of the project.
           format: uuid
@@ -385,13 +390,6 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
-        route_port:
-          description: 'The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.'
-          maximum: 65535
-          minimum: 1
-          type: integer
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,max=65535
         strategy:
           description: 'Deployment strategy, a name `deploymentStrategies` returns.'
           maxLength: 64
@@ -2334,7 +2332,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: 'A field broke an input rule. A port that is not an HTTP port of the revision, a port outside the pool of an ingress gateway group, a group that is not allowed, and a body with `open_to_public` or `route_port` are a bad request too.'
         '403':
           content:
             'application/problem+json':
@@ -2352,7 +2350,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project is not ready, the resource group is not active or the recipe is deleted.
+          description: The project is not ready, the resource group is not active, the recipe is deleted, or a name or a port with `strict` of an ingress frontend is in use.
       summary: Create a deployment.
       description: 'It names no model: create a model deployment with createModelDeployment.'
       tags:

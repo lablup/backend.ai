@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 func TestTargetPlan(t *testing.T) {
@@ -99,5 +100,46 @@ func TestTargetPlanOfThePreviousAddress(t *testing.T) {
 				t.Fatalf("previous = %+v", got)
 			}
 		})
+	}
+}
+
+func TestAWriteOfAPlanThatChangedLeavesTheFrontendPending(t *testing.T) {
+	plan := appaddress.Plan{URL: "https://a.apps.example.com"}
+	changed := appaddress.Plan{URL: "https://b.apps.example.com"}
+	for name, c := range map[string]struct {
+		state appaddress.FrontendState
+		now   appaddress.Plan
+		want  appaddress.Record
+	}{
+		"applied": {state: appaddress.FrontendApplied, now: plan,
+			want: appaddress.Record{State: appaddress.FrontendApplied, URL: plan.URL}},
+		"failed": {state: appaddress.FrontendFailed, now: plan,
+			want: appaddress.Record{State: appaddress.FrontendFailed, Reason: "reason"}},
+		"changed": {state: appaddress.FrontendApplied, now: changed, want: appaddress.Record{State: appaddress.FrontendPending}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			write := appaddress.Write{Plan: plan, State: c.state}
+			if c.state == appaddress.FrontendFailed {
+				write.Reason = "reason"
+			}
+			if got := write.Record(c.now); got != c.want {
+				t.Fatalf("record = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestASessionIsSentToWithoutAReplicaGroup(t *testing.T) {
+	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	plan := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngressGateway: true,
+		Session: session, Previous: &appaddress.PreviousTarget{
+			Subdomain: "old", Domain: "apps.example.com", Port: 443, HasIngressGateway: true},
+	}.Plan()
+
+	if plan.State != "" || plan.Address.Session != session || len(plan.Address.Groups) != 0 {
+		t.Fatalf("plan = %+v, want the address of the session to be written", plan)
+	}
+	if plan.Previous == nil || plan.Previous.Session != session {
+		t.Fatalf("previous = %+v, want the previous address of the session", plan.Previous)
 	}
 }
