@@ -22,8 +22,8 @@
 <text class="s" x="610.0" y="193.5" text-anchor="middle">비트를 합침, 공유 이동</text>
 <path class="ln" d="M210 65 L270 65"/>
 <polygon class="al" points="264,61.4 264,68.6 270,65"/>
-<path class="ac" d="M520 65 L460 65"/>
-<polygon class="ah" points="466,61.4 466,68.6 460,65"/>
+<path class="ac" d="M460 65 L520 65"/>
+<polygon class="ah" points="514,61.4 514,68.6 520,65"/>
 <path class="ac" d="M365 150 L365 100"/>
 <polygon class="ah" points="361.4,106 368.6,106 365,100"/>
 <path class="ln" d="M460 180 L520 180"/>
