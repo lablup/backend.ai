@@ -17,6 +17,8 @@
 | `rules/rules_test.go` | `analysistest` cases of the analyzers |
 | `lint_test.go` | Runs the real command with `.golangci.yml` on a fixture module: the rules set in `.golangci.yml` |
 
+golangci-lint's cache does not see the code of `rules/`: after you change an analyzer, run `go tool lint cache clean`, or point `GOLANGCI_LINT_CACHE` at an empty directory. CI separates its cache by a file hash (`.github/AGENTS.md`).
+
 ## Add a code rule
 
 1. Express it as a setting of an existing linter in `.golangci.yml`: `forbidigo` for a function or a type, `depguard` for an import, `gochecknoinits` for `init`.

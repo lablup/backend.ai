@@ -74,6 +74,12 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - `test-db` runs the same command on a pull request and on a push to `v2`, so a pull request runs the packages its change affects and shows the others as `(cached)`.
   - A package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.
   - The script rules above hold for `tools/gocache`. It prunes the `GOCACHE` its own `go run` writes to; the entries of that run are newer than the marker and stay.
+  - golangci-lint result cache (`GOLANGCI_LINT_CACHE`): the `lint` job of `ci.yml` alone restores it, and saves it on a push to `v2`.
+    - Key: `golangci-lint-<os>-<hash>-<commit>`, restore key `golangci-lint-<os>-<hash>-`.
+    - The hash covers `.golangci.yml`, `tools/lint/**`, `tools/internal/codemap/**`, `docs/architecture/code/**`, `go.mod` and `go.sum`.
+    - golangci-lint's own key (v2.15.0) has its version with the hash of the code structure data, `linters.settings`, the build tags, `go.mod` and the files of the package and its imports. It does not see the code of the analyzers.
+    - A repository package that `tools/lint` newly imports goes in the hash.
+    - The entries the run did not use are deleted before the save (`age-go-cache.sh`, `tools/gocache`).
 - Read the Docs skips the docs build on `v2`: the root `.readthedocs.yaml` exits `183` in `build.commands`, which cancels the build (BAI-1162 restores it).
 - `nvd-cve-watch.yml` runs `go run ./tools/cvewatch find` and `notify`. The script rules above hold for that tool. Its run log is public: `notify` prints only the number of CVEs sent, and its errors do not carry the webhook URL.
 - The other workflows: `pr-prefix.yml`, `auto-author-assign.yml`, `cancel-superseded.yml` (cancels superseded `ci.yml` runs), `cleanup-pr-caches.yml`, `stale-pr.yml`, `devskim.yml`, `osv-scanner.yml`, `nvd-cve-watch.yml`.

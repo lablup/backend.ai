@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # Set the modification time of every file in a Go build cache two hours back.
+# golangci-lint's cache is a copy of the Go build cache code and takes the same command.
 #
 #   age-go-cache.sh <cache-dir> <marker-file> [--dry-run]
 #
