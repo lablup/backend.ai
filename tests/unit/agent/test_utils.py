@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+import asyncio
+import lzma
 import os
 import stat
 import tempfile
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from aiodocker.docker import Docker
+from aiodocker.exceptions import DockerError
 
 from ai.backend.agent import utils
+from ai.backend.agent.errors.agent import AgentInitializationError
 
 
 def test_read_sysfs() -> None:
@@ -279,3 +285,71 @@ class TestWriteFileBeneath:
     def test_refuses_root_as_target(self, work_dir: Path) -> None:
         with pytest.raises(IsADirectoryError):
             utils.write_file_beneath(work_dir, work_dir, b"data")
+
+
+class TestEnsureKrunnerExtractorImage:
+    BUNDLED_VERSION = 100  # made up, not the version of the real image
+    IMAGE_TAR = b"image archive"
+
+    @pytest.fixture
+    def docker_load(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """Bundle an image of BUNDLED_VERSION and stand in for the ``docker load`` process."""
+        (tmp_path / "krunner-extractor.version.txt").write_text(f"{self.BUNDLED_VERSION}\n")
+        archive = tmp_path / f"krunner-extractor.img.{utils.get_arch_name()}.tar.xz"
+        archive.write_bytes(lzma.compress(self.IMAGE_TAR))
+        monkeypatch.setattr(utils, "files", lambda _package: tmp_path)
+        proc = MagicMock(returncode=0, communicate=AsyncMock(return_value=(None, None)))
+        spawn = AsyncMock(return_value=proc)
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        return spawn
+
+    @staticmethod
+    def _docker(inspect: AsyncMock) -> Docker:
+        return cast(Docker, MagicMock(images=MagicMock(inspect=inspect)))
+
+    @pytest.mark.parametrize(
+        "labels",
+        [None, {}, {"ai.backend.version": "99"}],
+        ids=["null-labels", "no-version-label", "older-version"],
+    )
+    async def test_replaces_an_older_image(
+        self, docker_load: AsyncMock, labels: dict[str, str] | None
+    ) -> None:
+        inspect = AsyncMock(return_value={"Config": {"Labels": labels}})
+
+        await utils.ensure_krunner_extractor_image(self._docker(inspect))
+
+        assert docker_load.await_args is not None
+        assert docker_load.await_args.args == ("docker", "load")
+        docker_load.return_value.communicate.assert_awaited_once_with(input=self.IMAGE_TAR)
+
+    async def test_loads_a_missing_image(self, docker_load: AsyncMock) -> None:
+        inspect = AsyncMock(side_effect=DockerError(404, "No such image"))
+
+        await utils.ensure_krunner_extractor_image(self._docker(inspect))
+
+        docker_load.assert_awaited_once()
+
+    @pytest.mark.parametrize("version", ["100", "101"], ids=["same-version", "newer-version"])
+    async def test_keeps_a_current_image(self, docker_load: AsyncMock, version: str) -> None:
+        inspect = AsyncMock(return_value={"Config": {"Labels": {"ai.backend.version": version}}})
+
+        await utils.ensure_krunner_extractor_image(self._docker(inspect))
+
+        docker_load.assert_not_awaited()
+
+    async def test_reports_a_failed_load(self, docker_load: AsyncMock) -> None:
+        inspect = AsyncMock(side_effect=DockerError(404, "No such image"))
+        docker_load.return_value.returncode = 1
+        docker_load.return_value.communicate.return_value = (None, b"no space left on device")
+
+        with pytest.raises(AgentInitializationError, match=r"\(exit 1\): no space left on device"):
+            await utils.ensure_krunner_extractor_image(self._docker(inspect))
+
+    async def test_does_not_load_when_the_daemon_fails(self, docker_load: AsyncMock) -> None:
+        inspect = AsyncMock(side_effect=DockerError(500, "server error"))
+
+        with pytest.raises(DockerError):
+            await utils.ensure_krunner_extractor_image(self._docker(inspect))
+
+        docker_load.assert_not_awaited()
