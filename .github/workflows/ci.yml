@@ -28,6 +28,8 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      GOLANGCI_LINT_CACHE: /tmp/golangci-lint-cache
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
@@ -38,6 +40,17 @@ jobs:
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: lint
+      # golangci-lint's own key does not see the code of the analyzers, so a cache of other inputs
+      # is never restored: the restore key holds the hash too.
+      - name: Restore the golangci-lint result cache
+        id: lint-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
+        with:
+          path: ${{ env.GOLANGCI_LINT_CACHE }}
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
+      - name: Mark the restored lint cache entries as unused
+        run: .github/scripts/age-go-cache.sh "$GOLANGCI_LINT_CACHE" "$RUNNER_TEMP/golangci-lint-cache.marker"
       - name: Lint
         run: go tool lint run
       # `lint run` reports a format violation of the files the package loader reads. This step
@@ -46,6 +59,16 @@ jobs:
         run: go tool lint fmt
       - name: Check that formatting changed nothing
         run: git diff --exit-code
+      # golangci-lint keeps its cache in the format of the Go build cache, so `gocache` prunes it.
+      - name: Delete the unused lint cache entries
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+        run: go run ./tools/gocache prune "$GOLANGCI_LINT_CACHE" --marker "$RUNNER_TEMP/golangci-lint-cache.marker"
+      - name: Save the golangci-lint result cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
+        with:
+          path: ${{ env.GOLANGCI_LINT_CACHE }}
+          key: ${{ steps.lint-cache.outputs.cache-primary-key }}
       - name: Save the Go build cache
         if: github.event_name == 'push'
         uses: ./.github/actions/go-build-cache-save
