@@ -48,7 +48,7 @@ from ai.backend.storage.errors import (
     StorageNotFoundError,
     StorageStepRequiredStepNotProvided,
 )
-from ai.backend.storage.errors.object import ReservoirFilePathInvalidError
+from ai.backend.storage.errors.object import ArtifactImportError, ReservoirFilePathInvalidError
 from ai.backend.storage.services.artifacts.common import ModelArchiveStep, ModelVerifyStep
 from ai.backend.storage.services.artifacts.storage_transfer import StorageTransferManager
 from ai.backend.storage.services.artifacts.types import (
@@ -207,6 +207,10 @@ class ReservoirVFSFileDownloader:
                 except TimeoutError:
                     log.exception("Timeout after downloading {} bytes", self._bytes_downloaded)
                     raise
+            if self._bytes_downloaded != total_bytes:
+                raise ArtifactImportError(
+                    f"Received {self._bytes_downloaded} of {total_bytes} bytes: {remote_path}"
+                )
         except Exception as e:
             # Update Redis with error status for any unexpected errors
             try:

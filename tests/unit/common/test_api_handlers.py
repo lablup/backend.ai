@@ -6,7 +6,7 @@ from http import HTTPStatus
 from typing import Any, Self, override
 
 import pytest
-from aiohttp import web
+from aiohttp import ClientPayloadError, web
 from pydantic import AliasChoices, Field
 
 from ai.backend.common.api_handlers import (
@@ -644,30 +644,13 @@ async def test_stream_failing_before_first_chunk_returns_500(aiohttp_client: Any
     assert resp.status == HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-async def test_stream_failing_midway_is_not_seen_as_complete(
-    aiohttp_client: Any,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    force_close_calls: list[web.StreamResponse] = []
-    original_force_close = web.StreamResponse.force_close
-
-    def spy_force_close(self: web.StreamResponse) -> None:
-        force_close_calls.append(self)
-        original_force_close(self)
-
-    monkeypatch.setattr(web.StreamResponse, "force_close", spy_force_close)
-
+async def test_stream_failing_midway_is_not_seen_as_complete(aiohttp_client: Any) -> None:
     client = await _make_stream_client(
         aiohttp_client, _ChunkStreamReader([b"foo", b"bar"], raise_after=1)
     )
     resp = await client.get("/stream")
 
-    # Headers are already sent, so the status stays 200; the connection is force-closed
-    # without `write_eof()` so the client sees a truncated payload instead of a
-    # successfully completed body.
-    # Headers are already sent, so the status stays 200. Only the chunks written
-    # before the failure are delivered and the connection is force-closed instead
-    # of completing normally.
+    # Headers are already sent, so the status stays 200.
     assert resp.status == HTTPStatus.OK
-    assert await resp.read() == b"foo"
-    assert force_close_calls
+    with pytest.raises(ClientPayloadError):
+        await resp.read()
