@@ -106,6 +106,23 @@ func (e appSessions) addresslessIngress(session entity.SessionID, app string) {
 	e.ingressNode(backend)
 }
 
+// scopes lists the projects and the users whose scope the ingress is in, as type:id.
+func (e appSessions) scopes(id ingress.IngressID) []string {
+	rows, err := e.pool.Query(e.f.T.Context(), `SELECT h.entity_type || ':' || h.entity_id::text
+		FROM virtual_entities n
+		JOIN entity_memberships m ON m.member_entity_id = n.id
+		JOIN virtual_entities h ON h.id = m.virtual_entity_id
+		WHERE n.entity_type = 'ingress' AND n.entity_id = $1 AND h.entity_type IN ('project', 'user') ORDER BY 1`, id.UUID())
+	if err != nil {
+		e.f.T.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.f.T.Fatal(err)
+	}
+	return out
+}
+
 // The group of an ingress with no list is the saved one, or the default authenticated one; a
 // list is made as given. A session created with an empty list takes it too.
 func TestCreateSessionIngress(t *testing.T) {
@@ -115,12 +132,15 @@ func TestCreateSessionIngress(t *testing.T) {
 		name      string
 		saved     *ingressgatewaygroup.IngressGatewayGroupID
 		noOnStart bool
+		// otherUser makes the session one of a user other than the caller.
+		otherUser bool
 		frontends []ingressfrontend.CreateInput
 		want      []ingressgatewaygroup.IngressGatewayGroupID
 	}{
 		{name: "saved", saved: &e.public, want: []ingressgatewaygroup.IngressGatewayGroupID{e.public}},
 		{name: "default", want: []ingressgatewaygroup.IngressGatewayGroupID{e.private}},
 		{name: "empty list at the create of the session", noOnStart: true, want: []ingressgatewaygroup.IngressGatewayGroupID{e.private}},
+		{name: "session of another user", otherUser: true, want: []ingressgatewaygroup.IngressGatewayGroupID{e.private}},
 		{
 			name: "list", saved: &e.public,
 			frontends: []ingressfrontend.CreateInput{{GroupID: e.public, Subdomain: new("nb"), Port: new(8444)}, {GroupID: e.private}},
@@ -128,7 +148,11 @@ func TestCreateSessionIngress(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		session := e.session()
+		session, owner := e.session(), e.userID
+		if c.otherUser {
+			owner = e.f.User(e.f.Domain())
+			e.exec(`UPDATE sessions SET user_id = @user WHERE id = @id`, pgx.NamedArgs{"user": owner.UUID(), "id": session.UUID()})
+		}
 		if c.saved != nil {
 			e.save(session, *c.saved)
 		}
@@ -142,6 +166,10 @@ func TestCreateSessionIngress(t *testing.T) {
 		}
 		if got.Target != session.Runtime() || got.AppName == nil || *got.AppName != "jupyter" || got.TargetPort != nil || len(got.Frontends) != len(c.want) {
 			t.Fatalf("%s: CreateSessionIngress = %+v; want the ingress of the app with %d frontends", c.name, got, len(c.want))
+		}
+		scopes := []string{"project:" + e.project.UUID().String(), "user:" + owner.UUID().String()}
+		if in := e.scopes(got.ID); !slices.Equal(in, scopes) {
+			t.Errorf("%s: the ingress is in %v, want the project and the user of the session %v", c.name, in, scopes)
 		}
 		for _, f := range got.Frontends {
 			if !slices.Contains(c.want, f.Group.ID) || f.State != ingressfrontend.StatePending || f.URL != nil {
@@ -220,6 +248,8 @@ func TestCreateSessionIngressByTheStateOfTheSession(t *testing.T) {
 	}{
 		{name: "stop requested", state: "running", desired: "stopped"},
 		{name: "stopped", state: "stopped", desired: "stopped"},
+		// The sessions of the test have no kernel: the address waits for the main one.
+		{name: "no main kernel yet", state: "pending", desired: "running"},
 		{name: "termination requested", state: "running", desired: "terminated", want: errcode.Conflict},
 		{name: "terminating", state: "terminating", desired: "terminated", want: errcode.Conflict},
 		{name: "terminated", state: "terminated", desired: "terminated", want: errcode.Conflict},
@@ -230,10 +260,14 @@ func TestCreateSessionIngressByTheStateOfTheSession(t *testing.T) {
 		e.exec(`UPDATE sessions SET state = @state::varchar, desired_state = @desired,
 			terminated_at = CASE WHEN @state::varchar IN ('terminated', 'cancelled') THEN now() END WHERE id = @id`,
 			pgx.NamedArgs{"id": session.UUID(), "state": c.state, "desired": c.desired})
-		_, err := e.create(session, "jupyter")
+		got, err := e.create(session, "jupyter")
 		if c.want == nil {
-			if err != nil {
-				t.Errorf("%s: CreateSessionIngress = %v", c.name, err)
+			if err != nil || len(got.Frontends) != 1 || got.Frontends[0].State != ingressfrontend.StatePending {
+				t.Errorf("%s: CreateSessionIngress = %+v, %v; want a pending address", c.name, got, err)
+			}
+			var kernels int
+			if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM kernels WHERE session_id = $1`, session.UUID()).Scan(&kernels); err != nil || kernels != 0 {
+				t.Errorf("%s: the session has %d kernels, %v; want none", c.name, kernels, err)
 			}
 			continue
 		}
