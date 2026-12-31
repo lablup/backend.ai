@@ -588,7 +588,23 @@ func (r *sessionResolver) RecipeConfiguration(ctx context.Context, obj *gen.Sess
 	return r.recipeConfigurationOfWorkload(ctx, obj.RecipeSource)
 }
 
+// Ingress is the resolver for the ingress field.
+func (r *sessionAppRequestResolver) Ingress(ctx context.Context, obj *gen.SessionAppRequest) (*gen.Ingress, error) {
+	if obj.IngressOfApp == nil {
+		return nil, nil
+	}
+	return r.ingressOf(ctx, *obj.IngressOfApp)
+}
+
 // Session returns gen.SessionResolver implementation.
 func (r *Resolver) Session() gen.SessionResolver { return &sessionResolver{r} }
 
-type sessionResolver struct{ *Resolver }
+// SessionAppRequest returns gen.SessionAppRequestResolver implementation.
+func (r *Resolver) SessionAppRequest() gen.SessionAppRequestResolver {
+	return &sessionAppRequestResolver{r}
+}
+
+type (
+	sessionResolver           struct{ *Resolver }
+	sessionAppRequestResolver struct{ *Resolver }
+)

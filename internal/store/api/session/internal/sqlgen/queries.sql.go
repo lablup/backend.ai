@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
@@ -988,6 +989,26 @@ func (q *Queries) GetSessionAppRequest(ctx context.Context, db DBTX, id uuid.UUI
 	return i, err
 }
 
+const getSessionAppStart = `-- name: GetSessionAppStart :one
+SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start
+FROM sessions
+WHERE id = $1
+`
+
+type GetSessionAppStartRow struct {
+	ProjectID         entity.ProjectID
+	IsReplica         bool
+	IngressOnAppStart bool
+}
+
+// What a start of an app reads to decide whether it makes the ingress of the app.
+func (q *Queries) GetSessionAppStart(ctx context.Context, db DBTX, id entity.SessionID) (GetSessionAppStartRow, error) {
+	row := db.QueryRow(ctx, getSessionAppStart, id)
+	var i GetSessionAppStartRow
+	err := row.Scan(&i.ProjectID, &i.IsReplica, &i.IngressOnAppStart)
+	return i, err
+}
+
 const getSessionDomain = `-- name: GetSessionDomain :one
 SELECT p.domain_id
 FROM sessions s
@@ -1675,6 +1696,39 @@ func (q *Queries) ListSessionAgentRelations(ctx context.Context, db DBTX, sessio
 	for rows.Next() {
 		var i SessionAgentRelation
 		if err := rows.Scan(&i.SessionID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionAppIngresses = `-- name: ListSessionAppIngresses :many
+SELECT entity_id AS session_id, app_name::text AS app_name, ingress_id
+FROM ingress_backends
+WHERE entity_type = 'session' AND entity_id = ANY($1::uuid[]) AND port IS NULL AND app_name IS NOT NULL
+`
+
+type ListSessionAppIngressesRow struct {
+	SessionID uuid.UUID
+	AppName   string
+	IngressID ingress.IngressID
+}
+
+// The ingress of each app of the sessions that has one.
+func (q *Queries) ListSessionAppIngresses(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionAppIngressesRow, error) {
+	rows, err := db.Query(ctx, listSessionAppIngresses, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionAppIngressesRow{}
+	for rows.Next() {
+		var i ListSessionAppIngressesRow
+		if err := rows.Scan(&i.SessionID, &i.AppName, &i.IngressID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

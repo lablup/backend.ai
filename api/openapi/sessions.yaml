@@ -997,6 +997,10 @@ components:
           description: Time the status last changed.
           format: date-time
           type: string
+        ingress_id:
+          type: string
+          format: uuid
+          description: "UUID of the ingress of the app as the request is read, `GET /v2/ingresses/{ingress_id}`. Left out when the app has none or when the caller may not read it."
       required:
       - id
       - session_id
@@ -2003,7 +2007,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The session is not running, or is asked to stop or terminate.
-      summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.'
+      summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session. An HTTP app with no ingress also gets one in the same transaction, with an ingress frontend waiting to be applied in the ingress gateway group saved for the app, or in the default authenticated one when none is saved. That start also needs the create permission of an ingress in the project, and an ingress gateway group that is not allowed or a missing default one answers a bad request and records no request. No ingress is made for a TCP app, a name over 64 characters, a session that is a replica of a deployment or one created with an empty `ingress_frontends` list.'
       tags:
       - sessions
   /v2/sessions/{session_id}/apps/stop:

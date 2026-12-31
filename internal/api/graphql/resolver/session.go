@@ -149,7 +149,7 @@ func startAppInput(in gen.StartSessionAppInput) session.StartAppInput {
 // sessionAppRequestNode converts a request without the values of its arguments and environment
 // variables.
 func sessionAppRequestNode(v session.AppRequest) *gen.SessionAppRequest {
-	return &gen.SessionAppRequest{
+	out := &gen.SessionAppRequest{
 		FieldID:       v.ID.UUID(),
 		SessionID:     v.SessionID.UUID(),
 		KernelID:      v.KernelID.UUID(),
@@ -162,6 +162,10 @@ func sessionAppRequestNode(v session.AppRequest) *gen.SessionAppRequest {
 		CreatedAt:     v.CreatedAt,
 		UpdatedAt:     v.UpdatedAt,
 	}
+	if v.IngressID != nil {
+		out.IngressOfApp = new(v.IngressID.UUID())
+	}
+	return out
 }
 
 func sessionAppRequestSearchInput(ctx context.Context, filter *gen.SessionAppRequestFilter, orderBy []*gen.SessionAppRequestOrderBy, limit, offset *int) (session.AppRequestSearchInput, error) {

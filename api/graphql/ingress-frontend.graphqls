@@ -251,7 +251,7 @@ Added in 27.01.0. Input for creating an ingress of an app of a session.
 """
 input CreateSessionIngressInput {
   """
-  Name of an HTTP app of the session.
+  Name of an HTTP app of the session, 1 to 256 characters. An app with a name over 64 characters takes no ingress and answers a bad request.
   """
   appName: String! @goTag(key: "validate", value: "min=1,max=256")
   """
