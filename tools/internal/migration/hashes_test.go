@@ -1,0 +1,182 @@
+package migration
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"testing"
+	"testing/fstest"
+)
+
+// The tables of hashBase: child has no foreign key yet, peek reads other, and the default of
+// parent.stamp is the function stamp.
+const hashBase = `-- +goose Up
+CREATE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+CREATE TYPE public.color AS ENUM ('red');
+CREATE TABLE public.parent (id int PRIMARY KEY, stamp int DEFAULT public.stamp());
+CREATE TABLE public.child (id int PRIMARY KEY, parent_id int, color public.color);
+CREATE TABLE public.other (id int PRIMARY KEY, note text);
+CREATE INDEX ix_other_note ON public.other (note);
+CREATE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.other $$;
+`
+
+func parseHashes(t *testing.T, files ...string) *Hashes {
+	t.Helper()
+	fsys := fstest.MapFS{}
+	for i, src := range files {
+		fsys[fmt.Sprintf("%04d_m.sql", i)] = &fstest.MapFile{Data: []byte(src)}
+	}
+	h, err := ParseHashes(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// changed returns the tables of after whose value is not the one of before.
+func changed(before, after *Hashes) []string {
+	var out []string
+	for table, value := range after.Tables {
+		if before.Tables[table] != value {
+			out = append(out, table)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestParseHashesChangedTables(t *testing.T) {
+	const fk = `ALTER TABLE public.child ADD CONSTRAINT fk_parent FOREIGN KEY (parent_id) REFERENCES public.parent (id) ON DELETE RESTRICT;`
+	every := []string{"child", "other", "parent"}
+	tests := []struct {
+		name  string
+		setup string
+		next  string
+		want  []string
+	}{
+		{name: "check", next: `ALTER TABLE public.other ADD CONSTRAINT ck CHECK (id > 0);`, want: []string{"other"}},
+		{name: "index", next: `CREATE UNIQUE INDEX ux ON public.child (color);`, want: []string{"child"}},
+		{name: "default", next: `ALTER TABLE public.other ALTER COLUMN note SET DEFAULT 'x';`, want: []string{"other"}},
+		{name: "restrict foreign key", next: fk, want: []string{"child", "parent"}},
+		{name: "inline foreign key", next: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`, want: []string{"child", "parent"}},
+		{name: "drop foreign key", setup: fk, next: `ALTER TABLE public.child DROP CONSTRAINT fk_parent;`, want: []string{"child", "parent"}},
+		{name: "drop column of a foreign key", setup: fk, next: `ALTER TABLE public.child DROP COLUMN parent_id;`, want: []string{"child", "parent"}},
+		{name: "drop index", next: `DROP INDEX public.ix_other_note;`, want: []string{"other"}},
+		{name: "drop renamed index", setup: `ALTER INDEX public.ix_other_note RENAME TO ix_note;`, next: `DROP INDEX public.ix_note;`, want: []string{"other"}},
+		{name: "function read", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT 2 FROM public.other $$;`, want: []string{"other"}},
+		{name: "function used by a default", next: `CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: []string{"parent"}},
+		{name: "function of a trigger", setup: `CREATE TRIGGER t BEFORE INSERT ON public.child FOR EACH ROW EXECUTE FUNCTION public.stamp();`,
+			next: `CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: []string{"child", "parent"}},
+		{name: "enum value", next: `ALTER TYPE public.color ADD VALUE 'blue';`, want: []string{"child"}},
+		{name: "view", next: `CREATE VIEW public.v AS SELECT id FROM public.other;`, want: []string{"other"}},
+		{name: "sequence", setup: `CREATE SEQUENCE public.s; ALTER TABLE public.other ALTER COLUMN id SET DEFAULT nextval('public.s');`,
+			next: `ALTER SEQUENCE public.s INCREMENT BY 2;`, want: []string{"other"}},
+		{name: "rename column", next: `ALTER TABLE public.other RENAME COLUMN note TO memo;`, want: []string{"other"}},
+		{name: "DML", next: `INSERT INTO public.other VALUES (1); UPDATE public.other SET note = 'a'; DELETE FROM public.child;`},
+		{name: "DO without DDL", next: `DO $$ BEGIN CREATE TEMPORARY TABLE moves ON COMMIT DROP AS SELECT 1; UPDATE public.other SET note = 'drop table'; EXECUTE pg_catalog.format($f$ SELECT 1 FROM %I $f$, 'other'); END $$;`},
+		{name: "temporary objects", next: `CREATE TEMP TABLE pg_temp.t (id int); CREATE INDEX ON pg_temp.t (id); DROP TABLE pg_temp.t;
+CREATE OR REPLACE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$; DROP FUNCTION pg_temp.f();`},
+		{name: "DDL in DO", next: `DO $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, want: every},
+		{name: "dynamic DDL in DO", next: `DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD COLUMN x int', 'other'); END $$;`, want: every},
+		{name: "EXECUTE of a variable", next: `DO $$ DECLARE q text; BEGIN EXECUTE q; END $$;`, want: every},
+		{name: "DDL in a temporary function", next: `CREATE FUNCTION pg_temp.f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DROP INDEX public.ix_other_note; END $$;`, want: every},
+		{name: "unknown index", next: `DROP INDEX IF EXISTS public.ix_missing;`, want: every},
+		{name: "unknown DDL", next: `CREATE SCHEMA extra;`, want: every},
+		{name: "function with dynamic SQL", next: `CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;`, want: every},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setup := "-- +goose Up\n" + test.setup
+			before := parseHashes(t, hashBase, setup)
+			after := parseHashes(t, hashBase, setup, "-- +goose Up\n"+test.next)
+			if got := changed(before, after); !slices.Equal(got, test.want) {
+				t.Errorf("changed tables = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestParseHashesIgnoresCommentsSpaceAndDown(t *testing.T) {
+	rewritten := `-- +goose Up
+-- a comment
+CREATE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$
+    -- in the body
+    SELECT   1 $$;
+CREATE TYPE public.color AS ENUM ('red' /* c */);
+CREATE TABLE public.parent (
+    id int PRIMARY KEY, -- key
+    stamp int DEFAULT public.stamp());
+CREATE TABLE public.child (id int PRIMARY KEY, parent_id int, color public.color);
+CREATE TABLE public.other (id int PRIMARY KEY, note text);
+CREATE INDEX ix_other_note ON public.other (note);
+CREATE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.other $$;
+-- +goose Down
+DROP TABLE public.other;
+`
+	a, b := parseHashes(t, hashBase), parseHashes(t, rewritten)
+	if a.Schema != b.Schema || !maps.Equal(a.Tables, b.Tables) {
+		t.Errorf("hashes differ: %v", changed(a, b))
+	}
+}
+
+func TestParseHashesFollowsTheOrder(t *testing.T) {
+	const a, b = "ALTER TABLE public.other ADD COLUMN a int;", "ALTER TABLE public.other ADD COLUMN b int;"
+	first := parseHashes(t, hashBase, "-- +goose Up\n"+a+b)
+	second := parseHashes(t, hashBase, "-- +goose Up\n"+b+a)
+	if got := changed(first, second); !slices.Equal(got, []string{"other"}) || first.Schema == second.Schema {
+		t.Errorf("changed tables = %v", got)
+	}
+}
+
+func TestParseHashesFollowsTables(t *testing.T) {
+	base := parseHashes(t, hashBase)
+	renamed := parseHashes(t, hashBase, `-- +goose Up
+ALTER TABLE public.other RENAME TO moved;
+CREATE INDEX ON public.moved (id);`)
+	if _, ok := renamed.Tables["other"]; ok || renamed.Tables["moved"] == "" || renamed.Tables["parent"] != base.Tables["parent"] {
+		t.Errorf("renamed tables = %v", slices.Sorted(maps.Keys(renamed.Tables)))
+	}
+	if got := renamed.Functions["peek"]; !slices.Equal(got.Tables, []string{"moved"}) {
+		t.Errorf("peek reads %v", got)
+	}
+	dropped := parseHashes(t, hashBase, "-- +goose Up\nDROP TABLE public.other;")
+	if _, ok := dropped.Tables["other"]; ok || len(changed(base, dropped)) != 0 {
+		t.Errorf("dropped tables = %v", slices.Sorted(maps.Keys(dropped.Tables)))
+	}
+	again := parseHashes(t, hashBase, "-- +goose Up\nDROP TABLE public.other;\nCREATE TABLE public.other (id int PRIMARY KEY, note text);")
+	if got := changed(base, again); !slices.Equal(got, []string{"other"}) {
+		t.Errorf("changed tables of a table made again = %v", got)
+	}
+}
+
+func TestParseHashesFunctions(t *testing.T) {
+	h := parseHashes(t, hashBase, `-- +goose Up
+CREATE FUNCTION public.outer_peek() RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RETURN public.peek(); END $$;
+CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;`)
+	if got := h.Functions["outer_peek"]; got.All || !slices.Equal(got.Tables, []string{"other"}) {
+		t.Errorf("outer_peek = %+v", got)
+	}
+	if !h.Functions["run"].All || len(h.AllTables) != 1 {
+		t.Errorf("run = %+v, all tables = %v", h.Functions["run"], h.AllTables)
+	}
+}
+
+// The files of this repository give a value to the tables the schema package has.
+func TestParseHashesOfTheMigrations(t *testing.T) {
+	fsys := os.DirFS("../../../migrations")
+	h, err := ParseHashes(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := ParseTables(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(maps.Keys(h.Tables)), slices.Sorted(maps.Keys(tables)); !slices.Equal(got, want) {
+		t.Errorf("tables = %v, want %v", got, want)
+	}
+	for _, s := range h.AllTables {
+		t.Log(s.File, s.SQL)
+	}
+}
