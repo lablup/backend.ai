@@ -23,8 +23,8 @@ import (
 // apiPrefix is the path the API of manager/app lives under.
 const apiPrefix = "/api"
 
-// unreachableURL is a database that no server answers.
-const unreachableURL = "UNREACH"
+// unreachableURL is a valid URL no server answers: the pool opens lazily, so it needs no database.
+const unreachableURL = "postgres://u:p@127.0.0.1:1/db"
 
 // bearerAuth authenticates a request that carries a bearer token: "admin" is a superadmin,
 // "user" a user with no permission, anything else is refused.
