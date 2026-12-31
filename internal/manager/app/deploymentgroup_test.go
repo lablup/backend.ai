@@ -34,6 +34,7 @@ type deploymentGroupFixture struct {
 	base    string
 	project entity.ProjectID
 	users   map[string]entity.UserID
+	world   *deploymentstoretest.World
 	svc     string
 	alpha   string
 	web     string
@@ -56,7 +57,7 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 	f := &deploymentGroupFixture{t: t, rows: rows, project: project, users: map[string]entity.UserID{}, logs: logs}
 	auth := namedAuth{}
 	for name, role := range map[string]rbac.SystemRole{
-		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "reader": rbac.User, "grouponly": rbac.User, "owner": rbac.User,
+		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "reader": rbac.User, "grouponly": rbac.User, "owner": rbac.User, "writer": rbac.User,
 	} {
 		f.users[name] = seed.NewUser(t, pool, seed.User{Domain: domain})
 		auth[name] = requestctx.ActorUser{ID: f.users[name], Role: role}
@@ -78,6 +79,7 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 		Group:   rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile),
 		Variant: rows.scan(`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv', '{}') RETURNING id`),
 	}
+	f.world = world
 	request := requestctx.WithClientIP(requestctx.WithRequestID(t.Context(), "request-1"), netip.MustParseAddr("192.0.2.1"))
 	admin := requestctx.ActorUser{ID: f.users["admin"], Role: rbac.Superadmin}
 	ctx := requestctx.WithActor(request, requestctx.UserActor(admin, admin))

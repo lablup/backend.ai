@@ -102,7 +102,8 @@ func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 	if err := s.checkDependencyPorts(ctx, tx, dependencyCheck{group: id, targets: targets}); err != nil {
 		return none, err
 	}
-	settled, err := s.settleComponent(ctx, tx, componentRequest{in: in, user: w.user, images: w.images, file: w.file})
+	settled, err := s.settleComponent(ctx, tx, componentRequest{
+		in: in, user: w.user, images: w.images, file: w.file, path: deployment.AddedComponentPath})
 	if err != nil {
 		return none, err
 	}

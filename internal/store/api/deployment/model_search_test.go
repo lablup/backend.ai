@@ -301,6 +301,12 @@ func TestModelSearchOrdersHaveAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
+func TestDeploymentGroupSearchOrdersHaveAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := deploymentstore.DeploymentGroupSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
 // statements counts the queries of a pool, without the savepoint a bulk read opens and releases
 // for each item.
 type statements struct{ n atomic.Int32 }
