@@ -42,7 +42,7 @@ func (recorder) Record(context.Context, pgx.Tx, audit.Entry) error { return nil 
 
 // statements counts the statements that read a recipe table.
 type statements struct {
-	n     int
+	n     atomic.Int64
 	total atomic.Int64
 	// deadlocks counts the statements a deadlock ended, which a write runs again.
 	deadlocks atomic.Int32
@@ -51,7 +51,7 @@ type statements struct {
 func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
 	s.total.Add(1)
 	if strings.Contains(d.SQL, "FROM recipe") {
-		s.n++
+		s.n.Add(1)
 	}
 	return ctx
 }
@@ -362,12 +362,12 @@ func TestBulkGetReadsWithAFixedNumberOfStatements(t *testing.T) {
 		require.NoError(t, err)
 		ids = append(ids, made.ID)
 	}
-	count := func(ids []recipeentity.RecipeID) int {
-		e.statements.n = 0
+	count := func(ids []recipeentity.RecipeID) int64 {
+		e.statements.n.Store(0)
 		res, err := e.store.BulkGet(e.member, ids)
 		require.NoError(t, err)
 		require.Len(t, res.Successes, len(ids))
-		return e.statements.n
+		return e.statements.n.Load()
 	}
 	one := count(ids[:1])
 	require.Positive(t, one)

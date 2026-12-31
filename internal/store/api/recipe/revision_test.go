@@ -352,11 +352,11 @@ func TestSearchRevisionsReadsAPageWithAFixedNumberOfStatements(t *testing.T) {
 		_, err := e.store.AddRevision(e.member, made.ID, revision(t, e.input(t, "vllm")))
 		require.NoError(t, err)
 	}
-	search := func(in recipe.RevisionSearchInput) (query.Result[recipe.SavedRevision], int) {
-		e.statements.n = 0
+	search := func(in recipe.RevisionSearchInput) (query.Result[recipe.SavedRevision], int64) {
+		e.statements.n.Store(0)
 		res, err := e.store.SearchRevisions(e.member, made.ID, in)
 		require.NoError(t, err)
-		return res, e.statements.n
+		return res, e.statements.n.Load()
 	}
 	numbers := func(res query.Result[recipe.SavedRevision]) []int32 {
 		var out []int32
