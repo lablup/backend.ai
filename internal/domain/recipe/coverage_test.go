@@ -84,11 +84,6 @@ func (c coverage) check(input string, typ reflect.Type) {
 		c.check(child, goType)
 	}
 	for name := range taken {
-		// A recipe keeps the port of the route until it takes the list of ingress frontends
-		// (BAI-3426); no create input has it.
-		if name == "routePort" && def.Name != "CreateSessionInput" {
-			continue
-		}
 		c.t.Errorf("%s.%s is no field of the schema", input, name)
 	}
 }

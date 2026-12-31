@@ -267,6 +267,7 @@ overrides:
       - {column: recipe_device_supports.verified_by, go_type: *user_id_ptr}
       - {column: recipe_references.configuration_id, go_type: *recipe_configuration_id_ptr}
       - {column: recipe_references.image_id, go_type: *image_id_ptr}
+      - {column: recipe_references.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID, pointer: true}}
       - {column: recipe_references.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
       - {column: recipe_references.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}
       - {column: recipe_references.revision_id, go_type: *recipe_revision_id}

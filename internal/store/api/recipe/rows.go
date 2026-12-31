@@ -230,6 +230,8 @@ func target(r sqlgen.ListReferencesRow) uuid.UUID {
 		return r.RuntimeVariantPresetID.UUID()
 	case r.VfolderID != nil:
 		return r.VfolderID.UUID()
+	case r.IngressGatewayGroupID != nil:
+		return r.IngressGatewayGroupID.UUID()
 	}
 	return uuid.Nil
 }

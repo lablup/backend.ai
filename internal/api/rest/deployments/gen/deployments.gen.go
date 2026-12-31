@@ -673,7 +673,7 @@ type CreateDeploymentInput struct {
 	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
 
-	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
 	IngressFrontends *[]DeploymentIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// InitialRevision The first revision of a deployment, made with it. It is always activated.

@@ -123,11 +123,11 @@ func TestTheCreateRefusesTheModelDefinitionsASuggestionLeavesOut(t *testing.T) {
 }
 
 // A runtime variant that reads the model folder is not judged, as the file may give what is
-// missing, and an added revision takes no route port.
+// missing, and an added revision takes no ingress frontends.
 func TestSuggestKeepsWhatItDoesNotJudgeOfAModelDefinition(t *testing.T) {
 	e := newModelEnv(t)
 	files := e.variant(t, noPort, true)
-	made := e.recipeOf(t, modelRecipe{variant: files, top: `"routePort":9000,`})
+	made := e.recipeOf(t, modelRecipe{variant: files})
 	require.NotEmpty(t, e.suggest(t, made).Suggested)
 
 	_, id := e.deployed(t, e.group, recipe.KindModelDeployment)
@@ -136,7 +136,10 @@ func TestSuggestKeepsWhatItDoesNotJudgeOfAModelDefinition(t *testing.T) {
 		require.NoError(t, err)
 		return got
 	}
-	require.NotEmpty(t, added(modelRecipe{variant: e.variant(t, served, false), top: `"routePort":9000,`}).Suggested)
+	// The list of the recipe is of the deployment, which an added revision does not take.
+	unused := `"ingressFrontends":[{"targetPort":9000,"ingressGatewayGroupId":"` +
+		e.scan(t, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`).String() + `"}],`
+	require.NotEmpty(t, added(modelRecipe{variant: e.variant(t, served, false), top: unused}).Suggested)
 	require.Empty(t, added(modelRecipe{variant: e.variant(t, noPort, false)}).Suggestions, "the definition is judged")
 }
 

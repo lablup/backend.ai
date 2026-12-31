@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -191,6 +192,10 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 	}
 	withPort, withoutPort, command, noCommand := e.variant(t, storeServed), e.variant(t, storeNoPort),
 		e.variant(t, storeServed), e.variant(t, storePortOnly)
+	group := e.scan(t, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`)
+	frontend := func(port int) string {
+		return fmt.Sprintf(`"ingressFrontends":[{"targetPort":%d,"ingressGatewayGroupId":"%s"}],`, port, group)
+	}
 	args, argsOfCommand := e.preset(t, noCommand, "args", "str"), e.preset(t, command, "args", "str")
 	env, flag := e.preset(t, noCommand, "env", "str"), e.preset(t, noCommand, "args", "flag")
 	badName := e.preset(t, noCommand, "env", "str")
@@ -201,9 +206,9 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 		refused string
 		values  []deployment.PresetValueInput
 	}{
-		"a route port of the definition": {recipe: storeModelRecipe{variant: withPort, top: `"routePort":8000,`}},
-		"a route port the definition lacks": {
-			recipe: storeModelRecipe{variant: withPort, top: `"routePort":9000,`}, refused: "routePort 9000",
+		"a frontend port of the definition": {recipe: storeModelRecipe{variant: withPort, top: frontend(8000)}},
+		"a frontend port the definition lacks": {
+			recipe: storeModelRecipe{variant: withPort, top: frontend(9000)}, refused: "targetPort 9000",
 		},
 		"no port": {recipe: storeModelRecipe{variant: withoutPort}, refused: "service.port is needed"},
 		"a port of the definition of the recipe": {

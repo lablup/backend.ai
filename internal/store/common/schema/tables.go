@@ -1329,6 +1329,7 @@ const (
 	RecipeReferencesConfigurationID                                    Col[recipe.ConfigurationID]                    = "recipe_references.configuration_id"
 	RecipeReferencesID                                                 Col[uuid.UUID]                                 = "recipe_references.id"
 	RecipeReferencesImageID                                            Col[entity.ImageID]                            = "recipe_references.image_id"
+	RecipeReferencesIngressGatewayGroupID                              Col[ingressgatewaygroup.IngressGatewayGroupID] = "recipe_references.ingress_gateway_group_id"
 	RecipeReferencesKind                                               Col[string]                                    = "recipe_references.kind"
 	RecipeReferencesLocation                                           Col[string]                                    = "recipe_references.location"
 	RecipeReferencesRevisionID                                         Col[recipe.RevisionID]                         = "recipe_references.revision_id"

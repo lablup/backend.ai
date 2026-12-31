@@ -12,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -244,7 +245,10 @@ func revisionRecipeCases() []recipeCase {
 		create(`{"initialRevision":`+raw+`}`, deployment.CreateInput{Revision: r})
 	}
 	for _, n := range []int32{-1, 0, 1, 65535, 65536} {
-		create(fmt.Sprintf(`{"routePort":%d}`, n), deployment.CreateInput{RoutePort: &n})
+		create(fmt.Sprintf(`{"ingressFrontends":[{"targetPort":%d,"ingressGatewayGroupId":"0192a1b2-0000-7000-8000-000000000001"}]}`, n),
+			deployment.CreateInput{Frontends: []deployment.FrontendInput{{
+				GroupID: entity.NewID[ingressgatewaygroupentity.Kind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000001")), TargetPort: int(n),
+			}}})
 		create(fmt.Sprintf(`{"replicaCount":%d}`, n), deployment.CreateInput{ReplicaCount: &n})
 		create(fmt.Sprintf(`{"revisionHistoryLimit":%d}`, n), deployment.CreateInput{RevisionHistoryLimit: &n})
 		revision(fmt.Sprintf(`{"clusterSize":%d}`, n), deployment.RevisionInput{ClusterSize: &n})

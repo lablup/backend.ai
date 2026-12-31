@@ -1,6 +1,7 @@
 package recipestore
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 )
@@ -61,11 +63,35 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	if err := deployment.CheckStrategy(errcode.Create, strategy, values.StrategySettings); err != nil {
 		return errcode.Reason(err)
 	}
-	if served {
-		route := deployment.RouteSettings{Port: values.RoutePort}
-		if err := deployment.CheckRouteRequest(errcode.Create, route, []deployment.RevisionPorts{{Ports: ports}}); err != nil {
-			return errcode.Reason(err)
+	return f.frontendRefusal(values.Frontends(), ports, served)
+}
+
+// frontendRefusal is why the create refuses the list of the recipe, judged as the create does
+// (deployment.ListedFrontends). The ports of a deployment whose ports are not known are not
+// judged.
+func (f suggestFacts) frontendRefusal(listed []recipe.Frontend, ports []deployment.Port, served bool) string {
+	allowed := func(group ingressgatewaygroupentity.IngressGatewayGroupID) error {
+		if !f.allowedGroups[group] {
+			return errcode.NewEntity(deployment.Type(), errcode.Create, errcode.InvalidInput).
+				WithMsg("the domain and the project of the target do not both allow the ingress gateway group")
 		}
+		return nil
+	}
+	items := make([]deployment.ComponentFrontend, len(listed))
+	for i, item := range listed {
+		items[i] = deployment.ComponentFrontend(item)
+	}
+	var err error
+	if served {
+		judged := deployment.ListedFrontends{Items: items, Serving: []deployment.RevisionPorts{{Ports: ports}}, Allowed: allowed}
+		_, err = judged.Settle()
+	} else {
+		for _, item := range items {
+			err = cmp.Or(err, allowed(item.GroupID))
+		}
+	}
+	if err != nil {
+		return errcode.Reason(err)
 	}
 	return ""
 }

@@ -1,6 +1,11 @@
 package recipe
 
-import "encoding/json/jsontext"
+import (
+	"encoding/json/jsontext"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+)
 
 // Kind is the kind of a recipe.
 type Kind string
@@ -102,12 +107,45 @@ type SessionSettings struct {
 
 // DeploymentValues is what both deployment creates take beside the first revision.
 type DeploymentValues struct {
-	Tags                 []string       `json:"tags,omitzero"`
-	RoutePort            *int32         `json:"routePort,omitzero"`
-	ReplicaCount         *int32         `json:"replicaCount,omitzero"`
-	Strategy             *string        `json:"strategy,omitzero"`
-	StrategySettings     jsontext.Value `json:"strategySettings,omitzero"`
-	RevisionHistoryLimit *int32         `json:"revisionHistoryLimit,omitzero"`
+	Tags []string `json:"tags,omitzero"`
+	// IngressFrontends is nil when not written and empty for no address.
+	IngressFrontends     []IngressFrontend `json:"ingressFrontends,omitzero"`
+	ReplicaCount         *int32            `json:"replicaCount,omitzero"`
+	Strategy             *string           `json:"strategy,omitzero"`
+	StrategySettings     jsontext.Value    `json:"strategySettings,omitzero"`
+	RevisionHistoryLimit *int32            `json:"revisionHistoryLimit,omitzero"`
+}
+
+// IngressFrontend is a part of DeploymentIngressFrontendInput: a recipe is used many times, so it
+// takes no name and no port of the address.
+type IngressFrontend struct {
+	// TargetPort is the port of the deployment; nil is the first port of each revision.
+	TargetPort            *int32     `json:"targetPort,omitzero"`
+	IngressGatewayGroupID *Reference `json:"ingressGatewayGroupId,omitzero"`
+}
+
+// Frontend is an item of the list whose group is there.
+type Frontend struct {
+	TargetPort *int32
+	GroupID    ingressgatewaygroupentity.IngressGatewayGroupID
+}
+
+// Frontends is the list as a deployment takes it, nil when not written. An item whose group was
+// deleted is left out: its deleted reference excludes the settings.
+func (v DeploymentValues) Frontends() []Frontend {
+	if v.IngressFrontends == nil {
+		return nil
+	}
+	out := []Frontend{}
+	for _, f := range v.IngressFrontends {
+		if f.IngressGatewayGroupID == nil {
+			continue
+		}
+		if id, ok := f.IngressGatewayGroupID.ID(); ok {
+			out = append(out, Frontend{TargetPort: f.TargetPort, GroupID: entity.NewID[ingressgatewaygroupentity.Kind](id)})
+		}
+	}
+	return out
 }
 
 // RevisionValues is what both first revisions take.

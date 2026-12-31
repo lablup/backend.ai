@@ -217,8 +217,13 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 		return none, err
 	}
 	open := c.openToPublic()
+	// The list of the request, then that of the recipe, then that of the preset.
 	var listed []deployment.ComponentFrontend
-	if in.Frontends == nil && in.OpenToPublic == nil {
+	switch {
+	case in.Frontends != nil:
+	case in.RecipeFrontends != nil:
+		listed = in.RecipeFrontends
+	case in.OpenToPublic == nil:
 		listed = rv.defaults.frontends
 	}
 	// The frontends of a list are checked where they are made.
@@ -353,10 +358,14 @@ func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, d deployment.
 	return c.s.createFrontend(ctx, tx, routeOf{dep: d.ID, open: d.OpenToPublic, port: d.RoutePort}, serving)
 }
 
-// createFromPreset makes the frontends the preset of the revision lists.
+// createFromPreset makes the frontends the recipe or the preset of the revision lists.
 func (c createSpec) createFromPreset(ctx context.Context, tx pgx.Tx, d deployment.Deployment, serving []deployment.RevisionPorts) error {
+	field := presetRefusalPath
+	if c.in.RecipeFrontends != nil {
+		field = recipeRefusalPath
+	}
 	listed, err := c.s.presetFrontends(ctx, tx, presetList{
-		items: c.preset, routePort: c.in.RoutePort, serving: serving,
+		items: c.preset, routePort: c.in.RoutePort, serving: serving, field: field,
 		use: ingressclaim.Use{Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()},
 	})
 	if err != nil {
@@ -369,7 +378,7 @@ func (c createSpec) createFromPreset(ctx context.Context, tx pgx.Tx, d deploymen
 			items[i].TargetPort = int(*f.TargetPort)
 		}
 	}
-	return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: items, serving: serving, preset: true})
+	return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: items, serving: serving, wholePath: field})
 }
 
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }
