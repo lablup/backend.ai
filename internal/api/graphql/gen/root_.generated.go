@@ -45591,11 +45591,11 @@ extend type Mutation {
   """
   createEntityShare(input: CreateEntityShareInput!): EntityShare!
   """
-  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
   """
   acceptEntityShare(id: UUID!): EntityShare!
   """
-  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found.
   """
   rejectEntityShare(id: UUID!): EntityShare!
   """

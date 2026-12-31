@@ -37,6 +37,13 @@ SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
 FROM users u
 WHERE u.id = @id;
 
+-- The IdP verified the address of the account: the user owns it. It is never set back, and
+-- updated_at stays (awaits_approval of GetAccount reads it).
+-- name: ConfirmEmailOwnership :execrows
+UPDATE users
+SET email_ownership_verified = true
+WHERE id = @id AND NOT email_ownership_verified AND lower(email) = lower(@email::text);
+
 -- The email is compared in lower case (ix_users_lower_email). uq_users_email is on the exact value,
 -- so more than one user can match: two rows are enough to tell.
 -- name: FindUsersByEmail :many

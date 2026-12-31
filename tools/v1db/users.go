@@ -6,7 +6,8 @@ import "strings"
 // src/ai/backend/manager/models/user/row.py (username and email up to 64 characters, full_name up
 // to 64, description up to 500, totp_key up to 32), data/user/types.py (UserRole, UserStatus) and
 // models/hasher/ (the stored forms of a password). 0034 gives a user a resource policy, 0042 turns
-// status into state, is_active and email_verified, and 0079 turns the role admin into user.
+// status into state, is_active and email_verified, 0079 turns the role admin into user,
+// and 0147 takes every user as the owner of its email.
 
 const (
 	defaultDomainID   = "0192a1b2-0000-7000-8001-000000000001"
@@ -95,7 +96,7 @@ func testUsers() []testUser {
 // userLifecycle is what 0042 makes of a status of v1: a user that waits for its email verification is
 // not verified, an inactive one is not active, and a purge that was asked for or failed goes on.
 func userLifecycle(status string) values {
-	v := values{"state": "ready", "desired_state": nil, "is_active": true, "email_verified": true}
+	v := values{"state": "ready", "desired_state": nil, "is_active": true, "email_verified": true, "email_ownership_verified": true}
 	switch status {
 	case "inactive":
 		v["is_active"] = false

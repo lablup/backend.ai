@@ -6,8 +6,8 @@
 // conflict.
 //
 // A share offered to an email address names no recipient. The user with that address, in any
-// letter case, accepts and rejects it when the email is verified and no other account has it;
-// to anyone else it is not found. The accept names the user as the recipient, drops the address
+// letter case, accepts and rejects it when the email is verified, the user owns the address
+// (`users.email_ownership_verified`) and no other account has it; to anyone else it is not found. The accept names the user as the recipient, drops the address
 // and is a conflict when the user owns the target or has a live share of it; a pending share of
 // the user past its expiry is canceled instead. An offer takes no
 // account lookup, so it does not tell whether an account has the address. The lock of the

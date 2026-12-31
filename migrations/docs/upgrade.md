@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -82,6 +82,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0144`: stop the manager and the worker. An old one reads and writes the stored values of deployment group components with `OpenToPublic` and `RoutePort` and takes no other version of them: an old worker rejects a converted component, and the new worker rejects the values an old manager writes. Start only the new ones after the run.
 - `0146`: stop the manager. An old one reads and writes `deployment_revision_presets.open_to_public`, which `0146` drops. Start only the new manager after the run.
+- `0147`: stop the manager. An old one does not write `users.email_ownership_verified`, so a user that its external login creates, with an email the IdP did not verify, is stored as the owner of the address. Start only the new manager after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
 - `0106`: stop the manager. An old one does not write the `public` link: a namespace it makes public has none, and the images of one it makes not public stay readable. Start only the new manager after the run. If an old one turned a namespace off after `0106`, save `is_global` false again on the new manager to remove the link. For one an old manager created or turned public, save `is_global` true again to link it.
 - `0107`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.

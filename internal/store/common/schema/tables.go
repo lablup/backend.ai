@@ -1971,6 +1971,7 @@ const (
 	UsersDesiredState                                                  Col[string]                                    = "users.desired_state"
 	UsersDomainID                                                      Col[entity.DomainID]                           = "users.domain_id"
 	UsersEmail                                                         Col[string]                                    = "users.email"
+	UsersEmailOwnershipVerified                                        Col[bool]                                      = "users.email_ownership_verified"
 	UsersEmailVerified                                                 Col[bool]                                      = "users.email_verified"
 	UsersFullName                                                      Col[string]                                    = "users.full_name"
 	UsersID                                                            Col[entity.UserID]                             = "users.id"

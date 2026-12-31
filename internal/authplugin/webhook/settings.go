@@ -25,7 +25,7 @@ const (
 type Settings struct {
 	URL           string `json:"url" description:"address the credential is sent to: https, or http for a loopback host"`
 	Timeout       string `json:"timeout,omitempty" description:"time a call may take, a duration up to 30s such as 10s" default:"10s"`
-	EmailVerified bool   `json:"email_verified,omitempty" description:"take the email the server gives as verified, which lets the instance link by email (trusted_email_link)" default:"false"`
+	EmailVerified bool   `json:"email_verified,omitempty" description:"take the email the server gives as verified, which lets the instance link by email (trusted_email_link) and lets a user it creates accept and reject a share offered to that email; while off, a user it creates can do neither" default:"false"`
 	UsernameLabel string `json:"username_label,omitempty" description:"label of the name input"`
 	PasswordLabel string `json:"password_label,omitempty" description:"label of the password input"`
 }

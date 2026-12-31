@@ -248,6 +248,9 @@ type NewUser struct {
 	// choice to let the accounts of its IdP in, and MayLogin needs a verified email. Linking to
 	// an existing user by email still needs the IdP to verify it (`Provider.TrustsEmail`).
 	EmailVerified bool
+	// EmailOwnershipVerified is what the IdP said about Email. It does not affect the login; a
+	// share offered to an email address is answered only by a user with it.
+	EmailOwnershipVerified bool
 }
 
 // The limits of the columns `users.username` and `users.email`, in characters.
@@ -281,7 +284,8 @@ func (p Provider) NewUser(i Identity) (NewUser, error) {
 	if n := utf8.RuneCountInString(username); n == 0 || n > maxUsernameLength {
 		return NewUser{}, errors.Join(ErrDenied, errors.New("the account has no usable username"))
 	}
-	return NewUser{Username: username, Email: email, FullName: truncate(i.Profile.FullName, maxFullNameLength), Active: !p.RequireApproval, EmailVerified: true}, nil
+	return NewUser{Username: username, Email: email, FullName: truncate(i.Profile.FullName, maxFullNameLength), Active: !p.RequireApproval, EmailVerified: true,
+		EmailOwnershipVerified: i.Profile.EmailVerified}, nil
 }
 
 // truncate cuts s to n characters.

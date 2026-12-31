@@ -35,21 +35,24 @@ type CreateInput struct {
 	Password *string
 	// Role, IsActive, EmailVerified and NeedPasswordChg are nil for the defaults of
 	// WithDefaults.
-	Role             *Role
-	IsActive         *bool
-	EmailVerified    *bool
-	NeedPasswordChg  *bool
-	FullName         *string
-	Description      *string
-	IntegrationName  *string
-	AllowedClientIPs []netip.Prefix
-	ResourcePolicyID *entity.ResourcePolicyID
-	StoragePolicyID  *entity.StoragePolicyID
-	StorageProfileID *entity.StorageProfileID
-	SessionProfileID *entity.SessionProfileID
-	ContainerUID     *int32
-	ContainerMainGID *int32
-	ProjectIDs       []entity.ProjectID
+	Role          *Role
+	IsActive      *bool
+	EmailVerified *bool
+	// EmailOwnershipVerified is nil for true: the administrator that creates a user states its
+	// address. No API sets it; a first external login takes what the IdP said.
+	EmailOwnershipVerified *bool
+	NeedPasswordChg        *bool
+	FullName               *string
+	Description            *string
+	IntegrationName        *string
+	AllowedClientIPs       []netip.Prefix
+	ResourcePolicyID       *entity.ResourcePolicyID
+	StoragePolicyID        *entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	ContainerUID           *int32
+	ContainerMainGID       *int32
+	ProjectIDs             []entity.ProjectID
 }
 
 // The defaults of a create input left without the value.
@@ -57,6 +60,7 @@ const (
 	DefaultRole               = RoleUser
 	DefaultIsActive           = true
 	DefaultEmailVerified      = true
+	DefaultEmailOwnership     = true
 	DefaultNeedPasswordChange = false
 )
 
@@ -74,6 +78,10 @@ func (in CreateInput) WithDefaults() CreateInput {
 	if in.EmailVerified == nil {
 		v := DefaultEmailVerified
 		in.EmailVerified = &v
+	}
+	if in.EmailOwnershipVerified == nil {
+		v := DefaultEmailOwnership
+		in.EmailOwnershipVerified = &v
 	}
 	if in.NeedPasswordChg == nil {
 		v := DefaultNeedPasswordChange

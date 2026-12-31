@@ -430,7 +430,7 @@ func (q *Queries) ReplaceEntityShareOffer(ctx context.Context, db DBTX, arg Repl
 }
 
 const selectEmailRecipient = `-- name: SelectEmailRecipient :many
-SELECT (u.email_verified AND lower(u.email::text) = lower($1::text) AND NOT EXISTS (
+SELECT (u.email_verified AND u.email_ownership_verified AND lower(u.email::text) = lower($1::text) AND NOT EXISTS (
     SELECT 1 FROM users o WHERE lower(o.email::text) = lower($1::text) AND o.id <> u.id
 ))::boolean AS is_recipient
 FROM users u
@@ -443,7 +443,8 @@ type SelectEmailRecipientParams struct {
 }
 
 // Whether the user is the recipient of a share offered to the email address: its email is the
-// address in lower case and verified, and no other account has it (ix_users_lower_email).
+// address in lower case, verified and owned by it, and no other account has it
+// (ix_users_lower_email).
 func (q *Queries) SelectEmailRecipient(ctx context.Context, db DBTX, arg SelectEmailRecipientParams) ([]bool, error) {
 	rows, err := db.Query(ctx, selectEmailRecipient, arg.Email, arg.ID)
 	if err != nil {
