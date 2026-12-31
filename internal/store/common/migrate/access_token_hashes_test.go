@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -60,7 +61,7 @@ func TestTheAccessTokensLeftOutAreCountedInNotices(t *testing.T) {
 		insert += `(public.uuid_generate_v7(), convert_from(decode('` + hex.EncodeToString([]byte(token)) + `', 'hex'), 'UTF8'), '{e1}', '{user}', 'd1', '{project}')`
 	}
 	seed := withIDs(deploymentSeed + insert + ";")
-	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), seed, migrationFiles(t, "metric_presets", false))
+	pool := migrationtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), seed, migrationFiles(t, "metric_presets", false))
 	var notices []string
 	cfg := pool.Config().ConnConfig.Copy()
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { notices = append(notices, n.Message) }

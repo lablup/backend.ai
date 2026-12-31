@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -116,7 +116,7 @@ type modelValuesDB struct {
 func openModelValues(t *testing.T) modelValuesDB {
 	t.Helper()
 	before := migrationFiles(t, modelValuesStep, false)
-	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), withIDs(deploymentSeed+modelValuesSeed), before)
+	pool := migrationtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), withIDs(deploymentSeed+modelValuesSeed), before)
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	mustExec(t, db, withIDs(modelValuesRows))

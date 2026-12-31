@@ -13,7 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -98,7 +98,7 @@ func TestMetricPresetCatalogTurnsTheSeedTemplatesIntoPromQL(t *testing.T) {
 // noticingBefore is openBefore with the NOTICE texts of the migrations kept.
 func noticingBefore(t *testing.T, name string) (*sql.DB, func() []string) {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, name, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, name, false))
 	var mu sync.Mutex
 	var details []string
 	previous := slog.Default()

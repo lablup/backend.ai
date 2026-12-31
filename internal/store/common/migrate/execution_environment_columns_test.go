@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -14,7 +14,7 @@ const dropColumns = "drop_execution_environment_resource_group"
 // environment whose old columns and cluster of the resource group agree.
 func beforeDrop(t *testing.T) *sql.DB {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, dropColumns, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, dropColumns, false))
 	db := migrate.Open(pool.Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
 	exec(t, db, `INSERT INTO public.scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}')`)

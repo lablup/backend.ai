@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -138,7 +138,7 @@ SET session_replication_role = origin;
 
 func openAsDeployments(t *testing.T) (*pgxpool.Pool, *sql.DB) {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, asDeploymentsStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, asDeploymentsStep, false))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	mustExec(t, db, asDeploymentsIDs(asDeploymentsRows))

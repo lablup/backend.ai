@@ -242,6 +242,7 @@ Test data and database:
 - Make domains, users, projects, resource policies and roles with `internal/dbtest/seed` (`seed.NewDomain`, `seed.NewUser`, `seed.NewProject`).
 - Use `dbtest.ReadOnly` for a test that writes nothing, such as a check of query plans. Its database is shared by all tests.
 - A test that runs `ANALYZE`, `VACUUM` or `REINDEX` uses `dbtest.New`: a read-only transaction does not stop them.
+- A test of the migrations uses `internal/dbtest/migrationtest`: `NewFrom` for a set of migration files, `NewSeeded` to add rows between two sets. A test of a migration that needs the server or an entity store is in that package.
 
 ## 5. Run
 

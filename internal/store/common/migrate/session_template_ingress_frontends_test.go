@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 )
 
 // A template saved before the step is not specified and has no item, and a second run changes
@@ -13,7 +13,7 @@ import (
 func TestSessionTemplatesOfBeforeAreNotSpecified(t *testing.T) {
 	t.Parallel()
 	const step = "session_template_ingress_frontends"
-	db := stdlib.OpenDB(*dbtest.NewFrom(t, migrationFiles(t, step, false)).Config().ConnConfig.Copy())
+	db := stdlib.OpenDB(*migrationtest.NewFrom(t, migrationFiles(t, step, false)).Config().ConnConfig.Copy())
 	t.Cleanup(func() { _ = db.Close() })
 	// The template names a domain and a user that are not rows of the database.
 	db.SetMaxOpenConns(1)

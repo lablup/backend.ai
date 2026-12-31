@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 )
 
 const componentFrontendsStep = "component_ingress_frontends"
@@ -24,7 +24,7 @@ type componentSpecs struct {
 
 func openComponentSpecs(t *testing.T) componentSpecs {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationFiles(t, componentFrontendsStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, componentFrontendsStep, false))
 	notices := new([]string)
 	cfg := pool.Config().ConnConfig.Copy()
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }

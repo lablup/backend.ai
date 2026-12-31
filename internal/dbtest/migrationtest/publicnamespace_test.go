@@ -1,4 +1,4 @@
-package app_test
+package migrationtest_test
 
 import (
 	"encoding/json/v2"
@@ -12,13 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
-	"github.com/lablup/backend.ai/internal/manager/app"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -47,7 +46,7 @@ func migrationsBefore(t *testing.T, end string) fs.FS {
 // namespace is not linked to, and only read: for a namespace stored before the migration, for
 // one made after it and after each change of is_global.
 func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
-	pool := dbtest.NewFrom(t, migrationsBefore(t, "0106"))
+	pool := migrationtest.NewFrom(t, migrationsBefore(t, "0106"))
 	w := sessionstoretest.New(t, pool)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	require.NoError(t, err)
@@ -162,7 +161,7 @@ func TestServerReadsTheImagesOfAPublicNamespace(t *testing.T) {
 	gql := func(token, query string, variables map[string]any) (map[string]any, string) {
 		b, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 		require.NoError(t, err)
-		r := as(t, token).do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+		r := as(t, token).do(http.MethodPost, base+apiPrefix+"/admin/gql", string(b))
 		wantStatus(t, query, r, http.StatusOK)
 		text, err := json.Marshal(r.body, json.Deterministic(true))
 		require.NoError(t, err)

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 )
 
 const dropAddressColumnsStep = "drop_deployment_address_columns"
@@ -61,7 +61,7 @@ func addressColumns(t *testing.T, db *sql.DB) int {
 // gave no frontend on purpose does not stop the run.
 func TestDropDeploymentAddressColumns(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.NewFrom(t, migrationFiles(t, deploymentFrontendsStep, false))
+	pool := migrationtest.NewFrom(t, migrationFiles(t, deploymentFrontendsStep, false))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	chosen := 8001
