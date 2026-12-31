@@ -39,7 +39,10 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - When two workflows need the same job, move it to a reusable workflow (`workflow_call`). `test.yml` (the full test) is called by `ci.yml` on a push to `v2` and by `release.yml`.
 - `vuln.yml` (`go tool govulncheck ./...`) is a reusable workflow: it reports without blocking on a pull request and a push to `v2`, and blocks the build on a release.
 - The Go setup is the composite action `go-setup`. The decision on the event and the branch stays in the workflow YAML.
-- The pull request gate is `lint`, `build`, `test-short`, `test-db`, `generate-diff` and `sql-check`. `vuln` reports on a pull request without being in the gate.
+- The pull request gate is `docs-only`, `lint`, `build`, `test-short`, `test-db`, `generate-diff` and `sql-check`. `vuln` reports on a pull request without being in the gate.
+- `docs-only` runs `go run ./tools/docsonly` on a pull request: 'true' when every changed path against the base, a rename's old path included, is under `proposals/` or `changes/unreleased/` and is not a Go file.
+  - `test-db` is skipped on 'true' and runs otherwise. It always runs on a push to `v2`, which saves the cache.
+  - `ci-gate` accepts a skipped `test-db` only when `docs-only` succeeded with 'true'. A failed or cancelled `docs-only` and any value but 'true' or 'false' fail it.
 - `test-db` runs the tests without `-short` and without `-race`.
 - The race run of the database tests (the `test` job) runs on a push to `v2` and on a release; it does not run on a pull request or block it.
 - CI does not run `tests/integration/`: they run locally, against a server (`INTEGRATION_ENDPOINT`) or with the servers started in the test on a test database (`TEST_DATABASE_URL`).
