@@ -334,6 +334,28 @@ func TestMerge(t *testing.T) {
 	}
 }
 
+func TestMergeBlankBatchCommandIsMissing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		command string
+		missing []string
+	}{
+		"empty":     {command: `""`, missing: []string{"batch.startupCommand"}},
+		"blank":     {command: `" \t\n"`, missing: []string{"batch.startupCommand"}},
+		"a command": {command: `" run\n"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings := `{"sessionType":"BATCH","batch":{"startupCommand":` + tc.command + `}}`
+			got, err := mergeCase{kind: recipe.KindSession, common: settings, want: settings}.merge(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Missing, tc.missing) || !slices.Equal(got.Unfillable, tc.missing) {
+				t.Errorf("missing = %v, unfillable = %v, want %v", got.Missing, got.Unfillable, tc.missing)
+			}
+		})
+	}
+}
+
 func TestMergeRejects(t *testing.T) {
 	choice := textInput("choice", "C")
 	choice.Type, choice.Options = recipe.InputSelect, []string{"x"}
