@@ -192,11 +192,15 @@ func TestServerRejectsIngressFrontendsOfATemplate(t *testing.T) {
 			e.text(map[string]any{"ingress_frontends": items})), http.StatusBadRequest)
 	}
 	for _, key := range []string{"subdomain", "port", "portEnforcement"} {
-		r := e.gql(`mutation ($id: UUID!, $input: UpdateSessionTemplateInput!) { updateSessionTemplate(id: $id, input: $input) { name } }`,
-			map[string]any{"id": id, "input": map[string]any{"ingressFrontends": []any{
+		// gqlgen answers a variable with an unknown field with 422.
+		r := e.post("user", "/admin/gql", map[string]any{
+			"query": `mutation ($id: UUID!, $input: UpdateSessionTemplateInput!) { updateSessionTemplate(id: $id, input: $input) { name } }`,
+			"variables": map[string]any{"id": id, "input": map[string]any{"ingressFrontends": []any{
 				map[string]any{"appName": "web", "ingressGatewayGroupId": e.allowed, key: nil},
-			}}})
-		require.NotNil(t, r.body["errors"], key)
+			}}},
+		})
+		wantStatus(t, key, r, http.StatusUnprocessableEntity)
+		require.Contains(t, e.text(r.body), key)
 	}
 	require.Equal(t, stored, e.listed(id))
 	require.Equal(t, count, e.templates())
