@@ -5,7 +5,11 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.common.typed_validators import HostPortPair
-from ai.backend.manager.config.unified import DatabaseConfig, MetricConfig
+from ai.backend.manager.config.unified import (
+    DatabaseConfig,
+    MetricConfig,
+    StorageProxyClientTimeoutConfig,
+)
 
 
 def test_config_validation_supports_field_name_and_alias() -> None:
@@ -14,6 +18,13 @@ def test_config_validation_supports_field_name_and_alias() -> None:
 
     config = MetricConfig.model_validate({"addr": "127.0.0.1:9090"}, by_name=True)
     assert config.address == HostPortPair(host="127.0.0.1", port=9090)
+
+
+def test_vfs_file_streaming_is_limited_by_silence_only() -> None:
+    timeout = StorageProxyClientTimeoutConfig().download_vfs_file_streaming.to_client_timeout()
+
+    assert timeout.total is None
+    assert timeout.sock_read == 300.0
 
 
 class TestDatabaseConfigAddrs:

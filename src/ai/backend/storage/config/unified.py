@@ -1402,18 +1402,19 @@ class ReservoirClientConfig(BaseConfigSchema):
     timeout_total: Annotated[
         float | None,
         Field(
-            default=300.0,
+            default=None,
             validation_alias=AliasChoices("timeout-total", "timeout_total"),
             serialization_alias="timeout-total",
         ),
         BackendAIConfigMeta(
             description=(
                 "Total timeout in seconds for the entire HTTP request lifecycle, including "
-                "connection, sending, and receiving data. Set to None for no timeout. "
-                "Default 300 seconds (5 minutes) accommodates large file transfers."
+                "connection, sending, and receiving data. A file that takes longer than this "
+                "to download fails, however fast it arrives. Not limited by default. The read "
+                "timeout below ends a transfer that no longer receives data."
             ),
             added_version="25.12.0",
-            example=ConfigExample(local="300", prod="600"),
+            example=ConfigExample(local="", prod="3600"),
         ),
     ]
     timeout_connect: Annotated[
@@ -1453,18 +1454,18 @@ class ReservoirClientConfig(BaseConfigSchema):
     timeout_sock_read: Annotated[
         float | None,
         Field(
-            default=None,
+            default=300.0,
             validation_alias=AliasChoices("timeout-sock-read", "timeout_sock_read"),
             serialization_alias="timeout-sock-read",
         ),
         BackendAIConfigMeta(
             description=(
                 "Timeout in seconds for reading a chunk of data from the socket. "
-                "Controls maximum wait time between data packets. Set to None for no "
-                "timeout, useful for slow transfers over unreliable networks."
+                "Controls maximum wait time between data packets, however long the whole "
+                "transfer takes. Default 300 seconds."
             ),
             added_version="25.12.0",
-            example=ConfigExample(local="", prod="300"),
+            example=ConfigExample(local="300", prod="300"),
         ),
     ]
 
