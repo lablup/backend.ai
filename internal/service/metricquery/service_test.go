@@ -2,6 +2,7 @@ package metricqueryservice_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -23,16 +23,13 @@ import (
 
 type fakeStore struct {
 	grant    sessionmetric.Grant
+	source   datasource.Source
 	requests []sessionmetric.Request
 }
 
-func (s *fakeStore) AuthorizeSessions(_ context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+func (s *fakeStore) AuthorizeSessions(_ context.Context, req sessionmetric.Request) (datasource.Decided[sessionmetric.Grant], error) {
 	s.requests = append(s.requests, req)
-	return s.grant, nil
-}
-
-func (s *fakeStore) Connection(context.Context, datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
-	return datasource.Connection{}, true, nil
+	return datasource.Decided[sessionmetric.Grant]{Grant: s.grant, Source: s.source}, nil
 }
 
 type fakeMetrics struct {
@@ -81,7 +78,7 @@ func newSessions(t *testing.T, store *fakeStore, m *fakeMetrics, o metricqueryse
 
 func newEngine(t *testing.T, m *fakeMetrics, o metricqueryservice.Options) *metricqueryservice.Engine {
 	t.Helper()
-	e, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Sources: &fakeStore{}, Metrics: m}, o)
+	e, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Metrics: m}, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,5 +398,30 @@ func TestTimesTheDatabaseCannotTakeAreRefused(t *testing.T) {
 	}
 	if len(m.queries) != 0 {
 		t.Fatalf("%d queries reached the store", len(m.queries))
+	}
+}
+
+// A data source that cannot be used is answered after the refusals of the request.
+func TestAnUnusableDataSourceIsAnsweredLast(t *testing.T) {
+	m := &fakeMetrics{}
+	store := &fakeStore{source: datasource.Source{Err: metric.NoStore(&datasource.SecretError{Name: "default", Err: errors.New("no key")})}}
+	s := newSessions(t, store, m, metricqueryservice.Options{MaxSessions: 1, MaxRewrittenBytes: 100, MaxQueryBytes: 200})
+	query := func(expr string) error {
+		_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: expr})
+		return err
+	}
+	names := func() error {
+		_, err := s.ScopedNames(userContext(), projectScope(), metric.ValuesInput{})
+		return err
+	}
+	wantKind(t, query(`up`), errcode.Unavailable)
+	wantKind(t, names(), errcode.Unavailable)
+	wantKind(t, query(`up{job="`+strings.Repeat("x", 200)+`"}`), errcode.InvalidInput)
+	wantKind(t, query(`up{job="`+strings.Repeat("x", 90)+`"}`), errcode.InvalidInput)
+	store.grant = sessionmetric.Grant{Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()}}
+	wantKind(t, query(`up`), errcode.InvalidInput)
+	wantKind(t, names(), errcode.InvalidInput)
+	if len(m.queries)+len(m.values) != 0 {
+		t.Fatal("the metric store was queried")
 	}
 }

@@ -14,8 +14,8 @@ import (
 )
 
 // AuthorizeAgents decides the query of node metrics of req for the acting user and returns what
-// it allows. A scope the acting user may not read is Forbidden.
-func (s *Store) AuthorizeAgents(ctx context.Context, req agentmetric.Request) (agentmetric.Grant, error) {
+// it allows with the data source. A scope the acting user may not read is Forbidden.
+func (s *Store) AuthorizeAgents(ctx context.Context, req agentmetric.Request) (agentDecision, error) {
 	switch req.Scope.Kind {
 	case agentmetric.ScopeAgent:
 		return pipeline.Read(ctx, s.env, agentRead{s: s, req: req})
@@ -24,7 +24,7 @@ func (s *Store) AuthorizeAgents(ctx context.Context, req agentmetric.Request) (a
 	case agentmetric.ScopeGlobal:
 		return pipeline.ReadReadable(ctx, s.env, rbac.BulkOp{Operation: agentmetric.NewReadOperation()}, globalAgentRead{s: s, req: req})
 	}
-	return agentmetric.Grant{}, agentmetric.Invalid("the scope is not a kind of scope")
+	return agentDecision{}, agentmetric.Invalid("the scope is not a kind of scope")
 }
 
 func agentChoice(asked *datasourceentity.DataSourceID) choice {
@@ -44,13 +44,16 @@ func (r agentRead) Requirement() rbac.Requirement {
 // ReadTarget is the primary: the link of an agent that was just set applies.
 func (agentRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r agentRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentmetric.Grant, error) {
+func (r agentRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentDecision, error) {
 	linked, err := r.s.q.AgentSource(ctx, tx, entity.NewID[entity.AgentKind](r.req.Scope.ID))
 	if err != nil {
-		return agentmetric.Grant{}, translate(err, entity.AgentKind{}.Type())
+		return agentDecision{}, translate(err, entity.AgentKind{}.Type())
 	}
 	source, err := r.s.ofNodes(ctx, tx, nodeSources{choice: agentChoice(r.req.DataSource), linked: linked})
-	return agentmetric.Grant{DataSource: source}, err
+	if err != nil {
+		return agentDecision{}, err
+	}
+	return r.s.agentSource(ctx, tx, agentmetric.Grant{DataSource: source})
 }
 
 // resourceGroupRead is the decision of a resource group scope: the READ of agents in it.
@@ -65,9 +68,12 @@ func (r resourceGroupRead) Requirement() rbac.Requirement {
 
 func (resourceGroupRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r resourceGroupRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentmetric.Grant, error) {
+func (r resourceGroupRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentDecision, error) {
 	source, err := r.s.chosen(ctx, tx, agentChoice(r.req.DataSource))
-	return agentmetric.Grant{DataSource: source}, err
+	if err != nil {
+		return agentDecision{}, err
+	}
+	return r.s.agentSource(ctx, tx, agentmetric.Grant{DataSource: source})
 }
 
 // globalAgentRead is the read of the global scope. Only an acting user that reads every agent (a
@@ -83,10 +89,13 @@ func (globalAgentRead) Candidates(context.Context, pgx.Tx) ([]entity.RuntimeID, 
 	return nil, nil
 }
 
-func (r globalAgentRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (agentmetric.Grant, error) {
+func (r globalAgentRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (agentDecision, error) {
 	if !readable.All {
-		return agentmetric.Grant{}, agentmetric.Forbidden()
+		return agentDecision{}, agentmetric.Forbidden()
 	}
 	source, err := r.s.chosen(ctx, tx, agentChoice(r.req.DataSource))
-	return agentmetric.Grant{DataSource: source}, err
+	if err != nil {
+		return agentDecision{}, err
+	}
+	return r.s.agentSource(ctx, tx, agentmetric.Grant{DataSource: source})
 }

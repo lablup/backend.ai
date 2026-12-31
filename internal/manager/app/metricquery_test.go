@@ -16,7 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agentmetric"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -38,12 +37,8 @@ type metricRecorder struct {
 	refuse error
 }
 
-func (*metricRecorder) AuthorizeSessions(context.Context, sessionmetric.Request) (sessionmetric.Grant, error) {
-	return sessionmetric.Grant{}, nil
-}
-
-func (*metricRecorder) Connection(context.Context, datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
-	return datasource.Connection{}, true, nil
+func (*metricRecorder) AuthorizeSessions(context.Context, sessionmetric.Request) (datasource.Decided[sessionmetric.Grant], error) {
+	return datasource.Decided[sessionmetric.Grant]{}, nil
 }
 
 func (m *metricRecorder) Query(_ context.Context, _ datasource.Connection, q metric.Query) (metric.Result, error) {
@@ -58,14 +53,14 @@ func (*metricRecorder) LabelValues(context.Context, datasource.Connection, metri
 	return []string{"gpu0"}, nil
 }
 
-func (m *metricRecorder) AuthorizeAgents(context.Context, agentmetric.Request) (agentmetric.Grant, error) {
-	return agentmetric.Grant{}, m.refuse
+func (m *metricRecorder) AuthorizeAgents(context.Context, agentmetric.Request) (datasource.Decided[agentmetric.Grant], error) {
+	return datasource.Decided[agentmetric.Grant]{}, m.refuse
 }
 
 // A project scoped query of both APIs reaches the metric store with the project condition.
 func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
 	rec := &metricRecorder{}
-	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Sources: rec, Metrics: rec}, metricqueryservice.Options{})
+	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Metrics: rec}, metricqueryservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +103,7 @@ func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
 // store.
 func TestAgentMetricAPIs(t *testing.T) {
 	rec := &metricRecorder{}
-	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Sources: rec, Metrics: rec}, metricqueryservice.Options{})
+	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Metrics: rec}, metricqueryservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

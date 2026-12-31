@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/metric"
@@ -14,8 +15,9 @@ import (
 
 // SessionStore is what Sessions asks the database. The store of the metric queries implements it.
 type SessionStore interface {
-	// AuthorizeSessions decides the query for the acting user and chooses its data source.
-	AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error)
+	// AuthorizeSessions decides the query for the acting user and reads its data source in the
+	// transaction of the decision.
+	AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (datasource.Decided[sessionmetric.Grant], error)
 }
 
 // Sessions runs the queries of session metrics. Build it with NewSessions.
@@ -106,17 +108,17 @@ func (s *Sessions) values(ctx context.Context, scope sessionmetric.Scope, label 
 func (s *Sessions) authorizer(scope sessionmetric.Scope, asked *datasourceentity.DataSourceID) authorizer {
 	return func(ctx context.Context, read period) (grant, error) {
 		o := s.engine.options
-		g, err := s.store.AuthorizeSessions(ctx, sessionmetric.Request{
+		d, err := s.store.AuthorizeSessions(ctx, sessionmetric.Request{
 			Scope: scope, DataSource: asked, From: read.start, To: read.end,
 			MaxSessions: o.MaxSessions, MaxScanned: o.MaxScannedSessions,
 		})
 		if err != nil {
 			return grant{}, err
 		}
-		if len(g.Sessions) > o.MaxSessions {
+		if len(d.Grant.Sessions) > o.MaxSessions {
 			return grant{}, sessionmetric.Invalid(fmt.Sprintf(
 				"you read only some sessions of the scope and they are over %d: query a smaller scope", o.MaxSessions))
 		}
-		return grant{conditions: sessionmetric.Conditions(scope, g), source: g.DataSource}, nil
+		return grant{conditions: sessionmetric.Conditions(scope, d.Grant), source: d.Source}, nil
 	}
 }

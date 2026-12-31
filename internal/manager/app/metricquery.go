@@ -23,8 +23,13 @@ type metricQuerySlot struct {
 }
 
 func (s *metricQuerySlot) build(d storeDeps) error {
+	sources, err := slotOf[*dataSourceSlot](d)
+	if err != nil {
+		return err
+	}
 	store, err := metricquerystore.New(metricquerystore.Deps{
 		Pipeline: pipeline.Env{Pools: d.pools, Gate: d.gate, Positions: d.positions},
+		Sources:  sources.store,
 	})
 	if err != nil {
 		return err
@@ -33,16 +38,12 @@ func (s *metricQuerySlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	sources, err := slotOf[*dataSourceSlot](d)
-	if err != nil {
-		return err
-	}
 	metrics, err := datasourceplugin.NewMetrics(registry)
 	if err != nil {
 		return err
 	}
 	engine, err := metricqueryservice.NewEngine(
-		metricqueryservice.EngineDeps{Sources: sources.store, Metrics: metrics},
+		metricqueryservice.EngineDeps{Metrics: metrics},
 		metricqueryservice.Options{MaxSessions: d.sessionMetricMaxSessions, MaxRewrittenBytes: d.sessionMetricMaxRewrittenBytes},
 	)
 	if err != nil {

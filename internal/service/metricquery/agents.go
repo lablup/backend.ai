@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/lablup/backend.ai/internal/domain/agentmetric"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/metric"
@@ -14,8 +15,9 @@ import (
 
 // AgentStore is what Agents asks the database. The store of the metric queries implements it.
 type AgentStore interface {
-	// AuthorizeAgents decides the query for the acting user and chooses its data source.
-	AuthorizeAgents(ctx context.Context, req agentmetric.Request) (agentmetric.Grant, error)
+	// AuthorizeAgents decides the query for the acting user and reads its data source in the
+	// transaction of the decision.
+	AuthorizeAgents(ctx context.Context, req agentmetric.Request) (datasource.Decided[agentmetric.Grant], error)
 }
 
 // Agents runs the queries of node metrics. Build it with NewAgents.
@@ -105,10 +107,10 @@ func (a *Agents) values(ctx context.Context, scope agentmetric.Scope, label stri
 // authorizer asks the store for the decision of scope.
 func (a *Agents) authorizer(scope agentmetric.Scope, asked *datasourceentity.DataSourceID) authorizer {
 	return func(ctx context.Context, _ period) (grant, error) {
-		g, err := a.store.AuthorizeAgents(ctx, agentmetric.Request{Scope: scope, DataSource: asked})
+		d, err := a.store.AuthorizeAgents(ctx, agentmetric.Request{Scope: scope, DataSource: asked})
 		if err != nil {
 			return grant{}, err
 		}
-		return grant{conditions: agentmetric.Conditions(scope), source: g.DataSource}, nil
+		return grant{conditions: agentmetric.Conditions(scope), source: d.Source}, nil
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/agentmetric"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
@@ -17,8 +18,8 @@ import (
 
 type fakeAgentStore struct{ err error }
 
-func (s fakeAgentStore) AuthorizeAgents(context.Context, agentmetric.Request) (agentmetric.Grant, error) {
-	return agentmetric.Grant{}, s.err
+func (s fakeAgentStore) AuthorizeAgents(context.Context, agentmetric.Request) (datasource.Decided[agentmetric.Grant], error) {
+	return datasource.Decided[agentmetric.Grant]{}, s.err
 }
 
 func newAgents(t *testing.T, e *metricqueryservice.Engine, s fakeAgentStore) *metricqueryservice.Agents {

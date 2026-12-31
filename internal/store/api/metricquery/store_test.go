@@ -2,6 +2,7 @@ package metricquerystore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"slices"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/agentmetric"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -24,6 +27,18 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
+// fakeSources stands for the data source store and records the data sources read.
+type fakeSources struct {
+	reads []datasourceentity.DataSourceID
+	// secretErr is the failure to read the secret, nil for none.
+	secretErr error
+}
+
+func (f *fakeSources) ConnectionIn(_ context.Context, _ pgx.Tx, id datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
+	f.reads = append(f.reads, id)
+	return datasource.Connection{ID: id}, true, f.secretErr
+}
+
 type env struct {
 	t    *testing.T
 	pool interface {
@@ -32,6 +47,7 @@ type env struct {
 	}
 	store                          *metricquerystore.Store
 	env                            pipeline.Env
+	sources                        *fakeSources
 	domain, project, group         uuid.UUID
 	owner, member, outsider, admin uuid.UUID
 	source                         uuid.UUID
@@ -136,13 +152,12 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	pipe := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
-	store, err := metricquerystore.New(metricquerystore.Deps{
-		Pipeline: pipe,
-	})
+	sources := &fakeSources{}
+	store, err := metricquerystore.New(metricquerystore.Deps{Pipeline: pipe, Sources: sources})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, pool: pool, store: store, env: pipe}
+	e := &env{t: t, pool: pool, store: store, env: pipe, sources: sources}
 	e.domain = e.scan(`INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id`)
 	e.provision(entity.NewID[entity.DomainKind](e.domain).Runtime())
 	e.tx(func(tx pgx.Tx) error {
@@ -166,7 +181,8 @@ func (e *env) authorize(ctx context.Context, req sessionmetric.Request) (session
 	if req.MaxSessions == 0 {
 		req.MaxSessions, req.MaxScanned = 200, 10000
 	}
-	return e.store.AuthorizeSessions(ctx, req)
+	got, err := e.store.AuthorizeSessions(ctx, req)
+	return got.Grant, err
 }
 
 func (e *env) projectScope() sessionmetric.Scope {
@@ -407,7 +423,7 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 // one order, with none left out or read twice.
 func TestSessionPagesCoverEveryState(t *testing.T) {
 	e := newEnv(t)
-	paged, err := metricquerystore.New(metricquerystore.Deps{Pipeline: e.env, CandidatePage: 2})
+	paged, err := metricquerystore.New(metricquerystore.Deps{Pipeline: e.env, Sources: e.sources, CandidatePage: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,4 +486,47 @@ func TestAuthorizeAnOwnedDeployment(t *testing.T) {
 	if got, err := e.authorize(reader, req); err != nil || got.DataSource.UUID() != e.source {
 		t.Fatalf("got = %+v, %v", got, err)
 	}
+}
+
+// A refused query reads no data source. A permitted one reads that of the decision, and a secret
+// that cannot be read is a value of the answer.
+func TestTheDataSourceIsReadWithTheDecision(t *testing.T) {
+	e := newEnv(t)
+	mine := e.session(e.member)
+	source := entity.NewID[datasourceentity.Kind](e.source)
+	outsider := e.as(e.outsider, rbac.User)
+	for _, scope := range []sessionmetric.Scope{
+		{Kind: sessionmetric.ScopeSession, ID: mine.UUID()},
+		{Kind: sessionmetric.ScopeDeployment, ID: uuid.Must(uuid.NewV7())},
+		{Kind: sessionmetric.ScopeAgent, ID: uuid.Must(uuid.NewV7())},
+		{Kind: sessionmetric.ScopeResourceGroup, ID: e.group},
+		{Kind: sessionmetric.ScopeGlobal},
+	} {
+		_, err := e.authorize(outsider, sessionmetric.Request{Scope: scope})
+		wantKind(t, err, errcode.Forbidden)
+	}
+	for _, scope := range []agentmetric.Scope{
+		{Kind: agentmetric.ScopeAgent, ID: uuid.Must(uuid.NewV7())},
+		{Kind: agentmetric.ScopeResourceGroup, ID: e.group},
+		{Kind: agentmetric.ScopeGlobal},
+	} {
+		_, err := e.store.AuthorizeAgents(outsider, agentmetric.Request{Scope: scope})
+		wantKind(t, err, errcode.Forbidden)
+	}
+	if len(e.sources.reads) != 0 {
+		t.Fatalf("refused queries read %v", e.sources.reads)
+	}
+
+	admin := e.as(e.admin, rbac.Superadmin)
+	req := sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeGlobal}}
+	got, err := e.store.AuthorizeSessions(admin, req)
+	if err != nil || got.Source.Err != nil || got.Source.Connection.ID != source || !slices.Equal(e.sources.reads, []datasourceentity.DataSourceID{source}) {
+		t.Fatalf("got = %v, %v, reads = %v", got.Source, err, e.sources.reads)
+	}
+	e.sources.secretErr = &datasource.SecretError{Name: "default", Err: errors.New("no key")}
+	got, err = e.store.AuthorizeSessions(admin, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKind(t, got.Source.Err, errcode.Unavailable)
 }
