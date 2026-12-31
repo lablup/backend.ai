@@ -2547,13 +2547,16 @@ _DEFAULT_TIMEOUT = HttpTimeoutConfig()  # type: ignore[call-arg]
 # the browser does instead of holding the response for the aiohttp default.
 _GET_VOLUMES_TIMEOUT = HttpTimeoutConfig.model_validate({"total": 10.0, "sock-connect": 5.0})
 
+# The time a file takes depends on its size, so only a transfer that stopped is given up.
+_FILE_STREAMING_TIMEOUT = HttpTimeoutConfig.model_validate({"total": None, "sock-read": 300.0})
+
 
 class StorageProxyClientTimeoutConfig(BaseConfigSchema):
     """
     Per-method timeout configuration for StorageProxyManagerFacingClient.
     Each field corresponds to a method in the client class.
     If not specified, the default timeout (total=300s, sock_connect=30s) is used,
-    except for get_volumes.
+    except for get_volumes and download_vfs_file_streaming.
     """
 
     # Volume operations
@@ -3151,7 +3154,7 @@ class StorageProxyClientTimeoutConfig(BaseConfigSchema):
     download_vfs_file_streaming: Annotated[
         HttpTimeoutConfig,
         Field(
-            default_factory=lambda: _DEFAULT_TIMEOUT,
+            default_factory=lambda: _FILE_STREAMING_TIMEOUT,
             validation_alias=AliasChoices(
                 "download-vfs-file-streaming", "download_vfs_file_streaming"
             ),
@@ -3160,7 +3163,9 @@ class StorageProxyClientTimeoutConfig(BaseConfigSchema):
         BackendAIConfigMeta(
             description=(
                 "Timeout for streaming file downloads from VFS storage. Used for efficient "
-                "large file transfers from virtual filesystem backends."
+                "large file transfers from virtual filesystem backends. By default the whole "
+                "transfer is not limited, and it is given up when no data arrives for "
+                "300 seconds."
             ),
             added_version="25.8.0",
             composite=CompositeType.FIELD,
