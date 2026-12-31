@@ -17,8 +17,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// keepsPreviousAddressAndToken gives the pending frontend what no response may hold: a previous
-// address and an access token.
+// keepsPreviousAddressAndToken gives the pending frontend a previous address and an access token.
+// No response holds them: the previous address was never opened, and no read answers a token.
 func (f ingressFrontendFixture) keepsPreviousAddressAndToken() {
 	f.t.Helper()
 	require.NoError(f.t, dbtest.InTx(f.t, f.pool, func(tx pgx.Tx) error {
@@ -102,6 +102,7 @@ func (f ingressFrontendFixture) graphqlNodes(token, parent string, id uuid.UUID)
 
 func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	f := newIngressFrontendFixture(t)
+	f.readsIngresses()
 	f.keepsPreviousAddressAndToken()
 	const byPort = `{"order_by":[{"port":"asc"}]}`
 
@@ -123,7 +124,8 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	require.Equal(t, "failed", second["state"])
 	require.Equal(t, "no ingress gateway in the cluster", second["failure_reason"])
 	require.ElementsMatch(t, strings.Fields(`id ingress_id entity_type entity_id app_name target_port ingress_gateway_group_id ingress_gateway_group_name
-		ingress_gateway_group_purpose ingress_gateway_group_network subdomain port url state failure_reason changed_at created_at updated_at`),
+		ingress_gateway_group_purpose ingress_gateway_group_network subdomain port url state failure_reason changed_at created_at updated_at
+		ingress_gateway previous_address`),
 		keys(first))
 
 	// The filter, the order, the limit and the offset.
@@ -174,7 +176,7 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 		wantStatus(t, name, f.searchGroup("user", f.web, body), http.StatusBadRequest)
 	}
 
-	// A get answers the frontend of a deployment or a session the caller reads.
+	// A get answers a frontend whose ingress the caller reads.
 	got := f.get("user", f.pending)
 	wantStatus(t, "get", got, http.StatusOK)
 	require.Equal(t, first, got.body)
@@ -184,7 +186,8 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	require.Equal(t, "jupyter", got.body["app_name"])
 	require.Nil(t, got.body["target_port"])
 
-	// Without the READ of the target the get and the searches answer as for a missing id.
+	// Without the READ of the ingress the get, and without the READ of the target the search,
+	// answer as for a missing id.
 	refused, missing := f.get("user", f.hidden), f.get("user", uuid.Must(uuid.NewV7()).String())
 	wantStatus(t, "get of an unreadable one", refused, http.StatusBadRequest)
 	require.Equal(t, "ingress-frontend_read_bad-request", refused.body["error_code"])
@@ -194,7 +197,7 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	wantStatus(t, "search of an unreadable deployment", refused, http.StatusForbidden)
 	require.Equal(t, refused, missing)
 
-	// A search of a group leaves out the frontends of targets the caller may not read.
+	// A search of a group leaves out the frontends of ingresses the caller may not read.
 	visible := f.searchGroup("user", f.web, byPort)
 	wantStatus(t, "search of a group", visible, http.StatusOK)
 	require.Equal(t, []string{f.pending}, restIDs(visible))
@@ -225,6 +228,7 @@ func (f ingressFrontendFixture) searchProject(token string, id uuid.UUID, body s
 
 func TestServerSearchesIngressFrontendsOfAProject(t *testing.T) {
 	f := newIngressFrontendFixture(t)
+	f.readsIngresses()
 	f.keepsPreviousAddressAndToken()
 	const byPort = `{"order_by":[{"port":"asc"}]}`
 	project := f.project.UUID()
@@ -271,6 +275,7 @@ func (f ingressFrontendFixture) searchSession(token string, id uuid.UUID, body s
 
 func TestServerSearchesIngressFrontendsOfASession(t *testing.T) {
 	f := newIngressFrontendFixture(t)
+	f.readsIngresses()
 	const byPort = `{"order_by":[{"port":"asc"}]}`
 
 	page := f.searchSession("user", f.session.UUID, byPort)

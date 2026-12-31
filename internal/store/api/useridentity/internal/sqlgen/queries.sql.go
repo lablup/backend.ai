@@ -13,6 +13,27 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const confirmEmailOwnership = `-- name: ConfirmEmailOwnership :execrows
+UPDATE users
+SET email_ownership_verified = true
+WHERE id = $1 AND NOT email_ownership_verified AND lower(email) = lower($2::text)
+`
+
+type ConfirmEmailOwnershipParams struct {
+	ID    entity.UserID
+	Email string
+}
+
+// The IdP verified the address of the account: the user owns it. It is never set back, and
+// updated_at stays (awaits_approval of GetAccount reads it).
+func (q *Queries) ConfirmEmailOwnership(ctx context.Context, db DBTX, arg ConfirmEmailOwnershipParams) (int64, error) {
+	result, err := db.Exec(ctx, confirmEmailOwnership, arg.ID, arg.Email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findUsersByEmail = `-- name: FindUsersByEmail :many
 SELECT id
 FROM users

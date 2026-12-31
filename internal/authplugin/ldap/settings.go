@@ -46,7 +46,7 @@ type Settings struct {
 	EmailAttribute    string `json:"email_attribute,omitempty" description:"attribute of the email" default:"mail"`
 	NameAttribute     string `json:"name_attribute,omitempty" description:"attribute of the full name" default:"cn"`
 	GroupAttribute    string `json:"group_attribute,omitempty" description:"attribute of the groups, provided as the claim groups" default:"memberOf"`
-	EmailVerified     bool   `json:"email_verified,omitempty" description:"take the email of the entry as verified, which lets the instance link by email (trusted_email_link)" default:"false"`
+	EmailVerified     bool   `json:"email_verified,omitempty" description:"take the email of the entry as verified, which lets the instance link by email (trusted_email_link) and lets a user it creates accept and reject a share offered to that email; while off, a user it creates can do neither" default:"false"`
 	UsernameLabel     string `json:"username_label,omitempty" description:"label of the name input"`
 	PasswordLabel     string `json:"password_label,omitempty" description:"label of the password input"`
 }

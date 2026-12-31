@@ -20,6 +20,7 @@ The rules apply to test files too, through `layerimport`. Most `depguard` rules 
 | domain | `domain/...`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules | open a transaction, run SQL, call outside | none |
 | reconcile | `reconcile` | the worker's Reconciler (`reconcile/AGENTS.md`) | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
 | machine | `worker/machines/<entity>` | The Machine of one entity and one file per Step: a Step runs a store operation and decides the result from the fact it returns | import a store or the DB driver; run a transaction | the store interface of its entity (implemented by `store/worker/<entity>`) |
+| app address writer | `worker/appwrite` | writes a planned address of an app through the runtime, for the Machines that write ingress frontends (`doc.go`) | import a store, a machine or the DB driver | the runtime interface (`Addresses`) |
 | auth plugin | `authplugin`, `authplugin/*` | the contract of a login method plugin (BEP-1101) and the plugins | import a store, an api or entity package, the DB driver or a global; open a connection or read the clock outside `Env` | the interfaces a plugin implements |
 | data source plugin | `datasourceplugin`, `datasourceplugin/prometheus` | the contract of a data source plugin (BEP-1097) and its plugin | import a store, the DB driver or a global | the interfaces a plugin implements, `Reader` and `Creator` |
 | storage proxy contract | `domain/storageproxy` | the files of the Storage Proxy operations (BEP-1100) as pure functions | read or write a file, open a connection, read the clock or import a store or an api package | the types the Manager worker and the Storage Proxy share |
@@ -70,6 +71,7 @@ The rules apply to test files too, through `layerimport`. Most `depguard` rules 
 - The two listeners (`storageproxy/server` for the Manager worker, `storageproxy/clientserver` for clients) serve none of each other's paths.
 - The file token claims, their signature and verification are `domain/vfolder`.
 - The app injects `worker/storageproxyclient` into the vfolder Machine, which defines the `StorageProxy` interface it uses.
+- The app injects `worker/appwrite` into the Machines that write addresses as `appaddress.Writer`.
 
 ### Other rules
 

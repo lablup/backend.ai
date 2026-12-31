@@ -1297,6 +1297,30 @@ components:
               description: The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.'
+    AdminDeploymentGroupFilter:
+      allOf:
+        - $ref: '#/components/schemas/DeploymentGroupFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the top-level search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.'
     AdminDeploymentRevisionFilter:
       allOf:
         - $ref: '#/components/schemas/DeploymentRevisionFilter'
@@ -2909,6 +2933,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the data source search.
+    AdminSearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the deployment group search. The page arguments are those of PageInput.
     AdminSearchDeploymentRevisionPresetsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -9171,7 +9209,7 @@ components:
           minLength: 1
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
           type: boolean
         project_id:
           description: UUID of the project.
@@ -9835,7 +9873,7 @@ components:
           minLength: 1
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
           type: boolean
         project_id:
           description: UUID of the project.
@@ -12045,6 +12083,71 @@ components:
         url:
           $ref: '#/components/schemas/StringFilter'
       type: object
+    DeploymentGroup:
+      description: The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+      properties:
+        components:
+          description: The components, in the order they were added.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupComponent'
+          type: array
+        created_at:
+          description: Time the group was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user who created the group.
+          format: uuid
+          nullable: true
+          type: string
+        dependency_timeout_seconds:
+          description: How long a component waits for the ones it depends on, in seconds.
+          type: integer
+        desired_state:
+          $ref: '#/components/schemas/DeploymentDesiredState'
+        id:
+          description: UUID of the deployment group.
+          format: uuid
+          type: string
+        name:
+          description: Name of the group.
+          type: string
+        owner_id:
+          description: UUID of the user who owns the group.
+          format: uuid
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        state:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        state_changed_at:
+          description: Time the state last changed.
+          format: date-time
+          type: string
+        terminated_at:
+          description: Time the group was terminated.
+          format: date-time
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the group was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - project_id
+        - owner_id
+        - desired_state
+        - state
+        - dependency_timeout_seconds
+        - state_changed_at
+        - created_at
+        - updated_at
+        - components
+      type: object
     DeploymentGroupBy:
       description: 'The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.'
       properties:
@@ -12056,6 +12159,67 @@ components:
           $ref: '#/components/schemas/EnumGroup'
         strategy:
           $ref: '#/components/schemas/StringGroup'
+      type: object
+    DeploymentGroupComponent:
+      description: A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+      properties:
+        created_at:
+          description: Time the component was added.
+          format: date-time
+          type: string
+        depends_on:
+          description: Names of the components this one depends on.
+          items:
+            type: string
+          type: array
+        deployment_id:
+          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+          format: uuid
+          type: string
+        kind:
+          $ref: '#/components/schemas/DeploymentGroupComponentKind'
+        model_deployment_id:
+          description: UUID of the model deployment of a component of the kind `model_deployment`, the same as `deployment_id`. `null` for the other kind.
+          format: uuid
+          nullable: true
+          type: string
+        name:
+          description: Name of the component, unique in its group.
+          type: string
+        state:
+          $ref: '#/components/schemas/DeploymentGroupComponentState'
+      required:
+        - name
+        - kind
+        - state
+        - deployment_id
+        - depends_on
+        - created_at
+      type: object
+    DeploymentGroupComponentKind:
+      description: The entity a component of a deployment group is made as.
+      enum:
+        - deployment
+        - model_deployment
+      type: string
+    DeploymentGroupComponentState:
+      description: The current state of a component of a deployment group. `terminating` is a component being removed or ended.
+      enum:
+        - waiting
+        - created
+        - failed
+        - terminating
+        - terminated
+      type: string
+    DeploymentGroupFilter:
+      description: Filter on the fields of a deployment group. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/DeploymentGroupStateEnumFilter'
       type: object
     DeploymentGroupKey:
       description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
@@ -12075,6 +12239,86 @@ components:
         strategy:
           nullable: true
           type: string
+      type: object
+    DeploymentGroupOrderBy:
+      description: Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    DeploymentGroupPage:
+      description: One page of deployment groups.
+      properties:
+        items:
+          description: The deployment groups of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentGroup'
+          type: array
+        total_count:
+          description: Number of deployment groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    DeploymentGroupScope:
+      description: The scopes whose deployment groups a scoped search reads. The ids of every list are ORed, and every scope named is authorized before the read runs. A user scope is the groups the user owns. At least one list with at least one id.
+      properties:
+        domain_ids:
+          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        project_ids:
+          description: UUIDs of projects. At least one and at most 100, and a project at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        user_ids:
+          description: UUIDs of users. At least one and at most 100, and a user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      type: object
+    DeploymentGroupState:
+      description: The current state of a deployment group.
+      enum:
+        - creating
+        - ready
+        - failed
+        - terminating
+        - terminated
+      type: string
+    DeploymentGroupStateEnumFilter:
+      description: 'Filter for DeploymentGroupState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupState'
+          minItems: 1
+          type: array
       type: object
     DeploymentHealthCheck:
       description: How the replicas of a revision are checked. The times are seconds.
@@ -12597,8 +12841,6 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
-        open_to_public:
-          type: boolean
         replica_count:
           $ref: '#/components/schemas/IntFilter'
         runtime_variant_id:
@@ -15668,7 +15910,7 @@ components:
           description: The port of a deployment. An ingress of a session, and one of the first port, has none.
       type: object
     IngressFrontend:
-      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.'
+      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.'
       properties:
         app_name:
           description: The app of a session. null for a deployment.
@@ -15697,6 +15939,11 @@ components:
           description: UUID of the ingress frontend.
           format: uuid
           type: string
+        ingress_gateway:
+          allOf:
+            - $ref: '#/components/schemas/IngressFrontendIngressGateway'
+          description: The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+          nullable: true
         ingress_gateway_group_id:
           description: UUID of the ingress gateway group.
           format: uuid
@@ -15717,6 +15964,11 @@ components:
         port:
           description: Port of the address.
           type: integer
+        previous_address:
+          allOf:
+            - $ref: '#/components/schemas/IngressFrontendPreviousAddress'
+          description: The previous address that is still open. null when none is.
+          nullable: true
         state:
           $ref: '#/components/schemas/IngressFrontendState'
           description: How far the address is written.
@@ -15773,6 +16025,25 @@ components:
         subdomain:
           $ref: '#/components/schemas/StringFilter'
       type: object
+    IngressFrontendIngressGateway:
+      description: 'The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.'
+      properties:
+        execution_environment_id:
+          description: UUID of the execution environment, the cluster of the ingress gateway.
+          format: uuid
+          type: string
+        id:
+          description: UUID of the ingress gateway.
+          format: uuid
+          type: string
+        kind:
+          description: Name of the entity extension that runs the ingress gateway.
+          type: string
+      required:
+        - execution_environment_id
+        - id
+        - kind
+      type: object
     IngressFrontendOrderBy:
       description: Order of the ingress frontend search. Set exactly one property. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -15801,6 +16072,32 @@ components:
       required:
         - items
         - total_count
+      type: object
+    IngressFrontendPreviousAddress:
+      description: The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        ingress_gateway_group_name:
+          description: Name of the ingress gateway group.
+          type: string
+        ingress_gateway_group_purpose:
+          $ref: '#/components/schemas/IngressGatewayGroupPurpose'
+          description: How the requests of the apps of the ingress gateway group are admitted.
+        port:
+          description: Port of the address.
+          type: integer
+        subdomain:
+          description: Name of the address under the domain of the ingress gateway group.
+          type: string
+      required:
+        - ingress_gateway_group_id
+        - ingress_gateway_group_name
+        - ingress_gateway_group_purpose
+        - port
+        - subdomain
       type: object
     IngressFrontendState:
       description: 'How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.'
@@ -18876,6 +19173,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of bootstrap scripts. The page arguments are those of PageInput.
+    MySearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the deployment groups of the caller. The page arguments are those of PageInput.
     MySearchDeploymentsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -24346,10 +24657,12 @@ components:
     PresetDeploymentDefaults:
       description: The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
       properties:
-        open_to_public:
-          description: Whether the deployment is open to the public. `null` is `false` at creation.
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontend'
           nullable: true
-          type: boolean
+          type: array
         replica_count:
           description: Number of replicas.
           type: integer
@@ -24370,9 +24683,12 @@ components:
     PresetDeploymentDefaultsInput:
       description: The values a deployment created from the preset starts with.
       properties:
-        open_to_public:
-          description: Whether the deployment is open to the public.
-          type: boolean
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `open_to_public` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontendInput'
+          maxItems: 100
+          type: array
         replica_count:
           description: Number of replicas, 0 or more. Default 1.
           minimum: 0
@@ -24389,6 +24705,35 @@ components:
         strategy_settings:
           $ref: '#/components/schemas/JSON'
           description: Settings of the strategy, validated against the strategy. At most 8192 bytes.
+      type: object
+    PresetIngressFrontend:
+      description: An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        target_port:
+          description: Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+          nullable: true
+          type: integer
+      required:
+        - ingress_gateway_group_id
+      type: object
+    PresetIngressFrontendInput:
+      description: An ingress frontend of the values of a deployment preset.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        target_port:
+          description: Port of the deployment. Left out is the `route_port` of the request, and with none the first port of each revision.
+          maximum: 65535
+          minimum: 1
+          type: integer
+      required:
+        - ingress_gateway_group_id
       type: object
     PresetTarget:
       description: 'Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument).'
@@ -30526,6 +30871,30 @@ components:
               description: The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the scoped search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.'
+    ScopedDeploymentGroupFilter:
+      allOf:
+        - $ref: '#/components/schemas/DeploymentGroupFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the scoped search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.'
     ScopedDomainFairShareFilter:
       allOf:
         - $ref: '#/components/schemas/DomainFairShareFilter'
@@ -31513,6 +31882,24 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the scoped credential search. The page arguments are those of PageInput.
+    ScopedSearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+            scope:
+              $ref: '#/components/schemas/DeploymentGroupScope'
+          required:
+            - scope
+          type: object
+      description: The filter, the order and the page of the scoped deployment group search. The page arguments are those of PageInput.
     ScopedSearchDeploymentsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -38111,12 +38498,15 @@ components:
           type: string
       type: object
     UpdatePresetDeploymentDefaultsInput:
-      description: The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `open_to_public` and `revision_history_limit` sent as `null` are cleared.
+      description: The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingress_frontends` and `revision_history_limit` sent as `null` are cleared.
       properties:
-        open_to_public:
-          description: Whether the deployment is open to the public. `null` clears it.
+        ingress_frontends:
+          description: 'Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.'
+          items:
+            $ref: '#/components/schemas/PresetIngressFrontendInput'
+          maxItems: 100
           nullable: true
-          type: boolean
+          type: array
         replica_count:
           description: Number of replicas, 0 or more.
           minimum: 0
@@ -47878,6 +48268,125 @@ paths:
       summary: Update several auto scaling rules. Each item is answered for separately.
       tags:
         - deployments
+  /v2/deployment-groups/{deployment_group_id}:
+    get:
+      operationId: getDeploymentGroup
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The deployment group.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment group.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment group.
+      summary: Get a deployment group. Needs the read permission of the group.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/my/search:
+    post:
+      operationId: mySearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the deployment groups of the caller. With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/scoped/search:
+    post:
+      operationId: scopedSearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission in a scope named.
+      summary: Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/search:
+    post:
+      operationId: adminSearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search deployment groups (a superadmin or a monitor). With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
   /v2/deployment-revision-presets:
     post:
       operationId: adminCreateDeploymentRevisionPreset
@@ -48627,7 +49136,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the deployment, or it does not exist.
-      summary: Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
+      summary: Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/deployments/{deployment_id}/ingresses:
@@ -51294,7 +51803,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
+      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/cancel:
@@ -51408,7 +51917,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
+      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/revoke:
@@ -52849,14 +53358,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its session or deployment. The answer does not tell the two apart.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No ingress frontend of this id. Only a superadmin gets this answer.
-      summary: Get an ingress frontend. The caller needs the read permission of its session or deployment.
+      summary: Get an ingress frontend. The caller needs the read permission on its ingress.
       tags:
         - ingress-frontends
     patch:
@@ -53187,7 +53696,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the ingress gateway group, or it does not exist.
-      summary: Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      summary: Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search:
@@ -53326,7 +53835,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The group is a default one, or an ingress frontend or an ingress gateway of it remains.
+          description: The group is a default one, an ingress frontend or an ingress gateway of it remains, or a deployment revision preset lists it.
       summary: Delete an ingress gateway group for good, with its relations to domains and projects.
       tags:
         - ingress-gateway-groups
@@ -58806,7 +59315,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the project, or it does not exist.
-      summary: Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      summary: Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/projects/{project_id}/ingresses/search:
@@ -66539,7 +67048,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the session, or it does not exist.
-      summary: Search the ingress frontends of a session. The caller needs the read permission of the session.
+      summary: Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
       tags:
         - ingress-frontends
   /v2/sessions/{session_id}/ingresses/search:

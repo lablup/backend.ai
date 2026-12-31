@@ -106,6 +106,9 @@ type Input struct {
 	// Path is the field path of this address in the request of the caller, `ingress_frontends[0]`.
 	// A refusal of Create names it, or the field under it. Empty names the field alone.
 	Path string
+	// WholePath makes every refusal name Path itself, for a value that is not a field of the
+	// request under it.
+	WholePath bool
 	// IngressID, when set, adds the address to that ingress: only its backend is taken, of
 	// Target, AppName and TargetPort, and nothing is made. One that is not there is a conflict.
 	// The request names no port, so a second frontend of the backend in the group names
@@ -473,7 +476,10 @@ func atPath(in Input, err error) error {
 
 // inUse is the conflict of a value of the input another frontend holds, with the field of it.
 func inUse(in Input, path, msg string) error {
-	if in.Path != "" {
+	switch {
+	case in.WholePath:
+		path = in.Path
+	case in.Path != "":
 		path = in.Path + "." + path
 	}
 	return errcode.NewField(in.Target.Type, field, in.operation(), errcode.Conflict).WithMsg(msg).

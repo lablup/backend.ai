@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -22,7 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// GetFrontend reads one frontend with the READ of its target. It reads from the primary and
+// GetFrontend reads one frontend with the READ of its ingress. It reads from the primary and
 // records no audit entry.
 func (s *Store) GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error) {
 	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
@@ -40,11 +41,7 @@ func (getRead) Requirement() rbac.Requirement {
 func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r getRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	row, err := r.s.q.GetIngressFrontendTarget(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, ingressfrontendid.Kind{}.FieldType(), errcode.Read)
-	}
-	return []entity.RuntimeID{{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, nil
+	return r.s.ingressOfFrontend(ctx, tx, r.id, errcode.Read)
 }
 
 func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
@@ -59,102 +56,54 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingre
 }
 
 // SearchOfTarget reads one page of the frontends of a session or a deployment, with the READ of
-// it. A target that does not exist and one the acting user may not read are the same Forbidden.
+// it. A frontend whose ingress the acting user may not read is in neither the page nor the total.
 func (s *Store) SearchOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
-	return pipeline.Read(ctx, s.env, targetRead{s: s, target: target, in: in})
-}
-
-type targetRead struct {
-	s      *Store
-	target entity.RuntimeID
-	in     ingressfrontend.SearchInput
-}
-
-func (r targetRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: ingressfrontend.SearchOfTargetOperation(r.target.Type), ID: r.target}
-}
-
-func (targetRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r targetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[ingressfrontend.FrontendInfo], error) {
-	ingresses, err := r.s.q.ListIngressesOfTarget(ctx, tx, sqlgen.ListIngressesOfTargetParams{
-		EntityType: string(r.target.Type), EntityID: r.target.UUID,
+	return s.frontendsUnder(ctx, parentFrontendRead{
+		s: s, parent: ingressParent{id: target}, op: ingressfrontend.SearchOfTargetOperation(target.Type), in: in,
+		where: func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
+			ingresses, err := s.q.ListIngressesOfTarget(ctx, tx, sqlgen.ListIngressesOfTargetParams{
+				EntityType: string(target.Type), EntityID: target.UUID,
+			})
+			if err != nil {
+				return search.Cond{}, db.TranslateError(err, target.Type, errcode.Search)
+			}
+			return search.In(schema.IngressFrontendsIngressID, ingresses), nil
+		},
 	})
-	if err != nil {
-		return query.Result[ingressfrontend.FrontendInfo]{}, db.TranslateError(err, r.target.Type, errcode.Search)
-	}
-	return r.s.page(ctx, tx, pageOf{owner: r.target.Type, in: r.in, parent: search.In(schema.IngressFrontendsIngressID, ingresses)})
 }
 
-// SearchOfGroup reads one page of the frontends of an ingress gateway group, with the READ of the group.
-// A frontend whose target the acting user may not read is left out before the page is cut.
+// SearchOfGroup reads one page of the frontends of an ingress gateway group, with the READ of
+// the group. A frontend whose ingress the acting user may not read is left out before the page
+// is cut.
 func (s *Store) SearchOfGroup(ctx context.Context, group ingressgatewaygroup.IngressGatewayGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
-	res, err := pipeline.ReadNested(ctx, s.env, groupRead{s: s, group: group, in: in})
-	if err != nil {
-		return query.Result[ingressfrontend.FrontendInfo]{}, err
-	}
-	if len(res.Failed) > 0 {
-		return query.Result[ingressfrontend.FrontendInfo]{}, res.Failed[0].Err
-	}
-	return res.Successes[0], nil
-}
-
-type groupRead struct {
-	s     *Store
-	group ingressgatewaygroup.IngressGatewayGroupID
-	in    ingressfrontend.SearchInput
-}
-
-func (groupRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: ingressfrontend.SearchOfGroupOperation()}
-}
-
-func (groupRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r groupRead) Parents() []ingressgatewaygroup.IngressGatewayGroupID {
-	return []ingressgatewaygroup.IngressGatewayGroupID{r.group}
-}
-
-func (r groupRead) Targets(ctx context.Context, tx pgx.Tx, _ []ingressgatewaygroup.IngressGatewayGroupID) ([]entity.RuntimeID, error) {
-	rows, err := r.s.q.ListIngressFrontendTargetsOfGroup(ctx, tx, r.group)
-	if err != nil {
-		return nil, db.TranslateError(err, ingressgatewaygroup.Kind{}.Type(), errcode.Search)
-	}
-	out := make([]entity.RuntimeID, len(rows))
-	for i, row := range rows {
-		out[i] = entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}
-	}
-	return out, nil
-}
-
-func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgatewaygroup.IngressGatewayGroupID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
-	typ := ingressgatewaygroup.Kind{}.Type()
-	where := search.Eq(schema.IngressFrontendsIngressGatewayGroupID, r.group)
-	if !readable.All {
-		types, targets := make([]string, len(readable.IDs)), make([]uuid.UUID, len(readable.IDs))
-		for i, id := range readable.IDs {
-			types[i], targets[i] = string(id.Type), id.UUID
-		}
-		ids, err := r.s.q.ListIngressFrontendsOfGroupTargets(ctx, tx, sqlgen.ListIngressFrontendsOfGroupTargetsParams{
-			IngressGatewayGroupID: r.group, EntityTypes: types, EntityIds: targets,
-		})
-		if err != nil {
-			return nil, db.TranslateError(err, typ, errcode.Search)
-		}
-		where = search.And(where, search.In(schema.IngressFrontendsID, ids))
-	}
-	res, err := r.s.page(ctx, tx, pageOf{owner: typ, in: r.in, parent: where})
-	if err != nil {
-		return nil, err
-	}
-	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
+	return s.frontendsUnder(ctx, parentFrontendRead{
+		s: s, parent: ingressParent{id: group.Runtime()}, op: ingressfrontend.SearchOfGroupOperation(), in: in,
+		where: func(context.Context, pgx.Tx) (search.Cond, error) {
+			return search.Eq(schema.IngressFrontendsIngressGatewayGroupID, group), nil
+		},
+	})
 }
 
 // SearchOfProject reads one page of the frontends of the sessions and deployments of a project,
-// with the READ of the project. A frontend whose target the acting user may not read is left out
+// with the READ of the project. A frontend whose ingress the acting user may not read is left out
 // before the page is cut.
 func (s *Store) SearchOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
-	res, err := pipeline.ReadNested(ctx, s.env, projectRead{s: s, project: project, in: in})
+	return s.frontendsUnder(ctx, parentFrontendRead{
+		s: s, parent: ingressParent{id: project.Runtime()}, op: ingressfrontend.SearchOfProjectOperation(), in: in,
+		// The ingresses of the sessions and deployments whose row names the project.
+		where: func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
+			rows, err := s.q.ListIngressesOfProject(ctx, tx, project)
+			if err != nil {
+				return search.Cond{}, db.TranslateError(err, entity.ProjectKind{}.Type(), errcode.Search)
+			}
+			return search.In(schema.IngressFrontendsIngressID, ingressesOf(rows)), nil
+		},
+	})
+}
+
+// frontendsUnder reads the page of one parent, and the error of a refused parent.
+func (s *Store) frontendsUnder(ctx context.Context, r parentFrontendRead) (query.Result[ingressfrontend.FrontendInfo], error) {
+	res, err := pipeline.ReadNestedReadable(ctx, s.env, r)
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, err
 	}
@@ -164,62 +113,47 @@ func (s *Store) SearchOfProject(ctx context.Context, project entity.ProjectID, i
 	return res.Successes[0], nil
 }
 
-type projectRead struct {
-	s       *Store
-	project entity.ProjectID
-	in      ingressfrontend.SearchInput
+// parentFrontendRead is the search of the frontends under one parent.
+type parentFrontendRead struct {
+	s      *Store
+	parent ingressParent
+	op     rbac.BulkOp
+	// where reads the condition of the parent.
+	where func(ctx context.Context, tx pgx.Tx) (search.Cond, error)
+	in    ingressfrontend.SearchInput
 }
 
-func (projectRead) Requirement() rbac.NestedRequirement {
-	return rbac.NestedRequirement{Op: ingressfrontend.SearchOfProjectOperation()}
+func (r parentFrontendRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: r.op}
 }
 
-func (projectRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (parentFrontendRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r projectRead) Parents() []entity.ProjectID { return []entity.ProjectID{r.project} }
+func (r parentFrontendRead) Parents() []ingressParent { return []ingressParent{r.parent} }
 
-func (r projectRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID) ([]entity.RuntimeID, error) {
-	rows, err := r.ingresses(ctx, tx)
+// ReadableBy is the condition of the frontends whose ingress the user may read.
+func (parentFrontendRead) ReadableBy(user entity.UserID) search.Cond {
+	return search.ReadableEntity(schema.IngressFrontendsIngressID, ingress.Kind{}.Type(), user)
+}
+
+func (r parentFrontendRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressParent, readable search.Cond) ([]query.Result[ingressfrontend.FrontendInfo], error) {
+	where, err := r.where(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]entity.RuntimeID, len(rows))
-	for i, row := range rows {
-		out[i] = entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}
-	}
-	return out, nil
-}
-
-func (r projectRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
-	rows, err := r.ingresses(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	allowed := make(map[entity.RuntimeID]bool, len(readable.IDs))
-	for _, id := range readable.IDs {
-		allowed[id] = true
-	}
-	ingresses := make([]ingress.IngressID, 0, len(rows))
-	for _, row := range rows {
-		if readable.All || allowed[entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}] {
-			ingresses = append(ingresses, row.IngressID)
-		}
-	}
-	res, err := r.s.page(ctx, tx, pageOf{owner: entity.ProjectKind{}.Type(), in: r.in, parent: search.In(schema.IngressFrontendsIngressID, ingresses)})
+	res, err := r.s.page(ctx, tx, pageOf{owner: r.parent.id.Type, in: r.in, parent: search.And(where, readable)})
 	if err != nil {
 		return nil, err
 	}
 	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
 }
 
-// ingresses reads the ingresses of the sessions and deployments of the project, by the project of
-// their rows.
-func (r projectRead) ingresses(ctx context.Context, tx pgx.Tx) ([]sqlgen.ListIngressesOfProjectRow, error) {
-	rows, err := r.s.q.ListIngressesOfProject(ctx, tx, r.project)
-	if err != nil {
-		return nil, db.TranslateError(err, entity.ProjectKind{}.Type(), errcode.Search)
+func ingressesOf(rows []sqlgen.ListIngressesOfProjectRow) []ingress.IngressID {
+	out := make([]ingress.IngressID, len(rows))
+	for i, row := range rows {
+		out[i] = row.IngressID
 	}
-	return rows, nil
+	return out
 }
 
 // pageOf is a page of the frontends under the condition of the parent. owner is the entity type
@@ -298,6 +232,21 @@ func info(r sqlgen.ListIngressFrontendsByIDRow) ingressfrontend.FrontendInfo {
 	}
 	if r.TargetPort.Valid {
 		out.TargetPort = new(int(r.TargetPort.Int32))
+	}
+	if r.GatewayKind != "" {
+		out.Gateway = &ingressfrontend.Gateway{
+			ID: entity.NewID[ingressgateway.Kind](r.GatewayID), Kind: r.GatewayKind,
+			EnvironmentID: entity.NewID[entity.ExecutionEnvironmentKind](r.GatewayEnvironmentID),
+		}
+	}
+	if r.PreviousGroupName != "" {
+		out.Previous = &ingressfrontend.PreviousAddress{
+			Address: ingressfrontend.Address{
+				IngressGatewayGroupID: entity.NewID[ingressgatewaygroup.Kind](r.PreviousGroupID),
+				Subdomain:             r.PreviousSubdomain, Port: int(r.PreviousPort),
+			},
+			GroupName: r.PreviousGroupName, Purpose: ingressfrontend.GroupPurpose(r.PreviousPurpose),
+		}
 	}
 	return out
 }

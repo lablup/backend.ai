@@ -101,3 +101,29 @@ func TestTargetPlanOfThePreviousAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestAWriteOfAPlanThatChangedLeavesTheFrontendPending(t *testing.T) {
+	plan := appaddress.Plan{URL: "https://a.apps.example.com"}
+	changed := appaddress.Plan{URL: "https://b.apps.example.com"}
+	for name, c := range map[string]struct {
+		state appaddress.FrontendState
+		now   appaddress.Plan
+		want  appaddress.Record
+	}{
+		"applied": {state: appaddress.FrontendApplied, now: plan,
+			want: appaddress.Record{State: appaddress.FrontendApplied, URL: plan.URL}},
+		"failed": {state: appaddress.FrontendFailed, now: plan,
+			want: appaddress.Record{State: appaddress.FrontendFailed, Reason: "reason"}},
+		"changed": {state: appaddress.FrontendApplied, now: changed, want: appaddress.Record{State: appaddress.FrontendPending}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			write := appaddress.Write{Plan: plan, State: c.state}
+			if c.state == appaddress.FrontendFailed {
+				write.Reason = "reason"
+			}
+			if got := write.Record(c.now); got != c.want {
+				t.Fatalf("record = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

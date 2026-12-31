@@ -1,0 +1,270 @@
+"""
+Added in 27.01.0. The current state of a deployment group.
+"""
+enum DeploymentGroupState {
+  CREATING
+  READY
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `DeploymentGroupState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DeploymentGroupStateEnumFilter {
+  equals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  in: [DeploymentGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The current state of a component of a deployment group. `TERMINATING` is a component being removed or ended.
+"""
+enum DeploymentGroupComponentState {
+  WAITING
+  CREATED
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. The entity a component of a deployment group is made as.
+"""
+enum DeploymentGroupComponentKind {
+  DEPLOYMENT
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+"""
+type DeploymentGroupComponent {
+  """
+  Name of the component, unique in its group.
+  """
+  name: String!
+  """
+  The entity the component is made as.
+  """
+  kind: DeploymentGroupComponentKind!
+  """
+  The current state of the component.
+  """
+  state: DeploymentGroupComponentState!
+  """
+  UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the model deployment of a component of the kind `MODEL_DEPLOYMENT`, the same as `deploymentId`. `null` for the other kind.
+  """
+  modelDeploymentId: UUID
+  """
+  Names of the components this one depends on.
+  """
+  dependsOn: [String!]!
+  """
+  Time the component was added.
+  """
+  createdAt: DateTime!
+  """
+  The deployment of the component, of either kind. `null` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  deployment: Deployment
+  """
+  The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  modelDeployment: ModelDeployment
+}
+
+"""
+Added in 27.01.0. The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+"""
+type DeploymentGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the deployment group.
+  """
+  entityId: UUID!
+  """
+  Name of the group.
+  """
+  name: String!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the user who owns the group.
+  """
+  ownerId: UUID!
+  """
+  UUID of the user who created the group.
+  """
+  creatorId: UUID
+  """
+  The state the user wants.
+  """
+  desiredState: DeploymentDesiredState!
+  """
+  The current state.
+  """
+  state: DeploymentGroupState!
+  """
+  How long a component waits for the ones it depends on, in seconds.
+  """
+  dependencyTimeoutSeconds: Int!
+  """
+  Time the state last changed.
+  """
+  stateChangedAt: DateTime!
+  """
+  Time the group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the group was terminated.
+  """
+  terminatedAt: DateTime
+  """
+  The components, in the order they were added.
+  """
+  components: [DeploymentGroupComponent!]!
+  """
+  The project of the group.
+  """
+  project: Project
+  """
+  The user who owns the group.
+  """
+  owner: User
+  """
+  The user who created the group.
+  """
+  creator: User
+}
+
+"""
+Added in 27.01.0. One page of deployment groups.
+"""
+type DeploymentGroupPage {
+  """
+  The deployment groups of the page.
+  """
+  items: [DeploymentGroup!]!
+  """
+  Number of deployment groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
+"""
+input DeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentGroupOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped deployment group search. The ids of every list are ORed, and at least one id is needed. A user scope is the groups the user owns.
+"""
+input DeploymentGroupScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a deployment group by its UUID. Needs the read permission of the group.
+  """
+  deploymentGroup(id: UUID!): DeploymentGroup
+  """
+  Added in 27.01.0. Search deployment groups (a superadmin or a monitor). With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  adminDeploymentGroups(filter: AdminDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  scopedDeploymentGroups(scope: DeploymentGroupScope!, filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the caller. With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  myDeploymentGroups(filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+}

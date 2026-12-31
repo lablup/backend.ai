@@ -254,7 +254,7 @@ type IngressFilter struct {
 	TargetPort *IntFilter `json:"target_port,omitempty"`
 }
 
-// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 type IngressFrontend struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`
@@ -277,6 +277,9 @@ type IngressFrontend struct {
 	// Id UUID of the ingress frontend.
 	Id openapi_types.UUID `json:"id"`
 
+	// IngressGateway The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+	IngressGateway *IngressFrontendIngressGateway `json:"ingress_gateway"`
+
 	// IngressGatewayGroupId UUID of the ingress gateway group.
 	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
 
@@ -294,6 +297,9 @@ type IngressFrontend struct {
 
 	// Port Port of the address.
 	Port int `json:"port"`
+
+	// PreviousAddress The previous address that is still open. null when none is.
+	PreviousAddress *IngressFrontendPreviousAddress `json:"previous_address"`
 
 	// State How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.
 	State IngressFrontendState `json:"state"`
@@ -350,6 +356,18 @@ type IngressFrontendFilter struct {
 	Subdomain *StringFilter `json:"subdomain,omitempty"`
 }
 
+// IngressFrontendIngressGateway The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+type IngressFrontendIngressGateway struct {
+	// ExecutionEnvironmentId UUID of the execution environment, the cluster of the ingress gateway.
+	ExecutionEnvironmentId openapi_types.UUID `json:"execution_environment_id"`
+
+	// Id UUID of the ingress gateway.
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind Name of the entity extension that runs the ingress gateway.
+	Kind string `json:"kind"`
+}
+
 // IngressFrontendOrderBy Order of the ingress frontend search. Set exactly one property. In a list of these, the list order is the priority.
 type IngressFrontendOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -372,6 +390,24 @@ type IngressFrontendPage struct {
 
 	// TotalCount Number of ingress frontends that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
+}
+
+// IngressFrontendPreviousAddress The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+type IngressFrontendPreviousAddress struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
+
+	// IngressGatewayGroupName Name of the ingress gateway group.
+	IngressGatewayGroupName string `json:"ingress_gateway_group_name"`
+
+	// IngressGatewayGroupPurpose How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingress_gateway_group_purpose"`
+
+	// Port Port of the address.
+	Port int `json:"port"`
+
+	// Subdomain Name of the address under the domain of the ingress gateway group.
+	Subdomain string `json:"subdomain"`
 }
 
 // IngressFrontendState How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.
@@ -778,7 +814,7 @@ type SearchIngressesOfSessionJSONRequestBody = SearchIngressesOfSessionInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
+	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
@@ -787,7 +823,7 @@ type ServerInterface interface {
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingresses/search)
 	SearchIngressesOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission of its session or deployment.
+	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission on its ingress.
 	// (GET /v2/ingress-frontends/{ingress_frontend_id})
 	GetIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
 	// UpdateIngressFrontend Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
@@ -799,7 +835,7 @@ type ServerInterface interface {
 	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request, ingressGatewayGroupId openapi_types.UUID)
 	// SearchIngressesOfIngressGatewayGroup Search the ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included. The caller needs the read permission of the ingress gateway group; an ingress the caller may not read is left out of the page and the total.
@@ -820,13 +856,13 @@ type ServerInterface interface {
 	// PurgeIngress Delete an ingress. Its addresses are released and it is deleted with its access tokens and shares once they are closed. The caller needs the delete permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/purge)
 	PurgeIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
-	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 	// SearchIngressesOfProject Search the ingresses the project owns. The caller needs the read permission of the project; an ingress the caller may not read is left out of the page and the total, and one shared with the project is not listed.
 	// (POST /v2/projects/{project_id}/ingresses/search)
 	SearchIngressesOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
-	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session.
+	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 	// SearchIngressesOfSession Search the ingresses of a session. The caller needs the read permission of the session; an ingress the caller may not read is left out of the page and the total.
@@ -2510,7 +2546,7 @@ func (response SearchIngressesOfSession403ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
+	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(ctx context.Context, request SearchIngressFrontendsOfDeploymentRequestObject) (SearchIngressFrontendsOfDeploymentResponseObject, error)
 	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
@@ -2519,7 +2555,7 @@ type StrictServerInterface interface {
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingresses/search)
 	SearchIngressesOfDeployment(ctx context.Context, request SearchIngressesOfDeploymentRequestObject) (SearchIngressesOfDeploymentResponseObject, error)
-	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission of its session or deployment.
+	// GetIngressFrontend Get an ingress frontend. The caller needs the read permission on its ingress.
 	// (GET /v2/ingress-frontends/{ingress_frontend_id})
 	GetIngressFrontend(ctx context.Context, request GetIngressFrontendRequestObject) (GetIngressFrontendResponseObject, error)
 	// UpdateIngressFrontend Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
@@ -2531,7 +2567,7 @@ type StrictServerInterface interface {
 	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(ctx context.Context, request PurgeIngressFrontendRequestObject) (PurgeIngressFrontendResponseObject, error)
-	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfIngressGatewayGroup(ctx context.Context, request SearchIngressFrontendsOfIngressGatewayGroupRequestObject) (SearchIngressFrontendsOfIngressGatewayGroupResponseObject, error)
 	// SearchIngressesOfIngressGatewayGroup Search the ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included. The caller needs the read permission of the ingress gateway group; an ingress the caller may not read is left out of the page and the total.
@@ -2552,13 +2588,13 @@ type StrictServerInterface interface {
 	// PurgeIngress Delete an ingress. Its addresses are released and it is deleted with its access tokens and shares once they are closed. The caller needs the delete permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/purge)
 	PurgeIngress(ctx context.Context, request PurgeIngressRequestObject) (PurgeIngressResponseObject, error)
-	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(ctx context.Context, request SearchIngressFrontendsOfProjectRequestObject) (SearchIngressFrontendsOfProjectResponseObject, error)
 	// SearchIngressesOfProject Search the ingresses the project owns. The caller needs the read permission of the project; an ingress the caller may not read is left out of the page and the total, and one shared with the project is not listed.
 	// (POST /v2/projects/{project_id}/ingresses/search)
 	SearchIngressesOfProject(ctx context.Context, request SearchIngressesOfProjectRequestObject) (SearchIngressesOfProjectResponseObject, error)
-	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session.
+	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfSession(ctx context.Context, request SearchIngressFrontendsOfSessionRequestObject) (SearchIngressFrontendsOfSessionResponseObject, error)
 	// SearchIngressesOfSession Search the ingresses of a session. The caller needs the read permission of the session; an ingress the caller may not read is left out of the page and the total.

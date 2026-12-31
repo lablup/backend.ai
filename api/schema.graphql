@@ -867,6 +867,27 @@ input AdminDeploymentFilter {
 }
 
 """
+Added in 27.01.0. Filter for the top-level search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentGroupFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentGroupFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentGroupFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`.
 """
 input AdminDeploymentRevisionFilter {
@@ -903,7 +924,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -7113,7 +7133,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -7727,7 +7747,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -9853,6 +9873,80 @@ input DeploymentFilter {
 }
 
 """
+Added in 27.01.0. The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+"""
+type DeploymentGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the deployment group.
+  """
+  entityId: UUID!
+  """
+  Name of the group.
+  """
+  name: String!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the user who owns the group.
+  """
+  ownerId: UUID!
+  """
+  UUID of the user who created the group.
+  """
+  creatorId: UUID
+  """
+  The state the user wants.
+  """
+  desiredState: DeploymentDesiredState!
+  """
+  The current state.
+  """
+  state: DeploymentGroupState!
+  """
+  How long a component waits for the ones it depends on, in seconds.
+  """
+  dependencyTimeoutSeconds: Int!
+  """
+  Time the state last changed.
+  """
+  stateChangedAt: DateTime!
+  """
+  Time the group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the group was terminated.
+  """
+  terminatedAt: DateTime
+  """
+  The components, in the order they were added.
+  """
+  components: [DeploymentGroupComponent!]!
+  """
+  The project of the group.
+  """
+  project: Project
+  """
+  The user who owns the group.
+  """
+  owner: User
+  """
+  The user who created the group.
+  """
+  creator: User
+}
+
+"""
 Added in 27.01.0. The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.
 """
 input DeploymentGroupBy {
@@ -9863,6 +9957,76 @@ input DeploymentGroupBy {
 }
 
 """
+Added in 27.01.0. A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+"""
+type DeploymentGroupComponent {
+  """
+  Name of the component, unique in its group.
+  """
+  name: String!
+  """
+  The entity the component is made as.
+  """
+  kind: DeploymentGroupComponentKind!
+  """
+  The current state of the component.
+  """
+  state: DeploymentGroupComponentState!
+  """
+  UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the model deployment of a component of the kind `MODEL_DEPLOYMENT`, the same as `deploymentId`. `null` for the other kind.
+  """
+  modelDeploymentId: UUID
+  """
+  Names of the components this one depends on.
+  """
+  dependsOn: [String!]!
+  """
+  Time the component was added.
+  """
+  createdAt: DateTime!
+  """
+  The deployment of the component, of either kind. `null` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  deployment: Deployment
+  """
+  The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  modelDeployment: ModelDeployment
+}
+
+"""
+Added in 27.01.0. The entity a component of a deployment group is made as.
+"""
+enum DeploymentGroupComponentKind {
+  DEPLOYMENT
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. The current state of a component of a deployment group. `TERMINATING` is a component being removed or ended.
+"""
+enum DeploymentGroupComponentState {
+  WAITING
+  CREATED
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
+"""
+input DeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
 """
 type DeploymentGroupKey {
@@ -9870,6 +10034,72 @@ type DeploymentGroupKey {
   desiredState: DeploymentDesiredState
   strategy: String
   createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentGroupOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of deployment groups.
+"""
+type DeploymentGroupPage {
+  """
+  The deployment groups of the page.
+  """
+  items: [DeploymentGroup!]!
+  """
+  Number of deployment groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The scope of a scoped deployment group search. The ids of every list are ORed, and at least one id is needed. A user scope is the groups the user owns.
+"""
+input DeploymentGroupScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null
+}
+
+"""
+Added in 27.01.0. The current state of a deployment group.
+"""
+enum DeploymentGroupState {
+  CREATING
+  READY
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for `DeploymentGroupState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DeploymentGroupStateEnumFilter {
+  equals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  in: [DeploymentGroupState!] = null
+  notEquals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentGroupState!] = null
 }
 
 """
@@ -10388,7 +10618,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -13244,7 +13473,7 @@ input IngressFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 """
 type IngressFrontend {
   """
@@ -13323,6 +13552,14 @@ type IngressFrontend {
   Time the ingress frontend was last updated.
   """
   updatedAt: DateTime!
+  """
+  The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+  """
+  ingressGateway: IngressFrontendIngressGateway
+  """
+  The previous address that is still open. null when none is.
+  """
+  previousAddress: IngressFrontendPreviousAddress
 }
 
 """
@@ -13343,6 +13580,24 @@ input IngressFrontendFilter {
   Purpose of the ingress gateway group.
   """
   ingressGatewayGroupPurpose: IngressGatewayGroupPurposeEnumFilter = null
+}
+
+"""
+Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+"""
+type IngressFrontendIngressGateway {
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
 }
 
 """
@@ -13367,6 +13622,32 @@ type IngressFrontendPage {
   Number of ingress frontends that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+"""
+type IngressFrontendPreviousAddress {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the ingress gateway group.
+  """
+  ingressGatewayGroupName: String!
+  """
+  How the requests of the apps of the ingress gateway group are admitted.
+  """
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
+  """
+  Name of the address under the domain of the ingress gateway group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
 }
 
 """
@@ -20491,9 +20772,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with. T
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. `null` is `false` at creation.
+  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -20517,9 +20798,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -20536,6 +20817,34 @@ input PresetDeploymentDefaultsInput {
   Settings of the strategy, validated against the strategy. At most 8192 bytes.
   """
   strategySettings: JSON = null
+}
+
+"""
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -26184,6 +26493,27 @@ input ScopedDeploymentFilter {
   None of these conditions applies. At least one condition.
   """
   NOT: [ScopedDeploymentFilter!] = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDeploymentGroupFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDeploymentGroupFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDeploymentGroupFilter!] = null
 }
 
 """
@@ -31939,13 +32269,13 @@ input UpdateNotificationRuleInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. `null` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more.
   """
@@ -34484,7 +34814,7 @@ extend type Agent {
 
 extend type Deployment {
   """
-  Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -34533,7 +34863,7 @@ extend type IngressGateway {
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -35098,11 +35428,11 @@ extend type Mutation {
   """
   createEntityShare(input: CreateEntityShareInput!): EntityShare!
   """
-  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
   """
   acceptEntityShare(id: UUID!): EntityShare!
   """
-  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found.
   """
   rejectEntityShare(id: UUID!): EntityShare!
   """
@@ -35414,7 +35744,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """
@@ -36692,7 +37022,7 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -37046,6 +37376,25 @@ extend type Query {
 
 extend type Query {
   """
+  Added in 27.01.0. Get a deployment group by its UUID. Needs the read permission of the group.
+  """
+  deploymentGroup(id: UUID!): DeploymentGroup
+  """
+  Added in 27.01.0. Search deployment groups (a superadmin or a monitor). With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  adminDeploymentGroups(filter: AdminDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  scopedDeploymentGroups(scope: DeploymentGroupScope!, filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the caller. With no `limit` the page has 10 deployment groups. The default order is `createdAt` descending.
+  """
+  myDeploymentGroups(filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentGroupPage!
+}
+
+extend type Query {
+  """
   Added in 27.01.0. Get a deployment by its UUID.
   """
   deployment(id: UUID!): Deployment
@@ -37280,7 +37629,7 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission on its ingress.
   """
   ingressFrontend(id: UUID!): IngressFrontend
 }
@@ -38232,7 +38581,7 @@ extend type Query {
 
 extend type Session {
   """
-  Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }

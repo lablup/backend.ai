@@ -555,6 +555,19 @@ type AdminDeploymentFilter struct {
 	Not []*AdminDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+type AdminDeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDeploymentGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDeploymentGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDeploymentGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`.
 type AdminDeploymentRevisionFilter struct {
 	FieldID         *UUIDFilter            `json:"fieldId,omitempty"`
@@ -582,7 +595,6 @@ type AdminDeploymentRevisionPresetFilter struct {
 	Description      *StringFilter   `json:"description,omitempty"`
 	Strategy         *StringFilter   `json:"strategy,omitempty"`
 	ReplicaCount     *IntFilter      `json:"replicaCount,omitempty"`
-	OpenToPublic     *bool           `json:"openToPublic,omitempty"`
 	CreatedAt        *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt        *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
@@ -4317,7 +4329,7 @@ type CreateDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -4641,7 +4653,7 @@ type CreateModelDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the model definition. `null` chooses none.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -5621,7 +5633,7 @@ type Deployment struct {
 	Agents *DeploymentAgentPage `json:"agents"`
 	// The labels of the deployment. With no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
-	// Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses *IngressPage `json:"ingresses"`
@@ -5819,6 +5831,49 @@ type DeploymentFilter struct {
 	TerminatedAt *DateTimeFilter `json:"terminatedAt,omitempty"`
 }
 
+// Added in 27.01.0. The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+type DeploymentGroup struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the deployment group.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the group.
+	Name string `json:"name"`
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId"`
+	// UUID of the user who owns the group.
+	OwnerID uuid.UUID `json:"ownerId"`
+	// UUID of the user who created the group.
+	CreatorID *uuid.UUID `json:"creatorId,omitempty"`
+	// The state the user wants.
+	DesiredState DeploymentDesiredState `json:"desiredState"`
+	// The current state.
+	State DeploymentGroupState `json:"state"`
+	// How long a component waits for the ones it depends on, in seconds.
+	DependencyTimeoutSeconds int `json:"dependencyTimeoutSeconds"`
+	// Time the state last changed.
+	StateChangedAt time.Time `json:"stateChangedAt"`
+	// Time the group was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the group was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Time the group was terminated.
+	TerminatedAt *time.Time `json:"terminatedAt,omitempty"`
+	// The components, in the order they were added.
+	Components []*DeploymentGroupComponent `json:"components"`
+	// The project of the group.
+	Project *Project `json:"project,omitempty"`
+	// The user who owns the group.
+	Owner *User `json:"owner,omitempty"`
+	// The user who created the group.
+	Creator *User `json:"creator,omitempty"`
+}
+
+func (DeploymentGroup) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this DeploymentGroup) GetID() string { return this.ID }
+
 // Added in 27.01.0. The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.
 type DeploymentGroupBy struct {
 	State        *EnumGroup     `json:"state,omitempty"`
@@ -5827,12 +5882,74 @@ type DeploymentGroupBy struct {
 	CreatedAt    *DateTimeGroup `json:"createdAt,omitempty"`
 }
 
+// Added in 27.01.0. A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+type DeploymentGroupComponent struct {
+	// Name of the component, unique in its group.
+	Name string `json:"name"`
+	// The entity the component is made as.
+	Kind DeploymentGroupComponentKind `json:"kind"`
+	// The current state of the component.
+	State DeploymentGroupComponentState `json:"state"`
+	// UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+	DeploymentID uuid.UUID `json:"deploymentId"`
+	// UUID of the model deployment of a component of the kind `MODEL_DEPLOYMENT`, the same as `deploymentId`. `null` for the other kind.
+	ModelDeploymentID *uuid.UUID `json:"modelDeploymentId,omitempty"`
+	// Names of the components this one depends on.
+	DependsOn []string `json:"dependsOn"`
+	// Time the component was added.
+	CreatedAt time.Time `json:"createdAt"`
+	// The deployment of the component, of either kind. `null` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
+	Deployment *Deployment `json:"deployment,omitempty"`
+	// The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
+	ModelDeployment *ModelDeployment `json:"modelDeployment,omitempty"`
+}
+
+// Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
+type DeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+}
+
 // Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
 type DeploymentGroupKey struct {
 	State        *DeploymentState        `json:"state,omitempty"`
 	DesiredState *DeploymentDesiredState `json:"desiredState,omitempty"`
 	Strategy     *string                 `json:"strategy,omitempty"`
 	CreatedAt    *time.Time              `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+type DeploymentGroupOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of deployment groups.
+type DeploymentGroupPage struct {
+	// The deployment groups of the page.
+	Items []*DeploymentGroup `json:"items"`
+	// Number of deployment groups that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The scope of a scoped deployment group search. The ids of every list are ORed, and at least one id is needed. A user scope is the groups the user owns.
+type DeploymentGroupScope struct {
+	// UUIDs of the domains. At most 100.
+	DomainIds []uuid.UUID `json:"domainIds,omitempty" validate:"required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of the projects. At most 100.
+	ProjectIds []uuid.UUID `json:"projectIds,omitempty" validate:"required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of the users. At most 100.
+	UserIds []uuid.UUID `json:"userIds,omitempty" validate:"required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Filter for `DeploymentGroupState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type DeploymentGroupStateEnumFilter struct {
+	Equals *DeploymentGroupState `json:"equals,omitempty"`
+	// At least one value.
+	In        []DeploymentGroupState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DeploymentGroupState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DeploymentGroupState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
@@ -6124,7 +6241,6 @@ type DeploymentRevisionPresetFilter struct {
 	Description      *StringFilter   `json:"description,omitempty"`
 	Strategy         *StringFilter   `json:"strategy,omitempty"`
 	ReplicaCount     *IntFilter      `json:"replicaCount,omitempty"`
-	OpenToPublic     *bool           `json:"openToPublic,omitempty"`
 	CreatedAt        *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt        *DateTimeFilter `json:"updatedAt,omitempty"`
 }
@@ -7824,7 +7940,7 @@ type IngressFilter struct {
 	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
 }
 
-// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
 	FieldID uuid.UUID `json:"fieldId"`
@@ -7864,6 +7980,10 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+	IngressGateway *IngressFrontendIngressGateway `json:"ingressGateway,omitempty"`
+	// The previous address that is still open. null when none is.
+	PreviousAddress *IngressFrontendPreviousAddress `json:"previousAddress,omitempty"`
 }
 
 // Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
@@ -7880,6 +8000,16 @@ type IngressFrontendFilter struct {
 	IngressGatewayGroupPurpose *IngressGatewayGroupPurposeEnumFilter `json:"ingressGatewayGroupPurpose,omitempty"`
 }
 
+// Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+type IngressFrontendIngressGateway struct {
+	// UUID of the ingress gateway.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the entity extension that runs the ingress gateway.
+	Kind string `json:"kind"`
+	// UUID of the execution environment, the cluster of the ingress gateway.
+	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId"`
+}
+
 // Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
 type IngressFrontendOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Subdomain Port State,excluded_with=Subdomain Port State"`
@@ -7894,6 +8024,20 @@ type IngressFrontendPage struct {
 	Items []*IngressFrontend `json:"items"`
 	// Number of ingress frontends that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+type IngressFrontendPreviousAddress struct {
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
+	// Name of the ingress gateway group.
+	IngressGatewayGroupName string `json:"ingressGatewayGroupName"`
+	// How the requests of the apps of the ingress gateway group are admitted.
+	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingressGatewayGroupPurpose"`
+	// Name of the address under the domain of the ingress gateway group.
+	Subdomain string `json:"subdomain"`
+	// Port of the address.
+	Port int `json:"port"`
 }
 
 // Added in 27.01.0. Filter for `IngressFrontendState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -7978,7 +8122,7 @@ type IngressGatewayGroup struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress gateway group was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The domains that may use the ingress gateway group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
 	Domains *DomainIngressGatewayGroupPage `json:"domains"`
@@ -11999,8 +12143,8 @@ type PermissionScope struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// Whether the deployment is open to the public. `null` is `false` at creation.
-	OpenToPublic *bool `json:"openToPublic,omitempty"`
+	// Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	IngressFrontends []*PresetIngressFrontend `json:"ingressFrontends,omitempty"`
 	// Number of replicas.
 	ReplicaCount int `json:"replicaCount"`
 	// Number of revisions to keep. `null` is 10 at creation.
@@ -12013,8 +12157,8 @@ type PresetDeploymentDefaults struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// Whether the deployment is open to the public.
-	OpenToPublic *bool `json:"openToPublic,omitempty"`
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	IngressFrontends []*PresetIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more. Default 1.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Number of revisions to keep, 1 or more.
@@ -12023,6 +12167,22 @@ type PresetDeploymentDefaultsInput struct {
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 	// Settings of the strategy, validated against the strategy. At most 8192 bytes.
 	StrategySettings any `json:"strategySettings,omitempty"`
+}
+
+// Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+type PresetIngressFrontend struct {
+	// Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+	TargetPort *int `json:"targetPort,omitempty"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
+}
+
+// Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+type PresetIngressFrontendInput struct {
+	// Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 }
 
 // Added in 27.01.0. Filter for `PresetTarget`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -12123,7 +12283,7 @@ type Project struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects access tokens; with no `limit` the page has 10 access tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressAccessTokens *IngressAccessTokenPage `json:"ingressAccessTokens"`
-	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingress gateway groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGatewayGroups`. Without the read permission on ingress gateway groups in the project the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
@@ -15346,6 +15506,19 @@ type ScopedDeploymentFilter struct {
 	Not []*ScopedDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the scoped search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+type ScopedDeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedDeploymentGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedDeploymentGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedDeploymentGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the scoped domain fair share search: the fields of `DomainFairShareFilter`, and `AND`, `OR`, `NOT`.
 type ScopedDomainFairShareFilter struct {
 	ResourceGroupID  *UUIDFilter     `json:"resourceGroupId,omitempty"`
@@ -16323,7 +16496,7 @@ type Session struct {
 	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
 	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
 	RecipeChangedFields []string `json:"recipeChangedFields"`
-	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses    *IngressPage  `json:"ingresses"`
@@ -18720,10 +18893,10 @@ type UpdateNotificationRuleInput struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
-// Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+// Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 type UpdatePresetDeploymentDefaultsInput struct {
-	// Whether the deployment is open to the public. `null` clears it.
-	OpenToPublic graphql.Omittable[*bool] `json:"openToPublic,omitempty"`
+	// Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	IngressFrontends graphql.Omittable[[]*PresetIngressFrontendInput] `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Number of revisions to keep, 1 or more. `null` clears it.
@@ -21948,6 +22121,186 @@ func (e *DeploymentDesiredState) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeploymentDesiredState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The entity a component of a deployment group is made as.
+type DeploymentGroupComponentKind string
+
+const (
+	DeploymentGroupComponentKindDeployment      DeploymentGroupComponentKind = "DEPLOYMENT"
+	DeploymentGroupComponentKindModelDeployment DeploymentGroupComponentKind = "MODEL_DEPLOYMENT"
+)
+
+var AllDeploymentGroupComponentKind = []DeploymentGroupComponentKind{
+	DeploymentGroupComponentKindDeployment,
+	DeploymentGroupComponentKindModelDeployment,
+}
+
+func (e DeploymentGroupComponentKind) IsValid() bool {
+	switch e {
+	case DeploymentGroupComponentKindDeployment, DeploymentGroupComponentKindModelDeployment:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupComponentKind) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupComponentKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupComponentKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupComponentKind", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupComponentKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupComponentKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupComponentKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The current state of a component of a deployment group. `TERMINATING` is a component being removed or ended.
+type DeploymentGroupComponentState string
+
+const (
+	DeploymentGroupComponentStateWaiting     DeploymentGroupComponentState = "WAITING"
+	DeploymentGroupComponentStateCreated     DeploymentGroupComponentState = "CREATED"
+	DeploymentGroupComponentStateFailed      DeploymentGroupComponentState = "FAILED"
+	DeploymentGroupComponentStateTerminating DeploymentGroupComponentState = "TERMINATING"
+	DeploymentGroupComponentStateTerminated  DeploymentGroupComponentState = "TERMINATED"
+)
+
+var AllDeploymentGroupComponentState = []DeploymentGroupComponentState{
+	DeploymentGroupComponentStateWaiting,
+	DeploymentGroupComponentStateCreated,
+	DeploymentGroupComponentStateFailed,
+	DeploymentGroupComponentStateTerminating,
+	DeploymentGroupComponentStateTerminated,
+}
+
+func (e DeploymentGroupComponentState) IsValid() bool {
+	switch e {
+	case DeploymentGroupComponentStateWaiting, DeploymentGroupComponentStateCreated, DeploymentGroupComponentStateFailed, DeploymentGroupComponentStateTerminating, DeploymentGroupComponentStateTerminated:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupComponentState) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupComponentState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupComponentState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupComponentState", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupComponentState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupComponentState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupComponentState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The current state of a deployment group.
+type DeploymentGroupState string
+
+const (
+	DeploymentGroupStateCreating    DeploymentGroupState = "CREATING"
+	DeploymentGroupStateReady       DeploymentGroupState = "READY"
+	DeploymentGroupStateFailed      DeploymentGroupState = "FAILED"
+	DeploymentGroupStateTerminating DeploymentGroupState = "TERMINATING"
+	DeploymentGroupStateTerminated  DeploymentGroupState = "TERMINATED"
+)
+
+var AllDeploymentGroupState = []DeploymentGroupState{
+	DeploymentGroupStateCreating,
+	DeploymentGroupStateReady,
+	DeploymentGroupStateFailed,
+	DeploymentGroupStateTerminating,
+	DeploymentGroupStateTerminated,
+}
+
+func (e DeploymentGroupState) IsValid() bool {
+	switch e {
+	case DeploymentGroupStateCreating, DeploymentGroupStateReady, DeploymentGroupStateFailed, DeploymentGroupStateTerminating, DeploymentGroupStateTerminated:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupState) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupState", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

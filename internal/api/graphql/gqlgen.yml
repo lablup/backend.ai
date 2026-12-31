@@ -14,6 +14,20 @@ resolver:
   filename_template: "{name}.resolvers.go"
   resolver_template: resolver.gotpl
 models:
+  DeploymentGroup:
+    fields:
+      project:
+        resolver: true
+      owner:
+        resolver: true
+      creator:
+        resolver: true
+  DeploymentGroupComponent:
+    fields:
+      deployment:
+        resolver: true
+      modelDeployment:
+        resolver: true
   ModelDeployment:
     fields:
       deployment:

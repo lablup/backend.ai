@@ -30,19 +30,17 @@
 // The four writes answer a caller that may not read the ingress the same InvalidInput as for a
 // missing row, and one that only reads it Forbidden.
 //
-// A frontend is a field of the session or the deployment of its backend, and every read asks the
-// READ of that target:
+// A frontend is a field of its ingress, and every read asks the READ of the ingress:
 //
-//   - GetFrontend reads the target of the row first. A row that does not exist and a refused
-//     target are the same InvalidInput, except for a superadmin.
-//   - SearchOfTarget decides the target named.
-//   - SearchOfGroup decides the READ of the ingress gateway group, then leaves out the frontends whose
-//     target the acting user may not read, from the page and from the total.
-//   - SearchOfProject decides the READ of the project and leaves out the same way, over the
-//     sessions and deployments whose row names the project.
+//   - GetFrontend reads the ingress of the row first. A row that does not exist and a refused
+//     ingress are the same InvalidInput, except for a superadmin.
+//   - SearchOfTarget, SearchOfGroup and SearchOfProject decide the READ of the target, the ingress
+//     gateway group or the project, then leave out the frontends whose ingress the acting user may
+//     not read, from the page and from the total.
 //
-// The name, purpose and network of the ingress gateway group are values of the frontend: a reader of the
-// target gets them without the READ of the group.
+// The name, purpose and network of the ingress gateway group, the id, kind and execution
+// environment of the ingress gateway in use and the previous address are values of the frontend:
+// a reader of the ingress gets them without the READ of the group or of the ingress gateway.
 //
 // An ingress is an entity: GetIngress and BulkGetIngresses ask the READ of the ingress and answer
 // its target and every frontend of it, without the READ of the target.

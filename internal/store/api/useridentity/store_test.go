@@ -1006,3 +1006,50 @@ func TestALinkAndTheMembershipsTheSyncChangedAreAudited(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestAVerifiedEmailOfALinkedUserConfirmsItsOwnershipOnce(t *testing.T) {
+	e := newEnv(t)
+	trusted := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	reauth := e.provider(t, spec{provisioning: "reauth_link"})
+	for name, link := range map[string]func(useridentity.Identity, entity.UserID) error{
+		"trusted email link": func(id useridentity.Identity, _ entity.UserID) error {
+			_, err := e.resolve(trusted, id)
+			return err
+		},
+		"reauth link": func(id useridentity.Identity, u entity.UserID) error {
+			_, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: reauth, Identity: id, User: u})
+			return err
+		},
+	} {
+		account := "olive" + suffix()
+		id := assertion(account)
+		u := e.existingUser(t, account, id.Profile.Email, "user")
+		if _, err := e.pool.Exec(t.Context(), `UPDATE users SET email_ownership_verified = false WHERE id = $1`, u.UUID()); err != nil {
+			t.Fatal(err)
+		}
+		if err := link(id, u); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		owned := func() bool {
+			return e.count(t, `SELECT count(*) FROM users WHERE id = $1 AND email_ownership_verified AND email_verified`, u.UUID()) == 1
+		}
+		audits := func() int {
+			return e.count(t, `SELECT count(*) FROM audit_logs WHERE description LIKE '%ownership of the email%'`)
+		}
+		if !owned() {
+			t.Fatalf("%s: the ownership is not confirmed", name)
+		}
+		before := audits()
+		id.Profile.EmailVerified = false
+		if err := link(id, u); err != nil {
+			t.Fatalf("%s again: %v", name, err)
+		}
+		id.Profile.EmailVerified = true
+		if err := link(id, u); err != nil {
+			t.Fatalf("%s once more: %v", name, err)
+		}
+		if !owned() || before == 0 || audits() != before {
+			t.Errorf("%s: owned %v, audits %d -> %d", name, owned(), before, audits())
+		}
+	}
+}

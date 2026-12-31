@@ -189,7 +189,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 도메인, 프로젝트, ingress gateway group 의 ingress gateway 목록 | 그 범위의 ingress gateway READ | 도메인과 프로젝트의 목록에서 제외됨 |
 | ingress gateway 의 Gateway 와 설정 | ingress gateway READ | 다른 경로의 READ 가 없으면 조회되지 않음 |
 
-이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. ingress 에 주소를 추가하고 변경, 해제하고 주소의 ingress gateway group 을 교체하는 API 는 ingress 의 UPDATE 로 판정하고, frontend 를 직접 조회, 검색하는 API 는 세션이나 deployment 의 권한으로 판정합니다. deployment 를 생성한 뒤에는 deployment 의 UPDATE 와 프로젝트의 `ingress` CREATE 로 ingress 를 주소와 함께 생성합니다. 이 생성과 주소의 추가, 변경, 교체, 해제 API 는 deployment 의 ingress 에만 있습니다. ingress 를 삭제하는 API 는 ingress 의 HARD_DELETE 로 판정하고 세션과 deployment 의 ingress 를 모두 받습니다. 주소를 모두 해제 대기로 변경하고 worker 가 주소를 닫은 뒤 ingress 를 삭제하며, 주소가 없으면 바로 삭제합니다.
+이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. ingress 에 주소를 추가하고 변경, 해제하고 주소의 ingress gateway group 을 교체하는 API 는 ingress 의 UPDATE 로 판정하고, frontend 를 직접 조회, 검색하는 API 는 ingress 의 READ 로 판정하고, 검색은 범위의 READ 도 확인합니다. deployment 를 생성한 뒤에는 deployment 의 UPDATE 와 프로젝트의 `ingress` CREATE 로 ingress 를 주소와 함께 생성합니다. 이 생성과 주소의 추가, 변경, 교체, 해제 API 는 deployment 의 ingress 에만 있습니다. ingress 를 삭제하는 API 는 ingress 의 HARD_DELETE 로 판정하고 세션과 deployment 의 ingress 를 모두 받습니다. 주소를 모두 해제 대기로 변경하고 worker 가 주소를 닫은 뒤 ingress 를 삭제하며, 주소가 없으면 바로 삭제합니다.
 
 | 이 문서의 이름 | 지금 API 의 타입 | 지금 테이블 | 변경할 테이블 |
 |---|---|---|---|
@@ -310,7 +310,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, 수정, ingress gateway group 교체, 해제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션이 끝나면 worker 가 그 ingress frontend 를 삭제하거나 해제 대기로 변경합니다. 세션 앱의 ingress frontend 를 만드는 API 는 아직 없습니다. ingress backend 마다 ingress 엔티티가 있고 id 로 하나씩 조회합니다. ingress 는 세션, deployment, 프로젝트, ingress gateway group, ingress gateway 범위와 전체에서 검색하고 하나씩 삭제합니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, 수정, ingress gateway group 교체, 해제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment group 은 조회와 검색이 API 에 있고, 생성, component 추가와 삭제, 종료, purge 는 아직 없습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션이 끝나면 worker 가 그 ingress frontend 를 삭제하거나 해제 대기로 변경합니다. 세션 앱의 ingress frontend 를 만드는 API 는 아직 없습니다. ingress backend 마다 ingress 엔티티가 있고 id 로 하나씩 조회합니다. ingress 는 세션, deployment, 프로젝트, ingress gateway group, ingress gateway 범위와 전체에서 검색하고 하나씩 삭제합니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|
@@ -343,6 +343,8 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다. 상자에 적는 패키지는 `code/<layer>.yaml` 에 있습니다. 커널 컨테이너의 정적 바이너리인 kernel entrypoint 는 어느 서버도 쓰지 않는 조립 층 상자입니다.
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
+
+Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
 

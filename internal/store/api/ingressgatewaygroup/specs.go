@@ -264,10 +264,10 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-// Conflicts are read under the lock of the row, so a frontend or an ingress gateway added meanwhile is
-// seen or fails on the missing group.
+// Conflicts are read under the lock of the row, so a frontend, an ingress gateway or a preset item
+// added meanwhile is seen or fails on the missing group.
 func (p purgeSpec) Conflicts() []row.Conflict {
-	return []row.Conflict{isDefault(p), hasFrontends(p), hasIngressGateways(p)}
+	return []row.Conflict{isDefault(p), hasFrontends(p), hasIngressGateways(p), hasPresets(p)}
 }
 
 type isDefault purgeSpec
@@ -305,6 +305,18 @@ func (c hasIngressGateways) Exists(ctx context.Context, tx pgx.Tx) (bool, error)
 }
 
 func (hasIngressGateways) Err() error { return ingressgatewaygroup.IngressGatewaysLeft() }
+
+type hasPresets purgeSpec
+
+func (c hasPresets) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	ok, err := c.s.q.IngressGatewayGroupHasPresets(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, ingressgatewaygroup.Type(), errcode.Purge)
+	}
+	return ok, nil
+}
+
+func (hasPresets) Err() error { return ingressgatewaygroup.PresetsLeft() }
 
 func toGroup(r sqlgen.IngressGatewayGroup) ingressgatewaygroup.IngressGatewayGroup {
 	v := ingressgatewaygroup.IngressGatewayGroup{

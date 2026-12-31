@@ -40,6 +40,8 @@ type ResolverRoot interface {
 	DataSource() DataSourceResolver
 	DataSourceAgent() DataSourceAgentResolver
 	Deployment() DeploymentResolver
+	DeploymentGroup() DeploymentGroupResolver
+	DeploymentGroupComponent() DeploymentGroupComponentResolver
 	DeploymentRevision() DeploymentRevisionResolver
 	DeploymentRevisionPreset() DeploymentRevisionPresetResolver
 	DeviceModelCount() DeviceModelCountResolver
@@ -1056,11 +1058,48 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	DeploymentGroup struct {
+		Components               func(childComplexity int) int
+		CreatedAt                func(childComplexity int) int
+		Creator                  func(childComplexity int) int
+		CreatorID                func(childComplexity int) int
+		DependencyTimeoutSeconds func(childComplexity int) int
+		DesiredState             func(childComplexity int) int
+		EntityID                 func(childComplexity int) int
+		ID                       func(childComplexity int) int
+		Name                     func(childComplexity int) int
+		Owner                    func(childComplexity int) int
+		OwnerID                  func(childComplexity int) int
+		Project                  func(childComplexity int) int
+		ProjectID                func(childComplexity int) int
+		State                    func(childComplexity int) int
+		StateChangedAt           func(childComplexity int) int
+		TerminatedAt             func(childComplexity int) int
+		UpdatedAt                func(childComplexity int) int
+	}
+
+	DeploymentGroupComponent struct {
+		CreatedAt         func(childComplexity int) int
+		DependsOn         func(childComplexity int) int
+		Deployment        func(childComplexity int) int
+		DeploymentID      func(childComplexity int) int
+		Kind              func(childComplexity int) int
+		ModelDeployment   func(childComplexity int) int
+		ModelDeploymentID func(childComplexity int) int
+		Name              func(childComplexity int) int
+		State             func(childComplexity int) int
+	}
+
 	DeploymentGroupKey struct {
 		CreatedAt    func(childComplexity int) int
 		DesiredState func(childComplexity int) int
 		State        func(childComplexity int) int
 		Strategy     func(childComplexity int) int
+	}
+
+	DeploymentGroupPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	DeploymentHealthCheck struct {
@@ -1710,12 +1749,14 @@ type ComplexityRoot struct {
 		FailureReason              func(childComplexity int) int
 		FieldID                    func(childComplexity int) int
 		Ingress                    func(childComplexity int) int
+		IngressGateway             func(childComplexity int) int
 		IngressGatewayGroupID      func(childComplexity int) int
 		IngressGatewayGroupName    func(childComplexity int) int
 		IngressGatewayGroupNetwork func(childComplexity int) int
 		IngressGatewayGroupPurpose func(childComplexity int) int
 		IngressID                  func(childComplexity int) int
 		Port                       func(childComplexity int) int
+		PreviousAddress            func(childComplexity int) int
 		State                      func(childComplexity int) int
 		Subdomain                  func(childComplexity int) int
 		TargetPort                 func(childComplexity int) int
@@ -1723,9 +1764,23 @@ type ComplexityRoot struct {
 		UpdatedAt                  func(childComplexity int) int
 	}
 
+	IngressFrontendIngressGateway struct {
+		EntityID               func(childComplexity int) int
+		ExecutionEnvironmentID func(childComplexity int) int
+		Kind                   func(childComplexity int) int
+	}
+
 	IngressFrontendPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	IngressFrontendPreviousAddress struct {
+		IngressGatewayGroupID      func(childComplexity int) int
+		IngressGatewayGroupName    func(childComplexity int) int
+		IngressGatewayGroupPurpose func(childComplexity int) int
+		Port                       func(childComplexity int) int
+		Subdomain                  func(childComplexity int) int
 	}
 
 	IngressGateway struct {
@@ -3330,11 +3385,16 @@ type ComplexityRoot struct {
 	}
 
 	PresetDeploymentDefaults struct {
-		OpenToPublic         func(childComplexity int) int
+		IngressFrontends     func(childComplexity int) int
 		ReplicaCount         func(childComplexity int) int
 		RevisionHistoryLimit func(childComplexity int) int
 		Strategy             func(childComplexity int) int
 		StrategySettings     func(childComplexity int) int
+	}
+
+	PresetIngressFrontend struct {
+		IngressGatewayGroupID func(childComplexity int) int
+		TargetPort            func(childComplexity int) int
 	}
 
 	Project struct {
@@ -3606,6 +3666,7 @@ type ComplexityRoot struct {
 		AdminDataSourceAgents                    func(childComplexity int, filter *AdminDataSourceAgentFilter, limit *int, offset *int) int
 		AdminDataSources                         func(childComplexity int, filter *AdminDataSourceFilter, orderBy []*DataSourceOrderBy, limit *int, offset *int) int
 		AdminDeploymentAggregate                 func(childComplexity int, filter *AdminDeploymentFilter, groupBy *DeploymentGroupBy, orderBy []*DeploymentAggregateOrderBy, limit *int) int
+		AdminDeploymentGroups                    func(childComplexity int, filter *AdminDeploymentGroupFilter, orderBy []*DeploymentGroupOrderBy, limit *int, offset *int) int
 		AdminDeploymentRevisionPresets           func(childComplexity int, filter *AdminDeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		AdminDeploymentRevisions                 func(childComplexity int, filter *AdminDeploymentRevisionFilter, orderBy []*DeploymentRevisionOrderBy, limit *int, offset *int) int
 		AdminDeployments                         func(childComplexity int, filter *AdminDeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
@@ -3728,6 +3789,7 @@ type ComplexityRoot struct {
 		CredentialTypes                          func(childComplexity int) int
 		DataSource                               func(childComplexity int, id uuid.UUID) int
 		Deployment                               func(childComplexity int, id uuid.UUID) int
+		DeploymentGroup                          func(childComplexity int, id uuid.UUID) int
 		DeploymentRevision                       func(childComplexity int, id uuid.UUID) int
 		DeploymentRevisionPreset                 func(childComplexity int, id uuid.UUID) int
 		DeploymentStrategies                     func(childComplexity int) int
@@ -3759,6 +3821,7 @@ type ComplexityRoot struct {
 		MyAutoGeneratedFiles                     func(childComplexity int, filter *ScopedAutoGeneratedFileFilter, orderBy []*AutoGeneratedFileOrderBy, limit *int, offset *int) int
 		MyBootstrapScripts                       func(childComplexity int, filter *ScopedBootstrapScriptFilter, orderBy []*BootstrapScriptOrderBy, limit *int, offset *int) int
 		MyClientIP                               func(childComplexity int) int
+		MyDeploymentGroups                       func(childComplexity int, filter *ScopedDeploymentGroupFilter, orderBy []*DeploymentGroupOrderBy, limit *int, offset *int) int
 		MyDeployments                            func(childComplexity int, filter *ScopedDeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
 		MyEntityShares                           func(childComplexity int, sides []EntityShareSide, filter *ScopedEntityShareFilter, orderBy []*EntityShareOrderBy, limit *int, offset *int) int
 		MyHeldPermissions                        func(childComplexity int, input MyHeldPermissionsInput) int
@@ -3832,6 +3895,7 @@ type ComplexityRoot struct {
 		ScopedContainerRegistryNamespaces        func(childComplexity int, scope ContainerRegistryNamespaceScope, filter *ScopedContainerRegistryNamespaceFilter, orderBy []*ContainerRegistryNamespaceOrderBy, limit *int, offset *int) int
 		ScopedCredentials                        func(childComplexity int, scope CredentialScope, filter *ScopedCredentialFilter, orderBy []*CredentialOrderBy, limit *int, offset *int) int
 		ScopedDeploymentAggregates               func(childComplexity int, scope []*DeploymentAggregateScopeInput, filter *ScopedDeploymentFilter, groupBy *DeploymentGroupBy, orderBy []*DeploymentAggregateOrderBy, limit *int) int
+		ScopedDeploymentGroups                   func(childComplexity int, scope DeploymentGroupScope, filter *ScopedDeploymentGroupFilter, orderBy []*DeploymentGroupOrderBy, limit *int, offset *int) int
 		ScopedDeployments                        func(childComplexity int, scope DeploymentScope, filter *ScopedDeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
 		ScopedDomainFairShares                   func(childComplexity int, scope DomainFairShareScope, filter *ScopedDomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) int
 		ScopedDomainUsageBuckets                 func(childComplexity int, scope DomainUsageBucketScope, filter *ScopedDomainUsageBucketFilter, orderBy []*DomainUsageBucketOrderBy, limit *int, offset *int) int
@@ -9352,6 +9416,164 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeploymentAutoScalingRulePage.TotalCount(childComplexity), true
 
+	case "DeploymentGroup.components":
+		if e.ComplexityRoot.DeploymentGroup.Components == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.Components(childComplexity), true
+	case "DeploymentGroup.createdAt":
+		if e.ComplexityRoot.DeploymentGroup.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.CreatedAt(childComplexity), true
+	case "DeploymentGroup.creator":
+		if e.ComplexityRoot.DeploymentGroup.Creator == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.Creator(childComplexity), true
+	case "DeploymentGroup.creatorId":
+		if e.ComplexityRoot.DeploymentGroup.CreatorID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.CreatorID(childComplexity), true
+	case "DeploymentGroup.dependencyTimeoutSeconds":
+		if e.ComplexityRoot.DeploymentGroup.DependencyTimeoutSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.DependencyTimeoutSeconds(childComplexity), true
+	case "DeploymentGroup.desiredState":
+		if e.ComplexityRoot.DeploymentGroup.DesiredState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.DesiredState(childComplexity), true
+	case "DeploymentGroup.entityId":
+		if e.ComplexityRoot.DeploymentGroup.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.EntityID(childComplexity), true
+	case "DeploymentGroup.id":
+		if e.ComplexityRoot.DeploymentGroup.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.ID(childComplexity), true
+	case "DeploymentGroup.name":
+		if e.ComplexityRoot.DeploymentGroup.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.Name(childComplexity), true
+	case "DeploymentGroup.owner":
+		if e.ComplexityRoot.DeploymentGroup.Owner == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.Owner(childComplexity), true
+	case "DeploymentGroup.ownerId":
+		if e.ComplexityRoot.DeploymentGroup.OwnerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.OwnerID(childComplexity), true
+	case "DeploymentGroup.project":
+		if e.ComplexityRoot.DeploymentGroup.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.Project(childComplexity), true
+	case "DeploymentGroup.projectId":
+		if e.ComplexityRoot.DeploymentGroup.ProjectID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.ProjectID(childComplexity), true
+	case "DeploymentGroup.state":
+		if e.ComplexityRoot.DeploymentGroup.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.State(childComplexity), true
+	case "DeploymentGroup.stateChangedAt":
+		if e.ComplexityRoot.DeploymentGroup.StateChangedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.StateChangedAt(childComplexity), true
+	case "DeploymentGroup.terminatedAt":
+		if e.ComplexityRoot.DeploymentGroup.TerminatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.TerminatedAt(childComplexity), true
+	case "DeploymentGroup.updatedAt":
+		if e.ComplexityRoot.DeploymentGroup.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroup.UpdatedAt(childComplexity), true
+
+	case "DeploymentGroupComponent.createdAt":
+		if e.ComplexityRoot.DeploymentGroupComponent.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.CreatedAt(childComplexity), true
+	case "DeploymentGroupComponent.dependsOn":
+		if e.ComplexityRoot.DeploymentGroupComponent.DependsOn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.DependsOn(childComplexity), true
+	case "DeploymentGroupComponent.deployment":
+		if e.ComplexityRoot.DeploymentGroupComponent.Deployment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.Deployment(childComplexity), true
+	case "DeploymentGroupComponent.deploymentId":
+		if e.ComplexityRoot.DeploymentGroupComponent.DeploymentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.DeploymentID(childComplexity), true
+	case "DeploymentGroupComponent.kind":
+		if e.ComplexityRoot.DeploymentGroupComponent.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.Kind(childComplexity), true
+	case "DeploymentGroupComponent.modelDeployment":
+		if e.ComplexityRoot.DeploymentGroupComponent.ModelDeployment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.ModelDeployment(childComplexity), true
+	case "DeploymentGroupComponent.modelDeploymentId":
+		if e.ComplexityRoot.DeploymentGroupComponent.ModelDeploymentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.ModelDeploymentID(childComplexity), true
+	case "DeploymentGroupComponent.name":
+		if e.ComplexityRoot.DeploymentGroupComponent.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.Name(childComplexity), true
+	case "DeploymentGroupComponent.state":
+		if e.ComplexityRoot.DeploymentGroupComponent.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupComponent.State(childComplexity), true
+
 	case "DeploymentGroupKey.createdAt":
 		if e.ComplexityRoot.DeploymentGroupKey.CreatedAt == nil {
 			break
@@ -9376,6 +9598,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentGroupKey.Strategy(childComplexity), true
+
+	case "DeploymentGroupPage.items":
+		if e.ComplexityRoot.DeploymentGroupPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupPage.Items(childComplexity), true
+	case "DeploymentGroupPage.totalCount":
+		if e.ComplexityRoot.DeploymentGroupPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentGroupPage.TotalCount(childComplexity), true
 
 	case "DeploymentHealthCheck.expectedStatusCode":
 		if e.ComplexityRoot.DeploymentHealthCheck.ExpectedStatusCode == nil {
@@ -12014,6 +12249,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.Ingress(childComplexity), true
+	case "IngressFrontend.ingressGateway":
+		if e.ComplexityRoot.IngressFrontend.IngressGateway == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.IngressGateway(childComplexity), true
 	case "IngressFrontend.ingressGatewayGroupId":
 		if e.ComplexityRoot.IngressFrontend.IngressGatewayGroupID == nil {
 			break
@@ -12050,6 +12291,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.Port(childComplexity), true
+	case "IngressFrontend.previousAddress":
+		if e.ComplexityRoot.IngressFrontend.PreviousAddress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.PreviousAddress(childComplexity), true
 	case "IngressFrontend.state":
 		if e.ComplexityRoot.IngressFrontend.State == nil {
 			break
@@ -12081,6 +12328,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IngressFrontend.UpdatedAt(childComplexity), true
 
+	case "IngressFrontendIngressGateway.entityId":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.EntityID(childComplexity), true
+	case "IngressFrontendIngressGateway.executionEnvironmentId":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.ExecutionEnvironmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.ExecutionEnvironmentID(childComplexity), true
+	case "IngressFrontendIngressGateway.kind":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.Kind(childComplexity), true
+
 	case "IngressFrontendPage.items":
 		if e.ComplexityRoot.IngressFrontendPage.Items == nil {
 			break
@@ -12093,6 +12359,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontendPage.TotalCount(childComplexity), true
+
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupId":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupID(childComplexity), true
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupName":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupName(childComplexity), true
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupPurpose":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupPurpose == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupPurpose(childComplexity), true
+	case "IngressFrontendPreviousAddress.port":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.Port(childComplexity), true
+	case "IngressFrontendPreviousAddress.subdomain":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.Subdomain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.Subdomain(childComplexity), true
 
 	case "IngressGateway.authFailureReason":
 		if e.ComplexityRoot.IngressGateway.AuthFailureReason == nil {
@@ -21380,12 +21677,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PermissionPage.TotalCount(childComplexity), true
 
-	case "PresetDeploymentDefaults.openToPublic":
-		if e.ComplexityRoot.PresetDeploymentDefaults.OpenToPublic == nil {
+	case "PresetDeploymentDefaults.ingressFrontends":
+		if e.ComplexityRoot.PresetDeploymentDefaults.IngressFrontends == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PresetDeploymentDefaults.OpenToPublic(childComplexity), true
+		return e.ComplexityRoot.PresetDeploymentDefaults.IngressFrontends(childComplexity), true
 	case "PresetDeploymentDefaults.replicaCount":
 		if e.ComplexityRoot.PresetDeploymentDefaults.ReplicaCount == nil {
 			break
@@ -21410,6 +21707,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PresetDeploymentDefaults.StrategySettings(childComplexity), true
+
+	case "PresetIngressFrontend.ingressGatewayGroupId":
+		if e.ComplexityRoot.PresetIngressFrontend.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PresetIngressFrontend.IngressGatewayGroupID(childComplexity), true
+	case "PresetIngressFrontend.targetPort":
+		if e.ComplexityRoot.PresetIngressFrontend.TargetPort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PresetIngressFrontend.TargetPort(childComplexity), true
 
 	case "Project.allowedIngressGatewayGroups":
 		if e.ComplexityRoot.Project.AllowedIngressGatewayGroups == nil {
@@ -22749,6 +23059,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminDeploymentAggregate(childComplexity, args["filter"].(*AdminDeploymentFilter), args["groupBy"].(*DeploymentGroupBy), args["orderBy"].([]*DeploymentAggregateOrderBy), args["limit"].(*int)), true
+	case "Query.adminDeploymentGroups":
+		if e.ComplexityRoot.Query.AdminDeploymentGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDeploymentGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDeploymentGroups(childComplexity, args["filter"].(*AdminDeploymentGroupFilter), args["orderBy"].([]*DeploymentGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminDeploymentRevisionPresets":
 		if e.ComplexityRoot.Query.AdminDeploymentRevisionPresets == nil {
 			break
@@ -24066,6 +24387,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Deployment(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.deploymentGroup":
+		if e.ComplexityRoot.Query.DeploymentGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Query_deploymentGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DeploymentGroup(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.deploymentRevision":
 		if e.ComplexityRoot.Query.DeploymentRevision == nil {
 			break
@@ -24383,6 +24715,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyClientIP(childComplexity), true
+	case "Query.myDeploymentGroups":
+		if e.ComplexityRoot.Query.MyDeploymentGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myDeploymentGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyDeploymentGroups(childComplexity, args["filter"].(*ScopedDeploymentGroupFilter), args["orderBy"].([]*DeploymentGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myDeployments":
 		if e.ComplexityRoot.Query.MyDeployments == nil {
 			break
@@ -25146,6 +25489,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedDeploymentAggregates(childComplexity, args["scope"].([]*DeploymentAggregateScopeInput), args["filter"].(*ScopedDeploymentFilter), args["groupBy"].(*DeploymentGroupBy), args["orderBy"].([]*DeploymentAggregateOrderBy), args["limit"].(*int)), true
+	case "Query.scopedDeploymentGroups":
+		if e.ComplexityRoot.Query.ScopedDeploymentGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedDeploymentGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedDeploymentGroups(childComplexity, args["scope"].(DeploymentGroupScope), args["filter"].(*ScopedDeploymentGroupFilter), args["orderBy"].([]*DeploymentGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedDeployments":
 		if e.ComplexityRoot.Query.ScopedDeployments == nil {
 			break
@@ -32850,6 +33204,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminDataSourceAgentFilter", ec.unmarshalInputAdminDataSourceAgentFilter),
 			graphql.NewInputUnmarshaler("AdminDataSourceFilter", ec.unmarshalInputAdminDataSourceFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentFilter", ec.unmarshalInputAdminDeploymentFilter),
+			graphql.NewInputUnmarshaler("AdminDeploymentGroupFilter", ec.unmarshalInputAdminDeploymentGroupFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionFilter", ec.unmarshalInputAdminDeploymentRevisionFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionPresetFilter", ec.unmarshalInputAdminDeploymentRevisionPresetFilter),
 			graphql.NewInputUnmarshaler("AdminDeviceModelFilter", ec.unmarshalInputAdminDeviceModelFilter),
@@ -33102,6 +33457,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DeploymentDesiredStateEnumFilter", ec.unmarshalInputDeploymentDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentFilter", ec.unmarshalInputDeploymentFilter),
 			graphql.NewInputUnmarshaler("DeploymentGroupBy", ec.unmarshalInputDeploymentGroupBy),
+			graphql.NewInputUnmarshaler("DeploymentGroupFilter", ec.unmarshalInputDeploymentGroupFilter),
+			graphql.NewInputUnmarshaler("DeploymentGroupOrderBy", ec.unmarshalInputDeploymentGroupOrderBy),
+			graphql.NewInputUnmarshaler("DeploymentGroupScope", ec.unmarshalInputDeploymentGroupScope),
+			graphql.NewInputUnmarshaler("DeploymentGroupStateEnumFilter", ec.unmarshalInputDeploymentGroupStateEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentHealthCheckInput", ec.unmarshalInputDeploymentHealthCheckInput),
 			graphql.NewInputUnmarshaler("DeploymentManagerEnumFilter", ec.unmarshalInputDeploymentManagerEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentMetricsEndpointInput", ec.unmarshalInputDeploymentMetricsEndpointInput),
@@ -33481,6 +33840,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PermissionRelationFilter", ec.unmarshalInputPermissionRelationFilter),
 			graphql.NewInputUnmarshaler("PermissionScope", ec.unmarshalInputPermissionScope),
 			graphql.NewInputUnmarshaler("PresetDeploymentDefaultsInput", ec.unmarshalInputPresetDeploymentDefaultsInput),
+			graphql.NewInputUnmarshaler("PresetIngressFrontendInput", ec.unmarshalInputPresetIngressFrontendInput),
 			graphql.NewInputUnmarshaler("PresetTargetEnumFilter", ec.unmarshalInputPresetTargetEnumFilter),
 			graphql.NewInputUnmarshaler("PresetValueTypeEnumFilter", ec.unmarshalInputPresetValueTypeEnumFilter),
 			graphql.NewInputUnmarshaler("ProjectAggregateOrderBy", ec.unmarshalInputProjectAggregateOrderBy),
@@ -33625,6 +33985,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ScopedContainerRegistryNamespaceFilter", ec.unmarshalInputScopedContainerRegistryNamespaceFilter),
 			graphql.NewInputUnmarshaler("ScopedCredentialFilter", ec.unmarshalInputScopedCredentialFilter),
 			graphql.NewInputUnmarshaler("ScopedDeploymentFilter", ec.unmarshalInputScopedDeploymentFilter),
+			graphql.NewInputUnmarshaler("ScopedDeploymentGroupFilter", ec.unmarshalInputScopedDeploymentGroupFilter),
 			graphql.NewInputUnmarshaler("ScopedDomainFairShareFilter", ec.unmarshalInputScopedDomainFairShareFilter),
 			graphql.NewInputUnmarshaler("ScopedDomainUsageBucketFilter", ec.unmarshalInputScopedDomainUsageBucketFilter),
 			graphql.NewInputUnmarshaler("ScopedEntityLabelFilter", ec.unmarshalInputScopedEntityLabelFilter),
@@ -41161,6 +41522,277 @@ extend type Mutation {
   partialBulkUnlinkDataSourceAgent(input: PartialBulkUnlinkDataSourceAgentInput!): PartialBulkUnlinkDataSourceAgentPayload!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/deployment-group.graphqls", Input: `"""
+Added in 27.01.0. The current state of a deployment group.
+"""
+enum DeploymentGroupState {
+  CREATING
+  READY
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `DeploymentGroupState` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input DeploymentGroupStateEnumFilter {
+  equals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  in: [DeploymentGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DeploymentGroupState = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentGroupState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. The current state of a component of a deployment group. ` + "`" + `TERMINATING` + "`" + ` is a component being removed or ended.
+"""
+enum DeploymentGroupComponentState {
+  WAITING
+  CREATED
+  FAILED
+  TERMINATING
+  TERMINATED
+}
+
+"""
+Added in 27.01.0. The entity a component of a deployment group is made as.
+"""
+enum DeploymentGroupComponentKind {
+  DEPLOYMENT
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+"""
+type DeploymentGroupComponent {
+  """
+  Name of the component, unique in its group.
+  """
+  name: String!
+  """
+  The entity the component is made as.
+  """
+  kind: DeploymentGroupComponentKind!
+  """
+  The current state of the component.
+  """
+  state: DeploymentGroupComponentState!
+  """
+  UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+  """
+  deploymentId: UUID!
+  """
+  UUID of the model deployment of a component of the kind ` + "`" + `MODEL_DEPLOYMENT` + "`" + `, the same as ` + "`" + `deploymentId` + "`" + `. ` + "`" + `null` + "`" + ` for the other kind.
+  """
+  modelDeploymentId: UUID
+  """
+  Names of the components this one depends on.
+  """
+  dependsOn: [String!]!
+  """
+  Time the component was added.
+  """
+  createdAt: DateTime!
+  """
+  The deployment of the component, of either kind. ` + "`" + `null` + "`" + ` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  deployment: Deployment
+  """
+  The model deployment of ` + "`" + `modelDeploymentId` + "`" + `. ` + "`" + `null` + "`" + ` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
+  """
+  modelDeployment: ModelDeployment
+}
+
+"""
+Added in 27.01.0. The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+"""
+type DeploymentGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the deployment group.
+  """
+  entityId: UUID!
+  """
+  Name of the group.
+  """
+  name: String!
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the user who owns the group.
+  """
+  ownerId: UUID!
+  """
+  UUID of the user who created the group.
+  """
+  creatorId: UUID
+  """
+  The state the user wants.
+  """
+  desiredState: DeploymentDesiredState!
+  """
+  The current state.
+  """
+  state: DeploymentGroupState!
+  """
+  How long a component waits for the ones it depends on, in seconds.
+  """
+  dependencyTimeoutSeconds: Int!
+  """
+  Time the state last changed.
+  """
+  stateChangedAt: DateTime!
+  """
+  Time the group was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the group was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Time the group was terminated.
+  """
+  terminatedAt: DateTime
+  """
+  The components, in the order they were added.
+  """
+  components: [DeploymentGroupComponent!]!
+  """
+  The project of the group.
+  """
+  project: Project
+  """
+  The user who owns the group.
+  """
+  owner: User
+  """
+  The user who created the group.
+  """
+  creator: User
+}
+
+"""
+Added in 27.01.0. One page of deployment groups.
+"""
+type DeploymentGroupPage {
+  """
+  The deployment groups of the page.
+  """
+  items: [DeploymentGroup!]!
+  """
+  Number of deployment groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
+"""
+input DeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a deployment group: the fields of ` + "`" + `DeploymentGroupFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a deployment group: the fields of ` + "`" + `DeploymentGroupFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input ScopedDeploymentGroupFilter {
+  name: StringFilter = null
+  state: DeploymentGroupStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedDeploymentGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DeploymentGroupOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. The scope of a scoped deployment group search. The ids of every list are ORed, and at least one id is needed. A user scope is the groups the user owns.
+"""
+input DeploymentGroupScope {
+  """
+  UUIDs of the domains. At most 100.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the projects. At most 100.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a deployment group by its UUID. Needs the read permission of the group.
+  """
+  deploymentGroup(id: UUID!): DeploymentGroup
+  """
+  Added in 27.01.0. Search deployment groups (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 deployment groups. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  adminDeploymentGroups(filter: AdminDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 deployment groups. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  scopedDeploymentGroups(scope: DeploymentGroupScope!, filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+  """
+  Added in 27.01.0. Search the deployment groups of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 deployment groups. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  myDeploymentGroups(filter: ScopedDeploymentGroupFilter = null, orderBy: [DeploymentGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentGroupPage!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/deployment.graphqls", Input: `"""
 Added in 27.01.0. The request of a deployment: ` + "`" + `READY` + "`" + ` (keep it running) or ` + "`" + `TERMINATED` + "`" + ` (termination requested). Read only.
 """
@@ -42183,7 +42815,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -43084,13 +43716,41 @@ input RuntimeVariantPresetValueInput {
 }
 
 """
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
 Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. ` + "`" + `null` + "`" + ` is ` + "`" + `false` + "`" + ` at creation.
+  Ingress frontends of the deployment. ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -43114,9 +43774,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `openToPublic` + "`" + ` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -43136,13 +43796,13 @@ input PresetDeploymentDefaultsInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and ` + "`" + `openToPublic` + "`" + ` and ` + "`" + `revisionHistoryLimit` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and ` + "`" + `ingressFrontends` + "`" + ` and ` + "`" + `revisionHistoryLimit` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. ` + "`" + `null` + "`" + ` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and ` + "`" + `null` + "`" + ` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null @goField(omittable: true)
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
   Number of replicas, 0 or more.
   """
@@ -43280,7 +43940,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -43296,7 +43955,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -44933,11 +45591,11 @@ extend type Mutation {
   """
   createEntityShare(input: CreateEntityShareInput!): EntityShare!
   """
-  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
   """
   acceptEntityShare(id: UUID!): EntityShare!
   """
-  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found.
   """
   rejectEntityShare(id: UUID!): EntityShare!
   """
@@ -48672,7 +49330,51 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+"""
+type IngressFrontendIngressGateway {
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
+}
+
+"""
+Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. ` + "`" + `url` + "`" + ` of the ingress frontend stays this address until the new one is applied.
+"""
+type IngressFrontendPreviousAddress {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the ingress gateway group.
+  """
+  ingressGatewayGroupName: String!
+  """
+  How the requests of the apps of the ingress gateway group are admitted.
+  """
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
+  """
+  Name of the address under the domain of the ingress gateway group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
+}
+
+"""
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 """
 type IngressFrontend {
   """
@@ -48751,6 +49453,14 @@ type IngressFrontend {
   Time the ingress frontend was last updated.
   """
   updatedAt: DateTime!
+  """
+  The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+  """
+  ingressGateway: IngressFrontendIngressGateway
+  """
+  The previous address that is still open. null when none is.
+  """
+  previousAddress: IngressFrontendPreviousAddress
 }
 
 """
@@ -48906,35 +49616,35 @@ extend type Mutation {
 
 extend type Deployment {
   """
-  Added in 27.01.0. The ingress frontends of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Session {
   """
-  Added in 27.01.0. The ingress frontends of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission on its ingress.
   """
   ingressFrontend(id: UUID!): IngressFrontend
 }
@@ -49301,7 +50011,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """
@@ -52772,7 +53482,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -74111,6 +74821,70 @@ func (ec *executionContext) childFields_DeploymentAutoScalingRulePage(ctx contex
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentAutoScalingRulePage", field.Name)
 }
 
+func (ec *executionContext) childFields_DeploymentGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DeploymentGroup_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_DeploymentGroup_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_DeploymentGroup_name(ctx, field)
+	case "projectId":
+		return ec.fieldContext_DeploymentGroup_projectId(ctx, field)
+	case "ownerId":
+		return ec.fieldContext_DeploymentGroup_ownerId(ctx, field)
+	case "creatorId":
+		return ec.fieldContext_DeploymentGroup_creatorId(ctx, field)
+	case "desiredState":
+		return ec.fieldContext_DeploymentGroup_desiredState(ctx, field)
+	case "state":
+		return ec.fieldContext_DeploymentGroup_state(ctx, field)
+	case "dependencyTimeoutSeconds":
+		return ec.fieldContext_DeploymentGroup_dependencyTimeoutSeconds(ctx, field)
+	case "stateChangedAt":
+		return ec.fieldContext_DeploymentGroup_stateChangedAt(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DeploymentGroup_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DeploymentGroup_updatedAt(ctx, field)
+	case "terminatedAt":
+		return ec.fieldContext_DeploymentGroup_terminatedAt(ctx, field)
+	case "components":
+		return ec.fieldContext_DeploymentGroup_components(ctx, field)
+	case "project":
+		return ec.fieldContext_DeploymentGroup_project(ctx, field)
+	case "owner":
+		return ec.fieldContext_DeploymentGroup_owner(ctx, field)
+	case "creator":
+		return ec.fieldContext_DeploymentGroup_creator(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentGroup", field.Name)
+}
+
+func (ec *executionContext) childFields_DeploymentGroupComponent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_DeploymentGroupComponent_name(ctx, field)
+	case "kind":
+		return ec.fieldContext_DeploymentGroupComponent_kind(ctx, field)
+	case "state":
+		return ec.fieldContext_DeploymentGroupComponent_state(ctx, field)
+	case "deploymentId":
+		return ec.fieldContext_DeploymentGroupComponent_deploymentId(ctx, field)
+	case "modelDeploymentId":
+		return ec.fieldContext_DeploymentGroupComponent_modelDeploymentId(ctx, field)
+	case "dependsOn":
+		return ec.fieldContext_DeploymentGroupComponent_dependsOn(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DeploymentGroupComponent_createdAt(ctx, field)
+	case "deployment":
+		return ec.fieldContext_DeploymentGroupComponent_deployment(ctx, field)
+	case "modelDeployment":
+		return ec.fieldContext_DeploymentGroupComponent_modelDeployment(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentGroupComponent", field.Name)
+}
+
 func (ec *executionContext) childFields_DeploymentGroupKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "state":
@@ -74123,6 +74897,16 @@ func (ec *executionContext) childFields_DeploymentGroupKey(ctx context.Context, 
 		return ec.fieldContext_DeploymentGroupKey_createdAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentGroupKey", field.Name)
+}
+
+func (ec *executionContext) childFields_DeploymentGroupPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DeploymentGroupPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DeploymentGroupPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentGroupPage", field.Name)
 }
 
 func (ec *executionContext) childFields_DeploymentHealthCheck(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -75441,8 +76225,24 @@ func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, fie
 		return ec.fieldContext_IngressFrontend_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_IngressFrontend_updatedAt(ctx, field)
+	case "ingressGateway":
+		return ec.fieldContext_IngressFrontend_ingressGateway(ctx, field)
+	case "previousAddress":
+		return ec.fieldContext_IngressFrontend_previousAddress(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontend", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressFrontendIngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "entityId":
+		return ec.fieldContext_IngressFrontendIngressGateway_entityId(ctx, field)
+	case "kind":
+		return ec.fieldContext_IngressFrontendIngressGateway_kind(ctx, field)
+	case "executionEnvironmentId":
+		return ec.fieldContext_IngressFrontendIngressGateway_executionEnvironmentId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendIngressGateway", field.Name)
 }
 
 func (ec *executionContext) childFields_IngressFrontendPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -75453,6 +76253,22 @@ func (ec *executionContext) childFields_IngressFrontendPage(ctx context.Context,
 		return ec.fieldContext_IngressFrontendPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendPage", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressFrontendPreviousAddress(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupId(ctx, field)
+	case "ingressGatewayGroupName":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupName(ctx, field)
+	case "ingressGatewayGroupPurpose":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(ctx, field)
+	case "subdomain":
+		return ec.fieldContext_IngressFrontendPreviousAddress_subdomain(ctx, field)
+	case "port":
+		return ec.fieldContext_IngressFrontendPreviousAddress_port(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendPreviousAddress", field.Name)
 }
 
 func (ec *executionContext) childFields_IngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -77669,8 +78485,8 @@ func (ec *executionContext) childFields_PermissionPage(ctx context.Context, fiel
 
 func (ec *executionContext) childFields_PresetDeploymentDefaults(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "openToPublic":
-		return ec.fieldContext_PresetDeploymentDefaults_openToPublic(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_PresetDeploymentDefaults_ingressFrontends(ctx, field)
 	case "replicaCount":
 		return ec.fieldContext_PresetDeploymentDefaults_replicaCount(ctx, field)
 	case "revisionHistoryLimit":
@@ -77681,6 +78497,16 @@ func (ec *executionContext) childFields_PresetDeploymentDefaults(ctx context.Con
 		return ec.fieldContext_PresetDeploymentDefaults_strategySettings(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PresetDeploymentDefaults", field.Name)
+}
+
+func (ec *executionContext) childFields_PresetIngressFrontend(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "targetPort":
+		return ec.fieldContext_PresetIngressFrontend_targetPort(ctx, field)
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_PresetIngressFrontend_ingressGatewayGroupId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PresetIngressFrontend", field.Name)
 }
 
 func (ec *executionContext) childFields_Project(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

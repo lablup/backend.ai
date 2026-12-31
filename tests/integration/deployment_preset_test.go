@@ -28,9 +28,8 @@ type deploymentPresetValues struct {
 	Environ        map[string]string
 	Slots          map[string]string
 	ReplicaCount   int
-	OpenToPublic   bool
-	// OpenToPublicNull tells a null or left out value from false.
-	OpenToPublicNull     bool
+	// NoAddress is an empty list of ingress frontends; false is not specified, null.
+	NoAddress            bool
 	RevisionHistoryLimit int
 }
 
@@ -49,9 +48,9 @@ type deploymentPresetREST struct {
 		Quantity string `json:"quantity"`
 	} `json:"resource_slots"`
 	Defaults struct {
-		ReplicaCount         int   `json:"replica_count"`
-		OpenToPublic         *bool `json:"open_to_public"`
-		RevisionHistoryLimit int   `json:"revision_history_limit"`
+		ReplicaCount         int         `json:"replica_count"`
+		IngressFrontends     *[]struct{} `json:"ingress_frontends"`
+		RevisionHistoryLimit int         `json:"revision_history_limit"`
 	} `json:"deployment_defaults"`
 }
 
@@ -70,14 +69,14 @@ type deploymentPresetGraphQL struct {
 		Quantity string `json:"quantity"`
 	} `json:"resourceSlots"`
 	Defaults struct {
-		ReplicaCount         int   `json:"replicaCount"`
-		OpenToPublic         *bool `json:"openToPublic"`
-		RevisionHistoryLimit int   `json:"revisionHistoryLimit"`
+		ReplicaCount         int         `json:"replicaCount"`
+		IngressFrontends     *[]struct{} `json:"ingressFrontends"`
+		RevisionHistoryLimit int         `json:"revisionHistoryLimit"`
 	} `json:"deploymentDefaults"`
 }
 
 const deploymentPresetFields = `entityId name description imageId clusterMode clusterSize startupCommand resourceOpts environ
-	resourceSlots { slotName quantity } deploymentDefaults { replicaCount openToPublic revisionHistoryLimit }`
+	resourceSlots { slotName quantity } deploymentDefaults { replicaCount ingressFrontends { targetPort ingressGatewayGroupId } revisionHistoryLimit }`
 
 // deploymentPreset is a preset that exists and the values it is to have.
 type deploymentPreset struct {
@@ -119,7 +118,7 @@ func TestDeploymentPresetEdit(t *testing.T) {
 				want.Environ = map[string]string{"IT_EDITED": "yes"}
 				want.Slots = map[string]string{"cpu": "0.3", "mem": "134217728"}
 				want.ReplicaCount = 4
-				want.OpenToPublic = false
+				want.NoAddress = false
 				want.RevisionHistoryLimit = 7
 				c := s.Call(PhaseScenario)
 				editDeploymentPreset(t, c, protocol, deploymentPreset{ID: id, Values: want})
@@ -165,7 +164,7 @@ func newDeploymentPresetTarget(t *testing.T, s *Scenario) deploymentPresetTarget
 			ResourceOpts: map[string]string{"shmem": "128m"},
 			Environ:      map[string]string{"IT_CREATED": "yes"},
 			Slots:        map[string]string{"cpu": "0.2", "mem": "67108864"},
-			ReplicaCount: 3, OpenToPublic: true, RevisionHistoryLimit: 5,
+			ReplicaCount: 3, NoAddress: true, RevisionHistoryLimit: 5,
 		},
 	}
 }
@@ -244,6 +243,14 @@ func createDeploymentPreset(t *testing.T, c Caller, protocol Protocol, target de
 	return id
 }
 
+// frontends is the list sent: an empty one or null.
+func (v deploymentPresetValues) frontends() []map[string]any {
+	if v.NoAddress {
+		return []map[string]any{}
+	}
+	return nil
+}
+
 func (v deploymentPresetValues) graphQLInput() map[string]any {
 	var slots []map[string]string
 	for name, quantity := range v.Slots {
@@ -254,7 +261,7 @@ func (v deploymentPresetValues) graphQLInput() map[string]any {
 		"clusterMode": v.ClusterMode, "clusterSize": v.ClusterSize, "startupCommand": v.StartupCommand,
 		"resourceOpts": v.ResourceOpts, "environ": v.Environ, "resourceSlots": slots,
 		"deploymentDefaults": map[string]any{
-			"replicaCount": v.ReplicaCount, "openToPublic": v.OpenToPublic, "revisionHistoryLimit": v.RevisionHistoryLimit,
+			"replicaCount": v.ReplicaCount, "ingressFrontends": v.frontends(), "revisionHistoryLimit": v.RevisionHistoryLimit,
 		},
 	}
 }
@@ -269,7 +276,7 @@ func (v deploymentPresetValues) restInput() map[string]any {
 		"cluster_mode": strings.ToLower(v.ClusterMode), "cluster_size": v.ClusterSize, "startup_command": v.StartupCommand,
 		"resource_opts": v.ResourceOpts, "environ": v.Environ, "resource_slots": slots,
 		"deployment_defaults": map[string]any{
-			"replica_count": v.ReplicaCount, "open_to_public": v.OpenToPublic, "revision_history_limit": v.RevisionHistoryLimit,
+			"replica_count": v.ReplicaCount, "ingress_frontends": v.frontends(), "revision_history_limit": v.RevisionHistoryLimit,
 		},
 	}
 }
@@ -312,12 +319,11 @@ func readDeploymentPreset(t *testing.T, c Caller, protocol Protocol, id string) 
 	for _, slot := range got.ResourceSlots {
 		slots[slot.SlotName] = slot.Quantity
 	}
-	openToPublic := got.Defaults.OpenToPublic
 	return deploymentPresetValues{
 		Name: got.Name, Description: got.Description, ImageID: got.ImageID,
 		ClusterMode: strings.ToUpper(got.ClusterMode), ClusterSize: got.ClusterSize, StartupCommand: got.StartupCommand,
 		ResourceOpts: got.ResourceOpts, Environ: got.Environ, Slots: slots,
-		ReplicaCount: got.Defaults.ReplicaCount, OpenToPublic: openToPublic != nil && *openToPublic, OpenToPublicNull: openToPublic == nil,
+		ReplicaCount: got.Defaults.ReplicaCount, NoAddress: got.Defaults.IngressFrontends != nil,
 		RevisionHistoryLimit: got.Defaults.RevisionHistoryLimit,
 	}
 }

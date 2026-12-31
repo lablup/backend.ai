@@ -103,7 +103,7 @@ func ingressFrontendInputError(err error) error {
 }
 
 func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
-	return &gen.IngressFrontend{
+	out := &gen.IngressFrontend{
 		FieldID:                    v.ID.UUID(),
 		IngressID:                  v.IngressID.UUID(),
 		EntityType:                 string(v.Target.Type),
@@ -123,6 +123,16 @@ func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
 		CreatedAt:                  v.CreatedAt,
 		UpdatedAt:                  v.UpdatedAt,
 	}
+	if g := v.Gateway; g != nil {
+		out.IngressGateway = &gen.IngressFrontendIngressGateway{EntityID: g.ID.UUID(), Kind: g.Kind, ExecutionEnvironmentID: g.EnvironmentID.UUID()}
+	}
+	if p := v.Previous; p != nil {
+		out.PreviousAddress = &gen.IngressFrontendPreviousAddress{
+			IngressGatewayGroupID: p.IngressGatewayGroupID.UUID(), IngressGatewayGroupName: p.GroupName,
+			IngressGatewayGroupPurpose: gen.IngressGatewayGroupPurpose(strings.ToUpper(string(p.Purpose))), Subdomain: p.Subdomain, Port: p.Port,
+		}
+	}
+	return out
 }
 
 func ingressFrontendSearch(ctx context.Context, f *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, args pageinput.Args) (ingressfrontend.SearchInput, error) {

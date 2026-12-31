@@ -242,6 +242,27 @@ func linkAudit(m member, row uuid.UUID) pipeline.LoginAudit {
 	}
 }
 
+// confirmEmail records that the user owns its email address when the IdP sends that address as
+// verified. It returns the audit entry of the change, or nothing when nothing changed.
+func (s *Store) confirmEmail(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.LoginAudit, error) {
+	if !m.id.Profile.EmailVerified {
+		return nil, nil
+	}
+	n, err := s.q.ConfirmEmailOwnership(ctx, tx, sqlgen.ConfirmEmailOwnershipParams{ID: m.user, Email: m.id.Profile.Email})
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	return []pipeline.LoginAudit{{
+		Operation: user.UpdateOperation().Operation,
+		Kind:      audit.KindSingleEntity,
+		Targets:   []entity.RuntimeID{m.user.Runtime()},
+		Detail:    "verified the ownership of the email by the login method instance " + m.p.Slug,
+	}}, nil
+}
+
 // touch records a login of a linked identity: the refresh token it brought replaces the stored one.
 func (s *Store) touch(ctx context.Context, tx pgx.Tx, row uuid.UUID, id useridentity.Identity) error {
 	token, err := s.token(ctx, row, id.RefreshToken)
