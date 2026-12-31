@@ -734,7 +734,7 @@ type CreateSessionInput struct {
 	// ImageId UUID of the image.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
 
-	// IngressFrontends Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	// IngressFrontends Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With `recipe`, left out or `null` takes the list of the recipe, and a list, an empty one too, replaces it.
 	IngressFrontends *[]SessionIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// Interpolation Variable syntax of the service arguments.
