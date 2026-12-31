@@ -52,18 +52,13 @@ func Merge(in MergeInput) (Merged, error) {
 		return Merged{}, err
 	}
 	m := merger{in: in}
-	recipeLayers, err := m.layers(in.Common, in.Configuration)
+	recipeLayers, listedOver, err := m.layers(in.Common, in.Configuration)
 	if err != nil {
 		return Merged{}, err
 	}
-	layers, err := m.layers(in.Common, in.Configuration, in.Request)
+	layers, _, err := m.layers(in.Common, in.Configuration, in.Request)
 	if err != nil {
 		return Merged{}, err
-	}
-	listedOver := false
-	if in.ListsFrontends {
-		listedOver = dropRoutePort(recipeLayers)
-		dropRoutePort(layers)
 	}
 	recipe, err := m.build(recipeLayers, nil)
 	if err != nil {
@@ -188,8 +183,10 @@ func defaultText(in Input) (string, bool, error) {
 
 type merger struct{ in MergeInput }
 
-// layers are the settings written as trees, from the lowest; a nil one is empty.
-func (m merger) layers(settings ...Settings) ([]tree, error) {
+// layers are the settings written as trees, from the lowest; a nil one is empty. With a list of
+// ingress frontends they have no route port, and the result reports whether one had it.
+func (m merger) layers(settings ...Settings) ([]tree, bool, error) {
+	listedOver := false
 	out := make([]tree, len(settings))
 	for i, s := range settings {
 		out[i] = tree{}
@@ -198,30 +195,22 @@ func (m merger) layers(settings ...Settings) ([]tree, error) {
 		}
 		raw, err := Marshal(s)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if err := json.Unmarshal(raw, &out[i]); err != nil {
-			return nil, fmt.Errorf("read recipe settings: %w", err)
+			return nil, false, fmt.Errorf("read recipe settings: %w", err)
 		}
 		if m.in.RevisionOnly {
 			for _, key := range []string{"tags", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit"} {
 				delete(out[i], key)
 			}
 		}
-	}
-	return out, nil
-}
-
-// dropRoutePort removes the route port from the layers and reports whether one of them had it.
-func dropRoutePort(layers []tree) bool {
-	found := false
-	for _, layer := range layers {
-		if _, ok := layer["routePort"]; ok {
-			delete(layer, "routePort")
-			found = true
+		if _, ok := out[i]["routePort"]; ok && m.in.ListsFrontends {
+			delete(out[i], "routePort")
+			listedOver = true
 		}
 	}
-	return found
+	return out, listedOver, nil
 }
 
 // canonical writes a merged tree in the form of checked settings, so that two merges compare.
