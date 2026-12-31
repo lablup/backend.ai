@@ -18,6 +18,9 @@ import (
 // ingressType is the entity type of an ingress.
 const ingressType entity.Type = "ingress"
 
+// frontendType is the target type of the runtime objects of an ingress frontend.
+const frontendType entity.Type = "ingress_frontend"
+
 // DeleteIngresses deletes the ingresses of the targets of one type with their backends, their
 // permission graph rows and their shares. A target keeps its node until then. The frontends are
 // deleted before: an ingress that has one is a conflict.

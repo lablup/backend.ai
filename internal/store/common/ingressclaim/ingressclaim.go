@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 )
 
 const (
@@ -71,6 +72,8 @@ type Writer struct {
 	q            *sqlgen.Queries
 	graph        row.Graph
 	history      *history.Writer
+	// objects deletes what was registered for a removed frontend.
+	objects *runtimeobject.Writer
 }
 
 // New returns a Writer.
@@ -84,7 +87,7 @@ func New(rules Rules, o Options) (*Writer, error) {
 	if o.NameAttempts == 0 {
 		o.NameAttempts = defaultNameAttempts
 	}
-	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph(), history: history.New()}, nil
+	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph(), history: history.New(), objects: runtimeobject.New()}, nil
 }
 
 // Input is the address to create.

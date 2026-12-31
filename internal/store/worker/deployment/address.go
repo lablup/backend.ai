@@ -68,11 +68,11 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 	if err != nil || !ok {
 		return none, err
 	}
-	backends, err := s.q.AddressBackends(ctx, db, t.DeploymentID)
+	backends, err := s.q.AddressBackends(ctx, db, t.TargetID)
 	if err != nil {
 		return none, fmt.Errorf("read the backends: %w", err)
 	}
-	groups, err := s.q.AddressGroups(ctx, db, t.DeploymentID)
+	groups, err := s.q.AddressGroups(ctx, db, t.TargetID)
 	if err != nil {
 		return none, fmt.Errorf("read the replica groups: %w", err)
 	}

@@ -43,6 +43,11 @@ WHERE id IN (SELECT r.id FROM session_app_requests r WHERE r.status IN ('succeed
 SELECT s.id
 FROM sessions s
 WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id)
+    -- A releasing frontend still has an address to close, and a registered Service is not deleted
+    -- yet: the session is kept until neither is left.
+    AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
 ORDER BY s.terminated_at, s.id
 LIMIT @lim
 FOR UPDATE OF s SKIP LOCKED;
@@ -51,6 +56,11 @@ FOR UPDATE OF s SKIP LOCKED;
 SELECT EXISTS (
     SELECT 1 FROM sessions s
     WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id)
+    -- A releasing frontend still has an address to close, and a registered Service is not deleted
+    -- yet: the session is kept until neither is left.
+    AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
 )::boolean AS present;
 
 -- name: CountKernelsOfSessions :many
