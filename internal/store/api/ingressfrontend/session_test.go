@@ -160,6 +160,9 @@ func TestWritesOfASharedSessionIngress(t *testing.T) {
 			}
 		}
 	}
+	// The role of the user over its own ingresses, which the cap of a share limits.
+	e.f.Grant(e.userID, e.userID.Runtime(), ingress.Kind{}.Type(), rbac.PermissionRead)
+	e.f.Grant(e.userID, e.userID.Runtime(), ingress.Kind{}.Type(), rbac.PermissionUpdate)
 	want("with no permission", errcode.InvalidInput)
 	e.f.Share(a.ingress.Runtime(), e.userID, rbac.PermissionRead)
 	want("with the READ shared", errcode.Forbidden)
