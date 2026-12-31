@@ -100,22 +100,43 @@ func dependencies(g graph, blocked map[string]bool) map[string]dependency {
 	return found
 }
 
-// check returns one line per difference between the dependencies of g and the entries.
-func check(g graph, entries []entry) []string {
-	listed := map[string]entry{}
-	blocked := map[string]bool{}
+// index returns the entries by package, and the packages of the `through` entries.
+func index(entries []entry) (listed map[string]entry, blocked map[string]bool) {
+	listed, blocked = map[string]entry{}, map[string]bool{}
 	for _, e := range entries {
 		listed[e.pkg] = e
 		if e.through {
 			blocked[module+e.pkg] = true
 		}
 	}
-	found := dependencies(g, blocked)
-	// A `through` entry is in use while its package, or a package without a path around it,
-	// depends on the migrations.
-	throughUsed := slices.ContainsFunc(slices.Collect(maps.Keys(found)), func(dir string) bool {
-		return listed[dir].through || found[dir].path == nil
+	return listed, blocked
+}
+
+// unlisted returns the packages that depend on the migrations and that no entry allows.
+func unlisted(g graph, entries []entry) []string {
+	listed, blocked := index(entries)
+	var dirs []string
+	for dir, d := range dependencies(g, blocked) {
+		if _, ok := listed[dir]; !ok && d.path != nil {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
+// allows reports whether a package would have no entry without target.
+func allows(g graph, entries []entry, target entry) bool {
+	before := unlisted(g, entries)
+	without := slices.DeleteFunc(slices.Clone(entries), func(e entry) bool { return e.pkg == target.pkg })
+	return slices.ContainsFunc(unlisted(g, without), func(dir string) bool {
+		return !slices.Contains(before, dir)
 	})
+}
+
+// check returns one line per difference between the dependencies of g and the entries.
+func check(g graph, entries []entry) []string {
+	listed, blocked := index(entries)
+	found := dependencies(g, blocked)
 
 	var problems []string
 	for _, dir := range slices.Sorted(maps.Keys(found)) {
@@ -135,9 +156,9 @@ func check(g graph, entries []entry) []string {
 	for _, e := range entries {
 		d, ok := found[e.pkg]
 		switch {
-		case e.through && !throughUsed:
+		case e.through && !allows(g, entries, e):
 			problems = append(problems, fmt.Sprintf(
-				"delete the entry of %s from %s: no package depends on the migrations through it", e.pkg, listFile))
+				"delete the entry of %s from %s: no package needs it", e.pkg, listFile))
 		case !e.through && !ok:
 			problems = append(problems, fmt.Sprintf(
 				"delete the entry of %s from %s: it does not depend on the migrations", e.pkg, listFile))

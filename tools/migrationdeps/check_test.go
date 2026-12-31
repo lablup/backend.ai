@@ -111,6 +111,23 @@ func TestCheck(t *testing.T) {
 			want:    []string{"delete the entry of internal/dbtest from tools/migrationdeps/allowed.go"},
 		},
 		{
+			name: "two temporary entries are both in use",
+			files: map[string][]string{
+				"internal/other/o.go":    {"migrations"},
+				"internal/api/a_test.go": {"internal/other"},
+				"internal/api/a.go":      nil,
+			},
+			entries: []entry{temporary, {pkg: "internal/other", direct: true, through: true}},
+		},
+		{
+			name: "one of two temporary entries is not used",
+			files: map[string][]string{
+				"internal/other/o.go": {"internal/dbtest"},
+			},
+			entries: []entry{temporary, {pkg: "internal/other", through: true}},
+			want:    []string{"delete the entry of internal/other from tools/migrationdeps/allowed.go: no package needs it"},
+		},
+		{
 			name:    "a wrong direct field fails",
 			entries: []entry{{pkg: "internal/dbtest", through: true}},
 			want:    []string{"internal/dbtest imports the migrations: true."},
