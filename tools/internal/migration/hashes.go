@@ -41,7 +41,8 @@ type hashedTable struct {
 
 type hashedFunction struct {
 	words      []string // the names in the statements that made it
-	overloaded bool     // made more than once, so a DROP may leave one
+	arguments  string   // the input argument types of the last CREATE
+	overloaded bool     // made with other argument types too, so a DROP may leave one
 	unknown    bool
 }
 

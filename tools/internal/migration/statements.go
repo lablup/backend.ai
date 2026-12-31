@@ -3,6 +3,7 @@ package migration
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	pg "github.com/pganalyze/pg_query_go/v6"
 )
@@ -11,8 +12,9 @@ import (
 // is not part of the schema: DML and DDL on a temporary table.
 func (h *history) apply(node *pg.Node) bool {
 	switch n := node.GetNode().(type) {
-	case *pg.Node_InsertStmt, *pg.Node_UpdateStmt, *pg.Node_DeleteStmt, *pg.Node_MergeStmt,
-		*pg.Node_VariableSetStmt, *pg.Node_ConstraintsSetStmt, *pg.Node_VacuumStmt,
+	case *pg.Node_InsertStmt, *pg.Node_UpdateStmt, *pg.Node_DeleteStmt, *pg.Node_MergeStmt:
+		return h.callsFunction() && h.every()
+	case *pg.Node_VariableSetStmt, *pg.Node_ConstraintsSetStmt, *pg.Node_VacuumStmt,
 		*pg.Node_LockStmt, *pg.Node_TruncateStmt, *pg.Node_RefreshMatViewStmt:
 		return false
 	case *pg.Node_SelectStmt:
@@ -72,12 +74,12 @@ func (h *history) do(stmt *pg.DoStmt) bool {
 func (h *history) createFunction(stmt *pg.CreateFunctionStmt) {
 	name := qualifiedName(names(stmt.GetFuncname()))
 	f := h.functions[name]
+	arguments := argumentTypes(stmt)
 	if f == nil {
-		f = &hashedFunction{}
+		f = &hashedFunction{arguments: arguments}
 		h.functions[name] = f
-	} else {
-		f.overloaded = true
 	}
+	f.overloaded = f.overloaded || f.arguments != arguments
 	f.words = append(f.words, h.words...)
 	for _, node := range stmt.GetOptions() {
 		if def := node.GetDefElem(); def.GetDefname() == "language" {
@@ -85,6 +87,24 @@ func (h *history) createFunction(stmt *pg.CreateFunctionStmt) {
 			f.unknown = f.unknown || language != "sql" && language != "plpgsql"
 		}
 	}
+}
+
+// argumentTypes returns the types of the input arguments of a function, an array marked.
+func argumentTypes(stmt *pg.CreateFunctionStmt) string {
+	var out []string
+	for _, node := range stmt.GetParameters() {
+		p := node.GetFunctionParameter()
+		if p.GetMode() == pg.FunctionParameterMode_FUNC_PARAM_OUT || p.GetMode() == pg.FunctionParameterMode_FUNC_PARAM_TABLE {
+			continue
+		}
+		typ := p.GetArgType()
+		name := qualifiedName(names(typ.GetNames()))
+		if len(typ.GetArrayBounds()) > 0 {
+			name += "[]"
+		}
+		out = append(out, name)
+	}
+	return strings.Join(out, ",")
 }
 
 func (h *history) createTable(stmt *pg.CreateStmt) bool {

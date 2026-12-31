@@ -5,7 +5,7 @@
 ## column 타입은 migration 과 sqlc.yaml 에서 온다
 
 - `schema` 의 column 상수와 sqlc 의 id 타입은 migration 에서 만들어집니다. entity table 의 PK 는 UUID `id` 이고(정책 table 3개 제외), 그 id 를 참조하는 FK column 도 같은 entity 타입입니다(`sqlc.yaml`).
-- `schema/table_hashes.txt` 에는 table 마다의 정의 hash, 전체 schema 의 hash, DB 함수가 읽는 table(정할 수 없으면 `*`)이 있습니다(`tools/dbschema`). 이 파일을 import 하는 패키지는 없습니다.
+- `schema/table_hashes.txt` 에는 table 마다의 정의 hash, 전체 schema 의 hash, DB 함수가 읽는 table(정할 수 없으면 `*`)이 있습니다(`tools/dbschema`). table 하나에 대한 문장이 아니면 모든 값이 바뀝니다. 이 파일을 import 하는 패키지는 없습니다.
 - entity id 를 담은 column 은 `schema/tables.go` 에서 `sqlc.yaml` 의 override 에 따라 Go 타입 `entity.<Name>ID` 를 가진다. NULL 을 받는 column 은 그 포인터를 쓴다(`artifact_revisions.import_credential_id`).
 - `sqlc.yaml` 의 column override 는 최상위 `overrides.go.overrides` 에 있습니다. 공유 설정에 두면 항목마다 전체 목록을 다시 펼쳐 sqlc 의 YAML alias 한도를 넘습니다.
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.

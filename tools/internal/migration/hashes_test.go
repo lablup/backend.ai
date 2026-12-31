@@ -122,6 +122,7 @@ CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 		{name: "temporary function called by SELECT", setup: `CREATE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ DROP TABLE public.other; SELECT 1 $$;`,
 			next: `SELECT pg_temp.f();`, want: every},
 		{name: "CALL", next: `CALL public.p();`, want: every},
+		{name: "function with DDL called by DML", setup: grow, next: `INSERT INTO public.other (id) SELECT 1 WHERE public.grow() IS NULL;`, want: every},
 		{name: "SELECT INTO", next: `SELECT 1 AS a INTO public.made;`, want: every},
 	}
 	for _, test := range tests {
@@ -197,7 +198,13 @@ CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXE
 CREATE FUNCTION public.twice() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE FUNCTION public.twice(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;
 DROP FUNCTION public.twice(int);
-ALTER FUNCTION public.stamp() RENAME TO stamped;`)
+ALTER FUNCTION public.stamp() RENAME TO stamped;
+CREATE FUNCTION public.arrays(a int) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+CREATE FUNCTION public.arrays(a int[]) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+DROP FUNCTION public.arrays(int[]);
+CREATE FUNCTION public.gone(a int) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+CREATE OR REPLACE FUNCTION public.gone(b integer) RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;
+DROP FUNCTION public.gone(int);`)
 	want := map[string]Function{
 		"peek":    {Tables: []string{"other"}},
 		"quoted":  {Tables: []string{"child"}},
@@ -207,17 +214,45 @@ ALTER FUNCTION public.stamp() RENAME TO stamped;`)
 		"run":     {All: true},
 		"twice":   {All: true},
 		"stamped": {All: true},
+		"arrays":  {All: true},
 	}
 	if !maps.EqualFunc(h.Functions, want, func(a, b Function) bool { return a.All == b.All && slices.Equal(a.Tables, b.Tables) }) {
 		t.Errorf("functions = %v, want %v", h.Functions, want)
 	}
 }
 
+// lastingTriggerOrView reports whether the statement creates a trigger or a view that stays.
+func lastingTriggerOrView(stmt *pg.Node) bool {
+	view := stmt.GetViewStmt().GetView()
+	temporary := view.GetSchemaname() == "pg_temp" || view.GetRelpersistence() == "t"
+	return stmt.GetCreateTrigStmt() != nil || view != nil && !temporary
+}
+
+func TestLastingTriggerOrView(t *testing.T) {
+	tests := map[string]bool{
+		`CREATE VIEW public.v AS SELECT 1;`:       true,
+		`CREATE TEMP VIEW v AS SELECT 1;`:         false,
+		`CREATE TEMPORARY VIEW v AS SELECT 1;`:    false,
+		`CREATE TEMP VIEW pg_temp.v AS SELECT 1;`: false,
+		`CREATE TABLE public.t (id int);`:         false,
+	}
+	for src, want := range tests {
+		err := upStatements(fstest.MapFS{"0001_a.sql": {Data: []byte(src)}}, func(stmt *pg.Node) error {
+			if got := lastingTriggerOrView(stmt); got != want {
+				t.Errorf("%s: %v, want %v", src, got, want)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // The hash file has no line for a trigger or a view, so a reader of it cannot follow one.
 func TestMigrationsHaveNoTriggerOrView(t *testing.T) {
 	err := upStatements(os.DirFS("../../../migrations"), func(stmt *pg.Node) error {
-		view := stmt.GetViewStmt().GetView()
-		if stmt.GetCreateTrigStmt() != nil || view != nil && view.GetSchemaname() != "pg_temp" {
+		if lastingTriggerOrView(stmt) {
 			return errors.New("add the tables it reads to table_hashes.txt (tools/dbschema) before adding a trigger or a view")
 		}
 		return nil
