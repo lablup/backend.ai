@@ -20,6 +20,7 @@ Update `docs/upgrade.md` in the same change when you add a migration that needs 
 
 - Keep DDL in top-level statements: `tools/internal/migration` (used by `tools/dbschema` and `tools/figure`) reads only the statements, not a `DO` block.
 - In `internal/store/common/schema/table_hashes.txt`, only `CREATE TABLE`, `ALTER TABLE`, an index, `DROP TABLE` and a trigger change the value of one table. A function, a view, a type, a `DO` block with DDL and every other statement change every table.
+- Make a table, view or function in `public`, and give a temporary relation a name no lasting relation has; `go generate` fails otherwise.
 - DML that calls no function, `SET` and a temporary table change no value of it.
 - A `DO` block holds data checks and data conversions. A helper function or table is `pg_temp.`, and a temporary table is `ON COMMIT DROP`.
 - When a conversion cannot keep a value, `RAISE EXCEPTION` naming the row.

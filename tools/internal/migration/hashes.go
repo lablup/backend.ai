@@ -3,6 +3,7 @@ package migration
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -43,7 +44,7 @@ type hashedFunction struct {
 	words      []string // the names in the statements that made it
 	arguments  string   // the input argument types of the last CREATE
 	temporary  bool     // made in pg_temp
-	overloaded bool     // made with other argument types or schema too, so a DROP may leave one
+	overloaded bool     // made with other argument types or in pg_temp too, so a DROP may leave one
 	unknown    bool
 }
 
@@ -65,6 +66,10 @@ type history struct {
 // that is on one table belongs to it, and one that adds or drops a foreign key to the parent
 // too. DML that names no function a migration made, SET and DDL on a temporary object change
 // nothing. Every other statement changes every table.
+//
+// It fails on two things whose names it cannot tell apart: a table, view or function made or
+// changed in a schema other than public and pg_temp, and a migration that has a temporary
+// relation with the name of a lasting one.
 //
 // Not followed: a foreign key added inside a DO block, so dropping its column or its table
 // later does not change the parent; and a function that runs DDL, called by
@@ -93,11 +98,24 @@ func (h *history) file(file upFile) error {
 			return err
 		}
 		h.words = stmt.names
+		if schema := foreignSchema(raw.GetStmt()); schema != "" {
+			return fmt.Errorf("a table, view or function of schema %q is not followed, make it in public: %s", schema, stmt.text)
+		}
 		h.statements = append(h.statements, Statement{File: file.name, SQL: stmt.text})
 		if h.apply(raw.GetStmt()) {
 			h.fks.apply(raw.GetStmt())
 		} else {
 			h.statements = h.statements[:len(h.statements)-1]
+		}
+	}
+	return h.distinctTemporary()
+}
+
+// distinctTemporary fails when a temporary relation of the file has the name of a lasting one.
+func (h *history) distinctTemporary() error {
+	for _, name := range slices.Sorted(maps.Keys(h.temp)) {
+		if h.tables[name] != nil || h.others[strings.ToLower(name)] {
+			return fmt.Errorf("temporary relation %q has the name of a lasting relation, rename the temporary one", name)
 		}
 	}
 	return nil
