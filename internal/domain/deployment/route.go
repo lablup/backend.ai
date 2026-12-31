@@ -51,17 +51,6 @@ func (r RevisionPorts) Addressable(chosen *int32) bool {
 	return served && (port == nil || port.Protocol == PortHTTP || port.Protocol == PortPreopen)
 }
 
-// CheckRouteProtocol refuses as invalid input a deployment that would be open to the public on a
-// port that is not HTTP. s holds the settings the deployment would have.
-func CheckRouteProtocol(op errcode.Operation, s RouteSettings, serving []RevisionPorts) error {
-	for _, r := range serving {
-		if s.OpenToPublic && r.Routable() && !r.Addressable(s.Port) {
-			return invalid(op, "a deployment whose route port is not HTTP cannot be open to the public")
-		}
-	}
-	return nil
-}
-
 // CheckAddressedPort refuses as invalid input the port a deployment with an ingress address
 // would send to when serving, the revisions that are active, have it as a port that is not HTTP.
 func CheckAddressedPort(op errcode.Operation, port *int32, serving []RevisionPorts) error {
@@ -94,27 +83,6 @@ func CheckFrontendPort(op errcode.Operation, port int32, serving []RevisionPorts
 		}
 	}
 	return CheckAddressedPort(op, &port, serving)
-}
-
-// RouteSettings are the settings of a deployment that need a port.
-type RouteSettings struct {
-	OpenToPublic bool
-	Port         *int32
-}
-
-// CheckRouteRequest refuses as invalid input a request to open the deployment or to choose a
-// port that serving, the revisions that are active, cannot take. s holds what the request
-// sets: OpenToPublic false and a nil Port ask nothing.
-func CheckRouteRequest(op errcode.Operation, s RouteSettings, serving []RevisionPorts) error {
-	for _, r := range serving {
-		if s.Port != nil && !r.Has(*s.Port) {
-			return invalid(op, fmt.Sprintf("routePort %d is not a port of the active revision", *s.Port))
-		}
-		if s.OpenToPublic && !r.Routable() {
-			return invalid(op, "a deployment whose active revision has no ports cannot be open to the public")
-		}
-	}
-	return nil
 }
 
 // ActivationBackend is what one ingress of a deployment sends to.

@@ -3,10 +3,13 @@ package deploymentstore_test
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
 // shown is what a deployment shows of its ingress frontend.
@@ -25,6 +28,22 @@ func shownOf(d deployment.Deployment) shown {
 		out.url = *d.URL
 	}
 	return out
+}
+
+// moveFrontend moves the frontend of the deployment to the default group of purpose.
+func (e *env) moveFrontend(t *testing.T, id entity.DeploymentID, purpose string) {
+	t.Helper()
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := ingressclaim.Regroup{
+		Target: id.Runtime(), Frontend: e.frontendID(t, id), Group: e.defaultGroupOf(t, purpose).Runtime(),
+		Protocol: ingressclaim.ProtocolHTTP,
+	}
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error { return claim.Regroup(t.Context(), tx, move) }); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The public setting, the route port and the address of a deployment are those of its ingress gateway
@@ -75,7 +94,8 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 
 	// A frontend that moves and waits keeps its address, and is open to the public while the
 	// previous address is. A releasing one has no address and is open until that is closed.
-	updated, err := e.store.Update(e.admin, web.ID, deployment.UpdateInput{OpenToPublic: patch.Set(false)})
+	e.moveFrontend(t, web.ID, "authenticated")
+	updated, err := e.store.Update(e.admin, web.ID, deployment.UpdateInput{Tags: patch.Set([]string{"a"})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +110,9 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 	check("releasing", got)
 }
 
-// A deployment with no ingress frontend is private with no chosen port to every write, as it is
-// read.
-func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
+// An activation of a deployment with no ingress frontend leaves it private with no chosen port,
+// as it is read.
+func TestAnActivationOfADeploymentWithNoFrontendLeavesItPrivate(t *testing.T) {
 	// orphan is a deployment with no frontend, serving a revision with an HTTP port.
 	orphan := func(t *testing.T) (*env, entity.DeploymentID) {
 		e := newEnv(t)
@@ -134,24 +154,6 @@ func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
 		}
 		private(t, e, id)
 	})
-	t.Run("open to the public", func(t *testing.T) {
-		e, id := orphan(t)
-		_, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)})
-		wantKind(t, err, errcode.Conflict)
-		if got := e.frontends(t, id); got != "" {
-			t.Errorf("frontends = %q", got)
-		}
-	})
-	t.Run("close and clear the port", func(t *testing.T) {
-		e, id := orphan(t)
-		got, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(false), RoutePort: patch.Null[int32]()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if shownOf(got) != (shown{}) || e.frontends(t, id) != "" {
-			t.Errorf("updated = %+v, frontends = %q", shownOf(got), e.frontends(t, id))
-		}
-	})
 }
 
 // A rollout and the return to the served revision keep the public setting of the frontend.
@@ -178,23 +180,8 @@ func TestARolloutAndItsReturnKeepThePublicSetting(t *testing.T) {
 	}
 }
 
-// An update wakes the worker when it changes what the frontend says.
-func TestUpdateWakesTheWorkerForARouteTheFrontendChanges(t *testing.T) {
-	e := newEnv(t)
-	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	woken := e.wake.n.Load()
-	if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(false)}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.wake.n.Load() - woken; got != 1 {
-		t.Fatalf("notifications = %d, want 1", got)
-	}
-}
-
-// The answers of a termination and of a purge show the ingress frontend left.
+// The answers of a termination and of a purge show the ingress frontend left, and the purge
+// leaves no row of the ingress gateway.
 func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 	e := newEnv(t)
 	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
@@ -220,10 +207,13 @@ func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 	if got := shownOf(purged); got != (shown{}) {
 		t.Errorf("purge = %+v", got)
 	}
+	if n := e.count(t, `SELECT (SELECT count(*) FROM ingress_backends) + (SELECT count(*) FROM ingress_frontends)`); n != 0 {
+		t.Errorf("rows of the ingress gateway after a purge = %d", n)
+	}
 }
 
 // openToPublic stays true while the previous public address of a moved frontend is open, in a
-// read and in the filters, and the writes start from the current group.
+// read and in the filters.
 func TestOpenToPublicWhileAPreviousPublicAddressIsOpen(t *testing.T) {
 	e := newEnv(t)
 	// create makes a deployment, records an address when applied and moves it to the other group.
@@ -236,9 +226,11 @@ func TestOpenToPublicWhileAPreviousPublicAddressIsOpen(t *testing.T) {
 		if applied {
 			e.exec(t, `UPDATE ingress_frontends SET url = 'https://' || $2::text, state = 'applied' WHERE id = $1`, e.frontendID(t, d.ID), name)
 		}
-		if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(!open)}); err != nil {
-			t.Fatal(err)
+		to := "public"
+		if open {
+			to = "authenticated"
 		}
+		e.moveFrontend(t, d.ID, to)
 		return d.ID
 	}
 	moved := create("moved", true, true)
@@ -289,12 +281,4 @@ func TestOpenToPublicWhileAPreviousPublicAddressIsOpen(t *testing.T) {
 		WHERE id = $1`, e.frontendID(t, moved))
 	check("closed", map[entity.DeploymentID]bool{moved: false, unapplied: false, opened: true})
 
-	// Opening a deployment whose previous public address is open moves its frontend back.
-	back := create("back", true, true)
-	if _, err := e.store.Update(e.admin, back, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.frontends(t, back); got != "public:first" {
-		t.Errorf("frontends = %q, want the frontend back in the public group", got)
-	}
 }

@@ -50,8 +50,6 @@ func TestCheckOwnedUpdate(t *testing.T) {
 		"revision history limit": {deployment.UpdateInput{RevisionHistoryLimit: patch.Set(int32(1))}, false},
 		"deploying timeout":      {deployment.UpdateInput{DeployingTimeoutSecs: patch.Set(int32(1))}, false},
 		"tags":                   {deployment.UpdateInput{Tags: patch.Set([]string{"a"})}, true},
-		"open to public":         {deployment.UpdateInput{OpenToPublic: patch.Set(true)}, true},
-		"route port":             {deployment.UpdateInput{RoutePort: patch.Null[int32]()}, true},
 		"replica count":          {deployment.UpdateInput{ReplicaCount: patch.Set(int32(1))}, true},
 		"agent selection":        {deployment.UpdateInput{AgentSelectionPolicy: patch.Set(deployment.AgentSelectionPreferred)}, true},
 		"allowed and refused":    {deployment.UpdateInput{ReplicaCount: patch.Set(int32(1)), Name: patch.Set("x")}, false},

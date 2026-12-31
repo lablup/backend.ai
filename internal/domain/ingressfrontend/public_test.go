@@ -75,19 +75,12 @@ func TestPublicAddressOf(t *testing.T) {
 	}
 }
 
-// The writes of a deployment start from the current groups, and an open previous address changes
-// neither them nor the frontend an address and a token are of.
+// An open previous public address does not change the frontend an address and a token are of.
 func TestAPreviousPublicAddress(t *testing.T) {
 	moved := publication(1, "a")
 	moved.PreviousPublic = true
 	other := publication(2, "b")
 	other.Public, other.Default = true, true
-	if ingressfrontend.InPublicGroup([]ingressfrontend.Publication{moved}) {
-		t.Error("InPublicGroup of a previous public address alone = true")
-	}
-	if !ingressfrontend.InPublicGroup([]ingressfrontend.Publication{moved, other}) {
-		t.Error("InPublicGroup with a frontend in a public group = false")
-	}
 	got, ok := ingressfrontend.PublicFrontendOf([]ingressfrontend.Publication{other, moved})
 	if !ok || got.ID != moved.ID {
 		t.Errorf("PublicFrontendOf = %v, %v; want the authenticated frontend", got.ID, ok)

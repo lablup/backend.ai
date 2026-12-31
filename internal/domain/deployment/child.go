@@ -237,13 +237,9 @@ type CreateInput struct {
 	ResourceGroupID entity.ResourceGroupID
 	Name            string
 	Tags            []string
-	OpenToPublic    *bool
-	// RoutePort is the port the route opens; nil chooses none. A request does not write it: it
-	// is that of a recipe.
-	RoutePort *int32
 	// Frontends are the ingress frontends asked for. Nil is not specified: those of the preset,
-	// else one frontend in the default group of the public setting on the route port. An empty
-	// list is none. With a list, OpenToPublic, that of the preset and RoutePort are not read.
+	// else one frontend of the first port in the default authenticated group. An empty list is
+	// none.
 	Frontends []FrontendInput
 	// RecipeFrontends is the list of the recipe the create starts from, read with no Frontends.
 	// Nil is none.

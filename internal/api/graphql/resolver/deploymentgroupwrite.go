@@ -80,7 +80,7 @@ func deploymentGroupInputError(err error) error {
 	var fields entityext.FieldErrors
 	if errors.As(err, &fields) {
 		names := strings.NewReplacer("ingress_frontends", "ingressFrontends", "ingress_gateway_group_id", "ingressGatewayGroupId",
-			"target_port", "targetPort", "open_to_public", "openToPublic", "route_port", "routePort",
+			"target_port", "targetPort",
 			"model_deployment", "modelDeployment", "initial_revision", "initialRevision",
 			"revision_preset_id", "revisionPresetId")
 		for i := range fields {

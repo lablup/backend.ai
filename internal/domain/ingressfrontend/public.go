@@ -53,13 +53,6 @@ func PublicAddressOf(frontends []Publication) PublicAddress {
 	return out
 }
 
-// InPublicGroup reports a frontend that is in a group of the public purpose now, a releasing one
-// included: the public setting the writes of a deployment start from. An open previous address
-// does not count.
-func InPublicGroup(frontends []Publication) bool {
-	return slices.ContainsFunc(frontends, func(f Publication) bool { return f.Public })
-}
-
 // PublicFrontendOf picks the frontend the public address of a deployment is of, leaving out the
 // releasing ones; false when none is left. The backend is the one with no port, then the one of
 // the earliest port of the revision. Of its frontends the one with an address comes first, then

@@ -33,12 +33,11 @@ func (e *env) ingressGatewayGroup(t *testing.T, purpose string, allowed bool) in
 
 func (e *env) createWithFrontends(t *testing.T, name string, frontends []deployment.FrontendInput) (deployment.Deployment, error) {
 	t.Helper()
-	open, port := true, int32(8000)
 	in := revisionOfPorts(e.image(t), 8000, 9000)
 	in.Ports = append(in.Ports, deployment.Port{Port: 5900, Protocol: deployment.PortTCP})
 	return e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
-		Name: name, OpenToPublic: &open, RoutePort: &port, Frontends: frontends, Revision: in,
+		Name: name, Frontends: frontends, Revision: in,
 	})
 }
 
@@ -62,7 +61,6 @@ func TestCreateWithIngressFrontends(t *testing.T) {
 	first, second := e.ingressGatewayGroup(t, "authenticated", true), e.ingressGatewayGroup(t, "public", true)
 	name, port := "chosen", 8443
 
-	// The public setting and the route port of the request are not read with a list.
 	empty, err := e.createWithFrontends(t, "empty", []deployment.FrontendInput{})
 	if err != nil {
 		t.Fatal(err)

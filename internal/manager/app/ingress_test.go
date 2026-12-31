@@ -225,9 +225,8 @@ func TestTheOwnerOfADeploymentReadsItsIngress(t *testing.T) {
 	ctx := requestctx.WithActor(request, requestctx.UserActor(
 		requestctx.ActorUser{ID: creator, Role: rbac.Superadmin},
 		requestctx.ActorUser{ID: owner, Role: rbac.Superadmin}))
-	open := true
 	d, err := deploymentstoretest.New(t, pool).Create(ctx, deployment.CreateInput{
-		ProjectID: project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](world.Group), Name: "web", OpenToPublic: &open,
+		ProjectID: project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](world.Group), Name: "web",
 		Revision: deployment.RevisionInput{ImageID: &image, Ports: []deployment.Port{{Port: 8000, Protocol: deployment.PortHTTP}}},
 	})
 	require.NoError(t, err)

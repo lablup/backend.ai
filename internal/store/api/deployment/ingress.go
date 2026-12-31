@@ -25,39 +25,30 @@ import (
 
 const frontendField = "ingress_frontend"
 
-// routeOf is what the route of a deployment says of its ingress frontend.
-type routeOf struct {
-	dep  entity.DeploymentID
-	open bool
-	// port is the chosen port; nil is the first port of each revision.
-	port *int32
-}
-
-// defaultGroup is the default group the frontend of the route is in.
-func (s *Store) defaultGroup(ctx context.Context, tx pgx.Tx, open bool, op errcode.Operation) (entity.RuntimeID, error) {
-	id, found, err := s.defaults.Default(ctx, tx, string(ingressgatewaygroup.PurposeOf(open)))
+// defaultGroup is the default authenticated group, that of the frontend of a create with no
+// list.
+func (s *Store) defaultGroup(ctx context.Context, tx pgx.Tx) (entity.RuntimeID, error) {
+	id, found, err := s.defaults.Default(ctx, tx, string(ingressgatewaygroup.PurposeAuthenticated))
 	if err != nil {
-		return entity.RuntimeID{}, db.TranslateError(err, deployment.Type(), op)
+		return entity.RuntimeID{}, db.TranslateError(err, deployment.Type(), errcode.Create)
 	}
 	if !found {
-		return entity.RuntimeID{}, errcode.NewField(deployment.Type(), frontendField, op, errcode.InvalidInput).WithMsg("there is no default ingress gateway group")
+		return entity.RuntimeID{}, errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).WithMsg("there is no default ingress gateway group")
 	}
 	return entity.RuntimeID{Type: ingressgatewaygroup.Type(), UUID: id}, nil
 }
 
-// createFrontend makes the frontend of a deployment that has none, when one of serving, the
-// revisions that are active, can have an address.
-func (s *Store) createFrontend(ctx context.Context, tx pgx.Tx, r routeOf, serving []deployment.RevisionPorts) error {
-	if !slices.ContainsFunc(serving, func(p deployment.RevisionPorts) bool { return p.Addressable(r.port) }) {
+// createFrontend makes the frontend of the first port of a new deployment in the default
+// authenticated group, when one of serving, the revisions that are active, can have an address.
+func (s *Store) createFrontend(ctx context.Context, tx pgx.Tx, dep entity.DeploymentID, serving []deployment.RevisionPorts) error {
+	if !slices.ContainsFunc(serving, func(p deployment.RevisionPorts) bool { return p.Addressable(nil) }) {
 		return nil
 	}
-	group, err := s.defaultGroup(ctx, tx, r.open, errcode.Create)
+	group, err := s.defaultGroup(ctx, tx)
 	if err != nil {
 		return err
 	}
-	_, err = s.claim.Create(ctx, tx, ingressclaim.Input{
-		Target: r.dep.Runtime(), TargetPort: intPort(r.port), Group: group, Protocol: ingressclaim.ProtocolHTTP,
-	})
+	_, err = s.claim.Create(ctx, tx, ingressclaim.Input{Target: dep.Runtime(), Group: group, Protocol: ingressclaim.ProtocolHTTP})
 	return err
 }
 
@@ -152,10 +143,8 @@ const (
 
 // presetList is the list of ingress frontends a preset gives a deployment.
 type presetList struct {
-	items []deployment.ComponentFrontend
-	// routePort is the port the request chooses; nil is none.
-	routePort *int32
-	serving   []deployment.RevisionPorts
+	items   []deployment.ComponentFrontend
+	serving []deployment.RevisionPorts
 	// use is the domain and the project of the deployment.
 	use ingressclaim.Use
 	// path is the field path prefix of the refusals.
@@ -168,7 +157,7 @@ type presetList struct {
 // or recipe (deployment.ListedFrontends).
 func (s *Store) presetFrontends(ctx context.Context, tx pgx.Tx, l presetList) ([]deployment.ComponentFrontend, error) {
 	path := l.path + cmp.Or(l.field, presetRefusalPath)
-	listed := deployment.ListedFrontends{Items: l.items, RoutePort: l.routePort, Serving: l.serving, Path: path,
+	listed := deployment.ListedFrontends{Items: l.items, Serving: l.serving, Path: path,
 		Allowed: func(group ingressgatewaygroupentity.IngressGatewayGroupID) error {
 			use := l.use
 			use.Group = group.Runtime()
@@ -220,7 +209,7 @@ func (s *Store) componentFrontends(ctx context.Context, tx pgx.Tx, c componentAd
 	if !c.ports.Addressable(nil) {
 		return nil, nil
 	}
-	group, err := s.defaultGroup(ctx, tx, false, errcode.Create)
+	group, err := s.defaultGroup(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -257,77 +246,4 @@ func checkListedPorts(items []deployment.FrontendInput, serving []deployment.Rev
 		}
 	}
 	return nil
-}
-
-// lockDefaults takes the locks of both default marks, the authenticated one first, before the
-// write of an item locks a group. A bulk update runs its items in one transaction: an item that
-// waited for a mark while an earlier one held a group would deadlock with the move of that mark.
-func (s *Store) lockDefaults(ctx context.Context, tx pgx.Tx) error {
-	for _, purpose := range []ingressgatewaygroup.Purpose{ingressgatewaygroup.PurposeAuthenticated, ingressgatewaygroup.PurposePublic} {
-		if _, _, err := s.defaults.Default(ctx, tx, string(purpose)); err != nil {
-			return db.TranslateError(err, deployment.Type(), errcode.Update)
-		}
-	}
-	return nil
-}
-
-// routeChange is the route of a deployment before and after an update, and the ports of its
-// active revisions.
-type routeChange struct {
-	before, after routeOf
-	serving       []deployment.RevisionPorts
-}
-
-// updateFrontend makes the frontend follow an update: a change of the public setting moves it
-// to the default group of the setting, and a change of the port changes its backend. A change
-// on a deployment that does not have exactly one frontend is a conflict.
-func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) error {
-	open, port := c.before.open != c.after.open, !equalPorts(c.before.port, c.after.port)
-	if !open && !port {
-		return nil
-	}
-	if err := s.lockDefaults(ctx, tx); err != nil {
-		return err
-	}
-	target := c.after.dep.Runtime()
-	frontends, err := s.claim.Frontends(ctx, tx, target)
-	if err != nil {
-		return err
-	}
-	if len(frontends) != 1 {
-		return deployment.Conflict(errcode.Update, "the deployment does not have exactly one ingress frontend")
-	}
-	id := frontends[0].ID
-	if open {
-		group, err := s.defaultGroup(ctx, tx, c.after.open, errcode.Update)
-		if err != nil {
-			return err
-		}
-		move := ingressclaim.Regroup{Target: target, Frontend: id, Group: group, Protocol: ingressclaim.ProtocolHTTP}
-		if err := s.claim.Regroup(ctx, tx, move); err != nil {
-			return err
-		}
-	}
-	if !port {
-		return nil
-	}
-	if err := deployment.CheckAddressedPort(errcode.Update, c.after.port, c.serving); err != nil {
-		return err
-	}
-	return s.claim.SetTargetPort(ctx, tx, ingressclaim.TargetPort{Target: target, Frontend: id, Port: intPort(c.after.port)})
-}
-
-func equalPorts(a, b *int32) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
-func intPort(p *int32) *int {
-	if p == nil {
-		return nil
-	}
-	v := int(*p)
-	return &v
 }

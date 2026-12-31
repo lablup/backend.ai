@@ -31,11 +31,8 @@ const (
 // UpdateInput is the input of an update. A field left out stays. Changing ReplicaCount
 // clears the replica count auto scaling decided.
 type UpdateInput struct {
-	Name         patch.Value[string]
-	Tags         patch.Value[[]string]
-	OpenToPublic patch.Value[bool]
-	// RoutePort is cleared by null.
-	RoutePort            patch.Value[int32]
+	Name                 patch.Value[string]
+	Tags                 patch.Value[[]string]
 	ReplicaCount         patch.Value[int32]
 	Strategy             patch.Value[string]
 	StrategySettings     patch.Value[json.RawMessage]
@@ -46,7 +43,7 @@ type UpdateInput struct {
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
-	return in.Name.IsOmitted() && in.Tags.IsOmitted() && in.OpenToPublic.IsOmitted() && in.RoutePort.IsOmitted() &&
+	return in.Name.IsOmitted() && in.Tags.IsOmitted() &&
 		in.ReplicaCount.IsOmitted() && in.Strategy.IsOmitted() && in.StrategySettings.IsOmitted() &&
 		in.RevisionHistoryLimit.IsOmitted() && in.DeployingTimeoutSecs.IsOmitted() &&
 		in.AgentSelectionPolicy.IsOmitted()
@@ -62,22 +59,15 @@ func (d Deployment) EffectiveReplicaCount() int32 {
 }
 
 // WorkerFieldsDiffer reports whether two states of a deployment differ in a field the worker
-// reads: the effective replica count, the strategy and its settings, the public flag, the route port, the deploying
-// timeout and the agent selection policy. A name, tags or history limit change needs no worker.
+// reads: the effective replica count, the strategy and its settings, the deploying timeout and
+// the agent selection policy. A name, tags or history limit change needs no worker.
 func WorkerFieldsDiffer(before, after Deployment) bool {
 	return before.EffectiveReplicaCount() != after.EffectiveReplicaCount() || before.Strategy != after.Strategy ||
-		!bytes.Equal(before.StrategySettings, after.StrategySettings) || before.OpenToPublic != after.OpenToPublic || !equalPort(before.RoutePort, after.RoutePort) ||
+		!bytes.Equal(before.StrategySettings, after.StrategySettings) ||
 		before.DeployingTimeoutSecs != after.DeployingTimeoutSecs || before.AgentSelectionPolicy != after.AgentSelectionPolicy
 }
 
-func equalPort(a, b *int32) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
-// Validate checks the input. A field of the update is not null, except routePort.
+// Validate checks the input. A field of the update is not null.
 func (in UpdateInput) Validate() error {
 	invalid := func(msg string) error {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.InvalidInput).WithMsg(msg)
@@ -86,7 +76,7 @@ func (in UpdateInput) Validate() error {
 		name string
 		null bool
 	}{
-		{"name", in.Name.IsNull()}, {"tags", in.Tags.IsNull()}, {"openToPublic", in.OpenToPublic.IsNull()},
+		{"name", in.Name.IsNull()}, {"tags", in.Tags.IsNull()},
 		{"replicaCount", in.ReplicaCount.IsNull()}, {"strategy", in.Strategy.IsNull()},
 		{"strategySettings", in.StrategySettings.IsNull()}, {"revisionHistoryLimit", in.RevisionHistoryLimit.IsNull()},
 		{"deployingTimeoutSeconds", in.DeployingTimeoutSecs.IsNull()}, {"agentSelectionPolicy", in.AgentSelectionPolicy.IsNull()},
@@ -103,9 +93,6 @@ func (in UpdateInput) Validate() error {
 		if n := utf8.RuneCountInString(name); n < 1 || n > MaxNameLength || strings.TrimSpace(name) == "" {
 			return invalid(fmt.Sprintf("name is 1 to %d characters and not only spaces", MaxNameLength))
 		}
-	}
-	if n, ok := in.RoutePort.Get(); ok && (n < 1 || n > maxPortNumber) {
-		return invalid(fmt.Sprintf("routePort is 1 to %d", maxPortNumber))
 	}
 	if n, ok := in.ReplicaCount.Get(); ok && n < 0 {
 		return invalid("replicaCount is 0 or more")

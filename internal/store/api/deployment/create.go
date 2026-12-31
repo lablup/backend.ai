@@ -167,17 +167,14 @@ func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployme
 	}
 	d := toDeployment(got)
 	c.preset = st.preset
-	// The deployment has no frontend yet: Record makes it from the input.
-	d.OpenToPublic, d.RoutePort = st.open, in.RoutePort
 	return d, nil
 }
 
 // settledCreate is a creation after its checks: the deployment row, the values of its first
-// revision, whether its ingress frontend is in the public group and the list of its preset.
+// revision and the list of its preset.
 type settledCreate struct {
 	params sqlgen.CreateDeploymentParams
 	values revisionValues
-	open   bool
 	// preset is the list of ingress frontends the preset gives, nil when the request says the
 	// addresses or the preset specifies none.
 	preset []deployment.ComponentFrontend
@@ -222,28 +219,17 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err != nil {
 		return none, err
 	}
-	open := c.openToPublic()
-	// The list of the request, then that of the recipe, then that of the preset.
+	// The list of the request, then that of the recipe, then that of the preset. The frontends
+	// of a list are checked where they are made.
 	var listed []deployment.ComponentFrontend
 	switch {
 	case in.Frontends != nil:
 	case in.RecipeFrontends != nil:
 		listed = in.RecipeFrontends
-	case in.OpenToPublic == nil:
+	default:
 		listed = rv.defaults.frontends
 	}
-	// The frontends of a list are checked where they are made.
-	if c.owned == nil && in.Frontends == nil {
-		first := deployment.RevisionPorts{Ports: in.Revision.Ports}
-		route := deployment.RouteSettings{OpenToPublic: open, Port: in.RoutePort}
-		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
-			return none, err
-		}
-		if err := deployment.CheckRouteProtocol(op, route, []deployment.RevisionPorts{first}); err != nil {
-			return none, err
-		}
-	}
-	return settledCreate{params: p, values: rv, open: open, preset: listed}, nil
+	return settledCreate{params: p, values: rv, preset: listed}, nil
 }
 
 // firstRevision is the first revision of the deployment dep. For the deployment of a model
@@ -255,22 +241,7 @@ func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.Dep
 		return first, nil
 	}
 	first.file = c.owned.file
-	first, err := s.serveModel(ctx, tx, op, first)
-	if err != nil {
-		return newRevision{}, err
-	}
-	if in.Frontends != nil {
-		return first, nil
-	}
-	route := deployment.RouteSettings{OpenToPublic: st.open, Port: in.RoutePort}
-	served := []deployment.RevisionPorts{{Ports: first.in.Ports}}
-	if err := deployment.CheckRouteRequest(op, route, served); err != nil {
-		return newRevision{}, err
-	}
-	if err := deployment.CheckRouteProtocol(op, route, served); err != nil {
-		return newRevision{}, err
-	}
-	return first, nil
+	return s.serveModel(ctx, tx, op, first)
 }
 
 // params builds the deployment row from the request, the preset and the defaults, in that
@@ -319,12 +290,6 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	}, nil
 }
 
-// openToPublic is the public setting of the request. A list of frontends says which addresses
-// there are, so it is not read then.
-func (c createSpec) openToPublic() bool {
-	return c.in.Frontends == nil && c.in.OpenToPublic != nil && *c.in.OpenToPublic
-}
-
 // managedBy names the entity that owns the deployment.
 func (c createSpec) managedBy() pgtype.Text {
 	if c.owned == nil {
@@ -361,7 +326,7 @@ func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, d deployment.
 	if c.preset != nil {
 		return c.createFromPreset(ctx, tx, d, serving)
 	}
-	return c.s.createFrontend(ctx, tx, routeOf{dep: d.ID, open: d.OpenToPublic, port: d.RoutePort}, serving)
+	return c.s.createFrontend(ctx, tx, d.ID, serving)
 }
 
 // createFromPreset makes the frontends the recipe or the preset of the revision lists.
@@ -371,7 +336,7 @@ func (c createSpec) createFromPreset(ctx context.Context, tx pgx.Tx, d deploymen
 		field = recipeRefusalPath
 	}
 	listed, err := c.s.presetFrontends(ctx, tx, presetList{
-		items: c.preset, routePort: c.in.RoutePort, serving: serving, field: field,
+		items: c.preset, serving: serving, field: field,
 		use: ingressclaim.Use{Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()},
 	})
 	if err != nil {

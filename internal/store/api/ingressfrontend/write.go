@@ -115,8 +115,7 @@ func (s *Store) backendOfIngress(ctx context.Context, tx pgx.Tx, id ingress.Ingr
 }
 
 // lockIngress locks the target and then the ingress and checks that the ingress can take a
-// frontend in the group. The backend it returns is read under the locks: a change of the route
-// port of a deployment changes the port of the backend.
+// frontend in the group. The backend it returns is read under the locks.
 func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngress, error) {
 	op := errcode.Create
 	backend, err := w.s.backendOfIngress(ctx, tx, w.in.IngressID)

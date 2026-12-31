@@ -248,20 +248,13 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	return nil
 }
 
-// validateFrontends checks that the component says its addresses with ingressFrontends alone,
-// each a port of the deployment and an ingress gateway group named once. A refusal names the
-// field under path.
+// validateFrontends checks that each ingress frontend of the component is a port of the
+// deployment and an ingress gateway group named once, with no address. A refusal names the field
+// under path.
 func (c DeploymentGroupComponentInput) validateFrontends(op errcode.Operation, path string) error {
 	refuse := func(field, rule, msg string) error {
 		return errcode.NewEntity(deploymentgroup.Kind{}.Type(), op, errcode.InvalidInput).WithMsg(msg).
 			Wrap(entityext.FieldErrors{{Path: path + field, Rule: rule, Msg: msg}})
-	}
-	const taken = "the component %q takes ingressFrontends, not %s"
-	switch {
-	case c.Create.OpenToPublic != nil:
-		return refuse("open_to_public", "unknown", fmt.Sprintf(taken, c.Name, "openToPublic"))
-	case c.Create.RoutePort != nil:
-		return refuse("route_port", "unknown", fmt.Sprintf(taken, c.Name, "routePort"))
 	}
 	type target struct {
 		port  int

@@ -100,8 +100,10 @@ func TestCreateModelThatFailsLeavesNoRow(t *testing.T) {
 		"a definition that breaks a rule": func(in *deployment.CreateInput) {
 			in.Revision.ModelDefinition = []byte(`{"models":[{"service":{"pre_start_actions":[{"action":"write_tempfile"}]}}]}`)
 		},
-		"a route port the definition has not": func(in *deployment.CreateInput) { in.RoutePort = new(int32(1)) },
-		"no model folder":                     func(in *deployment.CreateInput) { in.Revision.ModelMount = nil },
+		"a listed port the definition has not": func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{GroupID: e.defaultGroupOf(t, "authenticated"), TargetPort: 1}}
+		},
+		"no model folder": func(in *deployment.CreateInput) { in.Revision.ModelMount = nil },
 	} {
 		in := e.modelInput(t)
 		change(&in)

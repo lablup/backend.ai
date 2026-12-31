@@ -42,29 +42,6 @@ func TestRoutePort(t *testing.T) {
 	}
 }
 
-func TestCheckRouteRequest(t *testing.T) {
-	chosen := int32(90)
-	pending := deployment.RevisionPorts{NamesModel: true}
-	for name, tt := range map[string]struct {
-		settings deployment.RouteSettings
-		serving  []deployment.RevisionPorts
-		refused  bool
-	}{
-		"a port of every revision":  {deployment.RouteSettings{Port: &chosen}, []deployment.RevisionPorts{ports(90), ports(80, 90)}, false},
-		"a port one revision lacks": {deployment.RouteSettings{Port: &chosen}, []deployment.RevisionPorts{ports(90), ports(80)}, true},
-		"a port of a pending one":   {deployment.RouteSettings{Port: &chosen}, []deployment.RevisionPorts{pending}, true},
-		"open with ports":           {deployment.RouteSettings{OpenToPublic: true}, []deployment.RevisionPorts{ports(80)}, false},
-		"open with no ports":        {deployment.RouteSettings{OpenToPublic: true}, []deployment.RevisionPorts{ports()}, true},
-		"open with pending ports":   {deployment.RouteSettings{OpenToPublic: true}, []deployment.RevisionPorts{pending}, false},
-		"nothing asked":             {deployment.RouteSettings{}, []deployment.RevisionPorts{ports()}, false},
-	} {
-		err := deployment.CheckRouteRequest(errcode.Update, tt.settings, tt.serving)
-		if kind, ok := errcode.KindOf(err); tt.refused != (err != nil) || (err != nil && (!ok || kind != errcode.InvalidInput)) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
-
 func TestActivationCheck(t *testing.T) {
 	chosen := int32(90)
 	pending := deployment.RevisionPorts{NamesModel: true}

@@ -3,13 +3,11 @@ package ingressclaim_test
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -51,11 +49,6 @@ func (e *env) regroup(in ingressclaim.Regroup) error {
 	return pgx.BeginFunc(e.t.Context(), e.pool, func(tx pgx.Tx) error { return e.writer.Regroup(e.t.Context(), tx, in) })
 }
 
-func (e *env) setTargetPort(in ingressclaim.TargetPort) error {
-	e.t.Helper()
-	return pgx.BeginFunc(e.t.Context(), e.pool, func(tx pgx.Tx) error { return e.writer.SetTargetPort(e.t.Context(), tx, in) })
-}
-
 // frontend creates the frontend of in and returns the move of it to group.
 func (e *env) frontend(in ingressclaim.Input, group entity.RuntimeID) ingressclaim.Regroup {
 	e.t.Helper()
@@ -74,6 +67,8 @@ func TestRegroup(t *testing.T) {
 	in := e.input(a)
 	in.Subdomain = &name
 	move := e.frontend(in, b)
+	e.exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('token'), now() + interval '1 hour')`, move.Frontend)
 	applied := func() {
 		e.exec(`UPDATE ingress_frontends SET state = 'applied', url = 'https://app.a' WHERE id = $1`, move.Frontend)
 	}
@@ -104,6 +99,10 @@ func TestRegroup(t *testing.T) {
 	applied()
 	if err := e.regroup(move); err != nil || e.address(move.Frontend).state != "applied" {
 		t.Fatalf("move to the group it is in = %v, want no change", err)
+	}
+	if n := e.count(`SELECT count(*) FROM ingress_access_tokens t JOIN ingress_frontends f ON f.ingress_id = t.ingress_id
+		WHERE f.id = $1`, move.Frontend); n != 1 {
+		t.Fatalf("tokens after the moves = %d, want 1", n)
 	}
 }
 
@@ -171,65 +170,6 @@ func TestRegroupRefusals(t *testing.T) {
 	}
 	if after := e.rows(); after != before {
 		t.Fatalf("rows = %d after refusals, want %d", after, before)
-	}
-}
-
-func TestSetTargetPort(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	web, vpn := e.group("web"), e.group("vpn")
-	in := e.input(web)
-	id := e.frontend(in, vpn).Frontend
-	in.Group = vpn
-	releasing, err := e.create(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eight := 8000
-	other := in
-	other.TargetPort = &eight
-	if _, err := e.create(other); err != nil {
-		t.Fatal(err)
-	}
-	e.exec(`UPDATE ingress_frontends SET state = 'applied'`)
-	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, releasing)
-
-	nine, zero := 9000, 0
-	change := ingressclaim.TargetPort{Target: in.Target, Frontend: id}
-	if err := e.setTargetPort(change); err != nil || e.address(id).state != "applied" {
-		t.Fatalf("the port it has = %v, want no change", err)
-	}
-	cases := map[string]struct {
-		frontend uuid.UUID
-		target   entity.RuntimeID
-		port     *int
-		kind     errcode.Kind
-	}{
-		"port of another backend": {id, in.Target, &eight, errcode.Conflict},
-		"releasing":               {releasing, in.Target, &nine, errcode.Conflict},
-		"port 0":                  {id, in.Target, &zero, errcode.InvalidInput},
-		"session":                 {id, e.target(entity.SessionKind{}.Type()), &nine, errcode.InvalidInput},
-		"frontend of another":     {id, e.target(entity.DeploymentKind{}.Type()), &nine, errcode.NotFound},
-	}
-	for what, c := range cases {
-		err := e.setTargetPort(ingressclaim.TargetPort{Target: c.target, Frontend: c.frontend, Port: c.port})
-		if !errors.Is(err, c.kind) {
-			t.Errorf("%s = %v, want %v", what, err, c.kind)
-		}
-	}
-	before := e.held(id)
-	change.Port = &nine
-	if err := e.setTargetPort(change); err != nil {
-		t.Fatal(err)
-	}
-	if n := e.count(`SELECT b.port FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id WHERE f.id = $1`, id); n != nine {
-		t.Fatalf("target port = %d, want %d", n, nine)
-	}
-	if got, gone := e.address(id).state, e.address(releasing).state; got != "pending" || gone != "releasing" {
-		t.Fatalf("states = %s and %s, want pending and releasing", got, gone)
-	}
-	if !slices.Equal(e.held(id), before) || e.previous(id) != "" {
-		t.Fatal("the address changed")
 	}
 }
 
@@ -332,36 +272,5 @@ func TestRegroupWaitsForTheOldGroup(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-// A port whose addresses were all released keeps its backend, so another cannot move to it.
-func TestSetTargetPortToAPortWithNoAddress(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	in := e.input(e.group("web"))
-	id, err := e.create(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eight := 8000
-	in.TargetPort = &eight
-	gone, err := e.create(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	change := ingressclaim.TargetPort{Target: in.Target, Frontend: id, Port: &eight}
-	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || strings.Contains(err.Error(), "no address") {
-		t.Errorf("the port of a backend with a frontend = %v, want its conflict", err)
-	}
-	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, gone)
-	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-		_, err := e.writer.RemoveReleased(t.Context(), tx, gone, running{})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "no address") {
-		t.Errorf("the port with no address = %v, want the conflict that says so", err)
 	}
 }
