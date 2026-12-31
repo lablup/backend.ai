@@ -1,0 +1,160 @@
+package migrate_test
+
+import (
+	"database/sql"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+)
+
+const componentFrontendsStep = "component_ingress_frontends"
+
+// componentSpecs is a database before the step with a deployment group to add components to.
+type componentSpecs struct {
+	t       *testing.T
+	db      *sql.DB
+	group   string
+	notices *[]string
+}
+
+func openComponentSpecs(t *testing.T) componentSpecs {
+	t.Helper()
+	pool := dbtest.NewFrom(t, migrationFiles(t, componentFrontendsStep, false))
+	notices := new([]string)
+	cfg := pool.Config().ConnConfig.Copy()
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }
+	db := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = db.Close() })
+	// One connection for the session setting. The group names no project and no owner.
+	db.SetMaxOpenConns(1)
+	mustExec(t, db, `SET session_replication_role = replica`)
+	group := queryID(t, db, `INSERT INTO public.deployment_groups (project_id, owner_id, name, state)
+		VALUES (gen_random_uuid(), gen_random_uuid(), 'svc', 'ready') RETURNING id`)
+	mustExec(t, db, `SET session_replication_role = origin`)
+	return componentSpecs{t: t, db: db, group: group, notices: notices}
+}
+
+func (c componentSpecs) add(name, spec string) string {
+	c.t.Helper()
+	return queryID(c.t, c.db, `INSERT INTO public.deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
+		VALUES ($1, $2, 'deployment', gen_random_uuid(), $3, 'waiting') RETURNING id`, c.group, name, spec)
+}
+
+// deploymentPart is the Deployment and the Frontends of a converted component, the groups by
+// their purpose.
+func (c componentSpecs) deploymentPart(name string) string {
+	c.t.Helper()
+	return queryText(c.t, c.db, `SELECT concat_ws(' ', c.spec ->> 'Version',
+			CASE WHEN c.spec -> 'Deployment' ?| ARRAY['OpenToPublic', 'RoutePort'] THEN 'old' END,
+			c.spec -> 'Deployment' ->> 'Name',
+			CASE jsonb_typeof(c.spec -> 'Deployment' -> 'Frontends')
+				WHEN 'null' THEN 'unspecified'
+				ELSE coalesce((SELECT string_agg(g.purpose || ':' || coalesce(f.value ->> 'TargetPort', 'first'), ',')
+					FROM jsonb_array_elements(c.spec -> 'Deployment' -> 'Frontends') AS f
+					JOIN public.ingress_gateway_groups g ON g.id = (f.value ->> 'GroupID')::uuid AND g.is_default), 'none')
+			END)
+		FROM public.deployment_group_components c WHERE c.name = '`+name+`'`)
+}
+
+// oldSpec is a stored value of version 1 with the fields of Deployment and the ports.
+func oldSpec(deployment, ports string) string {
+	return `{"Version":1,"Deployment":{"Name":"n"` + deployment + `},"Revision":{"Ports":` + ports + `}}`
+}
+
+// Each combination of the public setting and the route port becomes a list, an empty list or
+// not specified.
+func TestComponentFrontendsAreMadeFromThePublicSettingAndTheRoutePort(t *testing.T) {
+	t.Parallel()
+	c := openComponentSpecs(t)
+	const http = `[{"Port":8000,"Protocol":"http"},{"Port":9000,"Protocol":"preopen"},{"Port":5432,"Protocol":"tcp"}]`
+	cases := []struct{ name, deployment, ports, want string }{
+		{"open-port", `,"OpenToPublic":true,"RoutePort":9000`, http, "public:9000"},
+		{"open", `,"OpenToPublic":true,"RoutePort":null`, http, "public:first"},
+		{"closed-port", `,"OpenToPublic":false,"RoutePort":8000`, http, "authenticated:8000"},
+		{"closed", `,"OpenToPublic":false,"RoutePort":null`, http, "unspecified"},
+		{"missing", ``, http, "unspecified"},
+		{"null-open", `,"OpenToPublic":null,"RoutePort":9000`, http, "authenticated:9000"},
+		{"closed-tcp", `,"OpenToPublic":false,"RoutePort":5432`, http, "none"},
+		{"open-tcp", `,"OpenToPublic":true,"RoutePort":5432`, http, "none"},
+		{"open-no-ports", `,"OpenToPublic":true`, `null`, "none"},
+		{"closed-no-ports", `,"OpenToPublic":false`, `[]`, "unspecified"},
+	}
+	for _, tc := range cases {
+		c.add(tc.name, oldSpec(tc.deployment, tc.ports))
+	}
+
+	mustUpThrough(t, c.db, componentFrontendsStep)
+
+	for _, tc := range cases {
+		if got, want := c.deploymentPart(tc.name), "2 n "+tc.want; got != want {
+			t.Errorf("%s = %q, want %q", tc.name, got, want)
+		}
+	}
+	for _, want := range []string{
+		"4 deployment group components hold an ingress frontend of a default group",
+		"3 deployment group components get no ingress frontend: their port is not HTTP",
+	} {
+		if !slices.Contains(*c.notices, want) {
+			t.Errorf("notices = %q, want %q", *c.notices, want)
+		}
+	}
+}
+
+// With no default group of the setting a component gets no frontend, as a deployment did.
+func TestComponentFrontendsWithNoDefaultGroup(t *testing.T) {
+	t.Parallel()
+	c := openComponentSpecs(t)
+	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
+	const http = `[{"Port":8000,"Protocol":"http"}]`
+	c.add("open", oldSpec(`,"OpenToPublic":true`, http))
+	c.add("closed-port", oldSpec(`,"OpenToPublic":false,"RoutePort":8000`, http))
+	c.add("closed", oldSpec(`,"OpenToPublic":false`, http))
+
+	mustUpThrough(t, c.db, componentFrontendsStep)
+
+	for name, want := range map[string]string{"open": "2 n none", "closed-port": "2 n none", "closed": "2 n unspecified"} {
+		if got := c.deploymentPart(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	const want = "2 deployment group components get no ingress frontend: there is no default group of their setting"
+	if !slices.Contains(*c.notices, want) {
+		t.Errorf("notices = %q, want %q", *c.notices, want)
+	}
+}
+
+// Stored values of another form stop the file, which changes nothing and names the components.
+func TestComponentFrontendsStopOnAnotherForm(t *testing.T) {
+	t.Parallel()
+	for name, spec := range map[string]string{
+		"not an object":       `[]`,
+		"another version":     `{"Version":3,"Deployment":{},"Revision":{}}`,
+		"no deployment":       `{"Version":1,"Revision":{}}`,
+		"converted":           `{"Version":1,"Deployment":{"Frontends":[]},"Revision":{}}`,
+		"open not a boolean":  oldSpec(`,"OpenToPublic":"true"`, `[]`),
+		"port not a number":   oldSpec(`,"RoutePort":"9000"`, `[]`),
+		"port out of range":   oldSpec(`,"RoutePort":70000`, `[]`),
+		"port not an integer": oldSpec(`,"RoutePort":80.5`, `[]`),
+		"ports not an array":  oldSpec(``, `{}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := openComponentSpecs(t)
+			good := c.add("good", oldSpec(`,"OpenToPublic":true`, `[]`))
+			bad := c.add("bad", spec)
+
+			err := upThrough(t, c.db, componentFrontendsStep)
+
+			wantError(t, err, "cannot be converted", bad)
+			if strings.Contains(err.Error(), good) {
+				t.Errorf("err = %v, names a component that converts", err)
+			}
+			wantText(t, c.db, "true", `SELECT spec -> 'Deployment' ->> 'OpenToPublic' FROM public.deployment_group_components WHERE name = 'good'`)
+		})
+	}
+}

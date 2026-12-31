@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -218,9 +219,8 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	if c.Create.ProjectID != project {
 		return invalidGroup(op, fmt.Sprintf("the project of the component %q is not the one of the group", c.Name))
 	}
-	// A component is stored with its public setting and route port and takes no list yet.
-	if c.Create.Frontends != nil {
-		return invalidGroup(op, fmt.Sprintf("the component %q takes no ingressFrontends", c.Name))
+	if err := c.validateFrontends(op); err != nil {
+		return err
 	}
 	var err error
 	switch c.Kind {
@@ -239,6 +239,30 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 		return err
 	}
 	return CheckComponentEnviron(op, c.Create.Revision.Environ)
+}
+
+// validateFrontends checks that the component says its addresses with ingressFrontends alone,
+// each a port of the deployment and an ingress gateway group named once.
+func (c DeploymentGroupComponentInput) validateFrontends(op errcode.Operation) error {
+	if c.Create.OpenToPublic != nil || c.Create.RoutePort != nil {
+		return invalidGroup(op, fmt.Sprintf("the component %q takes ingressFrontends, not openToPublic or routePort", c.Name))
+	}
+	type target struct {
+		port  int
+		group ingressgatewaygroupentity.IngressGatewayGroupID
+	}
+	seen := make(map[target]bool, len(c.Create.Frontends))
+	for _, f := range c.Create.Frontends {
+		if f.Subdomain != nil || f.Port != nil || f.Enforcement != "" {
+			return invalidGroup(op, fmt.Sprintf("an ingress frontend of the component %q takes no name and no port of the address", c.Name))
+		}
+		t := target{port: f.TargetPort, group: f.GroupID}
+		if seen[t] {
+			return invalidGroup(op, fmt.Sprintf("the component %q names a port and an ingress gateway group more than once", c.Name))
+		}
+		seen[t] = true
+	}
+	return nil
 }
 
 // validComponentName reports the names the database takes. They hold no '_', so no two

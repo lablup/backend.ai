@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -309,15 +311,16 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 		"revision_history_limit": d.RevisionHistoryLimit, "managed_by": d.ManagedBy,
 	}}, e.wholeRows(t, rowsOf{table: "deployments", owner: "id", id: id, ignored: []string{"desired_state", "state", "state_changed_at",
 		"primary_replica_group_id", "target_revision_id", "deploying_timeout_seconds", "agent_selection_policy"}}))
-	// The public setting and the route port are those of the ingress frontend.
+	// The public setting and the route port are those of the ingress frontend, which the specs
+	// of the inputs put in the default public group.
 	read, err := e.store.Get(e.admin, entity.NewID[entity.DeploymentKind](id))
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := shown{open: d.OpenToPublic}
-	if d.RoutePort != nil {
-		asked.port = *d.RoutePort
+	if len(d.Frontends) != 1 || d.Frontends[0].TargetPort == nil {
+		t.Fatalf("frontends = %+v", d.Frontends)
 	}
+	asked := shown{open: true, port: *d.Frontends[0].TargetPort}
 	if have := shownOf(read); have != asked {
 		t.Errorf("the deployment shows %+v, want %+v", have, asked)
 	}
@@ -749,5 +752,70 @@ func TestTheSettledEnvironOfAComponentSetsNoNameOfAGroup(t *testing.T) {
 	}
 	if n := e.groupRows(t); n != 0 {
 		t.Fatalf("%d rows are left", n)
+	}
+}
+
+// A component is stored with its frontends as they were asked: none specified, an empty list
+// and a list stay apart, and a preset that opens to the public gives the default public group
+// on the first port.
+func TestTheFrontendsOfADeploymentGroupComponentAreStored(t *testing.T) {
+	e := newEnv(t)
+	public := e.world().Frontend(t, "public", 8001)
+	authenticated := e.world().Frontend(t, "authenticated", 8000)
+	of := func(name string, list []deployment.FrontendInput) deployment.DeploymentGroupComponentInput {
+		c := e.world().PlainComponent(t, name, []int32{8000, 8001})
+		c.Create.Frontends = list
+		return c
+	}
+	preset := of("preset", nil)
+	id := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, open_to_public)
+		VALUES ($1, 'open', 1, $2, true) RETURNING id`, e.variant, preset.Create.Revision.ImageID.UUID())
+	presetID := entity.NewID[entity.DeploymentPresetKind](id)
+	preset.Create.Revision.PresetID = &presetID
+	group := e.createGroup(t, e.groupOf(t, "svc", of("unspecified", nil), of("none", []deployment.FrontendInput{}),
+		of("listed", []deployment.FrontendInput{public, authenticated}), preset), nil)
+
+	first, second := int32(8000), int32(8001)
+	for name, want := range map[string][]deployment.ComponentFrontend{
+		"unspecified": nil,
+		"none":        {},
+		"listed":      {{TargetPort: &second, GroupID: public.GroupID}, {TargetPort: &first, GroupID: authenticated.GroupID}},
+		"preset":      {{GroupID: public.GroupID}},
+	} {
+		if got := e.spec(t, group.ID, name).Deployment.Frontends; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: frontends = %#v, want %#v", name, got, want)
+		}
+	}
+}
+
+// A listed frontend the worker could not make refuses the group, which writes nothing.
+func TestAFrontendOfADeploymentGroupComponentThatCannotBeMade(t *testing.T) {
+	e := newEnv(t)
+	public := e.world().Frontend(t, "public", 8000)
+	missing := public
+	missing.GroupID = entity.NewID[ingressgatewaygroupentity.Kind](uuid.Must(uuid.NewV7()))
+	absent := public
+	absent.TargetPort = 9000
+	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations r USING ingress_gateway_groups g
+		WHERE g.id = r.ingress_gateway_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
+	for name, item := range map[string]deployment.FrontendInput{
+		"a group that is not allowed": public, "a group that does not exist": missing, "a port the revision does not have": absent,
+	} {
+		component := e.world().PlainComponent(t, "web", []int32{8000})
+		component.Create.Frontends = []deployment.FrontendInput{item}
+		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", component), nil)
+		var ec *errcode.Error
+		if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput {
+			t.Errorf("%s: err = %v, want invalid input", name, err)
+		}
+	}
+	tcp := e.world().PlainComponent(t, "tcp", []int32{8000})
+	tcp.Create.Revision.Ports[0].Protocol = deployment.PortTCP
+	tcp.Create.Frontends = []deployment.FrontendInput{e.world().Frontend(t, "authenticated", 8000)}
+	_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", tcp), nil)
+	wantKind(t, err, errcode.InvalidInput)
+	var groups int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM deployment_groups`).Scan(&groups); err != nil || groups != 0 {
+		t.Fatalf("groups = %d, %v", groups, err)
 	}
 }

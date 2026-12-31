@@ -1,0 +1,85 @@
+-- BEP-1092: the stored values of a deployment group component hold the ingress frontends of its
+-- deployment, a target port and an ingress gateway group each, instead of the public setting and
+-- the route port. An open component takes the default public group and one with a chosen port the
+-- default authenticated one, on the chosen port. A component with neither is not specified, null.
+-- As for the deployments before, a component whose port is not HTTP or preopen, or with no default
+-- group of the setting, gets no frontend, an empty list.
+
+-- +goose Up
+
+-- +goose StatementBegin
+DO $$
+DECLARE
+    bad text;
+    listed bigint;
+    no_http bigint;
+    no_group bigint;
+BEGIN
+    SELECT string_agg(b.id::text, ', ' ORDER BY b.id) INTO bad
+    FROM (
+        SELECT c.id
+        FROM public.deployment_group_components c
+        WHERE (c.spec -> 'Version') IS DISTINCT FROM '1'::jsonb
+           OR jsonb_typeof(c.spec -> 'Deployment') IS DISTINCT FROM 'object'
+           OR (c.spec -> 'Deployment') ? 'Frontends'
+           OR COALESCE(jsonb_typeof(c.spec -> 'Deployment' -> 'OpenToPublic'), 'null') NOT IN ('null', 'boolean')
+           OR CASE COALESCE(jsonb_typeof(c.spec -> 'Deployment' -> 'RoutePort'), 'null')
+                  WHEN 'null' THEN false
+                  WHEN 'number' THEN (c.spec -> 'Deployment' ->> 'RoutePort')::numeric NOT BETWEEN 1 AND 65535
+                      OR (c.spec -> 'Deployment' ->> 'RoutePort')::numeric % 1 <> 0
+                  ELSE true
+              END
+           OR COALESCE(jsonb_typeof(c.spec -> 'Revision' -> 'Ports'), 'null') NOT IN ('null', 'array')
+        ORDER BY c.id
+        LIMIT 20) b;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'the stored values of deployment group components cannot be converted: %', bad;
+    END IF;
+
+    -- The protocol is that of the chosen port, and of the first port when the values have none.
+    CREATE TEMPORARY TABLE pg_temp.component_addresses ON COMMIT DROP AS
+    SELECT c.id, s.open, s.route_port, p.protocol IS NOT DISTINCT FROM 'http' OR p.protocol IS NOT DISTINCT FROM 'preopen' AS http,
+        g.id AS group_id
+    FROM public.deployment_group_components c
+    CROSS JOIN LATERAL (
+        SELECT COALESCE((c.spec -> 'Deployment' ->> 'OpenToPublic')::boolean, false) AS open,
+            (c.spec -> 'Deployment' ->> 'RoutePort')::numeric::integer AS route_port) s
+    LEFT JOIN LATERAL (
+        SELECT e.value ->> 'Protocol' AS protocol
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(c.spec -> 'Revision' -> 'Ports') = 'array'
+            THEN c.spec -> 'Revision' -> 'Ports' ELSE '[]'::jsonb END) WITH ORDINALITY AS e(value, position)
+        ORDER BY ((e.value ->> 'Port')::integer IS NOT DISTINCT FROM s.route_port) DESC, e.position
+        LIMIT 1) p ON true
+    LEFT JOIN public.ingress_gateway_groups g
+        ON g.is_default AND g.purpose = CASE WHEN s.open THEN 'public' ELSE 'authenticated' END;
+
+    UPDATE public.deployment_group_components c
+    SET spec = jsonb_set(jsonb_set(c.spec, '{Version}', '2'), '{Deployment}',
+        ((c.spec -> 'Deployment') - 'OpenToPublic' - 'RoutePort') || jsonb_build_object('Frontends',
+            CASE
+                WHEN NOT a.open AND a.route_port IS NULL THEN NULL
+                WHEN a.http AND a.group_id IS NOT NULL
+                    THEN jsonb_build_array(jsonb_build_object('TargetPort', a.route_port, 'GroupID', a.group_id))
+                ELSE '[]'::jsonb
+            END))
+    FROM pg_temp.component_addresses a
+    WHERE a.id = c.id;
+
+    SELECT count(*) FILTER (WHERE a.http AND a.group_id IS NOT NULL),
+        count(*) FILTER (WHERE NOT a.http),
+        count(*) FILTER (WHERE a.http AND a.group_id IS NULL)
+    INTO listed, no_http, no_group
+    FROM pg_temp.component_addresses a
+    WHERE a.open OR a.route_port IS NOT NULL;
+    IF listed > 0 THEN
+        RAISE NOTICE '% deployment group components hold an ingress frontend of a default group', listed;
+    END IF;
+    IF no_http > 0 THEN
+        RAISE NOTICE '% deployment group components get no ingress frontend: their port is not HTTP', no_http;
+    END IF;
+    IF no_group > 0 THEN
+        RAISE NOTICE '% deployment group components get no ingress frontend: there is no default group of their setting', no_group;
+    END IF;
+END
+$$;
+-- +goose StatementEnd

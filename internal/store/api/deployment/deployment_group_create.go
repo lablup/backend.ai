@@ -236,10 +236,11 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	if err != nil {
 		return none, err
 	}
-	route := routeOf{dep: id, open: st.open, port: r.in.Create.RoutePort}
-	use := ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()}
-	component := componentRoute{route: route, use: use, ports: deployment.RevisionPorts{Ports: first.in.Ports}}
-	if err := s.checkDefaultGroup(ctx, tx, component); err != nil {
+	frontends, err := s.componentFrontends(ctx, tx, componentAddresses{
+		listed: r.in.Create.Frontends, open: st.open, ports: deployment.RevisionPorts{Ports: first.in.Ports},
+		use: ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()},
+	})
+	if err != nil {
 		return none, err
 	}
 	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {
@@ -259,6 +260,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 		Version: deployment.DeploymentGroupSpecVersion, Deployment: deploymentSpec(st, r.in.Create),
 		Revision: revisionSpec(first),
 	}
+	spec.Deployment.Frontends = frontends
 	if model {
 		rev, err := modelRevisionSpec(r.in.Create.Revision, st.values)
 		if err != nil {
@@ -288,7 +290,7 @@ func deploymentSpec(st settledCreate, in deployment.CreateInput) deployment.Depl
 	p := st.params
 	out := deployment.DeploymentGroupDeploymentSpec{
 		Name: p.Name, DomainID: p.DomainID, ProjectID: p.ProjectID, ResourceGroupID: p.ResourceGroupID, CreatorID: p.CreatorID,
-		OwnerID: p.OwnerID, Tags: p.Tags, ReplicaCount: p.ReplicaCount, OpenToPublic: st.open, RoutePort: in.RoutePort, Strategy: p.Strategy,
+		OwnerID: p.OwnerID, Tags: p.Tags, ReplicaCount: p.ReplicaCount, Strategy: p.Strategy,
 		StrategySettings: p.StrategySettings, RevisionHistoryLimit: p.RevisionHistoryLimit, AgentIDs: in.AgentIDs,
 	}
 	if p.ManagedBy.Valid {

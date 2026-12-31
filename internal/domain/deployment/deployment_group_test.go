@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -151,6 +152,42 @@ func TestDeploymentGroupStates(t *testing.T) {
 		}
 		if got := deployment.CheckPurgeableDeploymentGroup(c.state) == nil; got != (c.state == deployment.DeploymentGroupTerminated) {
 			t.Errorf("purgeable(%s) = %v", c.state, got)
+		}
+	}
+}
+
+// A component says its addresses with ingressFrontends alone, each a port and an ingress
+// gateway group named once, with no name and no port of the address.
+func TestDeploymentGroupComponentAddresses(t *testing.T) {
+	group := ingressgatewaygroup.IngressGatewayGroupID{}
+	item := deployment.FrontendInput{GroupID: group, TargetPort: 8000}
+	open, routePort, name, port := true, int32(8000), "web", 443
+	for what, c := range map[string]struct {
+		set func(*deployment.CreateInput)
+		ok  bool
+	}{
+		"not specified": {func(*deployment.CreateInput) {}, true},
+		"an empty list": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{} }, true},
+		"one item":      {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item} }, true},
+		"an item twice": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item, item} }, false},
+		"openToPublic":  {func(in *deployment.CreateInput) { in.OpenToPublic = &open }, false},
+		"routePort":     {func(in *deployment.CreateInput) { in.RoutePort = &routePort }, false},
+		"a name": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Subdomain: &name}}
+		}, false},
+		"an address port": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Port: &port}}
+		}, false},
+		"an enforcement": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Enforcement: deployment.PortPreferred}}
+		}, false},
+		"a port of 0": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{{}} }, false},
+	} {
+		web := component("web")
+		c.set(&web.Create)
+		err := groupInput(web).Validate()
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err = %v", what, err)
 		}
 	}
 }

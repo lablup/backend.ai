@@ -86,8 +86,7 @@
 //     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
 //     their group ids, in a group the strict ports before the preferred ones
 //     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
-//     names the place of its item in the list (`ingress_frontends[1].subdomain`). A component of
-//     a deployment group takes no list.
+//     names the place of its item in the list (`ingress_frontends[1].subdomain`).
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The OpenToPublic, RoutePort and URL a deployment is read with come from its ingress gateway
@@ -152,6 +151,13 @@
 //     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and
 //     AddDeploymentGroupComponent run the checks of Create or CreateModel for each component and
 //     write no deployment: the worker does. A component of the kind deployment names no model.
+//   - A component takes ingressFrontends, not openToPublic or routePort, and an item holds a
+//     target port and an ingress gateway group, no name and no port of the address. Its spec
+//     keeps the list: null when not specified, which is one frontend in the default
+//     authenticated group on the first port, and empty for no frontend. With no list, a preset
+//     that opens to the public stores one item in the default public group with no target port.
+//     Each listed port is an HTTP or preopen port of the revision and each group, the default
+//     one of an unspecified list included, one the domain and the project allow.
 //     DeploymentGroupFileRequests and
 //     DeploymentGroupComponentFileRequest are ModelFileRequest for them. No read returns a spec
 //     or a token.

@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -80,6 +80,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0024` to `0031` change table names, columns and permission graph entity types.
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
+- `0144`: stop the manager and the worker. An old one reads and writes the stored values of deployment group components with `OpenToPublic` and `RoutePort` and takes no other version of them: an old worker rejects a converted component, and the new worker rejects the values an old manager writes. Start only the new ones after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
 - `0106`: stop the manager. An old one does not write the `public` link: a namespace it makes public has none, and the images of one it makes not public stay readable. Start only the new manager after the run. If an old one turned a namespace off after `0106`, save `is_global` false again on the new manager to remove the link. For one an old manager created or turned public, save `is_global` true again to link it.
 - `0107`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.
@@ -175,6 +176,7 @@ The list is not complete. A migration that stops names what it found.
 | `0138` | An access token or login whose ingress frontend has no row (the row ids), which only a write around the foreign key leaves, or access tokens of one ingress with the same hash and different users (the token ids) | Delete the rows of the listed ids, keeping the token of one user, and run it again |
 | `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
 | `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Delete the rows, after creating a token for those that need one (see below), and run it again |
+| `0144` | A deployment group component whose stored values are not those of version 1 with a boolean `OpenToPublic`, an integer `RoutePort` of 1 to 65535 and an array of ports (up to 20 ids). The upgrade path does not make one | Remove the listed components and add them again, or correct their `spec`, and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -454,6 +456,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0139` | The default roles, and every role and role preset with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress` (see "Permissions `0139` widens"), and the live shares of those targets that allow UPDATE get shares of their ingresses. Revoking the share of a target does not revoke those: revoke the share of each ingress. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
 | `0140` | A deployment token becomes an access token of the ingress the `url` of its deployment is of, with its id, hash, expiry and creation time. One without an expiry that no dependency of a deployment group refers to gets 365 days from the run, and so does such an ingress access token. One that has expired or whose deployment has no ingress frontend that is not releasing is not moved, and a dependency that referred to it loses its token: add the component again to get one. `ingress_access_tokens.deployment_group_id` is dropped (`NOTICE` with the numbers). The rows of `deployment_access_tokens` stay until `0143` |
 | `0143` | `deployment_access_tokens` is dropped (`NOTICE` with the number of rows). The tokens `0140` did not move, expired ones and those of a deployment with no ingress frontend, are gone |
+| `0144` | The public setting and the route port of the stored values of deployment group components become ingress frontends: a target port and the default public or authenticated ingress gateway group, or not specified when the component had neither. One whose port is not HTTP, or with no default group of its setting, gets an empty list and no address (`NOTICE` with the numbers). The values cannot be turned back |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

@@ -1,6 +1,7 @@
 package workerdeployment
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
@@ -51,7 +53,11 @@ func (c *ComponentDeployments) Create(ctx context.Context, tx pgx.Tx, id entity.
 	if err != nil || reason != "" {
 		return reason, err
 	}
-	w := &componentDeployment{c: c, id: id, spec: spec}
+	planned, err := c.frontends(ctx, tx, spec)
+	if err != nil || planned.refusal != "" {
+		return planned.refusal, err
+	}
+	w := &componentDeployment{c: c, id: id, spec: spec, frontends: planned.items}
 	if _, err := row.Create(ctx, c.graph, tx, w); err != nil {
 		return "", fmt.Errorf("create the deployment %s: %w", id, err)
 	}
@@ -132,68 +138,71 @@ func (c *ComponentDeployments) refusal(ctx context.Context, tx pgx.Tx, spec depl
 	case !ok.Agents:
 		return "an agent does not exist or is not in the resource group", nil
 	}
-	return c.groupRefusal(ctx, tx, spec)
-}
-
-// addressable reports whether the deployment of spec gets an ingress frontend: the port its
-// route takes is HTTP.
-func addressable(spec deployment.DeploymentGroupSpec) bool {
-	return deployment.RevisionPorts{Ports: spec.Revision.Ports}.Addressable(spec.Deployment.RoutePort)
-}
-
-// defaultGroup is the default group the frontend of spec is in.
-func (c *ComponentDeployments) defaultGroup(ctx context.Context, tx pgx.Tx, spec deployment.DeploymentGroupSpec) (entity.RuntimeID, bool, error) {
-	purpose := ingressgatewaygroup.PurposeOf(spec.Deployment.OpenToPublic)
-	id, found, err := c.defaults.Default(ctx, tx, string(purpose))
-	if err != nil {
-		return entity.RuntimeID{}, false, fmt.Errorf("read the default ingress gateway group: %w", err)
-	}
-	return entity.RuntimeID{Type: ingressgatewaygroup.Type(), UUID: id}, found, nil
-}
-
-// groupRefusal refuses a deployment whose frontend could not be made. It runs before the
-// deployment is written, which a refusal of the claim would be too late for.
-func (c *ComponentDeployments) groupRefusal(ctx context.Context, tx pgx.Tx, spec deployment.DeploymentGroupSpec) (string, error) {
-	if !addressable(spec) {
-		if spec.Deployment.OpenToPublic && (deployment.RevisionPorts{Ports: spec.Revision.Ports}).Routable() {
-			return "a deployment whose route port is not HTTP cannot be open to the public", nil
-		}
-		return "", nil
-	}
-	group, found, err := c.defaultGroup(ctx, tx, spec)
-	if err != nil {
-		return "", err
-	}
-	if !found {
-		return "there is no default ingress gateway group", nil
-	}
-	d := spec.Deployment
-	allowed, err := c.claim.Allowed(ctx, tx, ingressclaim.Use{Group: group, Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()})
-	if err != nil {
-		return "", fmt.Errorf("read the use of the ingress gateway group: %w", err)
-	}
-	if !allowed {
-		return "the domain and the project do not both allow the default ingress gateway group", nil
-	}
 	return "", nil
 }
 
-// createFrontend makes the ingress frontend of the deployment.
-func (w *componentDeployment) createFrontend(ctx context.Context, tx pgx.Tx) error {
-	if !addressable(w.spec) {
-		return nil
+// plannedFrontends are the ingress frontends a deployment is made with, or why it is refused.
+type plannedFrontends struct {
+	items   []deployment.ComponentFrontend
+	refusal string
+}
+
+// frontends plans the ingress frontends of the deployment of spec, in the order of their group
+// ids, the order their groups are locked. A refusal is decided before the deployment is written,
+// which a refusal of the claim would be too late for.
+func (c *ComponentDeployments) frontends(ctx context.Context, tx pgx.Tx, spec deployment.DeploymentGroupSpec) (plannedFrontends, error) {
+	d := spec.Deployment
+	ports := deployment.RevisionPorts{Ports: spec.Revision.Ports}
+	wanted := d.Frontends
+	if wanted == nil {
+		if !ports.Addressable(nil) {
+			return plannedFrontends{}, nil
+		}
+		id, found, err := c.defaults.Default(ctx, tx, string(ingressgatewaygroup.PurposeAuthenticated))
+		switch {
+		case err != nil:
+			return plannedFrontends{}, fmt.Errorf("read the default ingress gateway group: %w", err)
+		case !found:
+			return plannedFrontends{refusal: "there is no default ingress gateway group"}, nil
+		}
+		wanted = []deployment.ComponentFrontend{{GroupID: entity.NewID[ingressgatewaygroupentity.Kind](id)}}
 	}
-	group, _, err := w.c.defaultGroup(ctx, tx, w.spec)
-	if err != nil {
-		return err
+	for _, f := range wanted {
+		if p := f.TargetPort; p != nil && !ports.Has(*p) {
+			return plannedFrontends{refusal: "a port of an ingress frontend is not a port of the revision"}, nil
+		}
+		if !ports.Addressable(f.TargetPort) {
+			return plannedFrontends{refusal: "a port of an ingress frontend is not HTTP"}, nil
+		}
+		allowed, err := c.claim.Allowed(ctx, tx, ingressclaim.Use{Group: f.GroupID.Runtime(), Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()})
+		if err != nil {
+			return plannedFrontends{}, fmt.Errorf("read the use of the ingress gateway group: %w", err)
+		}
+		if !allowed {
+			return plannedFrontends{refusal: "the domain and the project do not both allow an ingress gateway group"}, nil
+		}
 	}
-	in := ingressclaim.Input{Target: w.id.Runtime(), Group: group, Protocol: ingressclaim.ProtocolHTTP}
-	if p := w.spec.Deployment.RoutePort; p != nil {
-		port := int(*p)
-		in.TargetPort = &port
+	out := slices.Clone(wanted)
+	slices.SortStableFunc(out, func(a, b deployment.ComponentFrontend) int {
+		x, y := a.GroupID.UUID(), b.GroupID.UUID()
+		return bytes.Compare(x[:], y[:])
+	})
+	return plannedFrontends{items: out}, nil
+}
+
+// createFrontends makes the ingress frontends of the deployment.
+func (w *componentDeployment) createFrontends(ctx context.Context, tx pgx.Tx) error {
+	for _, f := range w.frontends {
+		in := ingressclaim.Input{Target: w.id.Runtime(), Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP}
+		if p := f.TargetPort; p != nil {
+			port := int(*p)
+			in.TargetPort = &port
+		}
+		if _, err := w.c.claim.Create(ctx, tx, in); err != nil {
+			return err
+		}
 	}
-	_, err = w.c.claim.Create(ctx, tx, in)
-	return err
+	return nil
 }
 
 // componentDeployment is the row.EntityCreator of the deployment of a component.
@@ -201,6 +210,8 @@ type componentDeployment struct {
 	c    *ComponentDeployments
 	id   entity.DeploymentID
 	spec deployment.DeploymentGroupSpec
+	// frontends are the ingress frontends to make.
+	frontends []deployment.ComponentFrontend
 	// revision is the deployment revision Insert made.
 	revision uuid.UUID
 }
@@ -309,7 +320,7 @@ func (w *componentDeployment) Record(ctx context.Context, tx pgx.Tx, id entity.D
 		return err
 	}
 	// The backend refers to the graph node, which is there after Insert.
-	return w.createFrontend(ctx, tx)
+	return w.createFrontends(ctx, tx)
 }
 
 func (*componentDeployment) Target(id entity.DeploymentID) entity.RuntimeID { return id.Runtime() }
