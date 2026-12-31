@@ -33,7 +33,8 @@ func (s *Store) StartApp(ctx context.Context, id entity.SessionID, in session.St
 	return s.writeAppRequest(ctx, appRequestWrite{s: s, id: id, op: session.StartAppOperation(), to: session.AppStart, in: in})
 }
 
-// StopApp records a request to stop an app. The rules are those of StartApp.
+// StopApp records a request to stop an app. It records the request and rejects a session and a
+// name as StartApp does; it needs the UPDATE of the session alone and makes no ingress.
 func (s *Store) StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error) {
 	return s.writeAppRequest(ctx, appRequestWrite{
 		s: s, id: id, op: session.StopAppOperation(), to: session.AppStop, in: session.StartAppInput{Name: name},
