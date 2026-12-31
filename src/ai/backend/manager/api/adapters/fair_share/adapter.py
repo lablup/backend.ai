@@ -184,6 +184,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchDomainFairSharesPayload(
             items=[self._domain_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_domain(
@@ -215,6 +217,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchDomainFairSharesPayload(
             items=[self._domain_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def upsert_domain(
@@ -291,6 +295,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchProjectFairSharesPayload(
             items=[self._project_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_project(
@@ -326,6 +332,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchProjectFairSharesPayload(
             items=[self._project_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def upsert_project(
@@ -406,6 +414,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchUserFairSharesPayload(
             items=[self._user_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def search_rg_user(
@@ -443,6 +453,8 @@ class FairShareAdapter(BaseAdapter):
         return SearchUserFairSharesPayload(
             items=[self._user_data_to_dto(d) for d in result.items],
             total_count=result.total_count,
+            has_next_page=result.has_next_page,
+            has_previous_page=result.has_previous_page,
         )
 
     async def upsert_user(

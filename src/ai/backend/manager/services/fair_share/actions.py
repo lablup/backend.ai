@@ -92,6 +92,8 @@ class SearchDomainFairSharesActionResult(BaseActionResult):
 
     items: list[DomainFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
@@ -125,6 +127,8 @@ class SearchRGDomainFairSharesActionResult(BaseActionResult):
 
     items: list[DomainFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
@@ -196,6 +200,8 @@ class SearchProjectFairSharesActionResult(BaseActionResult):
 
     items: list[ProjectFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
@@ -229,6 +235,8 @@ class SearchRGProjectFairSharesActionResult(BaseActionResult):
 
     items: list[ProjectFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
@@ -301,6 +309,8 @@ class SearchUserFairSharesActionResult(BaseActionResult):
 
     items: list[UserFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
@@ -334,6 +344,8 @@ class SearchRGUserFairSharesActionResult(BaseActionResult):
 
     items: list[UserFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
     @override
     def entity_id(self) -> str | None:
