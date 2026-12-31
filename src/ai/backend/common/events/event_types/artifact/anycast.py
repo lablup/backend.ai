@@ -27,7 +27,7 @@ class ModelMetadataInfo:
 
     model_id: str
     revision: str
-    readme_content: str
+    readme_content: str | None
     registry_type: ArtifactRegistryType
     registry_name: str
     size: int
