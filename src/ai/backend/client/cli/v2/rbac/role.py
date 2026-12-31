@@ -329,7 +329,8 @@ async def _resolve_role_id(
     default=None,
     help=(
         "Permission entries as a JSON-array string: "
-        '[{"entity_type": "...", "permission": "..."}]. Mutually exclusive with --from-file.'
+        '[{"scope_type": "...", "scope_id": "...", "entity_type": "...", "operation": "..."}]. '
+        "Mutually exclusive with --from-file."
     ),
 )
 @click.option(
@@ -379,8 +380,9 @@ def add_permission(
                 raise click.ClickException(
                     "Invalid permission entries:\n  " + "\n  ".join(messages)
                 ) from e
-            result = await registry.rbac.bulk_add_role_permissions(add_input)
-            print_result(result)
+            else:
+                result = await registry.rbac.bulk_add_role_permissions(add_input)
+                print_result(result)
         finally:
             await registry.close()
 

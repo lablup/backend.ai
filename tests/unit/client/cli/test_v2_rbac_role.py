@@ -44,14 +44,24 @@ def role_id() -> UUID:
 @pytest.fixture
 def valid_entries() -> list[dict[str, str]]:
     return [
-        {"entity_type": "session", "permission": "read"},
-        {"entity_type": "vfolder", "permission": "create"},
+        {
+            "scope_type": "domain",
+            "scope_id": "default",
+            "entity_type": "session",
+            "operation": "read",
+        },
+        {
+            "scope_type": "domain",
+            "scope_id": "default",
+            "entity_type": "vfolder",
+            "operation": "create",
+        },
     ]
 
 
 @pytest.fixture
-def entries_with_unknown_permission() -> list[dict[str, str]]:
-    return [{"entity_type": "session", "permission": "admin"}]
+def entries_without_operation() -> list[dict[str, str]]:
+    return [{"scope_type": "domain", "scope_id": "default", "entity_type": "session"}]
 
 
 @pytest.fixture
@@ -77,18 +87,18 @@ class TestAddPermission:
             )
         )
 
-    def test_reports_an_unknown_permission_without_a_request(
+    def test_reports_a_missing_operation_without_a_request(
         self,
         rbac_client: MagicMock,
         role_id: UUID,
-        entries_with_unknown_permission: list[dict[str, str]],
+        entries_without_operation: list[dict[str, str]],
     ) -> None:
         result = CliRunner().invoke(
-            add_permission, [str(role_id), "--json", json.dumps(entries_with_unknown_permission)]
+            add_permission, [str(role_id), "--json", json.dumps(entries_without_operation)]
         )
 
         assert result.exit_code == 1
-        assert "permissions.0.permission: " in result.output
+        assert "permissions.0.operation: " in result.output
         rbac_client.bulk_add_role_permissions.assert_not_awaited()
 
 
