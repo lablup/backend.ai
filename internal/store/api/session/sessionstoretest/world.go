@@ -70,10 +70,13 @@ func (w *World) Exec(t *testing.T, sql string, named ...pgx.NamedArgs) {
 func New(t *testing.T, pool *pgxpool.Pool) *World {
 	t.Helper()
 	w := &World{Pool: pool}
-	// The migration 0073 made cpu and mem as required slots; the sessions of a test ask for the slots it names.
+	// dbtest.New has cpu and mem as required slots; the sessions of a test ask for the slots it names.
 	w.Exec(t, `UPDATE resource_slot_types SET required = false WHERE slot_name IN ('cpu', 'mem')`)
 	w.slotType(t, &w.CPU, "cpu", "count")
 	w.slotType(t, &w.Mem, "mem", "bytes")
+	// As the migrations make it: the results order the slots by the rank.
+	w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type, display_name, description, display_unit, display_icon, rank, number_format_binary)
+		VALUES ('cuda.mem', 'bytes', 'GPU', 'CUDA-capable GPU memory', 'GiB', 'nvidia', 300, true) ON CONFLICT (slot_name) DO NOTHING`)
 	w.slotType(t, &w.CudaMem, "cuda.mem", "bytes")
 	w.Scan(t, &w.Domain, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`)
 	w.Exec(t, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count) VALUES ('up', 0, 0, 0, 0)`)

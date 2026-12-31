@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -54,6 +55,7 @@ func (s *statements) take() int {
 func TestKernelDevices(t *testing.T) {
 	pool := dbtest.New(t)
 	f := sessionstoretest.NewFixture(t, pool)
+	seed.NewCudaMemSlot(t, f.Pool)
 	f.Slot("cuda.mem")
 	domain := f.Domain()
 	project, owner, admin := f.Project(domain), f.User(domain), f.User(domain)

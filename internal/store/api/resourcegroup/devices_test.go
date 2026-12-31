@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -81,6 +82,7 @@ func (f *deviceFixture) kernel(agent uuid.UUID, h heldGPU) {
 // The agents that cannot take sessions have 1 device each.
 func (e *env) devicesOf(t *testing.T, rg resourcegroup.ResourceGroup) uuid.UUID {
 	t.Helper()
+	seed.NewCudaMemSlot(t, e.pool)
 	take := agentKind{schedulable: true, alive: true}
 	a := e.addAgent(t, rg, "dev-a", take)
 	b := e.addAgent(t, rg, "dev-b", take)
