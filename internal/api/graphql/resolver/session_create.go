@@ -30,6 +30,7 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 		ClusterSize:       int32Ptr(in.ClusterSize),
 		Tier:              int32Ptr(in.Tier),
 		Priority:          int32Ptr(in.Priority),
+		IngressFrontends:  sessionFrontends(in.IngressFrontends),
 	}
 	if in.UserID != nil {
 		id := entity.NewID[entity.UserKind](*in.UserID)
@@ -102,6 +103,25 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 		out.KernelGroups = append(out.KernelGroups, kg)
 	}
 	return out, nil
+}
+
+// sessionFrontends converts the ingress frontends of a create. A list left out stays nil, apart
+// from an empty one.
+func sessionFrontends(in []*gen.SessionIngressFrontendInput) []session.AppFrontendInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]session.AppFrontendInput, len(in))
+	for i, f := range in {
+		out[i] = session.AppFrontendInput{
+			AppName: f.AppName, GroupID: ingressGatewayGroupID(f.IngressGatewayGroupID),
+			Subdomain: f.Subdomain, Port: f.Port,
+		}
+		if f.PortEnforcement != nil {
+			out[i].Enforcement = session.PortEnforcement(lower(string(*f.PortEnforcement)))
+		}
+	}
+	return out
 }
 
 // recipeRequest converts the recipe of a create.
