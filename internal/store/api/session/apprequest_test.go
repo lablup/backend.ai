@@ -40,6 +40,7 @@ func (k *keepAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
 func (e *env) runningSession(t *testing.T) entity.SessionID {
 	t.Helper()
 	e.provision(t)
+	e.allowDefaultGroup(t)
 	id, _ := e.appsOfNew(t, "apps", nil)
 	e.set(t, id.UUID(), `UPDATE sessions SET state = 'running', terminated_at = NULL WHERE id = $1`)
 	return id
