@@ -251,11 +251,11 @@ func TestAnAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T
 	a := newAddressed(t)
 	noIngressGateway, group := a.publish("public", "a.example.com")
 	a.pass()
-	a.wantAddress(noIngressGateway, "failed", "", "the cluster of the deployment has no ingress gateway of the ingress gateway group")
+	a.wantAddress(noIngressGateway, "failed", "", "the cluster has no ingress gateway of the ingress gateway group")
 
 	a.ingressGateway(group)
 	a.pass()
-	a.wantAddress(noIngressGateway, "failed", "", "the cluster of the deployment has no ingress gateway of the ingress gateway group")
+	a.wantAddress(noIngressGateway, "failed", "", "the cluster has no ingress gateway of the ingress gateway group")
 	a.pend(noIngressGateway)
 	a.pass()
 	if _, ok := a.written(noIngressGateway); !ok {

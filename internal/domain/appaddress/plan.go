@@ -25,7 +25,7 @@ const (
 
 // The reasons of a Plan whose address is not written.
 const (
-	ReasonNoIngressGateway = "the cluster of the deployment has no ingress gateway of the ingress gateway group"
+	ReasonNoIngressGateway = "the cluster has no ingress gateway of the ingress gateway group"
 	ReasonNoDomain         = "the ingress gateway group has no domain"
 	ReasonNoExtAuthz       = "the ext_authz settings of the ingress gateway are not applied"
 	ReasonNoGroups         = "the deployment has no replica group to send requests to"
@@ -50,10 +50,13 @@ type Target struct {
 	// ExtAuthzApplied is whether that Gateway has its ext_authz settings applied.
 	ExtAuthzApplied bool
 	Backend         ingressfrontend.BackendID
-	// Backends are all backends of the deployment.
+	// Backends are all backends of the deployment or the session.
 	Backends []Backend
 	// Groups are the replica groups that take a share of the requests.
 	Groups []TargetGroup
+	// Session is the session of the frontend and its main kernel, nil for a deployment, which has
+	// Groups.
+	Session *Session
 	// Previous is the address the frontend had before the current one and keeps open until the
 	// current one is applied, nil when there is none. One that was never applied is not open, so
 	// it is nil too.
@@ -97,6 +100,7 @@ func (t Target) Plan() Plan {
 		EnvironmentID: t.EnvironmentID, Authenticated: t.Authenticated, URL: "https://" + host, Timeout: t.Timeout,
 		Address: Address{
 			Frontend: t.Frontend, Hostname: host, Backend: t.Backend, Backends: t.Backends, Groups: t.shares(),
+			Session: t.Session,
 			Gateway: Gateway{Namespace: t.GatewayNamespace, Name: t.GatewayName, Port: t.Port},
 		},
 	}
@@ -110,7 +114,7 @@ func (t Target) Plan() Plan {
 		p.State, p.Reason = FrontendFailed, ReasonNoDomain
 	case t.Authenticated && !t.ExtAuthzApplied:
 		p.State, p.Reason = FrontendPending, ReasonNoExtAuthz
-	case len(t.Groups) == 0:
+	case t.nowhereToSend():
 		p.State, p.Reason = FrontendPending, ReasonNoGroups
 	}
 	p.Previous, p.PreviousAuthenticated = t.previous()
@@ -132,16 +136,19 @@ func (t Target) previousWaits() bool {
 // and for authenticated use without the ext_authz settings, as it would take requests unchecked.
 func (t Target) previous() (*Address, bool) {
 	old := t.Previous
-	if old == nil || !old.HasIngressGateway || old.Domain == "" || len(t.Groups) == 0 ||
+	if old == nil || !old.HasIngressGateway || old.Domain == "" || t.nowhereToSend() ||
 		(old.Authenticated && !old.ExtAuthzApplied) {
 		return nil, false
 	}
 	return &Address{
 		Frontend: t.Frontend, Previous: true, Hostname: Hostname(old.Subdomain, old.Domain),
-		Backend: t.Backend, Backends: t.Backends, Groups: t.shares(),
+		Backend: t.Backend, Backends: t.Backends, Groups: t.shares(), Session: t.Session,
 		Gateway: Gateway{Namespace: old.GatewayNamespace, Name: old.GatewayName, Port: old.Port},
 	}, old.Authenticated
 }
+
+// nowhereToSend reports a deployment with no replica group. A session sends to its main kernel.
+func (t Target) nowhereToSend() bool { return len(t.Groups) == 0 && t.Session == nil }
 
 // shares gives each group its ratio. A group with no replica to receive requests gets 0 when
 // another has one; when none has, the ratios stay.

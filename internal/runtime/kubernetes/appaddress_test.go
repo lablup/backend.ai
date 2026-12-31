@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 
@@ -696,5 +697,62 @@ func TestLabelReplicaOfAWorkerKernelOrNoPod(t *testing.T) {
 	e.label(t, replica)
 	if slices.ContainsFunc(e.client.Actions(), func(a clienttesting.Action) bool { return a.GetVerb() == "patch" }) {
 		t.Error("an absent Pod was patched")
+	}
+}
+
+func TestTheAddressOfASessionSendsToTheServiceOfItsMainKernel(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	address.Groups, address.AllowedOrigins = nil, nil
+	address.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "first"}
+	address.Backends[0].Port = new(int32(8000))
+	name := "sn-" + address.Session.ID.String()
+
+	e.apply(t, address)
+	for _, kernel := range []string{"first", "second"} {
+		address.Session.Kernel = kernel
+		e.apply(t, address)
+
+		svc, err := e.client.CoreV1().Services(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get the Service: %v", err)
+		}
+		want := map[string]string{kubernetes.LabelManaged: "true", kubernetes.LabelKernel: kernel}
+		if !maps.Equal(svc.Spec.Selector, want) || len(svc.Spec.Ports) != 2 {
+			t.Fatalf("Service = %+v, want the selector %v and two ports", svc.Spec, want)
+		}
+		targets := []int32{svc.Spec.Ports[0].TargetPort.IntVal, svc.Spec.Ports[1].TargetPort.IntVal}
+		if slices.Sort(targets); !slices.Equal(targets, []int32{8000, 9000}) {
+			t.Fatalf("targetPorts = %v, want the ports of the backends", targets)
+		}
+	}
+	refs := e.route(t, address).Spec.Rules[0].BackendRefs
+	if len(refs) != 1 || string(refs[0].Name) != name || *refs[0].Weight != 1 {
+		t.Fatalf("backendRefs = %+v, want the Service %s alone", refs, name)
+	}
+}
+
+func TestAnAddressNamesReplicaGroupsOrASession(t *testing.T) {
+	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	for name, change := range map[string]func(*appaddress.Address){
+		"both":    func(a *appaddress.Address) { a.Session = session },
+		"neither": func(a *appaddress.Address) { a.Groups = nil },
+		"no kernel": func(a *appaddress.Address) {
+			a.Backends[0].Port = new(int32(8000))
+			a.Groups, a.Session = nil, &appaddress.Session{ID: session.ID}
+		},
+		// testAddress gives the first backend no port and the second one.
+		"a session backend with no port": func(a *appaddress.Address) { a.Groups, a.Session = nil, session },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, address := newAddressEnv(t), testAddress()
+			change(&address)
+
+			reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+
+			if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeInvalid || len(e.writes()) != 0 {
+				t.Fatalf("reply = %+v, %v, writes %v, want a rejection with no write", reply, err, e.writes())
+			}
+		})
 	}
 }

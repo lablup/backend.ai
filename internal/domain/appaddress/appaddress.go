@@ -3,6 +3,7 @@ package appaddress
 import (
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
@@ -18,13 +19,16 @@ type Address struct {
 	Hostname string
 	// Backend is the one of Backends the frontend sends requests to.
 	Backend ingressfrontend.BackendID
-	// Backends are all backends of the deployment, the ones of its other frontends included: the
-	// Services are shared, so every write names all of them. Leave a backend out only after the
-	// HTTPRoutes of its frontends are deleted: a write removes its port. Then write the address of
-	// every other frontend of the deployment, because the number of a Service port may move.
+	// Backends are all backends of the deployment or the session, the ones of its other frontends
+	// included: the Services are shared, so every write names all of them. Leave a backend out only
+	// after the HTTPRoutes of its frontends are deleted: a write removes its port. Then write the
+	// address of every other frontend of the target, because the number of a Service port may move.
 	Backends []Backend
-	// Groups are the replica groups and their ratio.
+	// Groups are the replica groups of a deployment and their ratio. An address names Groups or
+	// Session, one of them.
 	Groups []Group
+	// Session is set for the address of an app of a session.
+	Session *Session
 	// AllowedOrigins are the origins of the WebUI whose CORS requests, with credentials, the
 	// Gateway answers, each `scheme://host[:port]`. The app answers those of another origin. Empty
 	// for a frontend of a public group.
@@ -40,10 +44,11 @@ type Gateway struct {
 	Port int32
 }
 
-// Backend is an ingress backend of a deployment.
+// Backend is an ingress backend of a deployment or a session.
 type Backend struct {
 	ID ingressfrontend.BackendID
-	// Port is nil for the first port of the revision of each replica.
+	// Port is nil for the first port of the revision of each replica. A session gives the port of
+	// its app.
 	Port *int32
 }
 
@@ -52,6 +57,14 @@ type Group struct {
 	ID uuid.UUID
 	// Weight is its share of the requests.
 	Weight int32
+}
+
+// Session is a session as the addresses of its apps send to it: every request goes to its main
+// kernel.
+type Session struct {
+	ID entity.SessionID
+	// Kernel is the name of the main kernel.
+	Kernel string
 }
 
 // Replica is what the Pod of the main kernel of a replica is labelled with.

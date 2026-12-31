@@ -211,3 +211,35 @@ func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
 		t.Fatalf("removal after the address is closed = %+v, %v", removal, err)
 	}
 }
+
+func TestAnotherMainKernelChangesTheServiceOfTheSessionAlone(t *testing.T) {
+	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "first"}
+	address.Backends[0].Port, address.Backends[1].Port = new(int32(8000)), new(int32(9000))
+	applied(t, apps, address)
+
+	address.Session = &appaddress.Session{ID: session, Kernel: "second"}
+	if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+		t.Fatalf("apply = %+v, %v", reply, err)
+	}
+
+	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+	service, ok := apps.SessionService(session)
+	if !ok || service.Kernel != "second" || len(service.Backends) != len(address.Backends) {
+		t.Fatalf("Service = %+v, %t, want it to select the second kernel", service, ok)
+	}
+}
+
+func TestABackendOfASessionWithNoPortIsRejected(t *testing.T) {
+	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "main"}
+	address.Backends[0].Port = new(int32(8000))
+
+	reply, err := apps.ApplyAppAddress(t.Context(), address)
+
+	if _, ok := apps.SessionService(session); err != nil || !reply.Rejected || ok {
+		t.Fatalf("apply = %+v, %v, Service %t, want a rejection that writes nothing", reply, err, ok)
+	}
+}
