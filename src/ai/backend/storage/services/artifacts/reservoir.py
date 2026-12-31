@@ -499,6 +499,8 @@ class ReservoirService:
                 If "/", stores files at root.
         """
         success = False
+        # The VERIFY step leaves its result here even when it fails the import.
+        step_metadata: dict[str, Any] = {}
         verification_result: VerificationStepResult | None = None
         try:
             if model.revision is None:
@@ -510,7 +512,7 @@ class ReservoirService:
                 registry_name=registry_name,
                 storage_pool=self._storage_pool,
                 storage_step_mappings=storage_step_mappings,
-                step_metadata={},
+                step_metadata=step_metadata,
                 custom_storage_prefix=storage_prefix,
             )
 
@@ -524,6 +526,8 @@ class ReservoirService:
                 registry_name, artifact_revision_id
             )
         finally:
+            if not success:
+                verification_result = step_metadata.get("verification_result")
             await self._event_producer.anycast_event(
                 ModelImportDoneEvent(
                     success=success,
