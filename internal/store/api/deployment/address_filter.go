@@ -13,13 +13,17 @@ import (
 )
 
 // openToPublicCond matches the deployments that have, or with open false do not have, an
-// ingress frontend in a group of the public purpose, a releasing one included: openToPublic of
-// ingressfrontend.PublicAddressOf.
+// ingress frontend in a group of the public purpose or with an open previous address of one (the
+// frontend has a URL), releasing ones included: openToPublic of ingressfrontend.PublicAddressOf.
 func openToPublicCond(open bool) search.Cond {
-	links := append(frontendLinks(), search.Link{
-		Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsIngressGatewayGroupID,
-	})
-	out := search.Reach(links, search.Eq(schema.IngressGatewayGroupsPurpose, string(ingressgatewaygroup.PurposePublic)))
+	public := search.Eq(schema.IngressGatewayGroupsPurpose, string(ingressgatewaygroup.PurposePublic))
+	current := search.Reach([]search.Link{
+		{Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsIngressGatewayGroupID},
+	}, public)
+	previous := search.And(search.Not(search.IsNull(schema.IngressFrontendsURL)), search.Reach([]search.Link{
+		{Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsPreviousIngressGatewayGroupID},
+	}, public))
+	out := search.Reach(frontendLinks(), search.Or(current, previous))
 	if !open {
 		return search.Not(out)
 	}

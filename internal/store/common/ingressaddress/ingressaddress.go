@@ -18,10 +18,13 @@ type Frontend struct {
 	// Port is the port of the backend, nil when it names none.
 	Port *int32
 	// Position is the place of Port in the ports of the revision, nil for a port it has not.
-	Position  *int32
-	Public    bool
-	Default   bool
-	Releasing bool
+	Position *int32
+	Public   bool
+	// PreviousPublic reports a previous address of a public group that is still open: the
+	// frontend has a URL.
+	PreviousPublic bool
+	Default        bool
+	Releasing      bool
 	// URL is nil when the worker wrote none.
 	URL *string
 }
@@ -44,7 +47,8 @@ func (r *Reader) Frontends(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID)
 	out := map[uuid.UUID][]Frontend{}
 	for _, row := range rows {
 		f := Frontend{ID: row.ID, IngressID: row.IngressID, Port: int4(row.Port), Position: int4(row.Position), Public: row.Public,
-			Default: row.IsDefault, Releasing: row.Releasing}
+			Default: row.IsDefault, Releasing: row.Releasing,
+			PreviousPublic: row.PreviousPublic}
 		if row.Url.Valid {
 			f.URL = &row.Url.String
 		}

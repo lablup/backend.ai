@@ -247,6 +247,28 @@ func TestSearchFiltersByTheIngressFrontendsOfTheDeployments(t *testing.T) {
 	if got := e.searchIDs(t, resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Some: &column}}); len(got) != 0 {
 		t.Errorf("column some = %v, want none", got)
 	}
+
+	// The previous public address of a moved frontend counts while the frontend has a URL.
+	check := func(when string, public bool) {
+		t.Helper()
+		for _, open := range []bool{true, false} {
+			f := resourcegroup.DeploymentFilter{Name: &query.StringFilter{Equals: new("web")}, OpenToPublic: &open}
+			got := e.searchIDs(t, resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Some: &f}})
+			if (len(got) == 1 && got[0] == web.ID) != (open == public) {
+				t.Errorf("%s: openToPublic %v = %v", when, open, got)
+			}
+		}
+	}
+	exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE name = 'default-authenticated'),
+		f AS (SELECT fr.id, fr.subdomain, fr.port FROM ingress_frontends fr JOIN ingress_backends b ON b.ingress_id = fr.ingress_id WHERE b.entity_id = $1),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT g.id, f.subdomain, f.id FROM g, f),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT g.id, f.port, f.id FROM g, f)
+		UPDATE ingress_frontends m SET previous_ingress_gateway_group_id = m.ingress_gateway_group_id, previous_subdomain = m.subdomain,
+			previous_port = m.port, ingress_gateway_group_id = g.id, state = 'pending'
+		FROM g, f WHERE m.id = f.id`, id.UUID())
+	check("moved", true)
+	exec(`UPDATE ingress_frontends SET url = NULL`)
+	check("never applied", false)
 }
 
 // The scoped search counts the sessions and deployments the user may read only: the session of
