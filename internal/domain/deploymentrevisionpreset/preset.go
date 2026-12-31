@@ -41,8 +41,7 @@ type Value struct {
 // IngressFrontend is an ingress frontend a deployment created from the preset has. A preset is
 // used more than once, so it holds no name and no port of the address.
 type IngressFrontend struct {
-	// TargetPort is the port of the deployment; nil is the route port of the request, and with
-	// none the first port of each revision.
+	// TargetPort is the port of the deployment; nil is the first port of each revision.
 	TargetPort *int32
 	GroupID    ingressgatewaygroupentity.IngressGatewayGroupID
 }

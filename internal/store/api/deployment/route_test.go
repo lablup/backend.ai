@@ -6,7 +6,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
 func revisionOfPorts(image entity.ImageID, ports ...int32) deployment.RevisionInput {
@@ -24,23 +23,29 @@ type portsOf struct {
 	ports []int32
 }
 
+// createOfPorts creates a deployment of a revision with ports. An open one and one with a port
+// take their frontend from the list of a recipe, in the public group when open; the others have
+// that of a create with no list.
 func (e *env) createOfPorts(t *testing.T, c portsOf) (deployment.Deployment, error) {
 	t.Helper()
-	return e.store.Create(e.admin, deployment.CreateInput{
+	in := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
-		Name: c.name, OpenToPublic: &c.open, RoutePort: c.port, Revision: revisionOfPorts(e.image(t), c.ports...),
-	})
-
+		Name: c.name, Revision: revisionOfPorts(e.image(t), c.ports...),
+	}
+	if c.open || c.port != nil {
+		purpose := "authenticated"
+		if c.open {
+			purpose = "public"
+		}
+		in.RecipeFrontends = []deployment.ComponentFrontend{{GroupID: e.defaultGroupOf(t, purpose), TargetPort: c.port}}
+	}
+	return e.store.Create(e.admin, in)
 }
 
-func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
+// The port of a frontend is read as the route port, and an activation needs it.
+func TestAnActivationNeedsThePortOfTheFrontend(t *testing.T) {
 	e := newEnv(t)
-	chosen, missing := int32(8001), int32(9999)
-	_, err := e.createOfPorts(t, portsOf{name: "missing", port: &missing, ports: []int32{8000, 8001}})
-	wantKind(t, err, errcode.InvalidInput)
-	_, err = e.createOfPorts(t, portsOf{name: "open", open: true})
-	wantKind(t, err, errcode.InvalidInput)
-
+	chosen := int32(8001)
 	d, err := e.createOfPorts(t, portsOf{name: "web", port: &chosen, open: true, ports: []int32{8000, 8001}})
 	if err != nil {
 		t.Fatal(err)
@@ -52,21 +57,6 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	page, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{})
 	if err != nil || len(page.Items) != 1 || page.Items[0].RoutePort == nil || *page.Items[0].RoutePort != chosen {
 		t.Fatalf("search = %+v %v", page.Items, err)
-	}
-
-	_, err = e.store.Update(e.admin, d.ID, deployment.UpdateInput{RoutePort: patch.Set(missing)})
-	wantKind(t, err, errcode.InvalidInput)
-	for _, in := range []patch.Value[int32]{patch.Null[int32](), patch.Set(chosen)} {
-		if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{RoutePort: in}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err = e.store.Get(e.admin, d.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shownOf(got).port != chosen {
-		t.Fatalf("route port = %d, want %d", shownOf(got).port, chosen)
 	}
 
 	add := func(ports ...int32) deployment.RevisionID {
@@ -87,13 +77,13 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
 	wantKind(t, err, errcode.Conflict)
 	if err := activate(add(8001)); err != nil {
-		t.Fatalf("a revision with the chosen port: %v", err)
+		t.Fatalf("a revision with the port of the frontend: %v", err)
 	}
 }
 
-// A model revision made before revisions held ports is activated and opened as it is, through
-// the deployment API and the model deployment API.
-func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
+// A model revision made before revisions held ports is activated as it is, through the
+// deployment API and the model deployment API.
+func TestAModelRevisionWithNoPortYetIsActivated(t *testing.T) {
 	e := newEnv(t)
 	m := e.servedModel(t)
 	added, err := e.store.AddModelRevision(e.admin, m.revisionInput(false), noFile())
@@ -103,11 +93,6 @@ func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	first := e.targetRevision(t, m.dep)
 	e.exec(t, `DELETE FROM deployment_revision_ports WHERE deployment_revision_id IN
 		(SELECT id FROM deployment_revisions WHERE deployment_id = $1)`, m.dep.UUID())
-	if _, err := e.store.Update(e.admin, m.dep, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	_, err = e.store.Update(e.admin, m.dep, deployment.UpdateInput{RoutePort: patch.Set(int32(8000))})
-	wantKind(t, err, errcode.InvalidInput)
 	if _, err := e.store.ActivateModelRevision(e.admin, deployment.ActivateModelInput{ModelDeploymentID: m.id, RevisionID: added.ID}); err != nil {
 		t.Fatalf("activate the model revision: %v", err)
 	}

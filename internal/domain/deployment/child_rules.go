@@ -54,9 +54,6 @@ func (in CreateInput) Validate() error {
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > MaxNameLength || strings.TrimSpace(in.Name) == "" {
 		return invalid(errcode.Create, fmt.Sprintf("name is 1 to %d characters and not only spaces", MaxNameLength))
 	}
-	if p := in.RoutePort; p != nil && (*p < 1 || *p > maxPortNumber) {
-		return invalid(errcode.Create, fmt.Sprintf("routePort is 1 to %d", maxPortNumber))
-	}
 	if err := validateFrontends(in.Frontends); err != nil {
 		return err
 	}

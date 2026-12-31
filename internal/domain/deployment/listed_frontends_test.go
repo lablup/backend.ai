@@ -27,7 +27,6 @@ func TestSettleRefusesTheFirstPortBothWithAndWithoutItsNumber(t *testing.T) {
 	cases := []struct {
 		name    string
 		items   []deployment.ComponentFrontend
-		route   *int32
 		serving []deployment.RevisionPorts
 		refused bool
 	}{
@@ -36,13 +35,11 @@ func TestSettleRefusesTheFirstPortBothWithAndWithoutItsNumber(t *testing.T) {
 		{name: "another port", items: []deployment.ComponentFrontend{on(web, nil), on(vpn, &second)}, serving: serving},
 		{name: "numbers alone", items: []deployment.ComponentFrontend{on(web, &first), on(vpn, &first)}, serving: serving},
 		{name: "no number", items: []deployment.ComponentFrontend{on(web, nil), on(vpn, nil)}, serving: serving},
-		{name: "a route port", items: []deployment.ComponentFrontend{on(web, nil), on(vpn, &first)}, route: &second, serving: serving},
-		{name: "the first port as route port", items: []deployment.ComponentFrontend{on(web, nil), on(vpn, &first)}, route: &first, serving: serving},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			listed := deployment.ListedFrontends{
-				Items: c.items, RoutePort: c.route, Serving: c.serving, Path: "recipe",
+				Items: c.items, Serving: c.serving, Path: "recipe",
 				Allowed: func(ingressgatewaygroupentity.IngressGatewayGroupID) error { return nil },
 			}
 			out, err := listed.Settle()

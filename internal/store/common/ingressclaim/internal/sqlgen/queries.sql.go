@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 const clearClaimPrevious = `-- name: ClearClaimPrevious :many
@@ -268,27 +269,6 @@ func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.U
 	var i GetSessionTargetScopesRow
 	err := row.Scan(&i.DomainID, &i.ProjectID, &i.UserID)
 	return i, err
-}
-
-const hasBareClaimBackend = `-- name: HasBareClaimBackend :one
-SELECT EXISTS (
-    SELECT 1 FROM ingress_backends b
-    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
-      AND b.port IS NOT DISTINCT FROM $2
-      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id))
-`
-
-type HasBareClaimBackendParams struct {
-	DeploymentID uuid.UUID
-	Port         pgtype.Int4
-}
-
-// Whether the deployment has a backend of the port with no frontend.
-func (q *Queries) HasBareClaimBackend(ctx context.Context, db DBTX, arg HasBareClaimBackendParams) (bool, error) {
-	row := db.QueryRow(ctx, hasBareClaimBackend, arg.DeploymentID, arg.Port)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const hasPortClaim = `-- name: HasPortClaim :one
@@ -791,17 +771,17 @@ func (q *Queries) LockAddressFrontends(ctx context.Context, db DBTX, ids []uuid.
 }
 
 const lockClaimBackend = `-- name: LockClaimBackend :one
-SELECT port
+SELECT id
 FROM ingress_backends
 WHERE id = $1::uuid
 FOR UPDATE
 `
 
-func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (pgtype.Int4, error) {
+func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (ingressfrontend.BackendID, error) {
 	row := db.QueryRow(ctx, lockClaimBackend, id)
-	var port pgtype.Int4
-	err := row.Scan(&port)
-	return port, err
+	var id_2 ingressfrontend.BackendID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockClaimDeployment = `-- name: LockClaimDeployment :one
@@ -1128,21 +1108,6 @@ func (q *Queries) NextFreePort(ctx context.Context, db DBTX, arg NextFreePortPar
 	return port, err
 }
 
-const pendClaimBackendFrontends = `-- name: PendClaimBackendFrontends :exec
-UPDATE ingress_frontends f
-SET state = 'pending',
-    failure_reason = NULL,
-    changed_at = now(),
-    updated_at = now()
-FROM ingress_backends b
-WHERE b.id = $1::uuid AND f.ingress_id = b.ingress_id AND f.state <> 'releasing'
-`
-
-func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) error {
-	_, err := db.Exec(ctx, pendClaimBackendFrontends, ingressBackendID)
-	return err
-}
-
 const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :execrows
 WITH locked AS MATERIALIZED (
     SELECT f.id
@@ -1269,22 +1234,6 @@ type ReleaseClaimTargetFrontendsParams struct {
 // The rows are locked in the order of their ids, as every write of several frontends locks them.
 func (q *Queries) ReleaseClaimTargetFrontends(ctx context.Context, db DBTX, arg ReleaseClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, releaseClaimTargetFrontends, arg.EntityType, arg.EntityID)
-	return err
-}
-
-const setClaimBackendPort = `-- name: SetClaimBackendPort :exec
-UPDATE ingress_backends
-SET port = $1
-WHERE id = $2::uuid
-`
-
-type SetClaimBackendPortParams struct {
-	Port pgtype.Int4
-	ID   uuid.UUID
-}
-
-func (q *Queries) SetClaimBackendPort(ctx context.Context, db DBTX, arg SetClaimBackendPortParams) error {
-	_, err := db.Exec(ctx, setClaimBackendPort, arg.Port, arg.ID)
 	return err
 }
 

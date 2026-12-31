@@ -12,8 +12,6 @@ import (
 // ListedFrontends is the list of ingress frontends a preset or a recipe gives a deployment.
 type ListedFrontends struct {
 	Items []ComponentFrontend
-	// RoutePort is the port the request chooses; nil is none.
-	RoutePort *int32
 	// Serving are the ports of the revisions of the deployment.
 	Serving []RevisionPorts
 	// Allowed refuses a group the domain and the project do not both allow.
@@ -23,10 +21,10 @@ type ListedFrontends struct {
 }
 
 // Settle returns the frontends the deployment is made with and refuses a group not allowed, a
-// port of an item that is not an HTTP port of the revision, two items on one port and group and,
-// with no route port, an item with no port beside one with the number of the first port, in any
-// group. An item with no port is on the route port, and is left out when that port, or the first
-// one, is not HTTP. The result is not nil.
+// port of an item that is not an HTTP port of the revision, two items on one port and group and
+// an item with no port beside one with the number of the first port, in any group. An item with
+// no port is on the first port, and is left out when that port is not HTTP. The result is not
+// nil.
 func (l ListedFrontends) Settle() ([]ComponentFrontend, error) {
 	out := []ComponentFrontend{}
 	type address struct {
@@ -42,10 +40,8 @@ func (l ListedFrontends) Settle() ([]ComponentFrontend, error) {
 			if err := CheckFrontendPort(errcode.Create, *f.TargetPort, l.Serving); err != nil {
 				return nil, errors.Join(err, entityext.FieldErrors{{Path: l.Path, Rule: "invalid", Msg: "not an HTTP port of the revision"}})
 			}
-		} else if slices.ContainsFunc(l.Serving, func(p RevisionPorts) bool { return !p.Addressable(l.RoutePort) }) {
+		} else if slices.ContainsFunc(l.Serving, func(p RevisionPorts) bool { return !p.Addressable(nil) }) {
 			continue
-		} else if l.RoutePort != nil {
-			f.TargetPort = l.RoutePort
 		}
 		at := address{port: firstPort(l.Serving), group: f.GroupID}
 		if f.TargetPort != nil {

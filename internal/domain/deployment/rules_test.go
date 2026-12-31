@@ -48,7 +48,7 @@ func TestUpdateInputIsEmpty(t *testing.T) {
 	if !(deployment.UpdateInput{}).IsEmpty() {
 		t.Fatal("the zero input is empty")
 	}
-	if (deployment.UpdateInput{OpenToPublic: patch.Set(true)}).IsEmpty() {
+	if (deployment.UpdateInput{Name: patch.Set("x")}).IsEmpty() {
 		t.Fatal("an input with a field is not empty")
 	}
 }

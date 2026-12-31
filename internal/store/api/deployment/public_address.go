@@ -53,26 +53,3 @@ func (s *Store) published(ctx context.Context, tx pgx.Tx, op errcode.Operation, 
 	}
 	return items[0], nil
 }
-
-// publishedRoute is the public setting and the chosen port the writes start from: whether a
-// frontend is in a public group now, so that an open previous address does not count, and the
-// port a deployment is read with. A deployment with no frontend is private with no chosen port.
-func (s *Store) publishedRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
-	of, err := s.publicationsByID(ctx, tx, op, id)
-	if err != nil {
-		return routeOf{}, err
-	}
-	return routeOfPublications(id, of), nil
-}
-
-func (s *Store) publicationsByID(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) ([]ingressfrontend.Publication, error) {
-	frontends, err := s.addresses.Frontends(ctx, tx, []uuid.UUID{id.UUID()})
-	if err != nil {
-		return nil, db.TranslateError(err, deployment.Type(), op)
-	}
-	return publicationsOf(frontends[id.UUID()]), nil
-}
-
-func routeOfPublications(id entity.DeploymentID, of []ingressfrontend.Publication) routeOf {
-	return routeOf{dep: id, open: ingressfrontend.InPublicGroup(of), port: ingressfrontend.PublicAddressOf(of).Port}
-}

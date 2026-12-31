@@ -130,7 +130,7 @@ CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_g
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND g.id IS NOT NULL;
 
 -- name: LockClaimBackend :one
-SELECT port
+SELECT id
 FROM ingress_backends
 WHERE id = @id::uuid
 FOR UPDATE;
@@ -215,28 +215,6 @@ WHERE c.ingress_frontend_id = @ingress_frontend_id::uuid
       WHERE f.id = @ingress_frontend_id::uuid
         AND ((f.ingress_gateway_group_id = c.ingress_gateway_group_id AND f.port = c.port)
           OR (f.previous_ingress_gateway_group_id = c.ingress_gateway_group_id AND f.previous_port = c.port)));
-
--- name: SetClaimBackendPort :exec
-UPDATE ingress_backends
-SET port = sqlc.narg(port)
-WHERE id = @id::uuid;
-
--- name: HasBareClaimBackend :one
--- Whether the deployment has a backend of the port with no frontend.
-SELECT EXISTS (
-    SELECT 1 FROM ingress_backends b
-    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid
-      AND b.port IS NOT DISTINCT FROM sqlc.narg(port)
-      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id));
-
--- name: PendClaimBackendFrontends :exec
-UPDATE ingress_frontends f
-SET state = 'pending',
-    failure_reason = NULL,
-    changed_at = now(),
-    updated_at = now()
-FROM ingress_backends b
-WHERE b.id = @ingress_backend_id::uuid AND f.ingress_id = b.ingress_id AND f.state <> 'releasing';
 
 -- name: ListClaimTargetBackends :many
 -- The backends of the ingresses of the target that are not wanted purged, and whether each has

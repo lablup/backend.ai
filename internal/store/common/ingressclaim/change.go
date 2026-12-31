@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -386,64 +385,6 @@ func (w *Writer) holdOwnPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool,
 	return own, nil
 }
 
-// TargetPort is the change of the port of the deployment a frontend sends to.
-type TargetPort struct {
-	// Target is the deployment of the frontend.
-	Target   entity.RuntimeID
-	Frontend uuid.UUID
-	// Port is the port of the deployment. Nil is the first port of the revision.
-	Port *int
-}
-
-// SetTargetPort changes the port of the backend of the frontend and makes the frontends of the
-// backend pending, the releasing ones left as they are. Their addresses stay. A backend with the
-// port already stays as it is.
-//
-// A target that is not a deployment and a port that breaks Rules are invalid input, a frontend of
-// another target is not found, and a releasing frontend and a port another backend of the
-// deployment has are a conflict, as is a frontend whose groups changed while the locks were taken.
-// A backend whose addresses were all released keeps its port for its tokens; the conflict with it
-// says so.
-func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) error {
-	claim := Input{Target: in.Target, TargetPort: in.Port, op: errcode.Update}
-	if in.Target.Type != (entity.DeploymentKind{}).Type() {
-		return refuse(claim, errcode.InvalidInput, "the target is not a deployment")
-	}
-	var port pgtype.Int4
-	if in.Port != nil {
-		if err := w.rules.CheckTargetPort(in.Target.Type, errcode.Update, *in.Port); err != nil {
-			return err
-		}
-		port = pgtype.Int4{Int32: int32(*in.Port), Valid: true}
-	}
-	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
-	if err != nil {
-		return err
-	}
-	if locked.port == port {
-		return nil
-	}
-	bare, err := w.q.HasBareClaimBackend(ctx, tx, sqlgen.HasBareClaimBackendParams{DeploymentID: in.Target.UUID, Port: port})
-	if err != nil {
-		return translate(err, claim)
-	}
-	if bare {
-		return refuse(claim, errcode.Conflict, "an app with no address remains on the port: "+
-			"release the present address and create a new one on the port")
-	}
-	err = w.q.SetClaimBackendPort(ctx, tx, sqlgen.SetClaimBackendPortParams{ID: locked.backend, Port: port})
-	if db.UniqueViolated(err) {
-		return refuse(claim, errcode.Conflict, "the deployment has a backend of the port")
-	}
-	if err != nil {
-		return translate(err, claim)
-	}
-	if err := w.q.PendClaimBackendFrontends(ctx, tx, locked.backend); err != nil {
-		return translate(err, claim)
-	}
-	return nil
-}
-
 // Pend makes the frontends of the deployments pending, the releasing ones left as they are, so
 // that the worker writes their addresses again. A change of the replica groups, their ratio or
 // their receiving replicas calls it. It locks the frontends alone, after every lock of the caller
@@ -485,7 +426,6 @@ func (w *Writer) pendTargets(ctx context.Context, tx pgx.Tx, typ entity.Type, ta
 // lockedBackend is a backend and its frontends under their locks.
 type lockedBackend struct {
 	backend uuid.UUID
-	port    pgtype.Int4
 	// frontend is the one asked for and others the rest of the backend.
 	frontend sqlgen.LockClaimFrontendsRow
 	others   []sqlgen.LockClaimFrontendsRow
@@ -514,7 +454,7 @@ func (w *Writer) lockBackend(ctx context.Context, tx pgx.Tx, in Input, frontend 
 	if err != nil {
 		return none, translate(err, in)
 	}
-	port, found, err := db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID))
+	_, found, err = db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID))
 	if err != nil {
 		return none, translate(err, in)
 	}
@@ -533,7 +473,7 @@ func (w *Writer) lockBackend(ctx context.Context, tx pgx.Tx, in Input, frontend 
 	if slices.ContainsFunc(now, func(g uuid.UUID) bool { return !slices.Contains(groups, g) }) {
 		return none, refuse(in, errcode.Conflict, "the ingress frontend changed, try again")
 	}
-	out := lockedBackend{backend: of.BackendID, port: port}
+	out := lockedBackend{backend: of.BackendID}
 	for _, f := range frontends {
 		if f.ID == frontend {
 			out.frontend = f

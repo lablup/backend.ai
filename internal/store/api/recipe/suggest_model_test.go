@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -95,12 +96,13 @@ func TestTheCreateRefusesTheModelDefinitionsASuggestionLeavesOut(t *testing.T) {
 	noCommand := e.variant(t, portOnly, false)
 	cases := map[string]struct {
 		variant uuid.UUID
-		port    *int32
+		// listed is the target port of the list of a recipe, 0 with no list.
+		listed  int32
 		values  []deployment.PresetValueInput
 		refused string
 	}{
-		"a route port the definition lacks": {variant: e.variant(t, served, false), port: ptr(int32(9000)), refused: "routePort 9000"},
-		"no port":                           {variant: e.variant(t, noPort, false), refused: "service.port is needed"},
+		"a listed port the definition lacks": {variant: e.variant(t, served, false), listed: 9000, refused: "targetPort 9000"},
+		"no port":                            {variant: e.variant(t, noPort, false), refused: "service.port is needed"},
 		"an argument without a start command": {
 			variant: noCommand, refused: "needs a start command",
 			values: []deployment.PresetValueInput{{
@@ -110,8 +112,13 @@ func TestTheCreateRefusesTheModelDefinitionsASuggestionLeavesOut(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			var listed []deployment.ComponentFrontend
+			if c.listed != 0 {
+				group := e.scan(t, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`)
+				listed = []deployment.ComponentFrontend{{GroupID: entity.NewID[ingressgatewaygroup.Kind](group), TargetPort: &c.listed}}
+			}
 			_, err := e.deployments.CreateModel(e.member, deployment.CreateInput{
-				ProjectID: e.project, ResourceGroupID: e.group, Name: "m-" + uuid.Must(uuid.NewV7()).String(), RoutePort: c.port,
+				ProjectID: e.project, ResourceGroupID: e.group, Name: "m-" + uuid.Must(uuid.NewV7()).String(), RecipeFrontends: listed,
 				Revision: deployment.RevisionInput{
 					RuntimeVariantID: new(entity.NewID[entity.RuntimeVariantKind](c.variant)),
 					ImageID:          new(entity.NewID[entity.ImageKind](e.image)), PresetValues: c.values,

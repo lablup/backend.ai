@@ -163,7 +163,7 @@ func TestDeploymentGroupStates(t *testing.T) {
 func TestDeploymentGroupComponentAddresses(t *testing.T) {
 	group := ingressgatewaygroup.IngressGatewayGroupID{}
 	item := deployment.FrontendInput{GroupID: group, TargetPort: 8000}
-	open, routePort, name, port := true, int32(8000), "web", 443
+	name, port := "web", 443
 	for what, c := range map[string]struct {
 		set func(*deployment.CreateInput)
 		ok  bool
@@ -172,8 +172,6 @@ func TestDeploymentGroupComponentAddresses(t *testing.T) {
 		"an empty list": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{} }, true},
 		"one item":      {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item} }, true},
 		"an item twice": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item, item} }, false},
-		"openToPublic":  {func(in *deployment.CreateInput) { in.OpenToPublic = &open }, false},
-		"routePort":     {func(in *deployment.CreateInput) { in.RoutePort = &routePort }, false},
 		"a name": {func(in *deployment.CreateInput) {
 			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Subdomain: &name}}
 		}, false},
@@ -198,13 +196,11 @@ func TestDeploymentGroupComponentAddresses(t *testing.T) {
 // in a create, and as the component of an add.
 func TestDeploymentGroupComponentAddressPaths(t *testing.T) {
 	item := deployment.FrontendInput{TargetPort: 8000}
-	open, routePort, name, port := true, int32(8000), "web", 443
+	name, port := "web", 443
 	list := func(items ...deployment.FrontendInput) func(*deployment.CreateInput) {
 		return func(in *deployment.CreateInput) { in.Frontends = items }
 	}
 	for path, set := range map[string]func(*deployment.CreateInput){
-		"open_to_public":                   func(in *deployment.CreateInput) { in.OpenToPublic = &open },
-		"route_port":                       func(in *deployment.CreateInput) { in.RoutePort = &routePort },
 		"ingress_frontends[0].subdomain":   list(deployment.FrontendInput{TargetPort: 8000, Subdomain: &name}),
 		"ingress_frontends[0].port":        list(deployment.FrontendInput{TargetPort: 8000, Port: &port}),
 		"ingress_frontends[0].enforcement": list(deployment.FrontendInput{TargetPort: 8000, Enforcement: deployment.PortStrict}),

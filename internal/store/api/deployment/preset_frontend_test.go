@@ -34,27 +34,23 @@ func (e *env) defaultGroupOf(t *testing.T, purpose string) ingressgatewaygroupen
 	return e.world().Frontend(t, purpose, 8000).GroupID
 }
 
-// A deployment has the frontends its preset lists; openToPublic of the request takes their
-// place.
+// A deployment has the frontends its preset lists.
 func TestCreateMakesTheFrontendsOfThePreset(t *testing.T) {
 	e := newEnv(t)
 	public := e.defaultGroupOf(t, "public")
-	chosen, closed := int32(8000), false
+	chosen := int32(8000)
 	for _, c := range []struct {
 		name string
 		list []deployment.ComponentFrontend
-		open *bool
 		want string
 	}{
 		{name: "not-specified", want: "authenticated:first"},
 		{name: "none", list: []deployment.ComponentFrontend{}},
 		{name: "public", list: []deployment.ComponentFrontend{{GroupID: public}}, want: "public:first"},
 		{name: "public-port", list: []deployment.ComponentFrontend{{GroupID: public, TargetPort: &chosen}}, want: "public:8000"},
-		{name: "request-wins", list: []deployment.ComponentFrontend{{GroupID: public}}, open: &closed, want: "authenticated:first"},
-		{name: "request-wins-over-none", list: []deployment.ComponentFrontend{}, open: &closed, want: "authenticated:first"},
 	} {
 		in := e.modelInput(t)
-		in.Name, in.OpenToPublic = c.name, c.open
+		in.Name = c.name
 		e.listedPreset(t, &in, c.list)
 		d := e.createModel(t, in)
 		if public := strings.HasPrefix(c.want, "public:"); d.OpenToPublic != public {
@@ -92,8 +88,8 @@ func TestCreateRefusesTheFrontendOfAPreset(t *testing.T) {
 	}
 }
 
-// An item with no target port is on the route port, else on the first port, so a preset that
-// also names that port in the same group is refused; another port is made beside it.
+// An item with no target port is on the first port, so a preset that also names that port in the
+// same group is refused; another port is made beside it.
 func TestCreateRefusesAPresetThatNamesOneAddressTwice(t *testing.T) {
 	e := newEnv(t)
 	public := e.defaultGroupOf(t, "public")
@@ -102,19 +98,16 @@ func TestCreateRefusesAPresetThatNamesOneAddressTwice(t *testing.T) {
 		{"name":"m","model_path":"/models","service":{"port":8000,"start_command":"serve"}},
 		{"name":"n","model_path":"/models","service":{"port":9000,"start_command":"serve"}}]}' WHERE id = $1`
 	for _, c := range []struct {
-		name      string
-		routePort *int32
-		explicit  int32
-		want      string
+		name     string
+		explicit int32
+		want     string
 	}{
 		{name: "first-twice", explicit: first},
 		{name: "first-and-another", explicit: second, want: "public:9000,public:first"},
-		{name: "route-port-twice", routePort: &second, explicit: second},
-		{name: "route-port-and-first", routePort: &second, explicit: first, want: "public:8000,public:9000"},
 	} {
 		in := e.modelInput(t)
 		e.exec(t, twoPorts, e.variant)
-		in.Name, in.RoutePort = c.name, c.routePort
+		in.Name = c.name
 		e.listedPreset(t, &in, []deployment.ComponentFrontend{{GroupID: public}, {GroupID: public, TargetPort: &c.explicit}})
 		m, err := e.store.CreateModel(e.admin, in, noFile())
 		if c.want == "" {

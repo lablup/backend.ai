@@ -258,8 +258,6 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	}
 	allowed := map[string]deployment.UpdateInput{
 		"replica count": {ReplicaCount: patch.Set(int32(7))},
-		"public":        {OpenToPublic: patch.Set(true)},
-		"route port":    {RoutePort: patch.Set(int32(8000))},
 		"tags":          {Tags: patch.Set([]string{"a"})},
 		"agent policy":  {AgentSelectionPolicy: patch.Set(deployment.AgentSelectionPreferred)},
 	}
