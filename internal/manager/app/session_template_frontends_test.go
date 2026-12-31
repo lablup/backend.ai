@@ -102,6 +102,14 @@ func TestServerCreatesASessionWithTheIngressFrontendsOfATemplate(t *testing.T) {
 	viaGQL := r.body["data"].(map[string]any)["createSessionTemplate"].(map[string]any)
 	require.Contains(t, e.text(viaGQL), `"ingressGatewayGroupId":"`+e.allowed.String()+`"`)
 
+	// A search reads the lists too.
+	found := e.post("user", "/v2/session-templates/my/search", map[string]any{})
+	wantStatus(t, "search", found, http.StatusOK)
+	require.Len(t, found.body["items"], 2, e.text(found.body))
+	for _, v := range found.body["items"].([]any) {
+		require.Contains(t, e.text(v.(map[string]any)["ingress_frontends"]), e.allowed.String())
+	}
+
 	kept := []string{"web " + e.allowed.String()}
 	for name, template := range map[string]string{"rest": listed, "gql": viaGQL["id"].(string)} {
 		for _, id := range []string{e.created(name+"-first", template, nil), e.created(name+"-second", template, nil)} {
