@@ -903,7 +903,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -7113,7 +7112,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -7727,7 +7726,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -10388,7 +10387,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -20491,9 +20489,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with. T
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. `null` is `false` at creation.
+  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -20517,9 +20515,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -20536,6 +20534,34 @@ input PresetDeploymentDefaultsInput {
   Settings of the strategy, validated against the strategy. At most 8192 bytes.
   """
   strategySettings: JSON = null
+}
+
+"""
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -31939,13 +31965,13 @@ input UpdateNotificationRuleInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. `null` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null
   """
   Number of replicas, 0 or more.
   """

@@ -181,10 +181,16 @@ ORDER BY i.id;
 
 -- name: GetRevisionPreset :one
 SELECT p.runtime_variant_id, p.image_id, p.cluster_mode, p.cluster_size, p.resource_opts, p.startup_command,
-    p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.open_to_public, p.revision_history_limit,
+    p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.ingress_frontends_specified, p.revision_history_limit,
     p.strategy, p.strategy_settings
 FROM deployment_revision_presets p
 WHERE p.id = @id;
+
+-- name: ListRevisionPresetIngressFrontends :many
+SELECT target_port, ingress_gateway_group_id
+FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = @id
+ORDER BY position;
 
 -- name: ListRevisionPresetImages :many
 -- The images of the revision presets of ids, for the READ a request that names no image needs.

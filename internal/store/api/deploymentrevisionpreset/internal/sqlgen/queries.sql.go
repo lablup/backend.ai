@@ -11,7 +11,21 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
+
+const countIngressGatewayGroups = `-- name: CountIngressGatewayGroups :one
+SELECT count(*)
+FROM ingress_gateway_groups
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountIngressGatewayGroups(ctx context.Context, db DBTX, ids []uuid.UUID) (int64, error) {
+	row := db.QueryRow(ctx, countIngressGatewayGroups, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const countModelCardRequirements = `-- name: CountModelCardRequirements :one
 SELECT count(*)
@@ -30,7 +44,7 @@ func (q *Queries) CountModelCardRequirements(ctx context.Context, db DBTX, model
 const createDeploymentRevisionPreset = `-- name: CreateDeploymentRevisionPreset :one
 INSERT INTO deployment_revision_presets (
     runtime_variant_id, name, description, rank, image_id, model_definition, resource_opts, cluster_mode, cluster_size,
-    startup_command, bootstrap_script, environ, open_to_public, replica_count, revision_history_limit, strategy, strategy_settings
+    startup_command, bootstrap_script, environ, ingress_frontends_specified, replica_count, revision_history_limit, strategy, strategy_settings
 )
 VALUES (
     $1,
@@ -52,51 +66,51 @@ VALUES (
     $17::jsonb
 )
 RETURNING id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-          bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+          bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
           strategy_settings, created_at, updated_at
 `
 
 type CreateDeploymentRevisionPresetParams struct {
-	RuntimeVariantID     entity.RuntimeVariantID
-	Name                 string
-	Description          pgtype.Text
-	RankStep             int32
-	ImageID              entity.ImageID
-	ModelDefinition      []byte
-	ResourceOpts         []byte
-	ClusterMode          pgtype.Text
-	ClusterSize          pgtype.Int4
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	OpenToPublic         pgtype.Bool
-	ReplicaCount         pgtype.Int4
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
+	RuntimeVariantID          entity.RuntimeVariantID
+	Name                      string
+	Description               pgtype.Text
+	RankStep                  int32
+	ImageID                   entity.ImageID
+	ModelDefinition           []byte
+	ResourceOpts              []byte
+	ClusterMode               pgtype.Text
+	ClusterSize               pgtype.Int4
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	IngressFrontendsSpecified bool
+	ReplicaCount              pgtype.Int4
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
 }
 
 type CreateDeploymentRevisionPresetRow struct {
-	ID                   entity.DeploymentPresetID
-	RuntimeVariantID     entity.RuntimeVariantID
-	Name                 string
-	Description          pgtype.Text
-	Rank                 int32
-	ImageID              entity.ImageID
-	ClusterMode          string
-	ClusterSize          int32
-	ResourceOpts         []byte
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	ModelDefinition      []byte
-	OpenToPublic         pgtype.Bool
-	ReplicaCount         int32
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
+	ID                        entity.DeploymentPresetID
+	RuntimeVariantID          entity.RuntimeVariantID
+	Name                      string
+	Description               pgtype.Text
+	Rank                      int32
+	ImageID                   entity.ImageID
+	ClusterMode               string
+	ClusterSize               int32
+	ResourceOpts              []byte
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	ModelDefinition           []byte
+	IngressFrontendsSpecified bool
+	ReplicaCount              int32
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 // The rank is the largest rank of the runtime variant plus 100.
@@ -114,7 +128,7 @@ func (q *Queries) CreateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 		arg.StartupCommand,
 		arg.BootstrapScript,
 		arg.Environ,
-		arg.OpenToPublic,
+		arg.IngressFrontendsSpecified,
 		arg.ReplicaCount,
 		arg.RevisionHistoryLimit,
 		arg.Strategy,
@@ -135,7 +149,7 @@ func (q *Queries) CreateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 		&i.BootstrapScript,
 		&i.Environ,
 		&i.ModelDefinition,
-		&i.OpenToPublic,
+		&i.IngressFrontendsSpecified,
 		&i.ReplicaCount,
 		&i.RevisionHistoryLimit,
 		&i.Strategy,
@@ -144,6 +158,24 @@ func (q *Queries) CreateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const createDeploymentRevisionPresetIngressFrontends = `-- name: CreateDeploymentRevisionPresetIngressFrontends :exec
+INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, target_port, ingress_gateway_group_id)
+SELECT $1, i, NULLIF(($2::int[])[i], 0), ($3::uuid[])[i]
+FROM generate_series(1, cardinality($3::uuid[])) AS i
+`
+
+type CreateDeploymentRevisionPresetIngressFrontendsParams struct {
+	PresetID               entity.DeploymentPresetID
+	TargetPorts            []int32
+	IngressGatewayGroupIds []uuid.UUID
+}
+
+// A target port of 0 is stored as NULL.
+func (q *Queries) CreateDeploymentRevisionPresetIngressFrontends(ctx context.Context, db DBTX, arg CreateDeploymentRevisionPresetIngressFrontendsParams) error {
+	_, err := db.Exec(ctx, createDeploymentRevisionPresetIngressFrontends, arg.PresetID, arg.TargetPorts, arg.IngressGatewayGroupIds)
+	return err
 }
 
 const createDeploymentRevisionPresetSlots = `-- name: CreateDeploymentRevisionPresetSlots :exec
@@ -193,6 +225,16 @@ func (q *Queries) DeleteDeploymentRevisionPreset(ctx context.Context, db DBTX, i
 	return result.RowsAffected(), nil
 }
 
+const deleteDeploymentRevisionPresetIngressFrontends = `-- name: DeleteDeploymentRevisionPresetIngressFrontends :exec
+DELETE FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = $1
+`
+
+func (q *Queries) DeleteDeploymentRevisionPresetIngressFrontends(ctx context.Context, db DBTX, presetID entity.DeploymentPresetID) error {
+	_, err := db.Exec(ctx, deleteDeploymentRevisionPresetIngressFrontends, presetID)
+	return err
+}
+
 const deleteDeploymentRevisionPresetSlots = `-- name: DeleteDeploymentRevisionPresetSlots :exec
 DELETE FROM deployment_revision_preset_resource_slots
 WHERE deployment_revision_preset_id = $1
@@ -215,33 +257,33 @@ func (q *Queries) DeleteDeploymentRevisionPresetValues(ctx context.Context, db D
 
 const getDeploymentRevisionPreset = `-- name: GetDeploymentRevisionPreset :one
 SELECT id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-       bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+       bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
        strategy_settings, created_at, updated_at
 FROM deployment_revision_presets
 WHERE id = $1
 `
 
 type GetDeploymentRevisionPresetRow struct {
-	ID                   entity.DeploymentPresetID
-	RuntimeVariantID     entity.RuntimeVariantID
-	Name                 string
-	Description          pgtype.Text
-	Rank                 int32
-	ImageID              entity.ImageID
-	ClusterMode          string
-	ClusterSize          int32
-	ResourceOpts         []byte
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	ModelDefinition      []byte
-	OpenToPublic         pgtype.Bool
-	ReplicaCount         int32
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
+	ID                        entity.DeploymentPresetID
+	RuntimeVariantID          entity.RuntimeVariantID
+	Name                      string
+	Description               pgtype.Text
+	Rank                      int32
+	ImageID                   entity.ImageID
+	ClusterMode               string
+	ClusterSize               int32
+	ResourceOpts              []byte
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	ModelDefinition           []byte
+	IngressFrontendsSpecified bool
+	ReplicaCount              int32
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) GetDeploymentRevisionPreset(ctx context.Context, db DBTX, id entity.DeploymentPresetID) (GetDeploymentRevisionPresetRow, error) {
@@ -261,7 +303,7 @@ func (q *Queries) GetDeploymentRevisionPreset(ctx context.Context, db DBTX, id e
 		&i.BootstrapScript,
 		&i.Environ,
 		&i.ModelDefinition,
-		&i.OpenToPublic,
+		&i.IngressFrontendsSpecified,
 		&i.ReplicaCount,
 		&i.RevisionHistoryLimit,
 		&i.Strategy,
@@ -270,6 +312,39 @@ func (q *Queries) GetDeploymentRevisionPreset(ctx context.Context, db DBTX, id e
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listDeploymentRevisionPresetIngressFrontends = `-- name: ListDeploymentRevisionPresetIngressFrontends :many
+SELECT deployment_revision_preset_id AS preset_id, target_port, ingress_gateway_group_id
+FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = ANY($1::uuid[])
+ORDER BY deployment_revision_preset_id, position
+`
+
+type ListDeploymentRevisionPresetIngressFrontendsRow struct {
+	PresetID              entity.DeploymentPresetID
+	TargetPort            pgtype.Int4
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
+}
+
+func (q *Queries) ListDeploymentRevisionPresetIngressFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListDeploymentRevisionPresetIngressFrontendsRow, error) {
+	rows, err := db.Query(ctx, listDeploymentRevisionPresetIngressFrontends, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentRevisionPresetIngressFrontendsRow{}
+	for rows.Next() {
+		var i ListDeploymentRevisionPresetIngressFrontendsRow
+		if err := rows.Scan(&i.PresetID, &i.TargetPort, &i.IngressGatewayGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDeploymentRevisionPresetSlots = `-- name: ListDeploymentRevisionPresetSlots :many
@@ -436,7 +511,7 @@ func (q *Queries) ListRuntimeVariantPresetTypes(ctx context.Context, db DBTX, id
 
 const lockDeploymentRevisionPreset = `-- name: LockDeploymentRevisionPreset :one
 SELECT id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-       bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+       bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
        strategy_settings, created_at, updated_at
 FROM deployment_revision_presets
 WHERE id = $1
@@ -444,26 +519,26 @@ FOR UPDATE
 `
 
 type LockDeploymentRevisionPresetRow struct {
-	ID                   entity.DeploymentPresetID
-	RuntimeVariantID     entity.RuntimeVariantID
-	Name                 string
-	Description          pgtype.Text
-	Rank                 int32
-	ImageID              entity.ImageID
-	ClusterMode          string
-	ClusterSize          int32
-	ResourceOpts         []byte
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	ModelDefinition      []byte
-	OpenToPublic         pgtype.Bool
-	ReplicaCount         int32
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
+	ID                        entity.DeploymentPresetID
+	RuntimeVariantID          entity.RuntimeVariantID
+	Name                      string
+	Description               pgtype.Text
+	Rank                      int32
+	ImageID                   entity.ImageID
+	ClusterMode               string
+	ClusterSize               int32
+	ResourceOpts              []byte
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	ModelDefinition           []byte
+	IngressFrontendsSpecified bool
+	ReplicaCount              int32
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) LockDeploymentRevisionPreset(ctx context.Context, db DBTX, id entity.DeploymentPresetID) (LockDeploymentRevisionPresetRow, error) {
@@ -483,7 +558,7 @@ func (q *Queries) LockDeploymentRevisionPreset(ctx context.Context, db DBTX, id 
 		&i.BootstrapScript,
 		&i.Environ,
 		&i.ModelDefinition,
-		&i.OpenToPublic,
+		&i.IngressFrontendsSpecified,
 		&i.ReplicaCount,
 		&i.RevisionHistoryLimit,
 		&i.Strategy,
@@ -507,15 +582,15 @@ SET name = COALESCE($1::varchar, name),
     bootstrap_script = CASE WHEN $11::boolean THEN NULL ELSE COALESCE($12::text, bootstrap_script) END,
     environ = COALESCE($13::jsonb, environ),
     model_definition = CASE WHEN $14::boolean THEN NULL ELSE COALESCE($15::jsonb, model_definition) END,
-    open_to_public = CASE WHEN $16::boolean THEN NULL ELSE COALESCE($17::boolean, open_to_public) END,
-    replica_count = COALESCE($18::int, replica_count),
-    revision_history_limit = CASE WHEN $19::boolean THEN NULL ELSE COALESCE($20::int, revision_history_limit) END,
-    strategy = COALESCE($21::varchar, strategy),
-    strategy_settings = COALESCE($22::jsonb, strategy_settings),
+    ingress_frontends_specified = COALESCE($16::boolean, ingress_frontends_specified),
+    replica_count = COALESCE($17::int, replica_count),
+    revision_history_limit = CASE WHEN $18::boolean THEN NULL ELSE COALESCE($19::int, revision_history_limit) END,
+    strategy = COALESCE($20::varchar, strategy),
+    strategy_settings = COALESCE($21::jsonb, strategy_settings),
     updated_at = now()
-WHERE id = $23
+WHERE id = $22
 RETURNING id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-          bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+          bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
           strategy_settings, created_at, updated_at
 `
 
@@ -535,8 +610,7 @@ type UpdateDeploymentRevisionPresetParams struct {
 	Environ                   []byte
 	ClearModelDefinition      bool
 	ModelDefinition           []byte
-	ClearOpenToPublic         bool
-	OpenToPublic              pgtype.Bool
+	IngressFrontendsSpecified pgtype.Bool
 	ReplicaCount              pgtype.Int4
 	ClearRevisionHistoryLimit bool
 	RevisionHistoryLimit      pgtype.Int4
@@ -546,26 +620,26 @@ type UpdateDeploymentRevisionPresetParams struct {
 }
 
 type UpdateDeploymentRevisionPresetRow struct {
-	ID                   entity.DeploymentPresetID
-	RuntimeVariantID     entity.RuntimeVariantID
-	Name                 string
-	Description          pgtype.Text
-	Rank                 int32
-	ImageID              entity.ImageID
-	ClusterMode          string
-	ClusterSize          int32
-	ResourceOpts         []byte
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	ModelDefinition      []byte
-	OpenToPublic         pgtype.Bool
-	ReplicaCount         int32
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
+	ID                        entity.DeploymentPresetID
+	RuntimeVariantID          entity.RuntimeVariantID
+	Name                      string
+	Description               pgtype.Text
+	Rank                      int32
+	ImageID                   entity.ImageID
+	ClusterMode               string
+	ClusterSize               int32
+	ResourceOpts              []byte
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	ModelDefinition           []byte
+	IngressFrontendsSpecified bool
+	ReplicaCount              int32
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) UpdateDeploymentRevisionPreset(ctx context.Context, db DBTX, arg UpdateDeploymentRevisionPresetParams) (UpdateDeploymentRevisionPresetRow, error) {
@@ -585,8 +659,7 @@ func (q *Queries) UpdateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 		arg.Environ,
 		arg.ClearModelDefinition,
 		arg.ModelDefinition,
-		arg.ClearOpenToPublic,
-		arg.OpenToPublic,
+		arg.IngressFrontendsSpecified,
 		arg.ReplicaCount,
 		arg.ClearRevisionHistoryLimit,
 		arg.RevisionHistoryLimit,
@@ -609,7 +682,7 @@ func (q *Queries) UpdateDeploymentRevisionPreset(ctx context.Context, db DBTX, a
 		&i.BootstrapScript,
 		&i.Environ,
 		&i.ModelDefinition,
-		&i.OpenToPublic,
+		&i.IngressFrontendsSpecified,
 		&i.ReplicaCount,
 		&i.RevisionHistoryLimit,
 		&i.Strategy,

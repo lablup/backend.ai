@@ -81,12 +81,18 @@
 //     needs a frontend is a conflict, and the releasing one does not open the deployment to the
 //     checks of an activation.
 //   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
-//     in the transaction of the create, none for an empty list, and reads neither OpenToPublic
-//     (the preset included) nor RoutePort. Each target port is
+//     in the transaction of the create, none for an empty list, and reads neither OpenToPublic,
+//     the list of the preset nor RoutePort. Each target port is
 //     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
 //     their group ids, in a group the strict ports before the preferred ones
 //     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
 //     names the place of its item in the list (`ingress_frontends[1].subdomain`).
+//   - A create with no list and no OpenToPublic makes the frontends the revision preset lists,
+//     none for an empty list. A preset that specifies none leaves it to the default above. An
+//     item with no target port is on RoutePort, else on the first port of each revision, and is
+//     left out when that port is not HTTP. A group the domain and the project do not both allow,
+//     a purged one included, and a listed port that is not an HTTP port of the revision refuse
+//     the create, naming `initial_revision.revision_preset_id`.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The OpenToPublic, RoutePort and URL a deployment is read with come from its ingress gateway
@@ -154,8 +160,8 @@
 //   - A component takes ingressFrontends, not openToPublic or routePort, and an item holds a
 //     target port and an ingress gateway group, no name and no port of the address. Its spec
 //     keeps the list: null when not specified, which is one frontend in the default
-//     authenticated group on the first port, and empty for no frontend. With no list, a preset
-//     that opens to the public stores one item in the default public group with no target port.
+//     authenticated group on the first port, and empty for no frontend. A component with no
+//     list is stored with the list of its revision preset, when the preset specifies one.
 //     Each listed port is an HTTP or preopen port of the revision and each group, the default
 //     one of an unspecified list included, one the domain and the project allow. A refusal of
 //     the creation of a group names the component in the field path

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -80,7 +81,7 @@ func deploymentRevisionPresetNode(v deploymentrevisionpreset.Preset) *gen.Deploy
 		Environ:          presetJSON(v.Environ),
 		PresetValues:     make([]*gen.RuntimeVariantPresetValue, len(v.Values)),
 		DeploymentDefaults: &gen.PresetDeploymentDefaults{
-			OpenToPublic:     v.Defaults.OpenToPublic,
+			IngressFrontends: presetFrontendNodes(v.Defaults.IngressFrontends),
 			ReplicaCount:     int(v.Defaults.ReplicaCount),
 			Strategy:         v.Defaults.Strategy,
 			StrategySettings: presetJSON(v.Defaults.StrategySettings),
@@ -163,6 +164,35 @@ func presetValues(in []*gen.RuntimeVariantPresetValueInput) []deploymentrevision
 	return out
 }
 
+// presetFrontends converts the list of a preset input, keeping nil and empty apart.
+func presetFrontends(in []*gen.PresetIngressFrontendInput) []deploymentrevisionpreset.IngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]deploymentrevisionpreset.IngressFrontend, len(in))
+	for i, f := range in {
+		out[i] = deploymentrevisionpreset.IngressFrontend{
+			TargetPort: int32Of(f.TargetPort), GroupID: entity.NewID[ingressgatewaygroupentity.Kind](f.IngressGatewayGroupID),
+		}
+	}
+	return out
+}
+
+func presetFrontendNodes(in []deploymentrevisionpreset.IngressFrontend) []*gen.PresetIngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]*gen.PresetIngressFrontend, len(in))
+	for i, f := range in {
+		out[i] = &gen.PresetIngressFrontend{IngressGatewayGroupID: f.GroupID.UUID()}
+		if f.TargetPort != nil {
+			port := int(*f.TargetPort)
+			out[i].TargetPort = &port
+		}
+	}
+	return out
+}
+
 func int32Of(n *int) *int32 {
 	if n == nil {
 		return nil
@@ -192,7 +222,7 @@ func deploymentRevisionPresetCreateInput(in gen.CreateDeploymentRevisionPresetIn
 		return out, err
 	}
 	if d := in.DeploymentDefaults; d != nil {
-		out.Defaults.OpenToPublic = d.OpenToPublic
+		out.Defaults.IngressFrontends = presetFrontends(d.IngressFrontends)
 		out.Defaults.ReplicaCount = int32Of(d.ReplicaCount)
 		out.Defaults.RevisionHistoryLimit = int32Of(d.RevisionHistoryLimit)
 		out.Defaults.Strategy = d.Strategy
@@ -248,7 +278,13 @@ func deploymentRevisionPresetUpdateInput(in gen.UpdateDeploymentRevisionPresetIn
 		}
 	}
 	if d := in.DeploymentDefaults; d != nil {
-		out.Defaults.OpenToPublic = presetOmittable[bool](d.OpenToPublic)
+		if list, ok := d.IngressFrontends.ValueOK(); ok {
+			if list == nil {
+				out.Defaults.IngressFrontends = patch.Null[[]deploymentrevisionpreset.IngressFrontend]()
+			} else {
+				out.Defaults.IngressFrontends = patch.Set(presetFrontends(list))
+			}
+		}
 		out.Defaults.ReplicaCount = int32Of(d.ReplicaCount)
 		out.Defaults.Strategy = d.Strategy
 		if limit, ok := d.RevisionHistoryLimit.ValueOK(); ok {
@@ -289,15 +325,15 @@ func deploymentRevisionPresetBaseFilter(f gen.DeploymentRevisionPresetFilter) de
 	return deploymentrevisionpreset.Filter{
 		EntityID: uuidFilter(f.EntityID), RuntimeVariantID: uuidFilter(f.RuntimeVariantID), ImageID: uuidFilter(f.ImageID),
 		Name: stringFilter(f.Name), Description: stringFilter(f.Description), Strategy: stringFilter(f.Strategy),
-		ReplicaCount: intFilter(f.ReplicaCount), OpenToPublic: f.OpenToPublic,
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		ReplicaCount: intFilter(f.ReplicaCount),
+		CreatedAt:    timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 	}
 }
 
 func deploymentRevisionPresetAdminFilter(f gen.AdminDeploymentRevisionPresetFilter) deploymentrevisionpreset.Filter {
 	out := deploymentRevisionPresetBaseFilter(gen.DeploymentRevisionPresetFilter{
 		EntityID: f.EntityID, RuntimeVariantID: f.RuntimeVariantID, ImageID: f.ImageID, Name: f.Name, Description: f.Description,
-		Strategy: f.Strategy, ReplicaCount: f.ReplicaCount, OpenToPublic: f.OpenToPublic, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		Strategy: f.Strategy, ReplicaCount: f.ReplicaCount, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.And = deploymentRevisionPresetNestedFilters(f.And)

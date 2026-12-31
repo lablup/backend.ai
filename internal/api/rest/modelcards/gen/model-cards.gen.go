@@ -356,8 +356,7 @@ type DeploymentRevisionPresetFilter struct {
 	// Provides flexible string matching with four operation types (equals, contains,
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
-	Name         *StringFilter `json:"name,omitempty"`
-	OpenToPublic *bool         `json:"open_to_public,omitempty"`
+	Name *StringFilter `json:"name,omitempty"`
 
 	// ReplicaCount Filter for integer fields supporting equality and comparison operations.
 	ReplicaCount *IntFilter `json:"replica_count,omitempty"`
@@ -780,8 +779,8 @@ type PartialBulkUpdateModelCardItemInput struct {
 
 // PresetDeploymentDefaults The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// OpenToPublic Whether the deployment is open to the public. `null` is `false` at creation.
-	OpenToPublic *bool `json:"open_to_public"`
+	// IngressFrontends Ingress frontends of the deployment. `null` or left out is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none.
+	IngressFrontends *[]PresetIngressFrontend `json:"ingress_frontends"`
 
 	// ReplicaCount Number of replicas.
 	ReplicaCount int `json:"replica_count"`
@@ -794,6 +793,15 @@ type PresetDeploymentDefaults struct {
 
 	// StrategySettings Any JSON value.
 	StrategySettings JSON `json:"strategy_settings"`
+}
+
+// PresetIngressFrontend An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+type PresetIngressFrontend struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
+
+	// TargetPort Port of the deployment. `null` is the `route_port` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+	TargetPort *int `json:"target_port"`
 }
 
 // Problem The body of an error response (application/problem+json).

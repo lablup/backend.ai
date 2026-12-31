@@ -91,9 +91,10 @@ func TestCreateWithIngressFrontends(t *testing.T) {
 	}
 }
 
-// A preset that opens its deployments to the public is not read with a list.
+// The list of a preset is not read with a list of the request.
 func TestCreateWithIngressFrontendsDoesNotReadThePreset(t *testing.T) {
 	e := newEnv(t)
+	public := e.defaultGroupOf(t, "public")
 	for _, c := range []struct {
 		name      string
 		frontends []deployment.FrontendInput
@@ -103,10 +104,8 @@ func TestCreateWithIngressFrontendsDoesNotReadThePreset(t *testing.T) {
 		{name: "empty-list", frontends: []deployment.FrontendInput{}},
 	} {
 		in := e.modelInput(t)
-		preset := entity.NewID[entity.DeploymentPresetKind](e.scan(t, `INSERT INTO deployment_revision_presets
-				(runtime_variant_id, name, rank, image_id, resource_opts, open_to_public)
-			VALUES ($1, $2, 1, $3, '{}', true) RETURNING id`, e.variant, "open"+suffix(), in.Revision.ImageID.UUID()))
-		in.Name, in.Frontends, in.Revision.PresetID = c.name, c.frontends, &preset
+		e.listedPreset(t, &in, []deployment.ComponentFrontend{{GroupID: public}})
+		in.Name, in.Frontends = c.name, c.frontends
 		d, err := e.store.CreateModel(e.admin, in, noFile())
 		if err != nil {
 			t.Fatal(err)

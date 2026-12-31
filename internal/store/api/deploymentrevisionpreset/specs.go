@@ -42,9 +42,8 @@ func toPreset(r sqlgen.GetDeploymentRevisionPresetRow) deploymentrevisionpreset.
 		CreatedAt: r.CreatedAt.Time,
 		UpdatedAt: r.UpdatedAt.Time,
 	}
-	if r.OpenToPublic.Valid {
-		b := r.OpenToPublic.Bool
-		v.Defaults.OpenToPublic = &b
+	if r.IngressFrontendsSpecified {
+		v.Defaults.IngressFrontends = []deploymentrevisionpreset.IngressFrontend{}
 	}
 	if r.RevisionHistoryLimit.Valid {
 		n := r.RevisionHistoryLimit.Int32
@@ -82,7 +81,7 @@ func bytesOrNil(raw json.RawMessage) []byte {
 	return raw
 }
 
-// withChildren reads the slots and the values of one preset.
+// withChildren reads the slots, the values and the ingress frontends of one preset.
 func (s *Store) withChildren(ctx context.Context, tx pgx.Tx, p deploymentrevisionpreset.Preset) (deploymentrevisionpreset.Preset, error) {
 	items := []deploymentrevisionpreset.Preset{p}
 	if err := s.fill(ctx, tx, items); err != nil {
@@ -91,7 +90,8 @@ func (s *Store) withChildren(ctx context.Context, tx pgx.Tx, p deploymentrevisio
 	return items[0], nil
 }
 
-// fill reads the slots and the values of the presets in two queries and sets them in place.
+// fill reads the slots, the values and the ingress frontends of the presets in three queries
+// and sets them in place.
 func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []deploymentrevisionpreset.Preset) error {
 	ids := make([]uuid.UUID, len(items))
 	at := make(map[entity.DeploymentPresetID]int, len(items))
@@ -99,6 +99,10 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []deploymentrevisionp
 		ids[i] = p.ID.UUID()
 		at[p.ID] = i
 		items[i].Slots, items[i].Values = nil, nil
+		// A list that is specified stays a list, not nil, when it has no item.
+		if items[i].Defaults.IngressFrontends != nil {
+			items[i].Defaults.IngressFrontends = []deploymentrevisionpreset.IngressFrontend{}
+		}
 	}
 	slots, err := s.q.ListDeploymentRevisionPresetSlots(ctx, tx, ids)
 	if err != nil {
@@ -116,20 +120,35 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []deploymentrevisionp
 		i := at[r.PresetID]
 		items[i].Values = append(items[i].Values, deploymentrevisionpreset.Value{RuntimeVariantPresetID: r.RuntimeVariantPresetID, Value: r.Value})
 	}
+	frontends, err := s.q.ListDeploymentRevisionPresetIngressFrontends(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, deploymentrevisionpreset.Type(), errcode.Read)
+	}
+	for _, r := range frontends {
+		i := at[r.PresetID]
+		f := deploymentrevisionpreset.IngressFrontend{GroupID: r.IngressGatewayGroupID}
+		if r.TargetPort.Valid {
+			f.TargetPort = &r.TargetPort.Int32
+		}
+		items[i].Defaults.IngressFrontends = append(items[i].Defaults.IngressFrontends, f)
+	}
 	return nil
 }
 
-// children is the slots and the values of one preset a write sets. A nil list stays when it
-// replaces the children of an update.
+// children is the slots, the values and the ingress frontends of one preset a write sets. A
+// nil list stays when it replaces the children of an update.
 type children struct {
 	id      entity.DeploymentPresetID
 	variant entity.RuntimeVariantID
 	op      errcode.Operation
 	slots   []deploymentrevisionpreset.Slot
 	values  []deploymentrevisionpreset.Value
+	// frontends replaces the list when replaceFrontends, a nil one leaving no item.
+	frontends        []deploymentrevisionpreset.IngressFrontend
+	replaceFrontends bool
 }
 
-// replace replaces the slots, then the values, where they are given.
+// replace replaces the slots, then the values, then the ingress frontends, where they are given.
 func (s *Store) replaceChildren(ctx context.Context, tx pgx.Tx, w children) error {
 	wrap := func(err error) error { return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op) }
 	if w.slots != nil {
@@ -147,6 +166,45 @@ func (s *Store) replaceChildren(ctx context.Context, tx pgx.Tx, w children) erro
 		if err := s.insertValues(ctx, tx, w); err != nil {
 			return err
 		}
+	}
+	if w.replaceFrontends {
+		if err := s.q.DeleteDeploymentRevisionPresetIngressFrontends(ctx, tx, w.id); err != nil {
+			return wrap(err)
+		}
+		if err := s.insertIngressFrontends(ctx, tx, w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insertIngressFrontends writes the ingress frontends of a preset, each of a group that exists.
+// Whether a domain and a project may use a group is checked when a deployment is created.
+func (s *Store) insertIngressFrontends(ctx context.Context, tx pgx.Tx, w children) error {
+	if len(w.frontends) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(w.frontends))
+	ports := make([]int32, len(w.frontends))
+	groups := map[uuid.UUID]bool{}
+	for i, f := range w.frontends {
+		ids[i] = f.GroupID.UUID()
+		groups[ids[i]] = true
+		if f.TargetPort != nil {
+			ports[i] = *f.TargetPort
+		}
+	}
+	n, err := s.q.CountIngressGatewayGroups(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op)
+	}
+	if int(n) != len(groups) {
+		return errcode.NewEntity(deploymentrevisionpreset.Type(), w.op, errcode.InvalidInput).WithMsg("an ingress gateway group does not exist")
+	}
+	err = s.q.CreateDeploymentRevisionPresetIngressFrontends(ctx, tx, sqlgen.CreateDeploymentRevisionPresetIngressFrontendsParams{
+		PresetID: w.id, TargetPorts: ports, IngressGatewayGroupIds: ids})
+	if err != nil {
+		return db.TranslateError(err, deploymentrevisionpreset.Type(), w.op)
 	}
 	return nil
 }
@@ -249,19 +307,20 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deploymentrevisionpr
 	if c.in.ClusterMode != nil {
 		p.ClusterMode = pgtype.Text{String: string(*c.in.ClusterMode), Valid: true}
 	}
-	if d.OpenToPublic != nil {
-		p.OpenToPublic = pgtype.Bool{Bool: *d.OpenToPublic, Valid: true}
-	}
+	p.IngressFrontendsSpecified = d.IngressFrontends != nil
 	created, err := c.s.q.CreateDeploymentRevisionPreset(ctx, tx, p)
 	if err != nil {
 		return deploymentrevisionpreset.Preset{}, db.TranslateError(err, deploymentrevisionpreset.Type(), op)
 	}
 	out := toPreset(sqlgen.GetDeploymentRevisionPresetRow(created))
-	w := children{id: out.ID, variant: out.RuntimeVariantID, op: op, slots: c.in.Slots, values: c.in.Values}
+	w := children{id: out.ID, variant: out.RuntimeVariantID, op: op, slots: c.in.Slots, values: c.in.Values, frontends: d.IngressFrontends}
 	if err := c.s.insertSlots(ctx, tx, w); err != nil {
 		return deploymentrevisionpreset.Preset{}, err
 	}
 	if err := c.s.insertValues(ctx, tx, w); err != nil {
+		return deploymentrevisionpreset.Preset{}, err
+	}
+	if err := c.s.insertIngressFrontends(ctx, tx, w); err != nil {
 		return deploymentrevisionpreset.Preset{}, err
 	}
 	return c.s.withChildren(ctx, tx, out)
@@ -305,7 +364,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	if !found {
 		return row.Updated[deploymentrevisionpreset.Preset]{}, nil
 	}
-	if err := u.s.replaceChildren(ctx, tx, children{id: u.id, variant: cur.RuntimeVariantID, op: op, slots: u.in.Slots, values: u.in.Values}); err != nil {
+	frontends, _ := u.in.Defaults.IngressFrontends.Get()
+	if err := u.s.replaceChildren(ctx, tx, children{id: u.id, variant: cur.RuntimeVariantID, op: op, slots: u.in.Slots, values: u.in.Values,
+		frontends: frontends, replaceFrontends: !u.in.Defaults.IngressFrontends.IsOmitted()}); err != nil {
 		return row.Updated[deploymentrevisionpreset.Preset]{}, err
 	}
 	out, err := u.s.withChildren(ctx, tx, toPreset(sqlgen.GetDeploymentRevisionPresetRow(r)))
@@ -321,8 +382,8 @@ func (u updateSpec) params() sqlgen.UpdateDeploymentRevisionPresetParams {
 		ID: u.id, ResourceOpts: bytesOrNil(in.ResourceOpts), Environ: bytesOrNil(in.Environ),
 		ClearDescription: in.Description.IsNull(), ClearStartupCommand: in.StartupCommand.IsNull(),
 		ClearBootstrapScript: in.BootstrapScript.IsNull(), ClearModelDefinition: in.ModelDefinition.IsNull(),
-		ClearOpenToPublic: in.Defaults.OpenToPublic.IsNull(), ClearRevisionHistoryLimit: in.Defaults.RevisionHistoryLimit.IsNull(),
-		StrategySettings: bytesOrNil(in.Defaults.StrategySettings),
+		ClearRevisionHistoryLimit: in.Defaults.RevisionHistoryLimit.IsNull(),
+		StrategySettings:          bytesOrNil(in.Defaults.StrategySettings),
 	}
 	p.Name = text(in.Name)
 	p.Description = textSet(in.Description)
@@ -340,8 +401,8 @@ func (u updateSpec) params() sqlgen.UpdateDeploymentRevisionPresetParams {
 	if raw, ok := in.ModelDefinition.Get(); ok {
 		p.ModelDefinition = raw
 	}
-	if b, ok := in.Defaults.OpenToPublic.Get(); ok {
-		p.OpenToPublic = pgtype.Bool{Bool: b, Valid: true}
+	if !in.Defaults.IngressFrontends.IsOmitted() {
+		p.IngressFrontendsSpecified = pgtype.Bool{Bool: !in.Defaults.IngressFrontends.IsNull(), Valid: true}
 	}
 	if n, ok := in.Defaults.RevisionHistoryLimit.Get(); ok {
 		p.RevisionHistoryLimit = pgtype.Int4{Int32: n, Valid: true}
@@ -357,7 +418,7 @@ func textSet(v patch.Value[string]) pgtype.Text {
 
 func (updateSpec) Guards() []row.Guard { return nil }
 
-// purgeSpec is the row.Purger of a preset. The slots and the values go with the row. Nothing
+// purgeSpec is the row.Purger of a preset. The slots, the values and the ingress frontends go with the row. Nothing
 // refuses a purge: the revisions made from the preset keep their values.
 type purgeSpec struct {
 	q  *sqlgen.Queries

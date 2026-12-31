@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
@@ -1046,27 +1047,27 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 
 const getRevisionPreset = `-- name: GetRevisionPreset :one
 SELECT p.runtime_variant_id, p.image_id, p.cluster_mode, p.cluster_size, p.resource_opts, p.startup_command,
-    p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.open_to_public, p.revision_history_limit,
+    p.bootstrap_script, p.environ, p.model_definition, p.replica_count, p.ingress_frontends_specified, p.revision_history_limit,
     p.strategy, p.strategy_settings
 FROM deployment_revision_presets p
 WHERE p.id = $1
 `
 
 type GetRevisionPresetRow struct {
-	RuntimeVariantID     entity.RuntimeVariantID
-	ImageID              entity.ImageID
-	ClusterMode          string
-	ClusterSize          int32
-	ResourceOpts         []byte
-	StartupCommand       pgtype.Text
-	BootstrapScript      pgtype.Text
-	Environ              []byte
-	ModelDefinition      []byte
-	ReplicaCount         int32
-	OpenToPublic         pgtype.Bool
-	RevisionHistoryLimit pgtype.Int4
-	Strategy             string
-	StrategySettings     []byte
+	RuntimeVariantID          entity.RuntimeVariantID
+	ImageID                   entity.ImageID
+	ClusterMode               string
+	ClusterSize               int32
+	ResourceOpts              []byte
+	StartupCommand            pgtype.Text
+	BootstrapScript           pgtype.Text
+	Environ                   []byte
+	ModelDefinition           []byte
+	ReplicaCount              int32
+	IngressFrontendsSpecified bool
+	RevisionHistoryLimit      pgtype.Int4
+	Strategy                  string
+	StrategySettings          []byte
 }
 
 func (q *Queries) GetRevisionPreset(ctx context.Context, db DBTX, id entity.DeploymentPresetID) (GetRevisionPresetRow, error) {
@@ -1083,7 +1084,7 @@ func (q *Queries) GetRevisionPreset(ctx context.Context, db DBTX, id entity.Depl
 		&i.Environ,
 		&i.ModelDefinition,
 		&i.ReplicaCount,
-		&i.OpenToPublic,
+		&i.IngressFrontendsSpecified,
 		&i.RevisionHistoryLimit,
 		&i.Strategy,
 		&i.StrategySettings,
@@ -2133,6 +2134,38 @@ func (q *Queries) ListRevisionPresetImages(ctx context.Context, db DBTX, ids []u
 	for rows.Next() {
 		var i ListRevisionPresetImagesRow
 		if err := rows.Scan(&i.ID, &i.ImageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisionPresetIngressFrontends = `-- name: ListRevisionPresetIngressFrontends :many
+SELECT target_port, ingress_gateway_group_id
+FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = $1
+ORDER BY position
+`
+
+type ListRevisionPresetIngressFrontendsRow struct {
+	TargetPort            pgtype.Int4
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
+}
+
+func (q *Queries) ListRevisionPresetIngressFrontends(ctx context.Context, db DBTX, id entity.DeploymentPresetID) ([]ListRevisionPresetIngressFrontendsRow, error) {
+	rows, err := db.Query(ctx, listRevisionPresetIngressFrontends, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionPresetIngressFrontendsRow{}
+	for rows.Next() {
+		var i ListRevisionPresetIngressFrontendsRow
+		if err := rows.Scan(&i.TargetPort, &i.IngressGatewayGroupID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

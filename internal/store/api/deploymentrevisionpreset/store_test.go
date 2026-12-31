@@ -2,6 +2,7 @@ package deploymentrevisionpresetstore_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -121,13 +123,13 @@ func TestUpdateReplacesChildrenAndPurgeDeletes(t *testing.T) {
 		Description: patch.Set(desc),
 		Slots:       []deploymentrevisionpreset.Slot{{Name: "cpu", Quantity: "2"}},
 		Values:      []deploymentrevisionpreset.Value{},
-		Defaults:    deploymentrevisionpreset.UpdateDefaults{OpenToPublic: patch.Set(true)},
+		Defaults:    deploymentrevisionpreset.UpdateDefaults{ReplicaCount: ptr(int32(2))},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if updated.Description == nil || *updated.Description != desc || len(updated.Slots) != 1 || len(updated.Values) != 0 ||
-		updated.Defaults.OpenToPublic == nil || !*updated.Defaults.OpenToPublic {
+		updated.Defaults.ReplicaCount != 2 || updated.Defaults.IngressFrontends != nil {
 		t.Fatalf("updated = %+v", updated)
 	}
 	if _, err := e.store.Update(e.admin, created.ID, deploymentrevisionpreset.UpdateInput{
@@ -145,6 +147,72 @@ func TestUpdateReplacesChildrenAndPurgeDeletes(t *testing.T) {
 	var slots int
 	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM deployment_revision_preset_resource_slots WHERE deployment_revision_preset_id = $1`, created.ID.UUID()).Scan(&slots); err != nil || slots != 0 {
 		t.Fatalf("slots after the purge: %d, %v", slots, err)
+	}
+}
+
+// The ingress frontends of a preset keep null, an empty list and a list apart.
+func TestThePresetKeepsItsIngressFrontends(t *testing.T) {
+	e := newEnv(t)
+	f := e.seed(t, "v8")
+	var group uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'public'`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	id := entity.NewID[ingressgatewaygroupentity.Kind](group)
+	list := []deploymentrevisionpreset.IngressFrontend{{GroupID: id}, {GroupID: id, TargetPort: ptr(int32(8000))}}
+	for name, c := range map[string][]deploymentrevisionpreset.IngressFrontend{"null": nil, "empty": {}, "list": list} {
+		in := createInput(f, "frontends-"+name)
+		in.Defaults.IngressFrontends = c
+		created, err := e.store.Create(e.admin, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := e.store.Get(e.admin, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := e.store.PublicSearch(e.reader, deploymentrevisionpreset.SearchInput{Filter: nameIs("frontends-" + name)})
+		if err != nil || len(found.Items) != 1 {
+			t.Fatalf("%s: search = %+v, %v", name, found, err)
+		}
+		for of, got := range map[string][]deploymentrevisionpreset.IngressFrontend{
+			"created": created.Defaults.IngressFrontends, "read": read.Defaults.IngressFrontends,
+			"search": found.Items[0].Defaults.IngressFrontends,
+		} {
+			if !reflect.DeepEqual(got, c) {
+				t.Errorf("%s %s: frontends = %#v, want %#v", name, of, got, c)
+			}
+		}
+	}
+
+	created, err := e.store.Create(e.admin, createInput(f, "frontends-update"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		set  patch.Value[[]deploymentrevisionpreset.IngressFrontend]
+		want []deploymentrevisionpreset.IngressFrontend
+	}{
+		{"set", patch.Set(list), list},
+		{"left out", patch.Value[[]deploymentrevisionpreset.IngressFrontend]{}, list},
+		{"emptied", patch.Set([]deploymentrevisionpreset.IngressFrontend{}), []deploymentrevisionpreset.IngressFrontend{}},
+		{"cleared", patch.Null[[]deploymentrevisionpreset.IngressFrontend](), nil},
+	} {
+		got, err := e.store.Update(e.admin, created.ID, deploymentrevisionpreset.UpdateInput{
+			Description: patch.Set(c.name), Defaults: deploymentrevisionpreset.UpdateDefaults{IngressFrontends: c.set}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Defaults.IngressFrontends, c.want) {
+			t.Errorf("%s: frontends = %#v, want %#v", c.name, got.Defaults.IngressFrontends, c.want)
+		}
+	}
+
+	missing := createInput(f, "frontends-missing")
+	missing.Defaults.IngressFrontends = []deploymentrevisionpreset.IngressFrontend{{GroupID: entity.NewID[ingressgatewaygroupentity.Kind](uuid.Must(uuid.NewV7()))}}
+	if _, err := e.store.Create(e.admin, missing); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a group that does not exist = %v, want InvalidInput", err)
 	}
 }
 

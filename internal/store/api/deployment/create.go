@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -88,7 +89,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.s.lockStartRecipe(ctx, tx, errcode.Create, w.in.Started); err != nil {
 		return deployment.Deployment{}, err
 	}
-	d, err := row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
+	d, err := row.Create(ctx, w.s.std.Graph, tx, &createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
@@ -110,9 +111,11 @@ type createSpec struct {
 	images presetImages
 	// owned is set for the deployment a model deployment owns, nil for a general one.
 	owned *ownedRevision
+	// preset is the list of the preset, which Insert sets for Record.
+	preset []deployment.ComponentFrontend
 }
 
-func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployment, error) {
+func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployment, error) {
 	s, in, typ, op := c.s, c.in, deployment.Type(), errcode.Create
 	st, err := c.settle(ctx, tx)
 	if err != nil {
@@ -157,17 +160,21 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
 	d := toDeployment(got)
+	c.preset = st.preset
 	// The deployment has no frontend yet: Record makes it from the input.
 	d.OpenToPublic, d.RoutePort = st.open, in.RoutePort
 	return d, nil
 }
 
 // settledCreate is a creation after its checks: the deployment row, the values of its first
-// revision and whether its ingress frontend is in the public group.
+// revision, whether its ingress frontend is in the public group and the list of its preset.
 type settledCreate struct {
 	params sqlgen.CreateDeploymentParams
 	values revisionValues
 	open   bool
+	// preset is the list of ingress frontends the preset gives, nil when the request says the
+	// addresses or the preset specifies none.
+	preset []deployment.ComponentFrontend
 }
 
 // settle runs the checks of a creation and returns what its rows hold. It writes nothing and
@@ -209,7 +216,11 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err != nil {
 		return none, err
 	}
-	open := c.openToPublic(rv)
+	open := c.openToPublic()
+	var listed []deployment.ComponentFrontend
+	if in.Frontends == nil && in.OpenToPublic == nil {
+		listed = rv.defaults.frontends
+	}
 	// The frontends of a list are checked where they are made.
 	if c.owned == nil && in.Frontends == nil {
 		first := deployment.RevisionPorts{Ports: in.Revision.Ports}
@@ -221,7 +232,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 			return none, err
 		}
 	}
-	return settledCreate{params: p, values: rv, open: open}, nil
+	return settledCreate{params: p, values: rv, open: open, preset: listed}, nil
 }
 
 // firstRevision is the first revision of the deployment dep. For the deployment of a model
@@ -297,18 +308,10 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	}, nil
 }
 
-// openToPublic is the public setting of the request, or of its preset. A list of frontends says
-// which addresses there are, so neither is read then.
-func (c createSpec) openToPublic(rv revisionValues) bool {
-	switch {
-	case c.in.Frontends != nil:
-		return false
-	case c.in.OpenToPublic != nil:
-		return *c.in.OpenToPublic
-	case rv.defaults.openToPublic != nil:
-		return *rv.defaults.openToPublic
-	}
-	return false
+// openToPublic is the public setting of the request. A list of frontends says which addresses
+// there are, so it is not read then.
+func (c createSpec) openToPublic() bool {
+	return c.in.Frontends == nil && c.in.OpenToPublic != nil && *c.in.OpenToPublic
 }
 
 // managedBy names the entity that owns the deployment.
@@ -344,7 +347,29 @@ func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, d deployment.
 	if c.in.Frontends != nil {
 		return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: c.in.Frontends, serving: serving})
 	}
+	if c.preset != nil {
+		return c.createFromPreset(ctx, tx, d, serving)
+	}
 	return c.s.createFrontend(ctx, tx, routeOf{dep: d.ID, open: d.OpenToPublic, port: d.RoutePort}, serving)
+}
+
+// createFromPreset makes the frontends the preset of the revision lists.
+func (c createSpec) createFromPreset(ctx context.Context, tx pgx.Tx, d deployment.Deployment, serving []deployment.RevisionPorts) error {
+	listed, err := c.s.presetFrontends(ctx, tx, presetList{
+		items: c.preset, routePort: c.in.RoutePort, serving: serving,
+		use: ingressclaim.Use{Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()},
+	})
+	if err != nil {
+		return err
+	}
+	items := make([]deployment.FrontendInput, len(listed))
+	for i, f := range listed {
+		items[i] = deployment.FrontendInput{GroupID: f.GroupID}
+		if f.TargetPort != nil {
+			items[i].TargetPort = int(*f.TargetPort)
+		}
+	}
+	return c.s.createListed(ctx, tx, listedFrontends{dep: d.ID, items: items, serving: serving})
 }
 
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }

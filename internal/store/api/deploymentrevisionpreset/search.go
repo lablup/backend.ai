@@ -147,9 +147,6 @@ func filterCond(f deploymentrevisionpreset.Filter) search.Cond {
 	if f.ReplicaCount != nil {
 		add(search.Int(schema.DeploymentRevisionPresetsReplicaCount, *f.ReplicaCount))
 	}
-	if f.OpenToPublic != nil {
-		add(search.Eq(schema.DeploymentRevisionPresetsOpenToPublic, *f.OpenToPublic))
-	}
 	if f.CreatedAt != nil {
 		add(search.Time(schema.DeploymentRevisionPresetsCreatedAt, *f.CreatedAt))
 	}
@@ -212,7 +209,7 @@ func searchColumns() []schema.AnyCol {
 		schema.DeploymentRevisionPresetsDescription, schema.DeploymentRevisionPresetsRank, schema.DeploymentRevisionPresetsImageID,
 		schema.DeploymentRevisionPresetsClusterMode, schema.DeploymentRevisionPresetsClusterSize, schema.DeploymentRevisionPresetsResourceOpts,
 		schema.DeploymentRevisionPresetsStartupCommand, schema.DeploymentRevisionPresetsBootstrapScript, schema.DeploymentRevisionPresetsEnviron,
-		schema.DeploymentRevisionPresetsModelDefinition, schema.DeploymentRevisionPresetsOpenToPublic, schema.DeploymentRevisionPresetsReplicaCount,
+		schema.DeploymentRevisionPresetsModelDefinition, schema.DeploymentRevisionPresetsIngressFrontendsSpecified, schema.DeploymentRevisionPresetsReplicaCount,
 		schema.DeploymentRevisionPresetsRevisionHistoryLimit, schema.DeploymentRevisionPresetsStrategy, schema.DeploymentRevisionPresetsStrategySettings,
 		schema.DeploymentRevisionPresetsCreatedAt, schema.DeploymentRevisionPresetsUpdatedAt,
 	}
@@ -225,14 +222,18 @@ func (scanner) Scan(r search.Row) (deploymentrevisionpreset.Preset, error) {
 	var v deploymentrevisionpreset.Preset
 	var mode string
 	var created, updated time.Time
+	var listed bool
 	if err := r.Scan(
 		&v.ID, &v.RuntimeVariantID, &v.Name, &v.Description, &v.Rank, &v.ImageID, &mode, &v.ClusterSize, &v.ResourceOpts,
-		&v.StartupCommand, &v.BootstrapScript, &v.Environ, &v.ModelDefinition, &v.Defaults.OpenToPublic, &v.Defaults.ReplicaCount,
+		&v.StartupCommand, &v.BootstrapScript, &v.Environ, &v.ModelDefinition, &listed, &v.Defaults.ReplicaCount,
 		&v.Defaults.RevisionHistoryLimit, &v.Defaults.Strategy, &v.Defaults.StrategySettings, &created, &updated,
 	); err != nil {
 		return deploymentrevisionpreset.Preset{}, err
 	}
 	v.ClusterMode = deploymentrevisionpreset.ClusterMode(mode)
 	v.CreatedAt, v.UpdatedAt = created, updated
+	if listed {
+		v.Defaults.IngressFrontends = []deploymentrevisionpreset.IngressFrontend{}
+	}
 	return v, nil
 }

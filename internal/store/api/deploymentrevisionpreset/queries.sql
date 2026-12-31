@@ -2,7 +2,7 @@
 -- The rank is the largest rank of the runtime variant plus 100.
 INSERT INTO deployment_revision_presets (
     runtime_variant_id, name, description, rank, image_id, model_definition, resource_opts, cluster_mode, cluster_size,
-    startup_command, bootstrap_script, environ, open_to_public, replica_count, revision_history_limit, strategy, strategy_settings
+    startup_command, bootstrap_script, environ, ingress_frontends_specified, replica_count, revision_history_limit, strategy, strategy_settings
 )
 VALUES (
     @runtime_variant_id,
@@ -17,26 +17,26 @@ VALUES (
     sqlc.narg(startup_command),
     sqlc.narg(bootstrap_script),
     COALESCE(sqlc.narg(environ)::jsonb, '{}'::jsonb),
-    sqlc.narg(open_to_public)::boolean,
+    @ingress_frontends_specified::boolean,
     COALESCE(sqlc.narg(replica_count)::int, 1),
     sqlc.narg(revision_history_limit)::int,
     @strategy,
     @strategy_settings::jsonb
 )
 RETURNING id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-          bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+          bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
           strategy_settings, created_at, updated_at;
 
 -- name: GetDeploymentRevisionPreset :one
 SELECT id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-       bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+       bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
        strategy_settings, created_at, updated_at
 FROM deployment_revision_presets
 WHERE id = @id;
 
 -- name: LockDeploymentRevisionPreset :one
 SELECT id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-       bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+       bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
        strategy_settings, created_at, updated_at
 FROM deployment_revision_presets
 WHERE id = @id
@@ -55,7 +55,7 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     bootstrap_script = CASE WHEN @clear_bootstrap_script::boolean THEN NULL ELSE COALESCE(sqlc.narg(bootstrap_script)::text, bootstrap_script) END,
     environ = COALESCE(sqlc.narg(environ)::jsonb, environ),
     model_definition = CASE WHEN @clear_model_definition::boolean THEN NULL ELSE COALESCE(sqlc.narg(model_definition)::jsonb, model_definition) END,
-    open_to_public = CASE WHEN @clear_open_to_public::boolean THEN NULL ELSE COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public) END,
+    ingress_frontends_specified = COALESCE(sqlc.narg(ingress_frontends_specified)::boolean, ingress_frontends_specified),
     replica_count = COALESCE(sqlc.narg(replica_count)::int, replica_count),
     revision_history_limit = CASE WHEN @clear_revision_history_limit::boolean THEN NULL ELSE COALESCE(sqlc.narg(revision_history_limit)::int, revision_history_limit) END,
     strategy = COALESCE(sqlc.narg(strategy)::varchar, strategy),
@@ -63,7 +63,7 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     updated_at = now()
 WHERE id = @id
 RETURNING id, runtime_variant_id, name, description, rank, image_id, cluster_mode, cluster_size, resource_opts, startup_command,
-          bootstrap_script, environ, model_definition, open_to_public, replica_count, revision_history_limit, strategy,
+          bootstrap_script, environ, model_definition, ingress_frontends_specified, replica_count, revision_history_limit, strategy,
           strategy_settings, created_at, updated_at;
 
 -- name: DeleteDeploymentRevisionPreset :execrows
@@ -101,6 +101,27 @@ WHERE deployment_revision_preset_id = @preset_id;
 INSERT INTO deployment_revision_preset_values (deployment_revision_preset_id, runtime_variant_preset_id, value)
 SELECT @preset_id, (@variant_preset_ids::uuid[])[i], (@values::text[])[i]
 FROM generate_series(1, cardinality(@variant_preset_ids::uuid[])) AS i;
+
+-- name: ListDeploymentRevisionPresetIngressFrontends :many
+SELECT deployment_revision_preset_id AS preset_id, target_port, ingress_gateway_group_id
+FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = ANY(@ids::uuid[])
+ORDER BY deployment_revision_preset_id, position;
+
+-- name: DeleteDeploymentRevisionPresetIngressFrontends :exec
+DELETE FROM deployment_revision_preset_ingress_frontends
+WHERE deployment_revision_preset_id = @preset_id;
+
+-- name: CreateDeploymentRevisionPresetIngressFrontends :exec
+-- A target port of 0 is stored as NULL.
+INSERT INTO deployment_revision_preset_ingress_frontends (deployment_revision_preset_id, position, target_port, ingress_gateway_group_id)
+SELECT @preset_id, i, NULLIF((@target_ports::int[])[i], 0), (@ingress_gateway_group_ids::uuid[])[i]
+FROM generate_series(1, cardinality(@ingress_gateway_group_ids::uuid[])) AS i;
+
+-- name: CountIngressGatewayGroups :one
+SELECT count(*)
+FROM ingress_gateway_groups
+WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListResourceSlotTypes :many
 SELECT id, slot_name

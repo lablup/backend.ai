@@ -759,27 +759,36 @@ func (ec *executionContext) fieldContext_PartialBulkDeploymentRevisionPresetPayl
 	return fc, nil
 }
 
-func (ec *executionContext) _PresetDeploymentDefaults_openToPublic(ctx context.Context, field graphql.CollectedField, obj *PresetDeploymentDefaults) (ret graphql.Marshaler) {
+func (ec *executionContext) _PresetDeploymentDefaults_ingressFrontends(ctx context.Context, field graphql.CollectedField, obj *PresetDeploymentDefaults) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_PresetDeploymentDefaults_openToPublic(ctx, field)
+			return ec.fieldContext_PresetDeploymentDefaults_ingressFrontends(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.OpenToPublic, nil
+			return obj.IngressFrontends, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
-			return ec.marshalOBoolean2ᚖbool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*PresetIngressFrontend) graphql.Marshaler {
+			return ec.marshalOPresetIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendᚄ(ctx, selections, v)
 		},
 		true,
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_PresetDeploymentDefaults_openToPublic(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PresetDeploymentDefaults", field, false, false, "Boolean")
+func (ec *executionContext) fieldContext_PresetDeploymentDefaults_ingressFrontends(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PresetDeploymentDefaults",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PresetIngressFrontend(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _PresetDeploymentDefaults_replicaCount(ctx context.Context, field graphql.CollectedField, obj *PresetDeploymentDefaults) (ret graphql.Marshaler) {
@@ -874,6 +883,52 @@ func (ec *executionContext) fieldContext_PresetDeploymentDefaults_strategySettin
 	return graphql.NewScalarFieldContext("PresetDeploymentDefaults", field, false, false, "JSON")
 }
 
+func (ec *executionContext) _PresetIngressFrontend_targetPort(ctx context.Context, field graphql.CollectedField, obj *PresetIngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PresetIngressFrontend_targetPort(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TargetPort, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PresetIngressFrontend_targetPort(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PresetIngressFrontend", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PresetIngressFrontend_ingressGatewayGroupId(ctx context.Context, field graphql.CollectedField, obj *PresetIngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PresetIngressFrontend_ingressGatewayGroupId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGatewayGroupID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PresetIngressFrontend_ingressGatewayGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PresetIngressFrontend", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _RuntimeVariantPresetValue_runtimeVariantPresetId(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariantPresetValue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -935,7 +990,7 @@ func (ec *executionContext) unmarshalInputAdminDeploymentRevisionPresetFilter(ct
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "runtimeVariantId", "imageId", "name", "description", "strategy", "replicaCount", "openToPublic", "createdAt", "updatedAt", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "runtimeVariantId", "imageId", "name", "description", "strategy", "replicaCount", "createdAt", "updatedAt", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -991,13 +1046,6 @@ func (ec *executionContext) unmarshalInputAdminDeploymentRevisionPresetFilter(ct
 				return it, err
 			}
 			it.ReplicaCount = data
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.OpenToPublic = data
 		case "createdAt":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
 			data, err := ec.unmarshalODateTimeFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeFilter(ctx, v)
@@ -1201,7 +1249,7 @@ func (ec *executionContext) unmarshalInputDeploymentRevisionPresetFilter(ctx con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "runtimeVariantId", "imageId", "name", "description", "strategy", "replicaCount", "openToPublic", "createdAt", "updatedAt"}
+	fieldsInOrder := [...]string{"entityId", "runtimeVariantId", "imageId", "name", "description", "strategy", "replicaCount", "createdAt", "updatedAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1257,13 +1305,6 @@ func (ec *executionContext) unmarshalInputDeploymentRevisionPresetFilter(ctx con
 				return it, err
 			}
 			it.ReplicaCount = data
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.OpenToPublic = data
 		case "createdAt":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
 			data, err := ec.unmarshalODateTimeFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeFilter(ctx, v)
@@ -1502,20 +1543,20 @@ func (ec *executionContext) unmarshalInputPresetDeploymentDefaultsInput(ctx cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"openToPublic", "replicaCount", "revisionHistoryLimit", "strategy", "strategySettings"}
+	fieldsInOrder := [...]string{"ingressFrontends", "replicaCount", "revisionHistoryLimit", "strategy", "strategySettings"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		case "ingressFrontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressFrontends"))
+			data, err := ec.unmarshalOPresetIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendInputᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.OpenToPublic = data
+			it.IngressFrontends = data
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -1558,6 +1599,55 @@ func (ec *executionContext) unmarshalInputPresetDeploymentDefaultsInput(ctx cont
 func UnmarshalPresetDeploymentDefaultsInput(ctx context.Context, raw any) (PresetDeploymentDefaultsInput, error) {
 	var out PresetDeploymentDefaultsInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "PresetDeploymentDefaultsInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPresetIngressFrontendInput(ctx context.Context, obj any) (PresetIngressFrontendInput, error) {
+	var it PresetIngressFrontendInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"targetPort", "ingressGatewayGroupId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "targetPort":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetPort"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetPort = data
+		case "ingressGatewayGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGatewayGroupID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPresetIngressFrontendInput unmarshals raw into the PresetIngressFrontendInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPresetIngressFrontendInput(ctx context.Context, raw any) (PresetIngressFrontendInput, error) {
+	var out PresetIngressFrontendInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PresetIngressFrontendInput", raw, &out)
 	return out, err
 }
 
@@ -1754,20 +1844,20 @@ func (ec *executionContext) unmarshalInputUpdatePresetDeploymentDefaultsInput(ct
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"openToPublic", "replicaCount", "revisionHistoryLimit", "strategy", "strategySettings"}
+	fieldsInOrder := [...]string{"ingressFrontends", "replicaCount", "revisionHistoryLimit", "strategy", "strategySettings"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "openToPublic":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("openToPublic"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		case "ingressFrontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressFrontends"))
+			data, err := ec.unmarshalOPresetIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendInputᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.OpenToPublic = graphql.OmittableOf(data)
+			it.IngressFrontends = graphql.OmittableOf(data)
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -2049,8 +2139,8 @@ func (ec *executionContext) _PresetDeploymentDefaults(ctx context.Context, sel a
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("PresetDeploymentDefaults")
-		case "openToPublic":
-			out.Values[i] = ec._PresetDeploymentDefaults_openToPublic(ctx, field, obj)
+		case "ingressFrontends":
+			out.Values[i] = ec._PresetDeploymentDefaults_ingressFrontends(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -2071,6 +2161,44 @@ func (ec *executionContext) _PresetDeploymentDefaults(ctx context.Context, sel a
 			}
 		case "strategySettings":
 			out.Values[i] = ec._PresetDeploymentDefaults_strategySettings(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var presetIngressFrontendImplementors = []string{"PresetIngressFrontend"}
+
+func (ec *executionContext) _PresetIngressFrontend(ctx context.Context, sel ast.SelectionSet, obj *PresetIngressFrontend) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, presetIngressFrontendImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PresetIngressFrontend")
+		case "targetPort":
+			out.Values[i] = ec._PresetIngressFrontend_targetPort(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "ingressGatewayGroupId":
+			out.Values[i] = ec._PresetIngressFrontend_ingressGatewayGroupId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -2225,6 +2353,19 @@ func (ec *executionContext) marshalNPresetDeploymentDefaults2ᚖgithubᚗcomᚋl
 	return ec._PresetDeploymentDefaults(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPresetIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontend(ctx context.Context, sel ast.SelectionSet, v *PresetIngressFrontend) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PresetIngressFrontend!")
+		return graphql.Null
+	}
+	return ec._PresetIngressFrontend(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPresetIngressFrontendInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendInput(ctx context.Context, v any) (*PresetIngressFrontendInput, error) {
+	res, err := ec.unmarshalInputPresetIngressFrontendInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNRuntimeVariantPresetValue2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantPresetValueᚄ(ctx context.Context, sel ast.SelectionSet, v []*RuntimeVariantPresetValue) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -2327,6 +2468,42 @@ func (ec *executionContext) unmarshalOPresetDeploymentDefaultsInput2ᚖgithubᚗ
 	}
 	res, err := ec.unmarshalInputPresetDeploymentDefaultsInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOPresetIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendᚄ(ctx context.Context, sel ast.SelectionSet, v []*PresetIngressFrontend) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPresetIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontend(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalOPresetIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendInputᚄ(ctx context.Context, v any) ([]*PresetIngressFrontendInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PresetIngressFrontendInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPresetIngressFrontendInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPresetIngressFrontendInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) unmarshalORuntimeVariantPresetValueInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantPresetValueInputᚄ(ctx context.Context, v any) ([]*RuntimeVariantPresetValueInput, error) {

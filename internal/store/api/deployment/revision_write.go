@@ -49,8 +49,9 @@ type revisionValues struct {
 
 // presetDefaults are the deployment values a preset sets.
 type presetDefaults struct {
-	replicaCount         int32
-	openToPublic         *bool
+	replicaCount int32
+	// frontends is nil when the preset specifies no ingress frontend and empty for none.
+	frontends            []deployment.ComponentFrontend
 	revisionHistoryLimit *int32
 	strategy             string
 	strategySettings     []byte
@@ -173,8 +174,10 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 			v.definitions = append(v.definitions, p.ModelDefinition)
 		}
 		v.defaults = presetDefaults{replicaCount: p.ReplicaCount, strategy: p.Strategy, strategySettings: p.StrategySettings}
-		if p.OpenToPublic.Valid {
-			v.defaults.openToPublic = &p.OpenToPublic.Bool
+		if p.IngressFrontendsSpecified {
+			if v.defaults.frontends, err = s.presetIngressFrontends(ctx, tx, *in.PresetID, op); err != nil {
+				return v, err
+			}
 		}
 		if p.RevisionHistoryLimit.Valid {
 			v.defaults.revisionHistoryLimit = &p.RevisionHistoryLimit.Int32
@@ -616,4 +619,20 @@ func recipeReferences(op errcode.Operation, st *recipeentity.Start) []rbac.Requi
 		return nil
 	}
 	return []rbac.Requirement{rbac.SingleRequirement{Op: deployment.ReadRecipeOperation(op), ID: st.RecipeID.Runtime()}}
+}
+
+// presetIngressFrontends is the ingress frontends a preset specifies, a list that is not nil.
+func (s *Store) presetIngressFrontends(ctx context.Context, tx pgx.Tx, id entity.DeploymentPresetID, op errcode.Operation) ([]deployment.ComponentFrontend, error) {
+	rows, err := s.q.ListRevisionPresetIngressFrontends(ctx, tx, id)
+	if err != nil {
+		return nil, db.TranslateError(err, deployment.Type(), op)
+	}
+	out := make([]deployment.ComponentFrontend, len(rows))
+	for i, r := range rows {
+		out[i] = deployment.ComponentFrontend{GroupID: r.IngressGatewayGroupID}
+		if r.TargetPort.Valid {
+			out[i].TargetPort = &r.TargetPort.Int32
+		}
+	}
+	return out, nil
 }
