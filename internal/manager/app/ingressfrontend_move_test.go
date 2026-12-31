@@ -195,7 +195,8 @@ func TestServerRefusesMovesOfIngressFrontends(t *testing.T) {
 	port := refuse("a strict port in use", id, to(map[string]any{"port": 8444}), http.StatusConflict)
 	require.Equal(t, []string{"port"}, fieldsInUse(t, port.body["data"].(map[string]any)["errors"]))
 	refuse("a port outside the pool", id, to(map[string]any{"port": 9443}), http.StatusBadRequest)
-	refuse("a session", f.ofSession, to(nil), http.StatusBadRequest)
+	f.exec(`UPDATE sessions SET desired_state = 'terminated' WHERE id = $1`, f.session.UUID)
+	refuse("a session being terminated", f.ofSession, map[string]any{"ingress_gateway_group_id": f.web}, http.StatusConflict)
 
 	rows := ingressFrontendRows{t: t, pool: f.pool}
 	ingressID := rows.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, id)
