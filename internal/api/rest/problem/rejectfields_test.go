@@ -56,3 +56,27 @@ func TestRejectFields(t *testing.T) {
 		}
 	}
 }
+
+// A segment `{name}` of the path stands for one segment, and a path with none is matched whole.
+func TestRejectFieldsOfAPathPattern(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, c := range []struct {
+		pattern, path string
+		status        int
+	}{
+		{"/things/{thing_id}", "/things/1", 400},
+		{"/things/{thing_id}", "/things", 204},
+		{"/things/{thing_id}", "/things/", 204},
+		{"/things/{thing_id}", "/things/1/parts", 204},
+		{"/things/{thing_id}", "/others/1", 204},
+		{"/things", "/things", 400},
+		{"/things", "/things/1", 204},
+	} {
+		r := problem.Removed{Method: http.MethodPatch, Path: c.pattern, Message: "not taken", Fields: []string{"old"}}
+		w := httptest.NewRecorder()
+		problem.RejectFields(r)(next).ServeHTTP(w, httptest.NewRequest(http.MethodPatch, c.path, strings.NewReader(`{"old":1}`)))
+		if w.Code != c.status {
+			t.Errorf("%s of %s: %d, want %d", c.path, c.pattern, w.Code, c.status)
+		}
+	}
+}

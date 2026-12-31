@@ -169,7 +169,7 @@ func TestAdminDeploymentsAppliesTheFilterAndTheOrder(t *testing.T) {
 func TestUpdateDeploymentInput(t *testing.T) {
 	ops := newDeploymentFake()
 	h := deploymentHandler(t, ops)
-	out := postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {replicaCount: 3, openToPublic: true, strategy: "canary", strategySettings: {step_weight: 10}, agentSelectionPolicy: STRICT}) { name } }`,
+	out := postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {replicaCount: 3, strategy: "canary", strategySettings: {step_weight: 10}, agentSelectionPolicy: STRICT}) { name } }`,
 		map[string]any{"id": ops.row.ID.String()})
 	if out["errors"] != nil {
 		t.Fatalf("errors: %v", out["errors"])
@@ -360,22 +360,32 @@ func TestDeploymentRoutePort(t *testing.T) {
 	if out["errors"] != nil || out["data"].(map[string]any)["deployment"].(map[string]any)["routePort"] != float64(8001) {
 		t.Fatalf("get = %v", out)
 	}
-	for _, input := range []string{"routePort: 8001", "routePort: null", `name: "x"`} {
-		out = postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {`+input+`}) { name } }`,
-			map[string]any{"id": ops.row.ID.String()})
-		if out["errors"] != nil {
-			t.Fatalf("update %s: %v", input, out["errors"])
+}
+
+// The updates take neither the public setting nor the port of the route, and the other fields.
+func TestUpdateDeploymentRefusesTheRemovedInputs(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	id := ops.row.ID.String()
+	for _, input := range []string{
+		"openToPublic: true", "openToPublic: false", "openToPublic: null", "routePort: 8001", "routePort: null",
+	} {
+		for _, mutation := range []string{
+			`mutation($id: UUID!) { updateDeployment(id: $id, input: {name: "x", ` + input + `}) { name } }`,
+			`mutation($id: UUID!) { partialBulkUpdateDeployment(input: {items: [{id: $id, input: {name: "x", ` + input + `}}]}) { successes { name } } }`,
+		} {
+			out := postDeployment(t, h, mutation, map[string]any{"id": id})
+			if out["errors"] == nil || len(ops.updated) != 0 {
+				t.Errorf("%s: %v, updated %d", input, out, len(ops.updated))
+			}
 		}
 	}
-	if v, ok := ops.updated[0].Input.RoutePort.Get(); !ok || v != 8001 {
-		t.Errorf("chosen = %v %v", v, ok)
+	out := postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {name: "x"}) { name } }`,
+		map[string]any{"id": id})
+	if out["errors"] != nil || len(ops.updated) != 1 {
+		t.Fatalf("name: %v", out["errors"])
 	}
-	if !ops.updated[1].Input.RoutePort.IsNull() || !ops.updated[2].Input.RoutePort.IsOmitted() {
-		t.Errorf("null and left out = %+v %+v", ops.updated[1].Input.RoutePort, ops.updated[2].Input.RoutePort)
-	}
-	out = postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {routePort: 70000}) { name } }`,
-		map[string]any{"id": ops.row.ID.String()})
-	if out["errors"] == nil || len(ops.updated) != 3 {
-		t.Errorf("out of range: %v", out)
+	if v, _ := ops.updated[0].Input.Name.Get(); v != "x" {
+		t.Errorf("name = %q", v)
 	}
 }

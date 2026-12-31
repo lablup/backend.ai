@@ -48,12 +48,31 @@ func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator)
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
-		Middlewares: []gen.MiddlewareFunc{problem.RejectFields(problem.Removed{
+		Middlewares:      rejectRemoved(baseURL),
+	})
+}
+
+// rejectRemoved refuses the public setting and the route port, which the create and the update
+// of a deployment no longer take.
+func rejectRemoved(baseURL string) []gen.MiddlewareFunc {
+	fields := []string{"open_to_public", "route_port"}
+	const update = "open_to_public and route_port are not taken: add, move and release the addresses with " +
+		"createDeploymentIngress, createIngressFrontend, moveIngressFrontend and purgeIngressFrontend"
+	return []gen.MiddlewareFunc{
+		problem.RejectFields(problem.Removed{
 			Method: http.MethodPost, Path: baseURL + "/v2/deployments",
 			Message: "open_to_public and route_port are not taken: list the addresses in ingress_frontends",
-			Fields:  []string{"open_to_public", "route_port"},
-		})},
-	})
+			Fields:  fields,
+		}),
+		problem.RejectFields(problem.Removed{
+			Method: http.MethodPatch, Path: baseURL + "/v2/deployments/{deployment_id}",
+			Message: update, Fields: fields,
+		}),
+		problem.RejectFields(problem.Removed{
+			Method: http.MethodPost, Path: baseURL + "/v2/deployments/partial-bulk-update",
+			Message: update, Fields: fields, In: []string{"items[].input"},
+		}),
+	}
 }
 
 // GetDeployment reads one deployment.
@@ -178,25 +197,12 @@ func updateInput(b gen.UpdateDeploymentInput) (deployment.UpdateInput, error) {
 	if b.Tags != nil {
 		in.Tags = patch.Set(*b.Tags)
 	}
-	if b.OpenToPublic != nil {
-		in.OpenToPublic = patch.Set(*b.OpenToPublic)
-	}
 	if b.ReplicaCount != nil {
 		v, err := deploymentapi.Int32(errcode.Update, "replica_count", *b.ReplicaCount)
 		if err != nil {
 			return in, err
 		}
 		in.ReplicaCount = patch.Set(v)
-	}
-	switch v, ok := b.RoutePort.Get(); {
-	case ok:
-		port, err := deploymentapi.Int32(errcode.Update, "route_port", v)
-		if err != nil {
-			return in, err
-		}
-		in.RoutePort = patch.Set(port)
-	case b.RoutePort.IsNull():
-		in.RoutePort = patch.Null[int32]()
 	}
 	if b.Strategy != nil {
 		in.Strategy = patch.Set(*b.Strategy)
