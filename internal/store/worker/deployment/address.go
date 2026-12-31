@@ -64,14 +64,10 @@ type addressRead struct {
 
 func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfrontend.FrontendID) (addressRead, error) {
 	var none addressRead
-	rows, err := s.q.AddressTarget(ctx, db, id)
-	if err != nil || len(rows) == 0 {
-		if err != nil {
-			err = fmt.Errorf("read the frontend: %w", err)
-		}
+	t, ok, err := s.addresses.AddressSource(ctx, db, id.UUID())
+	if err != nil || !ok {
 		return none, err
 	}
-	t := rows[0]
 	backends, err := s.q.AddressBackends(ctx, db, t.DeploymentID)
 	if err != nil {
 		return none, fmt.Errorf("read the backends: %w", err)
@@ -83,7 +79,8 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 	target := appaddress.Target{
 		Frontend: id, EnvironmentID: t.ExecutionEnvironmentID, Subdomain: t.Subdomain, Domain: t.Domain, Port: t.Port,
 		Authenticated: t.Authenticated, HasIngressGateway: t.HasIngressGateway, GatewayNamespace: t.GatewayNamespace,
-		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Backend: t.BackendID, Timeout: s.addressTimeout,
+		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Timeout: s.addressTimeout,
+		Backend: entity.NewFieldID[ingressfrontend.BackendKind](t.BackendID),
 	}
 	if t.PreviousSubdomain != "" {
 		target.Previous = &appaddress.PreviousTarget{
