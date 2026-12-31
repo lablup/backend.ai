@@ -4,8 +4,10 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -22,12 +24,16 @@ import (
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
 )
 
-// acceptingAddresses is the fake runtime of app addresses whose cluster accepts every route.
-type acceptingAddresses struct{ apps *fake.AppAddresses }
+// acceptingAddresses is the fake runtime of app addresses whose cluster accepts every route,
+// unless hold is set.
+type acceptingAddresses struct {
+	apps *fake.AppAddresses
+	hold *bool
+}
 
 func (a acceptingAddresses) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
 	reply, err := a.apps.ApplyAppAddress(ctx, address)
-	if err != nil || reply.Rejected || address.Previous {
+	if err != nil || reply.Rejected || address.Previous || *a.hold {
 		return reply, err
 	}
 	return reply, a.apps.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
@@ -41,82 +47,94 @@ func (a acceptingAddresses) DeleteAppPreviousRoute(ctx context.Context, _ *entit
 	return a.apps.DeleteAppPreviousRoute(ctx, id)
 }
 
-// sessionAddresses is a running session of the apps `web`, `other` and `db` (TCP) with a frontend
-// of `web`, of `db` and of an app it does not have, in a group with a domain and a gateway.
+// sessionAddresses is a running session with the apps `web`, `other` and `db` (TCP), and a
+// gateway group with a domain and a gateway in the cluster of its resource group.
 type sessionAddresses struct {
 	*env
-	apps             *fake.AppAddresses
-	store            *workersession.Store
-	action           reconcile.Action[session.State, session.DesiredState]
-	id               uuid.UUID
-	web, db, unknown uuid.UUID
-	wake             *wakeup.Notifier
-	stopWorker       func()
-	runtime          sessionmachine.Runtime
+	apps           *fake.AppAddresses
+	hold           bool
+	store          *workersession.Store
+	wake           *wakeup.Notifier
+	id, main       uuid.UUID
+	cluster, group uuid.UUID
+	runtime        sessionmachine.Runtime
 }
 
-func newSessionAddresses(t *testing.T) *sessionAddresses {
+// newSessionAddresses makes a session of replicas kernels in its main group and runs it.
+func newSessionAddresses(t *testing.T, replicas int) *sessionAddresses {
 	t.Helper()
 	e := &sessionAddresses{env: newEnv(t), apps: fake.NewAppAddresses(fake.NewKernels()), runtime: fake.NewTargetedKernels()}
 	e.AddAgent(agentAID(), e.GroupA, 8)
-	e.id, _ = e.AddSession(e.GroupA, "apps")
-	e.stopWorker = e.start(e.runtime)
-	e.waitState(e.id, "running")
-	e.stopWorker()
+	e.id, e.main = e.AddSession(e.GroupA, "apps")
+	for i := 1; i < replicas; i++ {
+		e.AddKernel(e.id, i+1)
+	}
+	e.run(func() { e.waitState(e.id, "running") })
+	e.restartWriter()
 
-	wake, err := wakeup.New(e.pool, wakeup.Options{})
-	e.wake = wake
-	if err != nil {
-		t.Fatal(err)
-	}
-	secrets, err := secretcol.Config{}.Pool()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.store, err = workersession.New(e.pool, wake, secrets, workersession.Options{}); err != nil {
-		t.Fatal(err)
-	}
-	writer, err := appwrite.New(appwrite.Options{Addresses: acceptingAddresses{e.apps}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	actions, err := sessionmachine.AddressActions(e.store, writer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.action = actions[slices.IndexFunc(actions, func(a reconcile.Action[session.State, session.DesiredState]) bool {
-		return a.State() == session.StateRunning
-	})]
-
-	cluster := uuid.Must(uuid.NewV7())
-	e.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, e.GroupA, cluster)
-	group := e.row(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
-		VALUES ('apps', 'public', 'external', 'apps.example.com') RETURNING id`)
-	e.exec(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
-		VALUES ($1, $2, 'kubernetes', 'bai', 'apps')`, group, cluster)
+	e.cluster = uuid.Must(uuid.NewV7())
+	e.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, e.GroupA, e.cluster)
+	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1) ON CONFLICT DO NOTHING`, e.id)
 	e.exec(`INSERT INTO session_apps (session_id, name, protocol, port)
 		VALUES ($1, 'web', 'http', 8000), ($1, 'other', 'http', 8001), ($1, 'db', 'tcp', 5432)`, e.id)
-	frontend := func(app string) uuid.UUID {
-		ingress := e.row(`INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id`, e.id)
-		e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress', $1)`, ingress)
-		e.exec(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) VALUES ('session', $1, $2, $3)`, e.id, app, ingress)
-		return e.row(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port, state, changed_at)
-			VALUES ($1, $2, $3, 443, 'pending', now()) RETURNING id`, ingress, group, app)
-	}
-	e.web, e.db, e.unknown = frontend("web"), frontend("db"), frontend("unknown")
+	e.group = e.gatewayGroup("apps", "public")
 	return e
 }
 
-func (e *sessionAddresses) exec(sql string, args ...any) {
+// run runs the Machines of the session and the kernel while fn runs.
+func (e *sessionAddresses) run(fn func()) {
 	e.t.Helper()
-	execSQL(e.t, e.pool, sql, args...)
+	stop := e.start(e.runtime)
+	defer stop()
+	fn()
 }
 
-func (e *sessionAddresses) row(sql string, args ...any) (id uuid.UUID) {
+// restartWriter makes the store anew, as a restart of the worker does.
+func (e *sessionAddresses) restartWriter() {
 	e.t.Helper()
-	if err := e.pool.QueryRow(e.t.Context(), sql, args...).Scan(&id); err != nil {
-		e.t.Fatalf("%s: %v", sql, err)
+	var err error
+	if e.wake, err = wakeup.New(e.pool, wakeup.Options{}); err != nil {
+		e.t.Fatal(err)
 	}
+	secrets, err := secretcol.Config{}.Pool()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if e.store, err = workersession.New(e.pool, e.wake, secrets, workersession.Options{}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// exec runs a fixture statement with the foreign keys off, as the fixtures of sessiontest do.
+func (e *sessionAddresses) exec(sql string, args ...any) {
+	e.t.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		if _, err := tx.Exec(e.t.Context(), sql, args...); err != nil {
+			e.t.Fatalf("%s: %v", sql, err)
+		}
+	})
+}
+
+// gatewayGroup adds a group of purpose with the domain <name>.example.com and its gateway.
+func (e *sessionAddresses) gatewayGroup(name, purpose string) uuid.UUID {
+	e.t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network, wildcard_domain)
+		VALUES ($1, $2, $3, 'external', $4)`, id, name, purpose, name+".example.com")
+	e.exec(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ($1, $2, 'kubernetes', 'bai', $3)`, id, e.cluster, name)
+	return id
+}
+
+// frontend adds a pending frontend of the app, named after it, in the group.
+func (e *sessionAddresses) frontend(app string, group uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	ingress, id := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO ingresses (id, entity_type, entity_id) VALUES ($1, 'session', $2)`, ingress, e.id)
+	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress', $1)`, ingress)
+	e.exec(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) VALUES ('session', $1, $2, $3)`, e.id, app, ingress)
+	e.exec(`INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, state, changed_at)
+		VALUES ($1, $2, $3, $4, 443, 'pending', now())`, id, ingress, group, app)
 	return id
 }
 
@@ -128,8 +146,12 @@ func (e *sessionAddresses) text(sql string, args ...any) (out string) {
 	return out
 }
 
-func (e *sessionAddresses) frontend(id uuid.UUID) string {
-	return e.text(`SELECT concat_ws('|', state, coalesce(url, ''), coalesce(failure_reason, '')) FROM ingress_frontends WHERE id = $1`, id)
+func (e *sessionAddresses) wantFrontend(id uuid.UUID, state, url, reason string) {
+	e.t.Helper()
+	got := e.text(`SELECT concat_ws('|', state, coalesce(url, ''), coalesce(failure_reason, '')) FROM ingress_frontends WHERE id = $1`, id)
+	if want := state + "|" + url + "|" + reason; got != want {
+		e.t.Fatalf("frontend = %q, want %q", got, want)
+	}
 }
 
 func (e *sessionAddresses) registered() string {
@@ -137,79 +159,206 @@ func (e *sessionAddresses) registered() string {
 		WHERE external_kind IN ('app_route', 'session_app_service')`)
 }
 
-// write is one pass of the Action on the session.
-func (e *sessionAddresses) write() {
+// due moves the last try of the frontend past the recheck time.
+func (e *sessionAddresses) due(frontend uuid.UUID) {
+	e.exec(`UPDATE ingress_frontends SET updated_at = now() - interval '1 hour' WHERE id = $1`, frontend)
+}
+
+func (e *sessionAddresses) sessionID() entity.SessionID {
+	return entity.NewID[entity.SessionKind](e.id)
+}
+
+// write is one scan and pass of the Action of the state, on a writer made anew. It reports
+// whether the session was a candidate.
+func (e *sessionAddresses) write(state session.State) bool {
 	e.t.Helper()
-	ctx := requestctx.WithActor(e.t.Context(), requestctx.WorkerActor())
-	rows := []sessionmachine.Row{{ID: entity.NewID[entity.SessionKind](e.id).Runtime(), State: session.StateRunning, Desired: session.DesiredRunning}}
-	if _, err := e.action.Apply(ctx, rows); err != nil {
+	writer, err := appwrite.New(appwrite.Options{
+		Addresses: acceptingAddresses{apps: e.apps, hold: &e.hold}, RereadAfter: time.Millisecond, RereadFor: time.Millisecond})
+	if err != nil {
 		e.t.Fatal(err)
 	}
+	actions, err := sessionmachine.AddressActions(e.store, writer)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	action := actions[slices.IndexFunc(actions, func(a reconcile.Action[session.State, session.DesiredState]) bool {
+		return a.State() == state
+	})]
+	ctx := requestctx.WithActor(e.t.Context(), requestctx.WorkerActor())
+	ids, err := action.Candidates(ctx, reconcile.Backoff{Base: time.Second, Max: time.Minute}, nil, 10)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	if _, err := action.Apply(ctx, []sessionmachine.Row{{ID: ids[0], State: state, Desired: session.DesiredRunning}}); err != nil {
+		e.t.Fatal(err)
+	}
+	return true
 }
 
 func (e *sessionAddresses) mainKernel() string {
-	return e.text(`SELECT id::text FROM kernels WHERE session_id = $1 AND is_current`, e.id)
+	return e.text(`SELECT id::text FROM kernels WHERE session_id = $1 AND is_current ORDER BY local_rank LIMIT 1`, e.id)
 }
 
-func (e *sessionAddresses) wantService(when string) {
+func (e *sessionAddresses) wantService(when string, ports []int32) {
 	e.t.Helper()
-	service, ok := e.apps.SessionService(entity.NewID[entity.SessionKind](e.id))
-	ports := []int32{}
+	service, ok := e.apps.SessionService(e.sessionID())
+	got := []int32{}
 	for _, b := range service.Backends {
-		ports = append(ports, *b.Port)
+		got = append(got, *b.Port)
 	}
-	slices.Sort(ports)
-	if !ok || service.Kernel != e.mainKernel() || !slices.Equal(ports, []int32{5432, 8000}) {
-		e.t.Fatalf("%s: Service = %q %v, %t; want the main kernel %s with the ports of web and db",
-			when, service.Kernel, ports, ok, e.mainKernel())
+	slices.Sort(got)
+	if !ok || service.Kernel != e.mainKernel() || !slices.Equal(got, ports) {
+		e.t.Fatalf("%s: Service = %q %v, %t; want the main kernel %s with the ports %v",
+			when, service.Kernel, got, ok, e.mainKernel(), ports)
 	}
+}
+
+func (e *sessionAddresses) routed(frontend uuid.UUID) bool {
+	_, ok := e.apps.Address(entity.NewFieldID[ingressfrontend.Kind](frontend))
+	return ok
 }
 
 func TestTheAddressOfARunningSessionFollowsItsMainKernel(t *testing.T) {
-	e := newSessionAddresses(t)
+	e := newSessionAddresses(t, 1)
+	web, db, unknown := e.frontend("web", e.group), e.frontend("db", e.group), e.frontend("unknown", e.group)
 
-	e.write()
-	if got, want := e.frontend(e.web), "applied|https://web.apps.example.com|"; got != want {
-		t.Fatalf("frontend = %q, want %q", got, want)
+	if !e.write(session.StateRunning) {
+		t.Fatal("the session is not a candidate")
 	}
-	if got, want := e.frontend(e.unknown), "failed||"+appaddress.ReasonNoApp; got != want {
-		t.Fatalf("frontend of an app the session has not = %q, want %q", got, want)
-	}
-	if got, want := e.frontend(e.db), "pending||"; got != want {
-		t.Fatalf("frontend of a TCP app = %q, want %q", got, want)
-	}
+	e.wantFrontend(web, "applied", "https://web.apps.example.com", "")
+	e.wantFrontend(unknown, "failed", "", appaddress.ReasonNoApp)
+	e.wantFrontend(db, "pending", "", "")
 	if got, want := e.registered(), "app_route,session_app_service"; got != want {
 		t.Fatalf("registered = %q, want %q", got, want)
 	}
-	e.wantService("written")
+	e.wantService("written", []int32{5432, 8000})
+	if e.write(session.StateRunning) {
+		t.Fatal("a session with only a TCP frontend pending is a candidate")
+	}
 
 	first := e.mainKernel()
-	e.stopWorker = e.start(e.runtime)
-	e.setDesired(e.id, "stopped", false)
-	e.waitState(e.id, "stopped")
-	e.setDesired(e.id, "running", false)
-	e.waitState(e.id, "running")
-	e.stopWorker()
+	e.run(func() {
+		e.setDesired(e.id, "stopped", false)
+		e.waitState(e.id, "stopped")
+		e.setDesired(e.id, "running", false)
+		e.waitState(e.id, "running")
+	})
 	if e.mainKernel() == first {
 		t.Fatal("the session kept its kernel")
 	}
-	if got, want := e.frontend(e.web), "pending|https://web.apps.example.com|"; got != want {
-		t.Fatalf("frontend after the restart = %q, want %q", got, want)
+	e.wantFrontend(web, "pending", "https://web.apps.example.com", "")
+	e.write(session.StateRunning)
+	e.wantService("restarted", []int32{5432, 8000})
+}
+
+func TestTheAddressOfAnAuthenticatedGroupWaitsForTheExtAuthzSettings(t *testing.T) {
+	e := newSessionAddresses(t, 1)
+	group := e.gatewayGroup("auth", "authenticated")
+	web := e.frontend("web", group)
+
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "pending", "", appaddress.ReasonNoExtAuthz)
+	if e.routed(web) || e.registered() != "" {
+		t.Fatalf("written without the settings: registered %q", e.registered())
 	}
-	e.write()
-	e.wantService("restarted")
+
+	e.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash, state)
+		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), 'applied'
+		FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group)
+	e.due(web)
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "applied", "https://web.auth.example.com", "")
+}
+
+func TestThePreviousAddressOfASessionIsClosedAfterTheNewOneApplies(t *testing.T) {
+	e := newSessionAddresses(t, 1)
+	web := e.frontend("web", e.group)
+	e.write(session.StateRunning)
+	moved := e.gatewayGroup("moved", "public")
+	e.exec(`UPDATE ingress_frontends SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = subdomain,
+		previous_port = port, ingress_gateway_group_id = $2, state = 'pending', failure_reason = NULL WHERE id = $1`, web, moved)
+	id := entity.NewFieldID[ingressfrontend.Kind](web)
+	previous := func() string {
+		return e.text(`SELECT coalesce(previous_subdomain, '') FROM ingress_frontends WHERE id = $1`, web)
+	}
+
+	e.hold = true
+	e.write(session.StateRunning)
+	if _, ok := e.apps.PreviousAddress(id); !ok || previous() == "" {
+		t.Fatalf("the previous address is closed before the new one applies: route %t, row %q", ok, previous())
+	}
+
+	e.hold = false
+	e.due(web)
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "applied", "https://web.moved.example.com", "")
+	if _, ok := e.apps.PreviousAddress(id); ok || previous() != "" {
+		t.Fatalf("the previous address is left: route %t, row %q", ok, previous())
+	}
+}
+
+func TestTheAddressOfASessionWithReplicasSendsToTheMainKernelAlone(t *testing.T) {
+	e := newSessionAddresses(t, 3)
+	e.frontend("web", e.group)
+
+	e.write(session.StateRunning)
+
+	e.wantService("written", []int32{8000})
+	if got := e.mainKernel(); got != e.main.String() {
+		t.Fatalf("main kernel = %s, want %s", got, e.main)
+	}
+}
+
+func TestAnAddressRegisteredBeforeARestartOfTheWorkerIsWritten(t *testing.T) {
+	e := newSessionAddresses(t, 1)
+	web := e.frontend("web", e.group)
+	_, ok, err := e.store.AddressTarget(e.t.Context(), e.sessionID(), entity.NewFieldID[ingressfrontend.Kind](web))
+	if err != nil || !ok {
+		t.Fatalf("target = %t, %v", ok, err)
+	}
+	e.wantFrontend(web, "pending", "", "")
+	if e.routed(web) {
+		t.Fatal("written before the write")
+	}
+
+	e.restartWriter()
+	e.write(session.StateRunning)
+
+	e.wantFrontend(web, "applied", "https://web.apps.example.com", "")
+	if got, want := e.registered(), "app_route,session_app_service"; got != want {
+		t.Fatalf("registered = %q, want %q", got, want)
+	}
+}
+
+func TestTheAddressOfACreatingSessionIsWritten(t *testing.T) {
+	e := newSessionAddresses(t, 1)
+	web := e.frontend("web", e.group)
+	// The state of a session whose main kernel runs and another kernel does not yet.
+	e.exec(`UPDATE sessions SET state = 'creating' WHERE id = $1`, e.id)
+
+	if e.write(session.StateRunning) {
+		t.Fatal("a candidate of the running Action")
+	}
+	if !e.write(session.StateCreating) {
+		t.Fatal("not a candidate of the creating Action")
+	}
+	e.wantFrontend(web, "applied", "https://web.apps.example.com", "")
 }
 
 func TestTheAddressOfAnEndedSessionIsNotWrittenAndTheSessionIsKept(t *testing.T) {
-	e := newSessionAddresses(t)
-	e.write()
+	e := newSessionAddresses(t, 1)
+	web := e.frontend("web", e.group)
+	e.write(session.StateRunning)
 
-	e.stopWorker = e.start(e.runtime)
-	e.setDesired(e.id, "terminated", false)
-	e.waitState(e.id, "terminated")
-	e.stopWorker()
-	id := entity.NewID[entity.SessionKind](e.id)
-	_, ok, err := e.store.AddressTarget(e.t.Context(), id, entity.NewFieldID[ingressfrontend.Kind](e.web))
+	e.run(func() {
+		e.setDesired(e.id, "terminated", false)
+		e.waitState(e.id, "terminated")
+	})
+	frontend := entity.NewFieldID[ingressfrontend.Kind](web)
+	_, ok, err := e.store.AddressTarget(e.t.Context(), e.sessionID(), frontend)
 	if err != nil || ok {
 		t.Fatalf("target of a released frontend = %t, %v, want none", ok, err)
 	}
@@ -230,7 +379,7 @@ func TestTheAddressOfAnEndedSessionIsNotWrittenAndTheSessionIsKept(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := released.Remove(requestctx.WithActor(t.Context(), requestctx.WorkerActor()), entity.NewFieldID[ingressfrontend.Kind](e.web)); err != nil {
+	if err := released.Remove(requestctx.WithActor(t.Context(), requestctx.WorkerActor()), frontend); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := e.registered(), "session_app_service"; got != want {
