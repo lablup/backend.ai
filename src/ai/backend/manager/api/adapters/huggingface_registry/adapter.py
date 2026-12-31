@@ -18,6 +18,7 @@ from ai.backend.common.dto.manager.v2.huggingface_registry.response import (
     HuggingFaceRegistryNode,
     UpdateHuggingFaceRegistryPayload,
 )
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.artifact_registries.types import (
     ArtifactRegistryCreatorMeta,
@@ -25,6 +26,7 @@ from ai.backend.manager.data.artifact_registries.types import (
 )
 from ai.backend.manager.data.huggingface_registry.types import HuggingFaceRegistryData
 from ai.backend.manager.models.huggingface_registry.conditions import HuggingFaceRegistryConditions
+from ai.backend.manager.models.huggingface_registry.row import HuggingFaceRegistryRow
 from ai.backend.manager.repositories.base import BatchQuerier, OffsetPagination, Updater
 from ai.backend.manager.repositories.base.creator import Creator
 from ai.backend.manager.repositories.huggingface_registry import HuggingFaceRegistryCreatorSpec
@@ -51,7 +53,10 @@ from ai.backend.manager.services.artifact_registry.actions.huggingface.update im
 )
 from ai.backend.manager.types import OptionalState
 
-DEFAULT_PAGINATION_LIMIT = 10
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=HuggingFaceRegistryRow.id.asc(),
+    cursor_column=HuggingFaceRegistryRow.id,
+)
 
 
 class HuggingFaceRegistryAdapter(BaseAdapter):
@@ -82,11 +87,17 @@ class HuggingFaceRegistryAdapter(BaseAdapter):
         self, input: AdminSearchHuggingFaceRegistriesInput
     ) -> AdminSearchHuggingFaceRegistriesPayload:
         """Search HuggingFace registries with pagination."""
-        pagination = OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
+        querier = self._build_querier(
+            conditions=[],
+            orders=[],
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
         )
-        querier = BatchQuerier(conditions=[], orders=[], pagination=pagination)
         action_result = await self._processors.artifact_registry.search_huggingface_registries.wait_for_complete(
             SearchHuggingFaceRegistriesAction(querier=querier)
         )

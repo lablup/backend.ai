@@ -26,11 +26,16 @@ from ai.backend.common.dto.manager.v2.object_storage.response import (
     UpdateObjectStoragePayload,
 )
 from ai.backend.common.dto.manager.v2.object_storage.types import OrderDirection
+from ai.backend.manager.api.adapter_options.pagination.pagination import (
+    PaginationOptions,
+    PaginationSpec,
+)
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.object_storage.types import ObjectStorageData
 from ai.backend.manager.defs import SECRET_KEY_PLACEHOLDER
 from ai.backend.manager.models.object_storage.conditions import ObjectStorageConditions
 from ai.backend.manager.models.object_storage.orders import ObjectStorageOrders
+from ai.backend.manager.models.object_storage.row import ObjectStorageRow
 from ai.backend.manager.repositories.base import (
     BatchQuerier,
     OffsetPagination,
@@ -55,6 +60,11 @@ from ai.backend.manager.services.object_storage.actions.update import UpdateObje
 from ai.backend.manager.types import OptionalState, TriState
 
 DEFAULT_PAGINATION_LIMIT = 50
+
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=ObjectStorageRow.id.asc(),
+    cursor_column=ObjectStorageRow.id,
+)
 
 
 class ObjectStorageAdapter(BaseAdapter):
@@ -90,9 +100,29 @@ class ObjectStorageAdapter(BaseAdapter):
         """Build a BatchQuerier from the search input DTO."""
         conditions = self._convert_filter(input.filter) if input.filter else []
         orders = self._convert_orders(input.order) if input.order else []
-        pagination = self._build_pagination(input)
+        options = PaginationOptions(
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
+        )
+        limit = input.limit
+        if limit is None and not options.has_cursor:
+            limit = DEFAULT_PAGINATION_LIMIT
 
-        return BatchQuerier(conditions=conditions, orders=orders, pagination=pagination)
+        return self._build_querier(
+            conditions=conditions,
+            orders=orders,
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=limit,
+            offset=input.offset,
+        )
 
     def _convert_filter(self, filter: ObjectStorageFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
@@ -136,13 +166,6 @@ class ObjectStorageAdapter(BaseAdapter):
                 case "region":
                     result.append(ObjectStorageOrders.region(ascending))
         return result
-
-    @staticmethod
-    def _build_pagination(input: AdminSearchObjectStoragesInput) -> OffsetPagination:
-        return OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
-        )
 
     async def batch_load_by_ids(self, ids: Sequence[UUID]) -> list[ObjectStorageNode | None]:
         """Batch load object storages by IDs for DataLoader use.
