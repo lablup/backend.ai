@@ -76,7 +76,7 @@ type listedFrontends struct {
 // Two creates that cross names and ports, `(a, 443), (b, 8443)` and `(b, 443), (a, 8443)`, can
 // still deadlock, which the run of the write again by pipeline ends.
 func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) error {
-	if err := checkListedPorts(l.items, l.serving); err != nil {
+	if err := checkListedPorts(l.items, l.serving, ""); err != nil {
 		return err
 	}
 	for _, i := range claimOrder(l.items) {
@@ -138,6 +138,8 @@ type componentAddresses struct {
 	// use is the domain and the project of the deployment.
 	use   ingressclaim.Use
 	ports deployment.RevisionPorts
+	// path is the field path prefix of the refusals of the component.
+	path string
 }
 
 // componentFrontends returns the frontends a component is stored with and refuses those the
@@ -146,16 +148,15 @@ type componentAddresses struct {
 // stores one frontend in it only when the preset opens the deployment to the public.
 func (s *Store) componentFrontends(ctx context.Context, tx pgx.Tx, c componentAddresses) ([]deployment.ComponentFrontend, error) {
 	if c.listed != nil {
-		if err := checkListedPorts(c.listed, []deployment.RevisionPorts{c.ports}); err != nil {
+		if err := checkListedPorts(c.listed, []deployment.RevisionPorts{c.ports}, c.path); err != nil {
 			return nil, err
 		}
 		out := make([]deployment.ComponentFrontend, len(c.listed))
 		for i, f := range c.listed {
 			use := c.use
 			use.Group = f.GroupID.Runtime()
-			if err := s.checkGroupUse(ctx, tx, use); err != nil {
-				return nil, errors.Join(err, entityext.FieldErrors{{
-					Path: deployment.FrontendPath(i) + ".ingress_gateway_group_id", Rule: "invalid", Msg: "the ingress gateway group is not allowed"}})
+			if err := s.checkGroupUse(ctx, tx, use, c.path+deployment.FrontendPath(i)+".ingress_gateway_group_id"); err != nil {
+				return nil, err
 			}
 			port := int32(f.TargetPort)
 			out[i] = deployment.ComponentFrontend{TargetPort: &port, GroupID: f.GroupID}
@@ -171,7 +172,7 @@ func (s *Store) componentFrontends(ctx context.Context, tx pgx.Tx, c componentAd
 	}
 	use := c.use
 	use.Group = group
-	if err := s.checkGroupUse(ctx, tx, use); err != nil {
+	if err := s.checkGroupUse(ctx, tx, use, c.path+"ingress_frontends"); err != nil {
 		return nil, err
 	}
 	if !c.open {
@@ -180,24 +181,27 @@ func (s *Store) componentFrontends(ctx context.Context, tx pgx.Tx, c componentAd
 	return []deployment.ComponentFrontend{{GroupID: entity.NewID[ingressgatewaygroupentity.Kind](group.UUID)}}, nil
 }
 
-// checkGroupUse refuses a group the domain and the project do not both allow.
-func (s *Store) checkGroupUse(ctx context.Context, tx pgx.Tx, use ingressclaim.Use) error {
+// checkGroupUse refuses a group the domain and the project do not both allow, naming the field
+// at path.
+func (s *Store) checkGroupUse(ctx context.Context, tx pgx.Tx, use ingressclaim.Use, path string) error {
 	allowed, err := s.claim.Allowed(ctx, tx, use)
 	if err != nil {
 		return err
 	}
 	if !allowed {
-		return errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).
-			WithMsg("the domain and the project of the target do not both allow the ingress gateway group")
+		const msg = "the domain and the project of the target do not both allow the ingress gateway group"
+		return errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).WithMsg(msg).
+			Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
 	}
 	return nil
 }
 
-// checkListedPorts refuses the port of an item that serving cannot take, naming its place.
-func checkListedPorts(items []deployment.FrontendInput, serving []deployment.RevisionPorts) error {
+// checkListedPorts refuses the port of an item that serving cannot take, naming its place under
+// the field path prefix.
+func checkListedPorts(items []deployment.FrontendInput, serving []deployment.RevisionPorts, prefix string) error {
 	for i, f := range items {
 		if err := deployment.CheckFrontendPort(errcode.Create, int32(f.TargetPort), serving); err != nil {
-			path := deployment.FrontendPath(i) + ".target_port"
+			path := prefix + deployment.FrontendPath(i) + ".target_port"
 			return errors.Join(err, entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: "not an HTTP port of the revision"}})
 		}
 	}

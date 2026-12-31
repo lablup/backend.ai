@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -789,7 +790,8 @@ func TestTheFrontendsOfADeploymentGroupComponentAreStored(t *testing.T) {
 	}
 }
 
-// A listed frontend the worker could not make refuses the group, which writes nothing.
+// A listed frontend the worker could not make refuses the group, which writes nothing and names
+// the component and the item.
 func TestAFrontendOfADeploymentGroupComponentThatCannotBeMade(t *testing.T) {
 	e := newEnv(t)
 	public := e.world().Frontend(t, "public", 8000)
@@ -804,10 +806,16 @@ func TestAFrontendOfADeploymentGroupComponentThatCannotBeMade(t *testing.T) {
 	} {
 		component := e.world().PlainComponent(t, "web", []int32{8000})
 		component.Create.Frontends = []deployment.FrontendInput{item}
-		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", component), nil)
+		field := "ingress_gateway_group_id"
+		if item.TargetPort != public.TargetPort {
+			field = "target_port"
+		}
+		_, err := e.store.CreateDeploymentGroup(e.admin, e.groupOf(t, "svc", e.world().PlainComponent(t, "db", []int32{5432}), component), nil)
 		var ec *errcode.Error
-		if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput {
-			t.Errorf("%s: err = %v, want invalid input", name, err)
+		var fields entityext.FieldErrors
+		if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput || !errors.As(err, &fields) ||
+			fields[0].Path != "components[1].ingress_frontends[0]."+field {
+			t.Errorf("%s: fields = %+v, %v", name, fields, err)
 		}
 	}
 	tcp := e.world().PlainComponent(t, "tcp", []int32{8000})

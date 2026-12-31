@@ -2,8 +2,9 @@
 -- deployment, a target port and an ingress gateway group each, instead of the public setting and
 -- the route port. An open component takes the default public group and one with a chosen port the
 -- default authenticated one, on the chosen port. A component with neither is not specified, null.
--- As for the deployments before, a component whose port is not HTTP or preopen, or with no default
--- group of the setting, gets no frontend, an empty list.
+-- A component whose port is not HTTP or preopen gets no frontend, an empty list. With no default
+-- group of the setting, a waiting component stops the file, so that it is not made with no
+-- address, and any other gets an empty list.
 
 -- +goose Up
 
@@ -52,6 +53,18 @@ BEGIN
         LIMIT 1) p ON true
     LEFT JOIN public.ingress_gateway_groups g
         ON g.is_default AND g.purpose = CASE WHEN s.open THEN 'public' ELSE 'authenticated' END;
+
+    SELECT string_agg(b.id::text || ' (' || b.purpose || ')', ', ' ORDER BY b.id) INTO bad
+    FROM (
+        SELECT a.id, CASE WHEN a.open THEN 'public' ELSE 'authenticated' END AS purpose
+        FROM pg_temp.component_addresses a
+        JOIN public.deployment_group_components c ON c.id = a.id
+        WHERE c.state = 'waiting' AND (a.open OR a.route_port IS NOT NULL) AND a.http AND a.group_id IS NULL
+        ORDER BY a.id
+        LIMIT 20) b;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'waiting deployment group components have no default ingress gateway group of their setting: %', bad;
+    END IF;
 
     UPDATE public.deployment_group_components c
     SET spec = jsonb_set(jsonb_set(c.spec, '{Version}', '2'), '{Deployment}',

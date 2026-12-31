@@ -39,6 +39,7 @@ func openComponentSpecs(t *testing.T) componentSpecs {
 	return componentSpecs{t: t, db: db, group: group, notices: notices}
 }
 
+// add adds a waiting component.
 func (c componentSpecs) add(name, spec string) string {
 	c.t.Helper()
 	return queryID(c.t, c.db, `INSERT INTO public.deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
@@ -105,24 +106,60 @@ func TestComponentFrontendsAreMadeFromThePublicSettingAndTheRoutePort(t *testing
 	}
 }
 
-// With no default group of the setting a component gets no frontend, as a deployment did.
+// With no default group of its setting a waiting component stops the file, which changes
+// nothing, and applies once the group is the default. A component that is not waiting gets an
+// empty list.
 func TestComponentFrontendsWithNoDefaultGroup(t *testing.T) {
 	t.Parallel()
 	c := openComponentSpecs(t)
 	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
 	const http = `[{"Port":8000,"Protocol":"http"}]`
-	c.add("open", oldSpec(`,"OpenToPublic":true`, http))
-	c.add("closed-port", oldSpec(`,"OpenToPublic":false,"RoutePort":8000`, http))
-	c.add("closed", oldSpec(`,"OpenToPublic":false`, http))
+	open := c.add("open", oldSpec(`,"OpenToPublic":true`, http))
+	closedPort := c.add("closed-port", oldSpec(`,"OpenToPublic":false,"RoutePort":8000`, http))
+	closed := c.add("closed", oldSpec(`,"OpenToPublic":false`, http))
+	for name, state := range map[string]string{"made": "created", "failed": "failed"} {
+		c.add(name, oldSpec(`,"OpenToPublic":true`, http))
+		mustExec(t, c.db, `UPDATE public.deployment_group_components SET state = $2 WHERE name = $1`, name, state)
+	}
+	const specs = `SELECT string_agg(spec::text, ',' ORDER BY name) FROM public.deployment_group_components`
+	before := queryText(t, c.db, specs)
 
+	err := upThrough(t, c.db, componentFrontendsStep)
+
+	wantError(t, err, "no default ingress gateway group", open+" (public)", closedPort+" (authenticated)")
+	if strings.Contains(err.Error(), closed) {
+		t.Errorf("err = %v, names a component with no setting", err)
+	}
+	wantText(t, c.db, before, specs)
+
+	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = true
+		WHERE name IN ('default-public', 'default-authenticated')`)
 	mustUpThrough(t, c.db, componentFrontendsStep)
 
-	for name, want := range map[string]string{"open": "2 n none", "closed-port": "2 n none", "closed": "2 n unspecified"} {
+	for name, want := range map[string]string{
+		"open": "2 n public:first", "closed-port": "2 n authenticated:8000", "closed": "2 n unspecified",
+		"made": "2 n public:first", "failed": "2 n public:first",
+	} {
 		if got := c.deploymentPart(name); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	const want = "2 deployment group components get no ingress frontend: there is no default group of their setting"
+}
+
+// A component that is not waiting gets an empty list with no default group of its setting.
+func TestComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
+	t.Parallel()
+	c := openComponentSpecs(t)
+	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
+	c.add("made", oldSpec(`,"OpenToPublic":true`, `[{"Port":8000,"Protocol":"http"}]`))
+	mustExec(t, c.db, `UPDATE public.deployment_group_components SET state = 'created'`)
+
+	mustUpThrough(t, c.db, componentFrontendsStep)
+
+	if got := c.deploymentPart("made"); got != "2 n none" {
+		t.Errorf("made = %q", got)
+	}
+	const want = "1 deployment group components get no ingress frontend: there is no default group of their setting"
 	if !slices.Contains(*c.notices, want) {
 		t.Errorf("notices = %q, want %q", *c.notices, want)
 	}

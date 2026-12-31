@@ -157,7 +157,9 @@
 //     authenticated group on the first port, and empty for no frontend. With no list, a preset
 //     that opens to the public stores one item in the default public group with no target port.
 //     Each listed port is an HTTP or preopen port of the revision and each group, the default
-//     one of an unspecified list included, one the domain and the project allow.
+//     one of an unspecified list included, one the domain and the project allow. A refusal of
+//     the creation of a group names the component in the field path
+//     (`components[1].ingress_frontends[0].target_port`).
 //     DeploymentGroupFileRequests and
 //     DeploymentGroupComponentFileRequest are ModelFileRequest for them. No read returns a spec
 //     or a token.

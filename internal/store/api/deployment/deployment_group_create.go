@@ -135,7 +135,8 @@ func (c deploymentGroupCreator) Insert(ctx context.Context, tx pgx.Tx) (deployme
 		return none, err
 	}
 	for i, component := range in.Components {
-		got, err := s.settleComponent(ctx, tx, componentRequest{in: component, user: c.user, images: c.images, file: c.files[component.Name]})
+		got, err := s.settleComponent(ctx, tx, componentRequest{
+			in: component, user: c.user, images: c.images, file: c.files[component.Name], path: deployment.ComponentPath(i)})
 		if err != nil {
 			return none, err
 		}
@@ -204,6 +205,8 @@ type componentRequest struct {
 	user   entity.UserID
 	images presetImages
 	file   deployment.ModelFile
+	// path is the field path prefix of the refusals of its addresses.
+	path string
 }
 
 // settledComponent is a component after its checks, with the id its deployment will have.
@@ -237,7 +240,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 		return none, err
 	}
 	frontends, err := s.componentFrontends(ctx, tx, componentAddresses{
-		listed: r.in.Create.Frontends, open: st.open, ports: deployment.RevisionPorts{Ports: first.in.Ports},
+		path: r.path, listed: r.in.Create.Frontends, open: st.open, ports: deployment.RevisionPorts{Ports: first.in.Ports},
 		use: ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()},
 	})
 	if err != nil {

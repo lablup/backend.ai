@@ -177,6 +177,7 @@ The list is not complete. A migration that stops names what it found.
 | `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
 | `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Delete the rows, after creating a token for those that need one (see below), and run it again |
 | `0144` | A deployment group component whose stored values are not those of version 1 with a boolean `OpenToPublic`, an integer `RoutePort` of 1 to 65535 and an array of ports (up to 20 ids). The upgrade path does not make one | Remove the listed components and add them again, or correct their `spec`, and run it again |
+| `0144` | A `waiting` deployment group component with a public setting or a route port on an HTTP or preopen port, and no default ingress gateway group of the setting (up to 20 component ids, each with the purpose) | See below |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -257,6 +258,25 @@ The time `0140` applied is read with a margin of up to 26 hours. Tell the rows a
 3. A row written before that time can also be a token `0140` did not move because its deployment had no ingress frontend, which has one now. Create a token with `createIngressAccessToken` if it is still needed.
 4. For a row written after that time, an old manager wrote it. Create a token with `createIngressAccessToken` on the ingress of the deployment.
 5. Delete the listed rows with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)` and run `manager migrate up` again.
+
+For `0144` and a waiting component with no default group, do one of these with the manager and the worker stopped, and run it again. The error names up to 20, so it may stop again.
+
+- Make a group of the purpose the default. `0113` makes `default-public` and `default-authenticated`. A purpose has at most one default.
+
+  ```sql
+  SELECT name, purpose, is_default FROM public.ingress_gateway_groups ORDER BY purpose, name;
+  UPDATE public.ingress_gateway_groups SET is_default = true, updated_at = now() WHERE name = '<group name>';
+  ```
+
+  The component takes that group. The worker rejects the component while its domain or its project does not allow the group, so connect the group to them after the upgrade when they do not.
+
+- Or remove the setting of the listed components. Each is then not specified: one frontend in the default authenticated group on the first port when it is HTTP.
+
+  ```sql
+  UPDATE public.deployment_group_components
+  SET spec = jsonb_set(jsonb_set(spec, '{Deployment,OpenToPublic}', 'false'), '{Deployment,RoutePort}', 'null')
+  WHERE id IN ('<component id>');
+  ```
 
 For `0079`, do one of these and run it again:
 
@@ -456,7 +476,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0139` | The default roles, and every role and role preset with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress` (see "Permissions `0139` widens"), and the live shares of those targets that allow UPDATE get shares of their ingresses. Revoking the share of a target does not revoke those: revoke the share of each ingress. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
 | `0140` | A deployment token becomes an access token of the ingress the `url` of its deployment is of, with its id, hash, expiry and creation time. One without an expiry that no dependency of a deployment group refers to gets 365 days from the run, and so does such an ingress access token. One that has expired or whose deployment has no ingress frontend that is not releasing is not moved, and a dependency that referred to it loses its token: add the component again to get one. `ingress_access_tokens.deployment_group_id` is dropped (`NOTICE` with the numbers). The rows of `deployment_access_tokens` stay until `0143` |
 | `0143` | `deployment_access_tokens` is dropped (`NOTICE` with the number of rows). The tokens `0140` did not move, expired ones and those of a deployment with no ingress frontend, are gone |
-| `0144` | The public setting and the route port of the stored values of deployment group components become ingress frontends: a target port and the default public or authenticated ingress gateway group, or not specified when the component had neither. One whose port is not HTTP, or with no default group of its setting, gets an empty list and no address (`NOTICE` with the numbers). The values cannot be turned back |
+| `0144` | The public setting and the route port of the stored values of deployment group components become ingress frontends: a target port and the default public or authenticated ingress gateway group, or not specified when the component had neither. One whose port is not HTTP, or one that is not `waiting` and has no default group of its setting, gets an empty list and no address (`NOTICE` with the numbers). The values cannot be turned back |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
