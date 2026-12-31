@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
@@ -33,6 +34,26 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 	row := db.QueryRow(ctx, getIngressFrontendTarget, id)
 	var i GetIngressFrontendTargetRow
 	err := row.Scan(&i.IngressID, &i.EntityType, &i.EntityID)
+	return i, err
+}
+
+const getIngressGatewayPlace = `-- name: GetIngressGatewayPlace :one
+SELECT ingress_gateway_group_id, execution_environment_id
+FROM ingress_gateways
+WHERE id = $1 AND kind = 'kubernetes'
+`
+
+type GetIngressGatewayPlaceRow struct {
+	IngressGatewayGroupID  ingressgatewaygroup.IngressGatewayGroupID
+	ExecutionEnvironmentID entity.ExecutionEnvironmentID
+}
+
+// The group and the execution environment of an ingress gateway, of a kind the worker writes the
+// addresses on.
+func (q *Queries) GetIngressGatewayPlace(ctx context.Context, db DBTX, id ingressgateway.IngressGatewayID) (GetIngressGatewayPlaceRow, error) {
+	row := db.QueryRow(ctx, getIngressGatewayPlace, id)
+	var i GetIngressGatewayPlaceRow
+	err := row.Scan(&i.IngressGatewayGroupID, &i.ExecutionEnvironmentID)
 	return i, err
 }
 

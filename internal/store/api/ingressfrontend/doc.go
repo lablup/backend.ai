@@ -52,4 +52,9 @@
 // so one shared with the project is not among them. SearchIngressesOfTarget does the same under a
 // session or a deployment, whose ingresses are those of its backends. AdminSearchIngresses reads all of them (a
 // superadmin or a monitor).
+//
+// SearchIngressesOfGroup and SearchIngressesOfGateway decide the READ of the group or of the
+// ingress gateway in the same way. The ingresses of a group are those with a frontend in it, the
+// previous address of an open one included; those of an ingress gateway are those of its group
+// whose target runs in its execution environment, as the worker chooses the ingress gateway.
 package ingressfrontendstore

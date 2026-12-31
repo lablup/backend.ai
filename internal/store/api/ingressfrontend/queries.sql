@@ -117,3 +117,10 @@ SELECT EXISTS (
     SELECT 1 FROM ingress_access_tokens a
     JOIN deployment_group_dependencies d ON d.access_token_id = a.id
     WHERE a.ingress_id = @ingress_id::uuid) AS found;
+
+-- name: GetIngressGatewayPlace :one
+-- The group and the execution environment of an ingress gateway, of a kind the worker writes the
+-- addresses on.
+SELECT ingress_gateway_group_id, execution_environment_id
+FROM ingress_gateways
+WHERE id = @id AND kind = 'kubernetes';

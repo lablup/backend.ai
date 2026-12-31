@@ -1739,6 +1739,7 @@ type ComplexityRoot struct {
 		ID                     func(childComplexity int) int
 		IngressGatewayGroup    func(childComplexity int) int
 		IngressGatewayGroupID  func(childComplexity int) int
+		Ingresses              func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		Kind                   func(childComplexity int) int
 		Settings               func(childComplexity int) int
 		UpdatedAt              func(childComplexity int) int
@@ -1753,6 +1754,7 @@ type ComplexityRoot struct {
 		ID               func(childComplexity int) int
 		IngressFrontends func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		IngressGateways  func(childComplexity int, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) int
+		Ingresses        func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		IsDefault        func(childComplexity int) int
 		Name             func(childComplexity int) int
 		Network          func(childComplexity int) int
@@ -12152,6 +12154,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressGateway.IngressGatewayGroupID(childComplexity), true
+	case "IngressGateway.ingresses":
+		if e.ComplexityRoot.IngressGateway.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_IngressGateway_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.IngressGateway.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "IngressGateway.kind":
 		if e.ComplexityRoot.IngressGateway.Kind == nil {
 			break
@@ -12234,6 +12247,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressGatewayGroup.IngressGateways(childComplexity, args["filter"].(*IngressGatewayFilter), args["orderBy"].([]*IngressGatewayOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "IngressGatewayGroup.ingresses":
+		if e.ComplexityRoot.IngressGatewayGroup.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_IngressGatewayGroup_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.IngressGatewayGroup.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "IngressGatewayGroup.isDefault":
 		if e.ComplexityRoot.IngressGatewayGroup.IsDefault == nil {
 			break
@@ -44679,7 +44703,7 @@ type EntityShare implements Node {
   """
   targetEntityId: UUID!
   """
-  Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. ` + "`" + `null` + "`" + ` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by ` + "`" + `:` + "`" + ` and the app or the port; it is the name alone for the first port of a deployment, and ` + "`" + `null` + "`" + ` once the deletion of the ingress is wanted.
+  Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. ` + "`" + `null` + "`" + ` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, ingress_gateway, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by ` + "`" + `:` + "`" + ` and the app or the port; it is the name alone for the first port of a deployment, and ` + "`" + `null` + "`" + ` once the deletion of the ingress is wanted.
   """
   targetName: String
   """
@@ -49692,6 +49716,20 @@ extend type Query {
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
   """
   ingress(id: UUID!): Ingress
+}
+
+extend type IngressGatewayGroup {
+  """
+  Added in 27.01.0. The ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included, that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type IngressGateway {
+  """
+  Added in 27.01.0. The ingresses that use the ingress gateway and that the caller may read; the others are left out of the page and the total. They have an ingress frontend in its ingress gateway group, releasing ones and a previous address still open included, and their session or deployment runs in its execution environment. The caller needs the read permission of the ingress gateway. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
@@ -75445,6 +75483,8 @@ func (ec *executionContext) childFields_IngressGateway(ctx context.Context, fiel
 		return ec.fieldContext_IngressGateway_ingressGatewayGroup(ctx, field)
 	case "executionEnvironment":
 		return ec.fieldContext_IngressGateway_executionEnvironment(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_IngressGateway_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressGateway", field.Name)
 }
@@ -75483,6 +75523,8 @@ func (ec *executionContext) childFields_IngressGatewayGroup(ctx context.Context,
 		return ec.fieldContext_IngressGatewayGroup_projects(ctx, field)
 	case "ingressGateways":
 		return ec.fieldContext_IngressGatewayGroup_ingressGateways(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_IngressGatewayGroup_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressGatewayGroup", field.Name)
 }
