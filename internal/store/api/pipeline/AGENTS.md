@@ -118,6 +118,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - A `WriteAsWorker` that an HTTP route before the login calls (a webhook, the login) lists the route in the `openPaths()` of the slot.
   - A write of the authentication (the last use of a token, the last access of a session), a manager command and a creation at start-up open no route.
 - The count of failed logins (`loginfailure`) commits in its own `WriteAsWorker`, so the refusal of the login keeps it.
+  - A TOTP change of a signed-in user records and clears the count the same way: a rejected change rolls back, so the count has to stay in its own transaction.
 - A manager command (`Store.Seed` of `manager seed apply`, `Store.Issue` of `manager token issue`) calls it with no HTTP route.
 - `Store.Seed` checks the request (the fields, the permission matrix) in the body; `Store.Issue` checks the fields before `WriteAsWorker` and the user in the body.
 - The role preset and the user token have no history row, so these commands leave no history or audit trace.

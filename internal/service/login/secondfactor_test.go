@@ -466,3 +466,41 @@ func TestAFailureToWriteTheChangeIsInternalAndCountsNothing(t *testing.T) {
 		t.Errorf("after the failures: kind = %q (%v), want a wrong code that is not blocked", kindOf(t, err), err)
 	}
 }
+
+func TestARefusedOwnReadOfATOTPChangeIsForbiddenAndWritesNothing(t *testing.T) {
+	password := "secret"
+	for name, refuse := range map[string]func(*world, entity.UserID){
+		"the user":  func(w *world, id entity.UserID) { w.store.noRead = map[entity.UserID]bool{id: true} },
+		"the block": func(w *world, id entity.UserID) { w.failures.noRead = map[entity.UserID]bool{id: true} },
+	} {
+		w := newWorld(t)
+		id := w.addUser(t, "alice", "secret", nil)
+		refuse(w, id)
+		ctx := w.actor(id)
+		_, enrollErr := w.flow.EnrollTOTP(ctx, &password)
+		for change, err := range map[string]error{
+			"enroll":   enrollErr,
+			"activate": w.flow.ActivateTOTP(ctx, "000000"),
+			"disable":  w.flow.DisableTOTP(ctx, "000000"),
+		} {
+			if kindOf(t, err) != errcode.Forbidden {
+				t.Errorf("%s with a refused read of %s: kind = %q (%v), want Forbidden", change, name, kindOf(t, err), err)
+			}
+		}
+		if w.store.totpWrites != 0 {
+			t.Errorf("a refused read of %s reached %d writes", name, w.store.totpWrites)
+		}
+	}
+}
+
+func TestALoginDoesNotReadAsTheActingUser(t *testing.T) {
+	w := newWorld(t)
+	w.enrolledUser(t, "alice", nil)
+	first := w.passwordLogin(t, w.ctx(), "alice")
+	if _, err := w.flow.Continue(w.ctx(), login.ContinueInput{Challenge: first.Step.Challenge, Code: code(w.code(t, totpKey))}, first.Start.Value); err != nil {
+		t.Fatal(err)
+	}
+	if w.store.ownReads != 0 || w.failures.ownChecks != 0 {
+		t.Errorf("own reads = %d, own checks = %d, want none on the login path", w.store.ownReads, w.failures.ownChecks)
+	}
+}

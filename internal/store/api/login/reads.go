@@ -2,6 +2,7 @@ package loginstore
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -9,8 +10,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Instances lists the instances that are enabled, in the order of their rank. An instance whose
@@ -130,7 +133,37 @@ type userByID struct {
 }
 
 func (r userByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (found[login.Facts], error) {
-	rows, err := r.s.q.LookupLoginUserByID(ctx, tx, r.id)
+	return r.s.userFacts(ctx, tx, r.id)
+}
+
+// OwnUserByID is UserByID for a signed-in user that reads itself, as a pipeline.Read with the READ
+// of the user (SelfOnly): any other user is Forbidden, except for a superadmin.
+func (s *Store) OwnUserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error) {
+	r, err := pipeline.Read(ctx, s.env, ownUserByID{s: s, id: id})
+	if err != nil {
+		return login.Facts{}, false, fmt.Errorf("login store: read the acting user: %w", err)
+	}
+	return r.v, r.ok, nil
+}
+
+type ownUserByID struct {
+	s  *Store
+	id entity.UserID
+}
+
+func (r ownUserByID) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: login.ReadTOTPUserOperation(), ID: r.id.Runtime()}
+}
+
+func (ownUserByID) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r ownUserByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (found[login.Facts], error) {
+	return r.s.userFacts(ctx, tx, r.id)
+}
+
+// userFacts reads the user in the transaction.
+func (s *Store) userFacts(ctx context.Context, tx pgx.Tx, id entity.UserID) (found[login.Facts], error) {
+	rows, err := s.q.LookupLoginUserByID(ctx, tx, id)
 	if err != nil || len(rows) == 0 {
 		return found[login.Facts]{}, err
 	}

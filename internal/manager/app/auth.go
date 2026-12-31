@@ -126,6 +126,14 @@ func (c failureCounter) Blocked(ctx context.Context, key loginfailure.Key) (bool
 	return false, err
 }
 
+func (c failureCounter) BlockedOwn(ctx context.Context, key loginfailure.Key) (bool, error) {
+	err := c.store.CheckOwn(ctx, key)
+	if errors.Is(err, loginfailure.ErrBlocked) {
+		return true, nil
+	}
+	return false, err
+}
+
 func (c failureCounter) Record(ctx context.Context, key loginfailure.Key) error {
 	return c.store.RecordFailure(ctx, key)
 }

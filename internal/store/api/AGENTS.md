@@ -130,4 +130,5 @@
 - `Complete` records the write position of the user and the audit entry of a new password.
 - Each operation is one struct that implements `PublicReader`, `WorkerWriter` or `LoginWriter` (`publicRead` gives it the operation and the read target).
 - Exception: the TOTP writes of the acting user (`BeginTOTP`, `ChangeTOTP`) run as `pipeline.Write` with a gate decision (the UPDATE of the user).
+- Exception: the reads before them (`login.Store.OwnUserByID`, `loginfailure.Store.CheckOwn`) run as `pipeline.Read` with the READ of the user, `SelfOnly`. The login path keeps `UserByID` and `Check`.
 - Their writers implement `pipeline.OwnActor`, so the gate step rejects a request that acts as another user with Forbidden and a `denied` audit entry.

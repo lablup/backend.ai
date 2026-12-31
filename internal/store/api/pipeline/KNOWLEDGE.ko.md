@@ -79,6 +79,7 @@ type Writer[T any] interface {
 ## gate 판정이 없는 쓰기는 전용 진입점으로 실행한다
 
 - 요청자가 없고 호출자가 본문에서 스스로 증명하는 변경(webhook 의 secret, 또는 `manager seed apply`, `manager token issue` 의 DB 접근)은 `pipeline.WriteAsWorker` 로 실행합니다. gate 판정과 audit entry 가 없고 actor 는 worker 이며 history row 가 흔적입니다. 증명은 `pipeline.ReadPublic` 으로 먼저 읽고 맞은 때만 씁니다. manager 명령은 DB 접근이 증명이라 먼저 읽을 증명이 없습니다. 로그인 경로에서 v1 이 저장한 값으로 확인한 비밀번호의 재저장(`store/api/login` `RehashPassword`)도 `pipeline.WriteAsWorker` 이며, history row 를 쓰지 않습니다.
+- 로그인 실패 횟수는 로그인한 사용자의 TOTP 변경에서도 `pipeline.WriteAsWorker` 입니다. 거부된 변경은 되돌려지므로 횟수는 별도 트랜잭션으로 commit 해야 합니다.
 - 권한 판정이 없는 진입점을 호출하는 store 함수는 `tools/lint/rules/ungatedentry_exceptions.go` 에 이유와 함께 적고, `bai` 분석기 `ungatedentry` 가 목록에 없는 사용을 거부합니다.
 
 ## pipeline 의 subtest 는 DB 를 함께 쓴다

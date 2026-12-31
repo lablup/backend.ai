@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginservice "github.com/lablup/backend.ai/internal/service/login"
 )
@@ -77,6 +78,11 @@ type fakeStore struct {
 	rehashErr error
 	// totpErr is the error ChangeTOTP returns when set: a failure to write.
 	totpErr error
+	// noRead holds the users that have no READ of themselves.
+	noRead map[entity.UserID]bool
+	// ownReads counts the reads OwnUserByID passed, totpWrites the calls of BeginTOTP and
+	// ChangeTOTP.
+	ownReads, totpWrites int
 }
 
 type redirectRow struct {
@@ -138,6 +144,30 @@ func (s *fakeStore) UserByID(_ context.Context, id entity.UserID) (login.Facts, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.userFacts(id)
+}
+
+// OwnUserByID decides as the store does: the acting user itself or a superadmin, with the READ of
+// itself.
+func (s *fakeStore) OwnUserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error) {
+	if err := ownRead(ctx, id, s.noRead); err != nil {
+		return login.Facts{}, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ownReads++
+	return s.userFacts(id)
+}
+
+// ownRead is the decision of the READ of a user for itself, wrapped as a store wraps it.
+func ownRead(ctx context.Context, id entity.UserID, noRead map[entity.UserID]bool) error {
+	u, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return fmt.Errorf("fake store: %w", errcode.NewSystem(login.ErrorDomain, errcode.Read, errcode.Unauthorized))
+	}
+	if noRead[id] || (u.ID != id && u.Role != rbac.Superadmin) {
+		return fmt.Errorf("fake store: %w", errcode.NewEntity(entity.UserKind{}.Type(), errcode.Read, errcode.Forbidden))
+	}
+	return nil
 }
 
 func (s *fakeStore) userFacts(id entity.UserID) (login.Facts, bool, error) {
@@ -380,6 +410,7 @@ func denyActingAs(ctx context.Context) error {
 }
 
 func (s *fakeStore) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOTPVerdict, error) {
+	s.totpWrites++
 	if err := denyActingAs(ctx); err != nil {
 		return "", err
 	}
@@ -402,6 +433,7 @@ func (s *fakeStore) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOT
 }
 
 func (s *fakeStore) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
+	s.totpWrites++
 	if err := denyActingAs(ctx); err != nil {
 		return "", err
 	}
@@ -439,6 +471,10 @@ type fakeFailures struct {
 	mu     sync.Mutex
 	counts map[string]int
 	limit  int
+	// noRead holds the users whose own block check is refused; ownChecks counts the checks
+	// BlockedOwn passed.
+	noRead    map[entity.UserID]bool
+	ownChecks int
 }
 
 func (f *fakeFailures) keyOf(k loginfailure.Key) string {
@@ -452,6 +488,16 @@ func (f *fakeFailures) keyOf(k loginfailure.Key) string {
 func (f *fakeFailures) Blocked(_ context.Context, k loginfailure.Key) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.counts[f.keyOf(k)] >= f.limit, nil
+}
+
+func (f *fakeFailures) BlockedOwn(ctx context.Context, k loginfailure.Key) (bool, error) {
+	if err := ownRead(ctx, k.UserID, f.noRead); err != nil {
+		return false, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ownChecks++
 	return f.counts[f.keyOf(k)] >= f.limit, nil
 }
 

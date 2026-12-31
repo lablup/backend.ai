@@ -72,6 +72,12 @@ func addNode(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
 // grantUpdate gives the user a role of its own scope that holds the UPDATE of the user type.
 func grantUpdate(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
 	t.Helper()
+	grant(t, pool, user, rbac.PermissionUpdate)
+}
+
+// grant gives the user a role of its own scope that holds the permission of the user type.
+func grant(t *testing.T, pool *pgxpool.Pool, user entity.UserID, permission rbac.Permission) {
+	t.Helper()
 	var role uuid.UUID
 	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
 		"role-"+uuid.Must(uuid.NewV7()).String(), string(user.Runtime().Type), user.UUID()).Scan(&role)
@@ -79,7 +85,7 @@ func grantUpdate(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
 		t.Fatal(err)
 	}
 	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(entity.UserKind{}.Type()), int16(rbac.PermissionUpdate))
+		role, string(entity.UserKind{}.Type()), int16(permission))
 	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
 }
 
@@ -396,7 +402,11 @@ func TestARequestOnBehalfOfAnotherUserIsForbidden(t *testing.T) {
 	admin := insertUser(t, pool, unique(), nil)
 	addNode(t, pool, owner)
 	grantUpdate(t, pool, owner)
+	grant(t, pool, owner, rbac.PermissionRead)
 	ctx := requestctx.WithActor(actorCtx(admin, rbac.User), requestctx.UserActor(requestctx.ActorUser{ID: admin, Role: rbac.User}, requestctx.ActorUser{ID: owner, Role: rbac.User}))
+	if facts, found, err := s.OwnUserByID(ctx, owner); err != nil || !found || facts.ID != owner {
+		t.Fatalf("the read of the acted-as user: %v, %v", found, err)
+	}
 	now := time.Now()
 	for name, err := range map[string]error{
 		"begin":    errOf(s.BeginTOTP(ctx, begin(owner, rfcKey))),
@@ -533,5 +543,65 @@ func TestAFailureToWriteIsNotTheVerdictOfTheWriter(t *testing.T) {
 	}
 	if v, err := loginstore.ResultOf("", login.TOTPAccepted, nil); err != nil || v != login.TOTPAccepted {
 		t.Errorf("accepted: %v, %v", v, err)
+	}
+}
+
+func allAuditCount(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func wantForbidden(t *testing.T, name string, err error) {
+	t.Helper()
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
+		t.Errorf("%s: %v, want Forbidden", name, err)
+	}
+}
+
+func TestASuperadminReadsAnotherUserForItsTOTP(t *testing.T) {
+	s, pool := newTOTPStore(t)
+	owner := insertUser(t, pool, unique(), nil)
+	admin := insertUser(t, pool, unique(), nil)
+	facts, found, err := s.OwnUserByID(actorCtx(admin, rbac.Superadmin), owner)
+	if err != nil || !found || facts.ID != owner {
+		t.Fatalf("superadmin: %v, %v", found, err)
+	}
+	if n := allAuditCount(t, pool); n != 0 {
+		t.Errorf("audit entries = %d, want 0", n)
+	}
+}
+
+func TestAUserAndAMonitorDoNotReadAnotherUserForItsTOTP(t *testing.T) {
+	s, pool := newTOTPStore(t)
+	owner := insertUser(t, pool, unique(), nil)
+	other := insertUser(t, pool, unique(), nil)
+	addNode(t, pool, owner)
+	addNode(t, pool, other)
+	grant(t, pool, other, rbac.PermissionRead)
+	for name, role := range map[string]rbac.SystemRole{"user": rbac.User, "monitor": rbac.Monitor} {
+		_, _, err := s.OwnUserByID(actorCtx(other, role), owner)
+		wantForbidden(t, name, err)
+	}
+	if _, found, err := s.OwnUserByID(actorCtx(other, rbac.User), other); err != nil || !found {
+		t.Errorf("the user itself: %v, %v", found, err)
+	}
+	if n := allAuditCount(t, pool); n != 0 {
+		t.Errorf("audit entries = %d, want 0", n)
+	}
+}
+
+func TestAUserWithoutTheReadOfItselfDoesNotReadItselfForItsTOTP(t *testing.T) {
+	s, pool := newTOTPStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	addNode(t, pool, user)
+	grantUpdate(t, pool, user)
+	_, _, err := s.OwnUserByID(actorCtx(user, rbac.User), user)
+	wantForbidden(t, "without the READ", err)
+	if n := allAuditCount(t, pool); n != 0 {
+		t.Errorf("audit entries = %d, want 0", n)
 	}
 }

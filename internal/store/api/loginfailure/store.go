@@ -79,6 +79,25 @@ func (s *Store) Check(ctx context.Context, key loginfailure.Key) error {
 	return nil
 }
 
+// CheckOwn is Check of the second factor key of a signed-in user, as a pipeline.Read with the
+// READ of the user (SelfOnly): the key of any other user is Forbidden, except for a superadmin.
+func (s *Store) CheckOwn(ctx context.Context, key loginfailure.Key) error {
+	if err := key.Validate(); err != nil {
+		return err
+	}
+	if key.Kind != loginfailure.KindSecondFactor {
+		return fmt.Errorf("login failure store: check own: the key kind %q has no user", key.Kind)
+	}
+	blocked, err := pipeline.Read(ctx, s.env, ownBlockedRead{s: s, key: key})
+	if err != nil {
+		return fmt.Errorf("login failure store: check own: %w", err)
+	}
+	if blocked {
+		return loginfailure.ErrBlocked
+	}
+	return nil
+}
+
 // RecordFailure counts one failed login of key and removes the counts that have expired. It
 // commits in its own transaction, so the refusal of the login does not roll the count back.
 func (s *Store) RecordFailure(ctx context.Context, key loginfailure.Key) error {
@@ -117,7 +136,27 @@ func (blockedRead) Operation() rbac.Operation {
 func (blockedRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r blockedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (bool, error) {
-	s, key := r.s, r.key
+	return r.s.blocked(ctx, tx, r.key)
+}
+
+// ownBlockedRead reads whether the second factor key of a signed-in user is blocked.
+type ownBlockedRead struct {
+	s   *Store
+	key loginfailure.Key
+}
+
+func (r ownBlockedRead) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: loginfailure.ReadOwnBlockOperation(), ID: r.key.UserID.Runtime()}
+}
+
+func (ownBlockedRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r ownBlockedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (bool, error) {
+	return r.s.blocked(ctx, tx, r.key)
+}
+
+// blocked reads whether key is blocked, in the transaction.
+func (s *Store) blocked(ctx context.Context, tx pgx.Tx, key loginfailure.Key) (bool, error) {
 	switch key.Kind {
 	case loginfailure.KindCredential:
 		return s.q.CredentialBlocked(ctx, tx, sqlgen.CredentialBlockedParams{
