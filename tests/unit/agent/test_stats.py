@@ -18,7 +18,7 @@ from ai.backend.agent.stats import (
     StatContext,
     StatModes,
 )
-from ai.backend.common.types import PID, ContainerId, KernelId, MetricKey
+from ai.backend.common.types import PID, ContainerId, KernelId, MetricKey, SlotName
 
 
 class TestMovingStatistics:
@@ -256,3 +256,19 @@ class TestCollectPerContainerProcessStat:
         await self._collect_with_top(stat_ctx, container_id, {"Processes": []})
 
         lazy_remove.assert_awaited_once()
+
+
+class TestSlotMeasurementScaleFactor:
+    SLOTS = [SlotName("accel.shares"), SlotName("accel.device:half")]
+
+    def _factor(self, factors: dict[SlotName, Decimal]) -> Decimal:
+        return StatContext._extract_slot_measurement_scale_factor(
+            MagicMock(), factors, self.SLOTS, MetricKey("accel_mem")
+        )
+
+    def test_slots_of_one_device_with_the_same_factor(self) -> None:
+        assert self._factor(dict.fromkeys(self.SLOTS, Decimal("0.5"))) == Decimal("0.5")
+
+    def test_slots_of_one_device_with_different_factors(self) -> None:
+        with pytest.raises(ValueError):
+            self._factor({self.SLOTS[0]: Decimal("0.5"), self.SLOTS[1]: Decimal(1)})

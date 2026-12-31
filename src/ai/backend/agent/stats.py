@@ -666,17 +666,21 @@ class StatContext:
                     for slot_name in slot_names
                     if metric_key.startswith(slot_name.device_name)
                 ]
-                if len(slot_names_with_same_prefix_as_metric_key) == 1:
-                    slot_name = slot_names_with_same_prefix_as_metric_key[0]
+                # Several slots of one device: usable when they share one scaling factor.
+                matched_factors = {
+                    resource_scaling_factors[slot_name]
+                    for slot_name in slot_names_with_same_prefix_as_metric_key
+                }
+                if len(matched_factors) == 1:
                     log.debug(
                         "device slot matched by metric key",
-                        slot_name=str(slot_name),
+                        slot_names=", ".join(map(str, slot_names_with_same_prefix_as_metric_key)),
                         metric_key=metric_key,
                     )
-                    return resource_scaling_factors[slot_name]
+                    return matched_factors.pop()
                 raise ValueError(
                     f"Plugin defines more than 1 device slots {slot_names}, "
-                    f"and matching with metric key {metric_key} yielded no results."
+                    f"and matching with metric key {metric_key} yielded no single scaling factor."
                 )
 
     def observe_container_metric(
