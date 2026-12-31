@@ -104,15 +104,7 @@ class TestRejectedRevision:
     async def test_other_revisions_are_imported(self, import_revisions: Any) -> None:
         importer = Importer()
 
-        with pytest.raises(ArtifactImportBadRequestError) as exc_info:
+        with pytest.raises(ArtifactRevisionImportInProgressError):
             await import_revisions(importer, [FIRST_ID, IN_PROGRESS_ID, FAILED_ID, LAST_ID])
 
         assert importer.started == [FIRST_ID, LAST_ID]
-        assert exc_info.value.extra_msg == (
-            "2 of 4 artifact revisions were not imported: "
-            "still being imported; failed on the remote"
-        )
-
-    async def test_only_revision_keeps_its_error(self, import_revisions: Any) -> None:
-        with pytest.raises(ArtifactRevisionImportInProgressError):
-            await import_revisions(Importer(), [IN_PROGRESS_ID])

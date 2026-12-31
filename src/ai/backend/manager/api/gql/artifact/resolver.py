@@ -309,8 +309,6 @@ async def import_artifacts(
                 force=force,
             )
         except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError) as e:
-            if len(input.artifact_revision_ids) == 1:
-                raise
             rejected.append(e)
             continue
         artifact_revision = make_artifact_revision_from_node(revision_node)
@@ -322,9 +320,7 @@ async def import_artifacts(
             )
         )
     if rejected:
-        raise ArtifactImportBadRequestError.from_rejected(
-            rejected, len(input.artifact_revision_ids)
-        )
+        raise rejected[0]
 
     edges = [
         ArtifactRevisionEdge(node=artifact, cursor=encode_cursor(artifact.id))

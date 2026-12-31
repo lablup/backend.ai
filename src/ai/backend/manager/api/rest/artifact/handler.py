@@ -221,8 +221,6 @@ class ArtifactHandler:
                     )
                 )
             except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError) as e:
-                if len(body.parsed.artifact_revision_ids) == 1:
-                    raise
                 rejected.append(e)
                 continue
             imported_revisions.append(action_result.result)
@@ -236,9 +234,7 @@ class ArtifactHandler:
             )
 
         if rejected:
-            raise ArtifactImportBadRequestError.from_rejected(
-                rejected, len(body.parsed.artifact_revision_ids)
-            )
+            raise rejected[0]
 
         resp = ImportArtifactsResponse(tasks=tasks)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=resp)
