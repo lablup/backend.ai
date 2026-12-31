@@ -174,6 +174,7 @@ The steps and the requirements are in the [pipeline document](api/pipeline/KNOWL
 ## The condition of the readable sessions and ingresses
 
 - A list statement that filters sessions by the READ of the caller takes `search.ReadableSession` (`rbacstore.ReadableSQL`). A caller that reads every session (`Gate.Unrestricted`) takes no condition.
+- A `SelfOnly` operation is narrowed in the gate to the acting user and a superadmin, on the user itself or on the owner of a field. It has no list condition.
 - A list of ingresses or of their fields filtered by the READ of the caller takes `search.ReadableEntity` (`pipeline.ReadNestedReadable`). It reads no ingress id first. The ingresses a project owns are `search.OwnedBy`, which leaves out those shared with it.
 - The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
 
