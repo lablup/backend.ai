@@ -767,13 +767,14 @@ func TestTheFrontendsOfADeploymentGroupComponentAreStored(t *testing.T) {
 		c.Create.Frontends = list
 		return c
 	}
-	preset := of("preset", nil)
+	// A preset is of a runtime variant, so its component is a model deployment.
+	preset := e.world().ModelComponent(t, "preset")
 	id := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, open_to_public)
 		VALUES ($1, 'open', 1, $2, true) RETURNING id`, e.variant, preset.Create.Revision.ImageID.UUID())
 	presetID := entity.NewID[entity.DeploymentPresetKind](id)
 	preset.Create.Revision.PresetID = &presetID
 	group := e.createGroup(t, e.groupOf(t, "svc", of("unspecified", nil), of("none", []deployment.FrontendInput{}),
-		of("listed", []deployment.FrontendInput{public, authenticated}), preset), nil)
+		of("listed", []deployment.FrontendInput{public, authenticated}), preset), modelFiles("preset"))
 
 	first, second := int32(8000), int32(8001)
 	for name, want := range map[string][]deployment.ComponentFrontend{
