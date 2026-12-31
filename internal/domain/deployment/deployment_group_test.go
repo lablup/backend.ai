@@ -2,6 +2,7 @@ package deployment_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -151,6 +154,74 @@ func TestDeploymentGroupStates(t *testing.T) {
 		}
 		if got := deployment.CheckPurgeableDeploymentGroup(c.state) == nil; got != (c.state == deployment.DeploymentGroupTerminated) {
 			t.Errorf("purgeable(%s) = %v", c.state, got)
+		}
+	}
+}
+
+// A component says its addresses with ingressFrontends alone, each a port and an ingress
+// gateway group named once, with no name and no port of the address.
+func TestDeploymentGroupComponentAddresses(t *testing.T) {
+	group := ingressgatewaygroup.IngressGatewayGroupID{}
+	item := deployment.FrontendInput{GroupID: group, TargetPort: 8000}
+	open, routePort, name, port := true, int32(8000), "web", 443
+	for what, c := range map[string]struct {
+		set func(*deployment.CreateInput)
+		ok  bool
+	}{
+		"not specified": {func(*deployment.CreateInput) {}, true},
+		"an empty list": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{} }, true},
+		"one item":      {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item} }, true},
+		"an item twice": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{item, item} }, false},
+		"openToPublic":  {func(in *deployment.CreateInput) { in.OpenToPublic = &open }, false},
+		"routePort":     {func(in *deployment.CreateInput) { in.RoutePort = &routePort }, false},
+		"a name": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Subdomain: &name}}
+		}, false},
+		"an address port": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Port: &port}}
+		}, false},
+		"an enforcement": {func(in *deployment.CreateInput) {
+			in.Frontends = []deployment.FrontendInput{{TargetPort: 8000, Enforcement: deployment.PortPreferred}}
+		}, false},
+		"a port of 0": {func(in *deployment.CreateInput) { in.Frontends = []deployment.FrontendInput{{}} }, false},
+	} {
+		web := component("web")
+		c.set(&web.Create)
+		err := groupInput(web).Validate()
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err = %v", what, err)
+		}
+	}
+}
+
+// A refusal of an address of a component names the component in the field path of a create,
+// and not in that of an add.
+func TestDeploymentGroupComponentAddressPaths(t *testing.T) {
+	item := deployment.FrontendInput{TargetPort: 8000}
+	open, routePort, name, port := true, int32(8000), "web", 443
+	list := func(items ...deployment.FrontendInput) func(*deployment.CreateInput) {
+		return func(in *deployment.CreateInput) { in.Frontends = items }
+	}
+	for path, set := range map[string]func(*deployment.CreateInput){
+		"open_to_public":                   func(in *deployment.CreateInput) { in.OpenToPublic = &open },
+		"route_port":                       func(in *deployment.CreateInput) { in.RoutePort = &routePort },
+		"ingress_frontends[0].subdomain":   list(deployment.FrontendInput{TargetPort: 8000, Subdomain: &name}),
+		"ingress_frontends[0].port":        list(deployment.FrontendInput{TargetPort: 8000, Port: &port}),
+		"ingress_frontends[0].enforcement": list(deployment.FrontendInput{TargetPort: 8000, Enforcement: deployment.PortStrict}),
+		"ingress_frontends[1].target_port": list(item, deployment.FrontendInput{}),
+		"ingress_frontends[1]":             list(item, item),
+	} {
+		web := component("web")
+		set(&web.Create)
+		var fields entityext.FieldErrors
+		err := groupInput(component("db"), web).Validate()
+		if !errors.As(err, &fields) || len(fields) != 1 || fields[0].Path != "components[1]."+path {
+			t.Errorf("%s: fields of a create = %+v, %v", path, fields, err)
+		}
+		fields = nil
+		err = deployment.AddDeploymentGroupComponentInput{Component: web}.Validate()
+		if !errors.As(err, &fields) || len(fields) != 1 || fields[0].Path != path {
+			t.Errorf("%s: fields of an add = %+v, %v", path, fields, err)
 		}
 	}
 }

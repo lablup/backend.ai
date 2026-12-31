@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -85,6 +86,14 @@ func (w *World) DeviceModelDevice(t *testing.T, model devicemodelentity.DeviceMo
 		VALUES (@agent, @model, gen_random_uuid()::text, 'gpu.nvidia.com', 'node', gen_random_uuid()::text, 80)`, pgx.NamedArgs{"agent": agent, "model": model.UUID()})
 }
 
+// Frontend is an ingress frontend on the port in the default ingress gateway group of the
+// purpose.
+func (w *World) Frontend(t *testing.T, purpose string, port int) deployment.FrontendInput {
+	t.Helper()
+	id := w.scan(t, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = @purpose`, pgx.NamedArgs{"purpose": purpose})
+	return deployment.FrontendInput{GroupID: entity.NewID[ingressgatewaygroupentity.Kind](id), TargetPort: port}
+}
+
 // PlainComponent is a deployment component with the ports given.
 func (w *World) PlainComponent(t *testing.T, name string, ports []int32, dependsOn ...string) deployment.DeploymentGroupComponentInput {
 	t.Helper()
@@ -118,7 +127,7 @@ func (w *World) GroupOf(t *testing.T, name string, components ...deployment.Depl
 // its default.
 func (w *World) SpecInputs(t *testing.T) (deployment.DeploymentGroupComponentInput, deployment.DeploymentGroupComponentInput) {
 	t.Helper()
-	count, limit, port, strategy := int32(3), int32(4), int32(8000), deployment.StrategyBlueGreen
+	count, limit, strategy := int32(3), int32(4), deployment.StrategyBlueGreen
 	callback, startup, bootstrap, destination, subpath := "https://example.com/done", "sleep 1", "echo ready", "/data", "sub"
 	slot := "test.slot" + suffix()
 	w.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES (@slot, 'count')`, pgx.NamedArgs{"slot": slot})
@@ -128,16 +137,16 @@ func (w *World) SpecInputs(t *testing.T) (deployment.DeploymentGroupComponentInp
 	device := w.DeviceModel(t, agent.UUID())
 
 	model := w.ModelComponent(t, "model")
-	open, permission, definition, modelSubpath := true, "ro", "conf/model.yaml", "weights"
+	permission, definition, modelSubpath := "ro", "conf/model.yaml", "weights"
 	mount := model.Create.Revision.ModelMount
 	mount.Permission, mount.DefinitionPath, mount.Subpath = &permission, &definition, &modelSubpath
-	model.Create.OpenToPublic = &open
+	model.Create.Frontends = []deployment.FrontendInput{w.Frontend(t, "public", 8000)}
 	preset := w.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ)
 		VALUES (@variant, 'spec', 1, @image, '{"shmem":"1g"}', '{"FROM_PRESET":"yes"}') RETURNING id`, pgx.NamedArgs{"variant": w.Variant, "image": model.Create.Revision.ImageID.UUID()})
 	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
 	extra := []deployment.MountInput{{VFolderID: w.ModelFolder(t), Destination: &destination, Subpath: &subpath}}
 	in := &model.Create
-	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &port, &strategy
+	in.ReplicaCount, in.RevisionHistoryLimit, in.Strategy = &count, &limit, &strategy
 	in.StrategySettings = json.RawMessage(`{"auto_promote":true,"promote_delay_seconds":30}`)
 	in.Tags, in.AgentIDs = []string{"a", "b"}, []entity.AgentID{agent}
 	in.Revision.PresetID, in.Revision.Slots, in.Revision.Mounts = &presetID, slots, extra
@@ -146,10 +155,9 @@ func (w *World) SpecInputs(t *testing.T) (deployment.DeploymentGroupComponentInp
 	in.Revision.PresetValues = []deployment.PresetValueInput{{RuntimeVariantPresetID: w.Preset(t, "env", "TUNE"), Value: "1x"}}
 
 	plain := w.PlainComponent(t, "web", []int32{8000, 8001})
-	chosen := int32(8001)
 	in = &plain.Create
-	in.OpenToPublic = &open
-	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
+	in.Frontends = []deployment.FrontendInput{w.Frontend(t, "public", 8001)}
+	in.ReplicaCount, in.RevisionHistoryLimit, in.Strategy = &count, &limit, &strategy
 	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
 	in.Revision.Slots, in.Revision.Mounts, in.Revision.DeviceModelID = slots, extra, &device
 	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}

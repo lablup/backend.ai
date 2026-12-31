@@ -12,7 +12,9 @@
 //   - A write wakes the Machines of the other types after the commit; a move of a deployment or
 //     of a replica also wake the deployment groups.
 //   - ComponentDeployments makes and ends the deployments of the components of the deployment
-//     groups in the transaction of their store.
+//     groups in the transaction of their store. It claims the frontends of the stored list in
+//     the order of their group ids, and refuses a component with a port its revision does not
+//     have as an HTTP port or a group the domain and the project do not both allow.
 //   - Sessions makes and ends the sessions of the replicas inside the transaction of the store
 //     (`workersession.ReplicaSessions`). After the commit the store wakes the Machines of the
 //     sessions for the sessions a scale made, also in a group that was refused after it made one,
