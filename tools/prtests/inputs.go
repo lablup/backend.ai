@@ -5,31 +5,73 @@ import (
 	"strings"
 )
 
-// comparing is a package whose tests compare code or files of other directories with a list, so a
+// comparing is a package whose tests compare code or files of other packages with a list, so a
 // change of another package can fail them. tests names them; none is the whole package.
 type comparing struct {
 	dir   string
 	tests []string
+	// reads is the paths outside the package the named tests read. A whole package needs none.
+	reads []string
 }
 
-// comparingTests is the tests every pull request runs. The ones of internal/manager/app need no
-// database.
+// comparingTests is the tests every pull request runs. The named ones need no database.
+//
+// A test that compares the list of an imported package, such as permission.EntityTypes or the
+// fields of a domain filter, with a list of its own package reads no path, so no check finds it:
+// add it here.
 func comparingTests() []comparing {
 	return []comparing{
+		{dir: "internal/api/graphql/resolver", tests: []string{"TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded", "TestEveryPermissionBitConvertsBothWays", "TestMetricChartEnumsRoundTrip"}},
+		{dir: "internal/api/permissionapi", tests: []string{"TestEveryBitHasANameThatParsesBack"}},
+		{dir: "internal/api/rest/deploymentgroups", tests: []string{"TestAComponentHoldsFieldsOfTheCreationOfItsKind"}},
+		{dir: "internal/api/storagepolicyapi", tests: []string{"TestPermissionNamesRoundTrip"}},
+		{dir: "internal/api/storageproxy", tests: []string{"TestGeneratedTypeToVerify"}},
 		{dir: "internal/domain/permission"},
 		{dir: "internal/domain/recipe"},
-		{dir: "internal/manager/app", tests: []string{
-			"TestAppConfigSeedFilesOfTheRepositoryAreValid",
-			"TestEveryGeneratedInputIsValidatedWithoutPanic",
-			"TestEveryPathOfTheTagsIsRouted",
-			"TestEveryRESTTagHasAGeneratedServerInTheTest",
-			"TestMetricPresetSeedFilesOfTheRepositoryAreValid",
-			"TestRolePresetSeedFilesOfTheRepositoryAreValid",
-			"TestRuntimeVariantSeedFilesOfTheRepositoryAreValid",
-			"TestSchemaInputExclusionsAreGroupedByEntity",
-			"TestSchemaInputsAreAccepted",
-			"TestUserOwnerSeedGivesEveryOperationOnACredential",
-		}},
+		{
+			dir: "internal/manager/app",
+			tests: []string{
+				"TestAppConfigSeedFilesOfTheRepositoryAreValid",
+				"TestEveryGeneratedInputIsValidatedWithoutPanic",
+				"TestEveryPathOfTheTagsIsRouted",
+				"TestEveryRESTTagHasAGeneratedServerInTheTest",
+				"TestMetricPresetSeedFilesOfTheRepositoryAreValid",
+				"TestRolePresetSeedFilesOfTheRepositoryAreValid",
+				"TestRuntimeVariantSeedFilesOfTheRepositoryAreValid",
+				"TestSchemaInputExclusionsAreGroupedByEntity",
+				"TestSchemaInputsAreAccepted",
+				"TestUserOwnerSeedGivesEveryOperationOnACredential",
+			},
+			reads: []string{"api/openapi.yaml", "internal/api/rest", "seeds/manager"},
+		},
+		{dir: "internal/store/api/agent", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/credential", tests: []string{"TestServerTypesTakeKnownKinds"}},
+		{dir: "internal/store/api/datasource", tests: []string{"TestPublicDataSourceHoldsNoSetting"}},
+		{dir: "internal/store/api/devicemodel", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/domain", tests: []string{"TestFilterColumns", "TestRegistryFilterColumns"}},
+		{dir: "internal/store/api/entityshare", tests: []string{"TestSelectTargetNamesCoversEveryEntityTypeOfAShare"}},
+		{dir: "internal/store/api/idlechecker", tests: []string{"TestBindingFilterColumns", "TestFilterColumns"}},
+		{dir: "internal/store/api/ingressaccesstoken", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/ingressfrontend", tests: []string{"TestFilterColumns", "TestIngressFilterColumns"}},
+		{dir: "internal/store/api/ingressgateway", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/ingressgatewaygroup", tests: []string{"TestFilterColumns", "TestRelationFilterColumns"}},
+		{dir: "internal/store/api/notificationrule", tests: []string{"TestRuleTypesAreTheSendersTypes"}},
+		{dir: "internal/store/api/recipe", tests: []string{"TestRecipeFilterColumns"}},
+		{dir: "internal/store/api/resourcegroup", tests: []string{"TestFilterColumns", "TestRelationFilterColumns", "TestStorageVolumeFilterColumns"}},
+		{dir: "internal/store/api/resourcepolicy", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/resourcepreset", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/resourceslottype", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/store/api/storagegroup", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/worker/machines/artifactrevision", tests: []string{"TestMachineHasAStepForEachRule"}},
+		{dir: "internal/worker/machines/containerregistry", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
+		{dir: "internal/worker/machines/containerregistrynamespace", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
+		{dir: "internal/worker/machines/credential", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
+		{dir: "internal/worker/machines/domain", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
+		{dir: "internal/worker/machines/image", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
+		{dir: "internal/worker/machines/network", tests: []string{"TestMachineHasAStepForEachTransitionAndNoActionsWithoutARuntime"}},
+		{dir: "internal/worker/machines/project", tests: []string{"TestMachineHasAStepForEachTransitionOfTheOwnedLifecycle"}},
+		{dir: "internal/worker/machines/session", tests: []string{"TestMachineHasAStepForEachTransition"}},
+		{dir: "internal/worker/machines/user", tests: []string{"TestMachineHasAStepForEachTransitionOfTheOwnedLifecycle"}},
 		{dir: "tools/figure"},
 		{dir: "tools/internal/codemap"},
 		{dir: "tools/lint/rules"},
@@ -49,13 +91,11 @@ func pathInputs() []pathInput {
 		{".golangci.yml", []string{"tools/lint", "tools/migrationdeps"}},
 		{"api/graphql", []string{"tools/apischema"}},
 		{"api/openapi", []string{"tools/apischema"}},
-		{"api/openapi.yaml", []string{"internal/manager/app"}},
 		{"deploy/k8s", []string{"internal/worker/app"}},
 		{"doclint.yaml", []string{"tools/doclint", "tools/internal/kdoc"}},
 		{"glossary/registry", []string{"tools/doclint"}},
 		{"go.sum", []string{"tools/lint"}},
 		{"internal/api/frametest", []string{"tools/apischema"}},
-		{"internal/api/rest", []string{"internal/manager/app"}},
 		{"internal/domain/recipe", []string{"internal/store/common/migrate"}},
 		{"internal/service/metricpreset/testdata", []string{"internal/store/common/migrate"}},
 		{"internal/store", []string{"internal/store/common/sql"}},
@@ -64,9 +104,7 @@ func pathInputs() []pathInput {
 			"internal/dbtest/migrationtest", "internal/dbtest/templatedb", "internal/store/common/migrate",
 			"internal/store/common/sql", "tools/dbschema", "tools/internal/migration",
 		}},
-		{"seeds/manager", []string{
-			"internal/dbtest/migrationtest", "internal/manager/app", "internal/store/common/migrate",
-		}},
+		{"seeds/manager", []string{"internal/dbtest/migrationtest", "internal/store/common/migrate"}},
 		{"seeds/manager/metric_preset", []string{"internal/service/metricpreset"}},
 		{"sqlc.yaml", []string{"internal/store/common/sql", "tools/dbschema"}},
 	}
@@ -78,7 +116,8 @@ func covers(path, file string) bool {
 }
 
 // inputRuns returns the runs of `go test` of the tables for the changed files, each as its
-// arguments: the whole packages on one line, then one line for each package with named tests.
+// arguments: the whole packages on one line, and the named tests with their packages on the next.
+// One line for the named tests lets go test build and run their packages side by side.
 func inputRuns(changes []change) [][]string {
 	var whole []string
 	for _, in := range pathInputs() {
@@ -101,12 +140,19 @@ func inputRuns(changes []change) [][]string {
 	for _, dir := range whole {
 		first = append(first, module+dir)
 	}
-	runs := [][]string{first}
+	var tests, pkgs []string
 	for _, c := range named {
 		// The whole package runs its named tests.
 		if !slices.Contains(whole, c.dir) {
-			runs = append(runs, []string{"-run", "^(" + strings.Join(c.tests, "|") + ")$", module + c.dir})
+			tests = append(tests, c.tests...)
+			pkgs = append(pkgs, module+c.dir)
 		}
+	}
+	runs := [][]string{first}
+	if len(pkgs) > 0 {
+		slices.Sort(tests)
+		pattern := "^(" + strings.Join(slices.Compact(tests), "|") + ")$"
+		runs = append(runs, append([]string{"-run", pattern}, pkgs...))
 	}
 	return runs
 }

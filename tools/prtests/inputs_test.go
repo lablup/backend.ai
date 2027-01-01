@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,17 +93,41 @@ func outsideReads(t *testing.T, root string) []outside {
 	return found
 }
 
-// integration reports whether the file is built only with the tag integration.
+// integration reports whether no build without the tag integration holds the file, whatever the
+// other tags are.
 func integration(file *ast.File) bool {
 	for _, group := range file.Comments {
 		if group.Pos() > file.Package {
 			break
 		}
 		for _, c := range group.List {
-			expr, err := constraint.Parse(c.Text)
-			if err == nil && !expr.Eval(func(tag string) bool { return tag != "integration" }) {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			if expr, err := constraint.Parse(c.Text); err == nil && !builtWithoutIntegration(expr) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// builtWithoutIntegration reports whether some set of tags without integration satisfies expr.
+func builtWithoutIntegration(expr constraint.Expr) bool {
+	var tags []string
+	// Eval asks for every tag of the expression.
+	expr.Eval(func(tag string) bool {
+		if tag != "integration" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+		return false
+	})
+	for set := range 1 << len(tags) {
+		if expr.Eval(func(tag string) bool {
+			i := slices.Index(tags, tag)
+			return i >= 0 && set&(1<<i) != 0
+		}) {
+			return true
 		}
 	}
 	return false
@@ -195,6 +220,23 @@ func values(file *ast.File, consts map[string]string) []string {
 	var out []string
 	for _, decl := range file.Decls {
 		env := maps.Clone(consts)
+		// declare follows the values given to names; a name with an unknown value is forgotten.
+		declare := func(names, values []ast.Expr) {
+			known := map[string]string{}
+			for i, name := range names {
+				ident, ok := name.(*ast.Ident)
+				if !ok {
+					continue
+				}
+				if len(names) == len(values) {
+					if v, ok := eval(values[i], env); ok {
+						known[ident.Name] = v
+					}
+				}
+				delete(env, ident.Name)
+			}
+			maps.Copy(env, known)
+		}
 		var visit func(ast.Node) bool
 		visit = func(n ast.Node) bool {
 			switch s := n.(type) {
@@ -204,19 +246,17 @@ func values(file *ast.File, consts map[string]string) []string {
 				for _, r := range s.Rhs {
 					ast.Inspect(r, visit)
 				}
-				for i, l := range s.Lhs {
-					ident, ok := l.(*ast.Ident)
-					if !ok {
-						continue
-					}
-					delete(env, ident.Name)
-					if len(s.Lhs) != len(s.Rhs) {
-						continue
-					}
-					if v, ok := eval(s.Rhs[i], env); ok {
-						env[ident.Name] = v
-					}
+				declare(s.Lhs, s.Rhs)
+				return false
+			case *ast.ValueSpec:
+				var names []ast.Expr
+				for _, name := range s.Names {
+					names = append(names, name)
 				}
+				for _, v := range s.Values {
+					ast.Inspect(v, visit)
+				}
+				declare(names, s.Values)
 				return false
 			case *ast.BasicLit, *ast.BinaryExpr, *ast.CallExpr:
 				if v, ok := eval(s.(ast.Expr), env); ok {
@@ -257,16 +297,19 @@ func resolve(root, dir, value string) (string, bool) {
 }
 
 // unlisted returns a message for each read the tables do not hold. A package whose tests are named
-// in the first table has to list its inputs, and a read of the root needs the package in either
-// table.
+// in the first table has to mark the paths they read or list its inputs, and a read of the root
+// needs the package in either table.
 func unlisted(reads []outside, tables []comparing, inputs []pathInput) []string {
 	var out []string
 	for _, r := range reads {
-		whole := slices.ContainsFunc(tables, func(c comparing) bool { return c.dir == r.dir && c.tests == nil })
+		always := slices.ContainsFunc(tables, func(c comparing) bool {
+			return c.dir == r.dir && (c.tests == nil ||
+				slices.ContainsFunc(c.reads, func(read string) bool { return covers(read, r.path) }))
+		})
 		listed := slices.ContainsFunc(inputs, func(in pathInput) bool {
 			return slices.Contains(in.dirs, r.dir) && (r.path == "." || covers(in.path, r.path))
 		})
-		if whole || listed {
+		if always || listed {
 			continue
 		}
 		input := r.path
@@ -289,7 +332,7 @@ func TestEveryOutsideReadIsListed(t *testing.T) {
 	}
 }
 
-// The tables name packages, inputs and tests that exist.
+// The tables name packages, inputs, reads and tests that exist.
 func TestTablesNameWhatExists(t *testing.T) {
 	var dirs []string
 	for _, c := range comparingTests() {
@@ -301,6 +344,11 @@ func TestTablesNameWhatExists(t *testing.T) {
 		var tests []string
 		for _, f := range files {
 			tests = append(tests, f.tests...)
+		}
+		for _, read := range c.reads {
+			if _, err := os.Stat(filepath.Join(repository, read)); err != nil {
+				t.Errorf("comparingTests: %v", err)
+			}
 		}
 		for _, name := range c.tests {
 			if !slices.Contains(tests, name) {
@@ -346,7 +394,27 @@ func TestA(t *testing.T) {
 	_ = []string{"..", "../.."}
 }
 `)
-	write(t, root, "internal/new/b_test.go", "//go:build integration\n\npackage new\n\nvar p = \"../../sqlc.yaml\"\n")
+	write(t, root, "internal/new/b_test.go", "//go:build integration && linux\n\npackage new\n\nvar p = \"../../sqlc.yaml\"\n")
+	// A file a run without the tag integration builds is read, a negated tag included.
+	for name, tags := range map[string]string{"not_integration": "!integration", "not_race": "!race", "either": "integration || linux"} {
+		write(t, root, name+".txt", "x\n")
+		write(t, root, "internal/new/"+name+"_test.go",
+			"//go:build "+tags+"\n\npackage new\n\nvar "+name+" = \"../../"+name+".txt\"\n")
+	}
+	write(t, root, "local.txt", "x\n")
+	write(t, root, "declared.txt", "x\n")
+	write(t, root, "internal/new/local_test.go", `package new
+
+import "path/filepath"
+
+func local() {
+	const dir = "../.."
+	var file = filepath.Join(dir, "local.txt")
+	var prefix string = "../../"
+	_ = prefix + "declared.txt"
+	_ = file
+}
+`)
 
 	reads := outsideReads(t, root)
 	var paths []string
@@ -356,13 +424,18 @@ func TestA(t *testing.T) {
 	slices.Sort(paths)
 	paths = slices.Compact(paths)
 	// "../.." of internal/new is the root; ".." is not.
-	want := []string{".", "api/openapi.yaml", "migrations", "seeds"}
+	want := []string{
+		".", "api/openapi.yaml", "declared.txt", "either.txt", "local.txt", "migrations",
+		"not_integration.txt", "not_race.txt", "seeds",
+	}
 	if !slices.Equal(paths, want) {
 		t.Fatalf("paths = %q, want %q", paths, want)
 	}
 
 	messages := unlisted(reads, nil, nil)
-	if len(messages) != len(want) || !strings.Contains(strings.Join(messages, "\n"),
+	// One for each file and path.
+	const found = 10
+	if len(messages) != found || !strings.Contains(strings.Join(messages, "\n"),
 		`add {"seeds", "internal/new"} to pathInputs`) {
 		t.Errorf("messages:\n%s", strings.Join(messages, "\n"))
 	}
@@ -371,11 +444,19 @@ func TestA(t *testing.T) {
 	}
 	// Named tests do not cover what other tests of the package read.
 	named := []comparing{{dir: "internal/new", tests: []string{"TestA"}}}
-	if got := unlisted(reads, named, nil); len(got) != len(want) {
+	if got := unlisted(reads, named, nil); len(got) != found {
 		t.Errorf("a named comparing package: %q", got)
 	}
+	marked := []comparing{{dir: "internal/new", tests: []string{"TestA"}, reads: []string{"seeds", "api"}}}
+	left := strings.Join(unlisted(reads, marked, nil), "\n")
+	if strings.Contains(left, "reads seeds ") || strings.Contains(left, "reads api/openapi.yaml ") ||
+		!strings.Contains(left, "reads local.txt ") {
+		t.Errorf("the reads of named tests:\n%s", left)
+	}
 	var inputs []pathInput
-	for _, p := range []string{"api", "migrations", "seeds"} {
+	for _, p := range []string{
+		"api", "declared.txt", "either.txt", "local.txt", "migrations", "not_integration.txt", "not_race.txt", "seeds",
+	} {
 		inputs = append(inputs, pathInput{p, []string{"internal/new"}})
 	}
 	if got := unlisted(reads, nil, inputs); got != nil {
@@ -384,51 +465,59 @@ func TestA(t *testing.T) {
 }
 
 func TestInputRuns(t *testing.T) {
-	short := func(runs [][]string) []string {
-		var out []string
-		for _, run := range runs {
-			out = append(out, strings.ReplaceAll(strings.Join(run, " "), module, ""))
-		}
-		return out
-	}
-	const (
-		always = "internal/domain/permission internal/domain/recipe tools/figure " +
-			"tools/internal/codemap tools/lint/rules tools/prtests"
-		// The comparing tests of internal/manager/app that need no database.
-		manager = "-run ^(TestAppConfigSeedFilesOfTheRepositoryAreValid|TestEveryGeneratedInputIsValidatedWithoutPanic|" +
-			"TestEveryPathOfTheTagsIsRouted|TestEveryRESTTagHasAGeneratedServerInTheTest|" +
-			"TestMetricPresetSeedFilesOfTheRepositoryAreValid|TestRolePresetSeedFilesOfTheRepositoryAreValid|" +
-			"TestRuntimeVariantSeedFilesOfTheRepositoryAreValid|TestSchemaInputExclusionsAreGroupedByEntity|" +
-			"TestSchemaInputsAreAccepted|TestUserOwnerSeedGivesEveryOperationOnACredential)$ internal/manager/app"
-	)
+	short := func(run []string) string { return strings.ReplaceAll(strings.Join(run, " "), module, "") }
+	const always = "internal/domain/permission internal/domain/recipe tools/figure " +
+		"tools/internal/codemap tools/lint/rules tools/prtests"
 	cases := []struct {
 		name    string
 		changes []change
-		want    []string
+		whole   string
 	}{
-		{"deleted store package", []change{{deleted, "internal/store/api/gone/store.go"}}, []string{
+		{"deleted store package", []change{{deleted, "internal/store/api/gone/store.go"}},
 			"internal/domain/permission internal/domain/recipe internal/store/common/sql tools/figure " +
-				"tools/internal/codemap tools/lint/rules tools/prtests",
-			manager,
-		}},
-		{"new GraphQL input", []change{{"M", "api/graphql/domain.graphqls"}}, []string{
+				"tools/internal/codemap tools/lint/rules tools/prtests"},
+		{"new GraphQL input", []change{{"M", "api/graphql/domain.graphqls"}},
 			"internal/domain/permission internal/domain/recipe tools/apischema tools/figure " +
-				"tools/internal/codemap tools/lint/rules tools/prtests",
-			manager,
-		}},
-		{"metric preset seed", []change{{"M", "seeds/manager/metric_preset/a.yaml"}}, []string{
-			"internal/dbtest/migrationtest internal/domain/permission internal/domain/recipe internal/manager/app " +
+				"tools/internal/codemap tools/lint/rules tools/prtests"},
+		{"metric preset seed", []change{{"M", "seeds/manager/metric_preset/a.yaml"}},
+			"internal/dbtest/migrationtest internal/domain/permission internal/domain/recipe " +
 				"internal/service/metricpreset internal/store/common/migrate tools/figure tools/internal/codemap " +
-				"tools/lint/rules tools/prtests",
-		}},
-		{"path that only starts alike", []change{{"M", "sqlc.yaml.md"}}, []string{always, manager}},
+				"tools/lint/rules tools/prtests"},
+		// The named tests that read them run, not the whole of internal/manager/app.
+		{"REST schema", []change{{"M", "internal/api/rest/agents/gen/a.go"}, {"M", "api/openapi.yaml"}}, always},
+		{"path that only starts alike", []change{{"M", "sqlc.yaml.md"}}, always},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := short(inputRuns(tc.changes)); !slices.Equal(got, tc.want) {
-				t.Errorf("runs:\n%q\nwant:\n%q", got, tc.want)
+			runs := inputRuns(tc.changes)
+			if len(runs) != 2 {
+				t.Fatalf("runs = %q, want the whole packages and the named tests", runs)
+			}
+			if got := short(runs[0]); got != tc.whole {
+				t.Errorf("whole packages:\n%s\nwant:\n%s", got, tc.whole)
+			}
+			named := short(runs[1])
+			for _, want := range []string{"TestSchemaInputsAreAccepted", " internal/manager/app "} {
+				if !strings.Contains(named, want) {
+					t.Errorf("named tests have no %q:\n%s", want, named)
+				}
 			}
 		})
+	}
+}
+
+// A new entity type has to fail the tests that compare the entity types with a list.
+func TestTheComparingTestsOfAnEntityTypeRun(t *testing.T) {
+	runs := inputRuns([]change{{"M", "internal/domain/permission/matrix.go"}})
+	named := runs[len(runs)-1]
+	pattern := regexp.MustCompile(named[1])
+	for dir, test := range map[string]string{
+		"internal/store/api/entityshare": "TestSelectTargetNamesCoversEveryEntityTypeOfAShare",
+		"internal/api/graphql/resolver":  "TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded",
+	} {
+		if !slices.Contains(named, module+dir) || !pattern.MatchString(test) {
+			t.Errorf("%s of %s does not run: %q", test, dir, named)
+		}
 	}
 }
 
