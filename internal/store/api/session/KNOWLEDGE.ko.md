@@ -37,6 +37,7 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 - session 목록의 모든 정렬 field 는 `sessions` 의 index 가 처리한다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
 - session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
 - kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
+- session 조회는 `resource_allocations` 와 `kernel_devices` 를 커널 id 로 읽습니다. replica 의 row 는 커널 id 가 없고 어느 session 에도 속하지 않습니다.
 
 ## GPU slot 은 device memory 로 센다
 

@@ -956,7 +956,7 @@ func (q *Queries) CreateReplicaSession(ctx context.Context, db DBTX, arg CreateR
 
 const createResourceAllocations = `-- name: CreateResourceAllocations :exec
 INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
-SELECT $1, ($2::uuid[])[i], ($3::numeric[])[i]
+SELECT $1::uuid, ($2::uuid[])[i], ($3::numeric[])[i]
 FROM generate_series(1, cardinality($2::uuid[])) AS i
 `
 
@@ -2304,7 +2304,7 @@ func (q *Queries) KernelGroupMounts(ctx context.Context, db DBTX, groupIds []uui
 }
 
 const kernelSlots = `-- name: KernelSlots :many
-SELECT a.kernel_id, t.slot_name, a.requested::text AS quantity
+SELECT a.kernel_id::uuid AS kernel_id, t.slot_name, a.requested::text AS quantity
 FROM resource_allocations a
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
 WHERE a.kernel_id = ANY($1::uuid[])
@@ -3742,7 +3742,7 @@ recorded AS (
     ON CONFLICT (kernel_id, agent_device_id) DO NOTHING
     RETURNING kernel_id
 )
-SELECT DISTINCT kernel_id FROM recorded
+SELECT DISTINCT kernel_id::uuid AS kernel_id FROM recorded
 `
 
 // Records the reported devices of each kernel: all of them or none, so nothing is written while

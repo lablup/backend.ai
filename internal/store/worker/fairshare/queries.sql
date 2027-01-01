@@ -42,7 +42,7 @@ SELECT COALESCE(max(fair_share_lookback_days), 0)::int AS days FROM scheduling_p
 
 -- name: KernelAllocations :many
 -- What each kernel was ever allocated: the allocations that were used.
-SELECT ra.kernel_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
+SELECT ra.kernel_id::uuid AS kernel_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
 FROM resource_allocations ra
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
 WHERE ra.kernel_id = ANY(@kernel_ids::uuid[]) AND ra.used_at IS NOT NULL;

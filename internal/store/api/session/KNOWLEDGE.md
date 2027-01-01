@@ -72,6 +72,7 @@ The create, reads and app requests of sessions on the API server. Background acr
 - Every session order field is served by an index on `sessions` (`TestSearchOrdersAreServedByAnIndex`). The `sessionId` of a kernel list filter applies to the kernels of the parent session.
 - The kernel list of a session reads the kernels a rerun ended too, and keeps only the current kernels when the query has no condition on `state` (`SelectKernels`).
 - `BulkGetKernels` and `BulkGetKernelGroups` read kernels and kernel groups by id. They find the owner session inside the transaction with `rbac.BulkFieldOwners` and `FieldOwners` and gate on the READ of that session. An id of another user's session and an id that does not exist are the same failure. The `Kernel` and `KernelGroup` node loaders and the REST `GetKernel` use them.
+- The session reads of `resource_allocations` and `kernel_devices` go through kernel ids. A row of a replica has no kernel id and is in no session.
 
 ## A GPU slot is counted in device memory
 

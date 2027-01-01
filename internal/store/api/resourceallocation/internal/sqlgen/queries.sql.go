@@ -338,7 +338,7 @@ func (q *Queries) KernelIDsOfUsers(ctx context.Context, db DBTX, arg KernelIDsOf
 }
 
 const listAllocationsByID = `-- name: ListAllocationsByID :many
-SELECT a.id, a.kernel_id, t.slot_name,
+SELECT a.id, a.kernel_id::uuid AS kernel_id, t.slot_name,
     trim_scale(a.requested)::text AS requested,
     trim_scale(a.prereserved)::text AS prereserved,
     trim_scale(a.reserved)::text AS reserved,
@@ -347,7 +347,7 @@ SELECT a.id, a.kernel_id, t.slot_name,
     a.prereserved_at, a.reserved_at, a.used_at, a.freed_at, a.created_at
 FROM resource_allocations a
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
-WHERE a.id = ANY($1::uuid[])
+WHERE a.id = ANY($1::uuid[]) AND a.kernel_id IS NOT NULL
 `
 
 type ListAllocationsByIDRow struct {

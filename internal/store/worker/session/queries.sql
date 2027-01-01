@@ -908,7 +908,7 @@ WHERE k.id = ANY(@ids::uuid[])
 ORDER BY k.id;
 
 -- name: KernelSlots :many
-SELECT a.kernel_id, t.slot_name, a.requested::text AS quantity
+SELECT a.kernel_id::uuid AS kernel_id, t.slot_name, a.requested::text AS quantity
 FROM resource_allocations a
 JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
 WHERE a.kernel_id = ANY(@kernel_ids::uuid[])
@@ -1529,7 +1529,7 @@ RETURNING id;
 
 -- name: CreateResourceAllocations :exec
 INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
-SELECT @kernel_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+SELECT @kernel_id::uuid, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
 FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
 
 -- name: CreateSessionAgentRelations :exec
@@ -1614,7 +1614,7 @@ recorded AS (
     ON CONFLICT (kernel_id, agent_device_id) DO NOTHING
     RETURNING kernel_id
 )
-SELECT DISTINCT kernel_id FROM recorded;
+SELECT DISTINCT kernel_id::uuid AS kernel_id FROM recorded;
 
 -- name: LockKernelDeviceModels :many
 -- Locks the device models of the devices of the kernels in the order of their ids, as a merge
