@@ -140,6 +140,29 @@ func (w *membershipWorld) grant(t *testing.T, u entity.UserID, r entity.RoleID) 
 	}
 }
 
+// linkThroughGroup links the project and u to one resource group, as the relations of a
+// resource group do: each scope governs the group and the group holds the scope as a share.
+// The project then reaches u through the group.
+func (w *membershipWorld) linkThroughGroup(t *testing.T, u entity.UserID) {
+	t.Helper()
+	group := entity.RuntimeID{Type: "resource_group", UUID: uuid.Must(uuid.NewV7())}
+	w.inTx(t, func(tx pgx.Tx) error {
+		g := graph.New()
+		if err := g.ProvisionGlobal(t.Context(), tx, group); err != nil {
+			return err
+		}
+		for _, scope := range []entity.RuntimeID{w.project.Runtime(), u.Runtime()} {
+			if err := g.Govern(t.Context(), tx, graph.Link{Scope: scope, Entity: group}, rbac.PermissionRead); err != nil {
+				return err
+			}
+			if err := g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: scope}, rbac.PermissionRead); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // wantShares checks the users the project holds as a share capped to READ on every field
 // and nothing else.
 func (w *membershipWorld) wantShares(t *testing.T, want ...entity.UserID) {
@@ -289,6 +312,25 @@ func TestJoin(t *testing.T) {
 		w.wantHeld(t, shared, owned, fresh)
 		w.wantRoles(t, shared)
 		w.wantRoles(t, owned)
+	})
+	t.Run("a user the project reaches through a resource group joins", func(t *testing.T) {
+		w := tdb.world(t)
+		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		u := w.newMember(t)
+		w.linkThroughGroup(t, u)
+		joined, err := w.join(ctxOf(rbac.Superadmin), nil, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, joined, u)
+		w.wantShares(t, u)
+		w.wantRoles(t, u, auto)
+		again, err := w.join(ctxOf(rbac.Superadmin), nil, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, again)
+		w.wantRoles(t, u, auto)
 	})
 	t.Run("a project with no auto_assign role grants nothing", func(t *testing.T) {
 		w := tdb.world(t)
@@ -454,6 +496,19 @@ func TestLeave(t *testing.T) {
 		for _, row := range wantLogCount(t, w.harness, 3) {
 			wantMembershipRow(t, row, "leave_project", "success")
 		}
+	})
+	t.Run("a user reached through a resource group did not leave, and loses the roles", func(t *testing.T) {
+		w := tdb.world(t)
+		r := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
+		u := w.newMember(t)
+		w.linkThroughGroup(t, u)
+		w.grant(t, u, r)
+		left, err := w.leave(ctxOf(rbac.Superadmin), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, left)
+		w.wantRoles(t, u)
 	})
 	t.Run("a leave that only takes roles back records the permission position", func(t *testing.T) {
 		w := tdb.world(t)

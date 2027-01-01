@@ -906,6 +906,46 @@ func TestTheSyncGrantsAndTakesBackTheRolesOfTheProject(t *testing.T) {
 	}
 }
 
+// A user that the project reaches through a resource group before the login is added by the sync.
+func TestTheSyncAddsAUserAResourceGroupAlreadyLinksToTheProject(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create", groupClaim: "groups"})
+	alpha := e.project(t)
+	e.mapGroup(t, p, "alpha", alpha)
+	id := assertion("vic" + suffix())
+	res, err := e.resolve(p, withGroups(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := entity.RuntimeID{Type: "resource_group", UUID: uuid.Must(uuid.NewV7())}
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		g := graph.New()
+		for _, n := range []entity.RuntimeID{alpha.Runtime(), group} {
+			if err := g.ProvisionGlobal(t.Context(), tx, n); err != nil {
+				return err
+			}
+		}
+		for _, scope := range []entity.RuntimeID{alpha.Runtime(), res.UserID.Runtime()} {
+			if err := g.Govern(t.Context(), tx, graph.Link{Scope: scope, Entity: group}, rbac.PermissionRead); err != nil {
+				return err
+			}
+			if err := g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: scope}, rbac.PermissionRead); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.resolve(p, withGroups(id, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	if src, ok := e.member(t, alpha, res.UserID); !ok || src == nil || *src != p.UUID() {
+		t.Errorf("membership of alpha = %v %v, want marked with the instance", src, ok)
+	}
+}
+
 func TestTheCreationIsAuditedAndMovesTheWritePosition(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})

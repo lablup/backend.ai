@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -263,5 +264,48 @@ func TestUnshareLeavesOwn(t *testing.T) {
 
 	if capped, ok := membership(t, pool, nodeOf(t, pool, scope), nodeOf(t, pool, project)); !ok || capped {
 		t.Errorf("own: found=%v capped=%v, want it untouched", ok, capped)
+	}
+}
+
+// A member that a governed node holds is reached by the scope but is not a direct member of it.
+func TestDirectMembersLeavesOutWhatAGovernedNodeHolds(t *testing.T) {
+	pool := newPool(t)
+	project, group := projectID(), entity.RuntimeID{Type: "resource_group", UUID: uuid.Must(uuid.NewV7())}
+	user := func() entity.RuntimeID { return entity.RuntimeID{Type: "user", UUID: uuid.Must(uuid.NewV7())} }
+	own, shared, through := user(), user(), user()
+	provisionAll(t, pool, project, group, own, shared, through)
+
+	var direct, reached []uuid.UUID
+	mustTx(t, pool, func(tx pgx.Tx) error {
+		g := graph.New()
+		if err := g.CreatedIn(t.Context(), tx, own, []entity.RuntimeID{project}); err != nil {
+			return err
+		}
+		if err := g.ResetShare(t.Context(), tx, graph.Link{Scope: project, Entity: shared}, rbac.PermissionRead); err != nil {
+			return err
+		}
+		if err := g.Govern(t.Context(), tx, graph.Link{Scope: project, Entity: group}, rbac.PermissionRead); err != nil {
+			return err
+		}
+		if err := g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: through}, rbac.PermissionRead); err != nil {
+			return err
+		}
+		members := []entity.RuntimeID{own, shared, through}
+		var err error
+		if direct, err = g.DirectMembers(t.Context(), tx, project, members); err != nil {
+			return err
+		}
+		reached, err = g.Reached(t.Context(), tx, project, members)
+		return err
+	})
+
+	want := []uuid.UUID{own.UUID, shared.UUID}
+	slices.SortFunc(want, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	slices.SortFunc(direct, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	if !slices.Equal(direct, want) {
+		t.Errorf("direct members = %v, want %v", direct, want)
+	}
+	if len(reached) != 3 {
+		t.Errorf("reached members = %v, want all three", reached)
 	}
 }
