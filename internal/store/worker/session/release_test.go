@@ -11,6 +11,9 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
@@ -120,14 +123,14 @@ func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t 
 	}
 }
 
-func kernelEndTransition(t *testing.T) session.KernelTransition {
+func kernelTransition(t *testing.T, phase string, from session.KernelState) session.KernelTransition {
 	t.Helper()
 	for _, tr := range session.KernelTransitions() {
-		if tr.Phase == session.PhaseKernelEnd {
+		if tr.Phase == phase && tr.From == from {
 			return tr
 		}
 	}
-	t.Fatal("no kernel end transition")
+	t.Fatalf("no kernel transition %s from %s", phase, from)
 	return session.KernelTransition{}
 }
 
@@ -146,7 +149,7 @@ func TestAKernelThatEndedBeforeItsTerminationRequestIsReleasedWithTheGroup(t *te
 	})
 	e.Observe(early, "terminated", `{}`)
 	e.Observe(requested, "terminated", `{}`)
-	out, err := s.ApplyKernel(workerCtx(t), kernelEndTransition(t), []entity.KernelID{kernelID(early), kernelID(requested)})
+	out, err := s.ApplyKernel(workerCtx(t), kernelTransition(t, session.PhaseKernelEnd, session.KernelTerminating), []entity.KernelID{kernelID(early), kernelID(requested)})
 	if err != nil || len(out.Moved) != 2 {
 		t.Fatalf("apply = %v, %v, want both kernels moved", out.Moved, err)
 	}
@@ -168,4 +171,84 @@ func TestAKernelThatEndedBeforeItsTerminationRequestIsReleasedWithTheGroup(t *te
 	if err != nil || len(targets) != 1 || !targets[0].DeleteGroup {
 		t.Fatalf("targets = %+v, %v, want the PodGroup deleted with the release", targets, err)
 	}
+}
+
+// While a log data source is registered, a kernel that ended on its own is a candidate only once
+// the release grace passed since it ended, counted from the stored time, so a worker that
+// restarted waits only for the rest. Without a log data source or with no grace it is a candidate
+// at once, and so is a kernel whose termination was requested, forced or not.
+func TestReleaseCandidatesWaitForTheGraceOfAKernelThatEndedOnItsOwn(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	_, own := e.AddSession(e.GroupA, "own")
+	_, asked := e.AddSession(e.GroupA, "asked")
+	forcedSession, forced := e.AddSession(e.GroupA, "forced")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET state = CASE WHEN id = @asked THEN 'terminating' ELSE 'running' END WHERE id = ANY(@ids)`,
+			pgx.NamedArgs{"asked": asked, "ids": []uuid.UUID{own, asked, forced}})
+		e.Exec(tx, `UPDATE sessions SET state = 'running', desired_state = 'terminated', force_requested_at = now() WHERE id = @id`,
+			pgx.NamedArgs{"id": forcedSession})
+	})
+	s := newStore(t, e)
+	waiting := newStoreWithGrace(t, e, time.Minute)
+
+	e.Observe(own, "terminated", `{}`)
+	e.Observe(asked, "terminated", `{}`)
+	for _, k := range []struct {
+		id    uuid.UUID
+		phase string
+		from  session.KernelState
+	}{{own, session.PhaseSelfTerminate, session.KernelRunning}, {asked, session.PhaseKernelEnd, session.KernelTerminating}} {
+		out, err := waiting.ApplyKernel(workerCtx(t), kernelTransition(t, k.phase, k.from), []entity.KernelID{kernelID(k.id)})
+		if err != nil || len(out.Moved) != 1 {
+			t.Fatalf("apply %s = %v, %v, want the kernel moved", k.phase, out.Moved, err)
+		}
+	}
+	force := session.Transition{Phase: session.PhaseForceTerminate, From: session.StateRunning, Desired: session.DesiredTerminated, To: session.StateTerminated}
+	out, err := waiting.Apply(workerCtx(t), force, []entity.SessionID{sid(forcedSession)}, 0)
+	if err != nil || len(out.Moved) != 1 {
+		t.Fatalf("force = %v, %v, want the session moved", out.Moved, err)
+	}
+	endSessionOf(e, "terminating", own, asked)
+
+	// Without a log data source nothing waits; a data source of another signal is no log one.
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO data_sources (name, signal, kind) VALUES ('metrics', 'metric', 'prometheus')`, nil)
+	})
+	if got := releaseSet(t, waiting); len(got) != 3 {
+		t.Fatalf("candidates without a log data source = %v, want all three", got)
+	}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO data_sources (name, signal, kind) VALUES ('logs', 'log', 'loki')`, nil)
+	})
+	got := releaseSet(t, waiting)
+	if len(got) != 2 || !got[kernelID(asked)] || !got[kernelID(forced)] {
+		t.Fatalf("candidates within the grace = %v, want only the kernels whose termination was requested", got)
+	}
+	if got := releaseSet(t, s); len(got) != 3 {
+		t.Fatalf("candidates with no grace = %v, want all three", got)
+	}
+
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET terminated_at = now() - interval '61 seconds' WHERE id = @id`, pgx.NamedArgs{"id": own})
+	})
+	if got := releaseSet(t, newStoreWithGrace(t, e, time.Minute)); len(got) != 3 || !got[kernelID(own)] {
+		t.Fatalf("candidates of a new store after the grace = %v, want all three", got)
+	}
+}
+
+func newStoreWithGrace(t *testing.T, e *sessiontest.Env, grace time.Duration) *workersession.Store {
+	t.Helper()
+	wake, err := wakeup.New(e.Pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, err := secretcol.Config{}.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := workersession.New(e.Pool, wake, secrets, workersession.Options{ReleaseGrace: grace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
