@@ -144,7 +144,7 @@ func candidateOf(r sqlgen.LookupLoginUserByNameRow) login.Candidate {
 
 func factsOf(v sqlgen.LookupLoginUserByIDRow) login.Facts {
 	f := login.Facts{
-		ID: v.ID, DomainID: v.DomainID, Email: v.Email, IsSuperadmin: v.Role == login.Superadmin,
+		ID: v.ID, DomainID: v.DomainID, Email: v.Email, Role: v.Role, IsSuperadmin: v.Role == login.Superadmin,
 		Active: v.Active, Ready: v.Ready, EmailVerified: v.EmailVerified, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
 	}
 	if v.Password.Valid {
