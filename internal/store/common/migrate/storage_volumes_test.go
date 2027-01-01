@@ -140,7 +140,7 @@ func TestMigration0024StorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 	}
 }
 
-func TestMigration0028StorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
+func TestMigration0024StorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		setup string

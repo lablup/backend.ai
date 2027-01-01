@@ -165,7 +165,7 @@ func followRenames(line string) string {
 	return strings.Join(parts, " ")
 }
 
-func TestMigration0051UUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
@@ -193,7 +193,7 @@ func TestMigration0051UUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
 	}
 }
 
-func TestMigration0014UUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
@@ -235,7 +235,7 @@ func TestMigration0014UUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 	}
 }
 
-func TestMigration0016UUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "uuid_primary_keys")
 	for _, table := range []string{"domains", "scaling_groups", "agents", "resource_slot_types", "users"} {
