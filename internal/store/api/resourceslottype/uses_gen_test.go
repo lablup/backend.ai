@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 		"project_fair_share_slots f39fe180a7aa223d0a60404f138af797349cdd13f45813955b45cc6da4512887",
 		"project_usage_bucket_slots af79f544cdab298c3a8a1ad2cf87770367c519c48e529d4c03095ad212aa2a3d",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
-		"resource_allocations bb5fbe593c115ed886960bd4b833674fd716f37115509f2bd3839b268297f62f",
+		"resource_allocations cca1832102dbf982a6f67ca38d3411136006a8490e26767346645502c8049ed6",
 		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
 		"resource_policy_slots 030bd061d6c1a453a1e1c5fafe54e2a2b25bcd1826cea2a9a799c8deb8f4bac8",
 		"resource_preset_slots 67b685e7e516a18e39539b71b114c6fdbb0107afea0269320e12babafde54fbb",

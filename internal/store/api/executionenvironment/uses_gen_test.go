@@ -10,7 +10,7 @@ import (
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"agents b93e0dca69a901079dca0684dab5f2381da0a4ae3eb21773e0f3a3c47f58d873",
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",

@@ -12,7 +12,7 @@ func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"agent_devices 9b50d87ad725decc930f1307acaa45b4c89e9b5fb19a5e6dc984b8151094e17f",
 		"agent_resources 732db5566d6f5aef3cac38e39fcb3cc6385b3d852af9732bccdbfecf9c76c2c0",
-		"agents b93e0dca69a901079dca0684dab5f2381da0a4ae3eb21773e0f3a3c47f58d873",
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 		"project_resource_group_relations 0a7eb963be568061c40d29b250cd51207428b6202ec269446ea1330f50542f23",
 		"project_resource_policies 089fb01e711a7705819620f9af1e6bfb06f60161d592ae83606f54ea958940a1",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
-		"resource_allocations bb5fbe593c115ed886960bd4b833674fd716f37115509f2bd3839b268297f62f",
+		"resource_allocations cca1832102dbf982a6f67ca38d3411136006a8490e26767346645502c8049ed6",
 		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",
 		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
 		"resource_policy_slots 030bd061d6c1a453a1e1c5fafe54e2a2b25bcd1826cea2a9a799c8deb8f4bac8",

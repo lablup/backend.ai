@@ -11,7 +11,7 @@ import (
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"agent_image_relations 89abe7e30ddc0b037047a2c32e54f2caacb9121fd086de04e6ce85cc1fb7f82f",
-		"agents b93e0dca69a901079dca0684dab5f2381da0a4ae3eb21773e0f3a3c47f58d873",
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 		"recipe_references 3e9daf4baab94012c6c01ea9740810b376fa01432e04f3df8e4ee23dbf8811e7",
 		"recipe_revisions e2af03928c9243c283f4255c0fd34260b7efb49f44efb198f387bf6aca4f7dc0",
 		"recipes 9dcd09075027ea9938c668fb52b2b1566c53968e4d35c8ea825f8864b6dbc423",
-		"replicas e8d5d81ff9867cff039d302982afa7508759b7d3aacc94bacdf284fdf6f43ce9",
+		"replicas fd921ec19b6380a13097d186273b3f0cbdfe4bec3ca537ca26d6b5bf122c3194",
 		"resource_slot_types b4421ffb01338fc5297b8a9336f8ec2a0cf909b01999334b73eab900663cd9e1",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
 		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",
