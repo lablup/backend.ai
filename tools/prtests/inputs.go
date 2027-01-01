@@ -109,6 +109,7 @@ func pathInputs() []pathInput {
 		{"internal/domain/recipe", []string{"internal/store/common/migrate"}},
 		{"internal/service/metricpreset/testdata", []string{"internal/store/common/migrate"}},
 		{"internal/store", []string{"internal/store/common/sql"}},
+		{"internal/store/api/session/queries.sql", []string{"internal/store/common/migrate"}},
 		{"internal/store/common/schema/tables.go", []string{"tools/dbschema"}},
 		{"migrations", []string{
 			"internal/dbtest/migrationtest", "internal/dbtest/templatedb", "internal/store/common/migrate",
