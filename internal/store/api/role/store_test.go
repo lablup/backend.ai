@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -248,6 +249,39 @@ func TestLinkToAUserOutsideTheProjectOfAProjectRoleIsAConflict(t *testing.T) {
 	_, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: r.ID, UserID: u})
 	if !errors.Is(err, errcode.Conflict) {
 		t.Fatalf("err = %v, want a conflict", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM role_user_relations WHERE role_id = $1`, r.ID.UUID()); n != 0 {
+		t.Fatalf("%d relations after a refused link", n)
+	}
+}
+
+// A resource group linked to both the project and the user does not make the user a member.
+func TestLinkToAUserThatOnlySharesAResourceGroupWithTheProjectIsRefused(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	u := e.user(t, d)
+	p, r := e.projectRole(t, d)
+	group := entity.RuntimeID{Type: "resource_group", UUID: uuid.Must(uuid.NewV7())}
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		g := graph.New()
+		if err := g.ProvisionGlobal(t.Context(), tx, group); err != nil {
+			return err
+		}
+		for _, scope := range []entity.RuntimeID{p.Runtime(), u.Runtime()} {
+			if err := g.Govern(t.Context(), tx, graph.Link{Scope: scope, Entity: group}, rbac.PermissionRead); err != nil {
+				return err
+			}
+			if err := g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: scope}, rbac.PermissionRead); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: r.ID, UserID: u})
+	if !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "does not belong to project "+p.UUID().String()) {
+		t.Fatalf("err = %v, want not a project member", err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM role_user_relations WHERE role_id = $1`, r.ID.UUID()); n != 0 {
 		t.Fatalf("%d relations after a refused link", n)
