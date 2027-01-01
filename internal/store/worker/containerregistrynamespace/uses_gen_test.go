@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/allmigrations"
 )
 
 func TestMain(m *testing.M) {
@@ -14,10 +13,8 @@ func TestMain(m *testing.M) {
 		"agent_image_relations 89abe7e30ddc0b037047a2c32e54f2caacb9121fd086de04e6ce85cc1fb7f82f",
 		"agents b93e0dca69a901079dca0684dab5f2381da0a4ae3eb21773e0f3a3c47f58d873",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"app_config_definitions 2f434f68ce0e2205366ce07fb2edd9fd6167dc777b274fb697215cc7b05f1e78",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
-		"auth_providers 881edd29f304a856074394676a4fc6bcd83d383c8a3f083af0ffbffa2a29d049",
 		"container_registries a9f68f813e1e49f47c896b09d4394b5ff28ec9d17e5f4cdb87c0f73771206e10",
 		"container_registry_namespaces 1a5aee211e31ae0a8e7c5eaa6305b843d5568dc9644baff8bcf19b8d7e710d36",
 		"deployment_revision_presets 8763e4c1b11ba02083138b1cdfc09b2624766f0bb6cfba4d7f5ea37db6547dff",
@@ -33,7 +30,6 @@ func TestMain(m *testing.M) {
 		"image_resource_limits d47eb0812aaa8a2cf7b9aa6fd76783ab20745f268af9a6092bcac5552ac2c35c",
 		"images 581f8c421bc72487e8b6b9c2d2e8a8092603b54aa027cfc16171598d55604389",
 		"ingress_frontends 7d01b74ef8361559cc538c0ea46e4e8c86b0964d0a1d0972625017a24581cb10",
-		"ingress_gateway_groups b56a6104aaed752da1a912abb59a47c54f9a7b6efdf0ceead5ed5c2dbe144fec",
 		"kernel_groups 82259b869ece4feb72521b112968068618d19163c1460552888301360b2d5a36",
 		"kernels b002b9c21fec175bfdfa96d5e2faf1244aab973a95ed224df2cea30407897c1e",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
@@ -41,23 +37,19 @@ func TestMain(m *testing.M) {
 		"permissions acc98f4fd9e6b631582ff7d3b4a7a3b7dea9dd111ed0c2114b5559798a7a9330",
 		"project_container_registry_relations f3be10aa1d9d757d42768a39e5e695f439ba266f4aa5603f4f6a3357979ae743",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
-		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
 		"resource_slot_types b4421ffb01338fc5297b8a9336f8ec2a0cf909b01999334b73eab900663cd9e1",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
 		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",
 		"role_user_relations 977163ac1c5e859098ed6232624e3d3ffaf6cee413b11e5a731ececdba5088f1",
 		"roles 9018ee29c4e6e93719b9b9af39565f36c20a72e54824993b02410da395b8b872",
-		"scheduling_profiles 3ea857946cdb60fb57a1173c35053bdb1d98675308672272945d784a5a435797",
 		"scope_bindings 629940047e30ebf2ae219c6bd23b43803a612347279f85fbbc480ca847c9833f",
 		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
-		"storage_policies 1e2f286101c4c8e2925e19e8ff7feb5b45fe05237da6d97cdea0f299eddb7631",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
 		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
-		allmigrations.Line(),
+		"template 671bdfd2bd5eae9b1f663214d6de3f7d05a2ab783bc556208c72cb8afa38825b",
 	)
 	m.Run()
 }

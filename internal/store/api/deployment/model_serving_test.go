@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
@@ -79,7 +80,7 @@ func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 	}
 	traced := &statements{}
 	cfg := e.pool.Config()
-	cfg.ConnConfig.Tracer = traced
+	dbtest.Trace(cfg, traced)
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

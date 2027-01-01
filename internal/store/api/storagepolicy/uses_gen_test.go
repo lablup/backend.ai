@@ -6,16 +6,13 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/allmigrations"
 )
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"app_config_definitions 2f434f68ce0e2205366ce07fb2edd9fd6167dc777b274fb697215cc7b05f1e78",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
-		"auth_providers 881edd29f304a856074394676a4fc6bcd83d383c8a3f083af0ffbffa2a29d049",
 		"client_ip_masking_policies 889a56b60e62eab88b38c00a39cd95874b055647f65cdb3ad5fc6082dfd6883a",
 		"domain_storage_group_assignments 0150d0ecbd4630f67bd18e8919287e861d04db8e49c5a8b4323370d4439bf8a6",
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
@@ -25,19 +22,16 @@ func TestMain(m *testing.M) {
 		"entity_memberships 35fb0958520ef9e1b242df1368cec2ddc64abe10030b568d3141f96c9c3153d8",
 		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
 		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
-		"ingress_gateway_groups b56a6104aaed752da1a912abb59a47c54f9a7b6efdf0ceead5ed5c2dbe144fec",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
 		"permission_write_position e2b58cd87b2a9e639d9a7239cb8c06065b6b7ac90664d6573c7ff1fe58457821",
 		"permissions acc98f4fd9e6b631582ff7d3b4a7a3b7dea9dd111ed0c2114b5559798a7a9330",
 		"project_storage_group_assignments 94c6e411a16490fdf721f66d5980edb33eeb9a8e6f0633648b70e3172831b9ed",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
 		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
-		"resource_slot_types b4421ffb01338fc5297b8a9336f8ec2a0cf909b01999334b73eab900663cd9e1",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
 		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",
 		"role_user_relations 977163ac1c5e859098ed6232624e3d3ffaf6cee413b11e5a731ececdba5088f1",
 		"roles 9018ee29c4e6e93719b9b9af39565f36c20a72e54824993b02410da395b8b872",
-		"scheduling_profiles 3ea857946cdb60fb57a1173c35053bdb1d98675308672272945d784a5a435797",
 		"scope_bindings 629940047e30ebf2ae219c6bd23b43803a612347279f85fbbc480ca847c9833f",
 		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
 		"storage_groups 208290413dbb3abf0b55323cec37f923cb0a2fca027b0a508ffc51ce5306a88d",
@@ -48,8 +42,7 @@ func TestMain(m *testing.M) {
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
 		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
-		allmigrations.Line(),
+		"template 671bdfd2bd5eae9b1f663214d6de3f7d05a2ab783bc556208c72cb8afa38825b",
 	)
 	m.Run()
 }

@@ -39,7 +39,8 @@ func TestRunFollowsTheTemplateBuilder(t *testing.T) {
 
 	generated := func() string {
 		t.Helper()
-		if err := run(t.Context()); err != nil {
+		allowed := map[string][]reason{"internal/store/api/x": {noTable}}
+		if err := run(t.Context(), allowed); err != nil {
 			t.Fatal(err)
 		}
 		out, err := os.ReadFile(filepath.Join(root, "internal/store/api/x", generatedFile))

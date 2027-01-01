@@ -24,6 +24,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, dir: t.TempDir(), module: module{path: testModule, packages: map[string]goPackage{}, tests: map[string][]string{}}}
+	f.module.root = f.dir
 	f.file("internal/store/common/schema", "tables.go", `package schema
 type Table string
 const Users Table = "users"
@@ -56,6 +57,17 @@ func (f *fixture) depend(pkg, dep string) {
 
 // generate writes the file of the package and returns it, "" when there is none.
 func (f *fixture) generate(pkg string) (string, error) {
+	if _, err := f.scanner().write(testModule + "/" + pkg); err != nil {
+		return "", err
+	}
+	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(out), err
+}
+
+func (f *fixture) scanner() *scanner {
 	s, err := newScanner(f.module, &migration.Hashes{
 		Schema: "all",
 		Tables: map[string]string{"users": "u", "agents": "a", "domains": "d", "kernels": "k"},
@@ -69,14 +81,7 @@ func (f *fixture) generate(pkg string) (string, error) {
 		f.t.Fatal(err)
 	}
 	s.template = testTemplate
-	if err := s.write(testModule + "/" + pkg); err != nil {
-		return "", err
-	}
-	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
-	if os.IsNotExist(err) {
-		return "", nil
-	}
-	return string(out), err
+	return s
 }
 
 const storePackage = "internal/store/api/x"
@@ -205,7 +210,8 @@ const q = "SELECT 1 FROM users"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, `"domains d"`) || !strings.Contains(got, `"users u"`) || strings.Contains(got, `"agents a"`) || strings.Contains(got, "schema all") {
+	// The rows of minimum and the builder of a template are not what a test reads.
+	if strings.Contains(got, `"domains d"`) || !strings.Contains(got, `"users u"`) || strings.Contains(got, `"agents a"`) || strings.Contains(got, "schema all") {
 		t.Errorf("got\n%s", got)
 	}
 }
@@ -268,28 +274,17 @@ func TestWriteRemovesTheStaleFile(t *testing.T) {
 	}
 }
 
-// The call takes the line of the template, and every migration file for a package of the store that
-// registers tables and is not in tablesOnly.
-func TestWriteTemplateAndMigrations(t *testing.T) {
-	for _, test := range []struct {
-		pkg, body    string
-		allMigration bool
-	}{
-		{pkg: storePackage, body: `q("SELECT 1 FROM users")`, allMigration: true},
-		{pkg: "internal/store/api/usertoken", body: `q("SELECT 1 FROM users")`},
-		{pkg: storePackage, body: `q("SELECT 1 FROM pg_indexes")`},
-	} {
+// The call takes the line of the template, with registered tables and with the whole schema.
+func TestWriteTakesTheTemplate(t *testing.T) {
+	for _, body := range []string{`q("SELECT 1 FROM users")`, `q("SELECT 1 FROM pg_indexes")`} {
 		f := newFixture(t)
-		f.file(test.pkg, "x_test.go", testFile(test.body))
-		got, err := f.generate(test.pkg)
+		f.file(storePackage, "x_test.go", testFile(body))
+		got, err := f.generate(storePackage)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(got, `"`+testTemplate+`"`) {
-			t.Errorf("%s: no line of the template in\n%s", test.pkg, got)
-		}
-		if strings.Contains(got, "allmigrations.Line()") != test.allMigration {
-			t.Errorf("%s: every migration file is not %t in\n%s", test.pkg, test.allMigration, got)
+			t.Errorf("%s: no line of the template in\n%s", body, got)
 		}
 	}
 }

@@ -197,7 +197,7 @@ func TestDeviceSessionsAreThoseTheBulkDecisionAllows(t *testing.T) {
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	tracer := &queryTracer{}
 	cfg := e.pool.Config().Copy()
-	cfg.ConnConfig.Tracer = tracer
+	dbtest.Trace(cfg, tracer)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

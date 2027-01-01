@@ -89,7 +89,12 @@ Read the `AGENTS.md` of a package before you work in it.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
 - A test of a package with a database uses `dbtest.New`, or `dbtest.ReadOnly` for a check that writes nothing and reads query plans, and is skipped under `-short`.
 - `dbtest.New` and `dbtest.ReadOnly` hold the rows of `dbtest/seed/minimum` only. A test makes any other row it reads.
+- A test that passes fails on cleanup when it accessed a table of a `dbtest.New` database that its package does not register. `go generate ./tools/dbuses` registers a table the code names.
+- A table the SQL of a test names fails even when a foreign key links it to a registered one.
+- A test that traces a pool of `dbtest.New` keeps the tracer it has (`dbtest.Trace`).
 - A package whose tests call `dbtest.New` or `dbtest.ReadOnly` commits the `uses_gen_test.go` that `go generate ./tools/dbuses` writes; a `TestMain` of the package calls `useTables()`.
+- `go generate ./tools/dbuses` fails unless `tools/dbuses/allow.go` lists exactly the packages that register the whole schema, each with all its reasons. The error names the code.
+- Spell the table names in a new test so its package registers tables. Add an entry to the list only when that is not possible.
 - Run `go generate ./tools/dbuses` after you change SQL, a table constant, a migration, the code `tools/dbtemplate` is built from or the version of a module it uses.
 - A test of the migrations, and a test outside `internal/store` that runs the product on an installed database, uses `dbtest/migrationtest` (`New`, `NewFrom`, `NewSeeded`).
 

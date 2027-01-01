@@ -8,8 +8,8 @@
 //	go generate ./tools/dbuses
 //
 // It passes the hash of the whole schema when the tables cannot be decided (`scan.go`), and the
-// hash of what builds the template (`template.go`) to every package. A package of the store that registers tables also
-// passes every migration file (`allmigrations.Line()`), except those of `tablesOnly`.
+// hash of what builds the template (`template.go`) to every package. It fails when the packages
+// that take the whole schema differ from the list of `allow.go`.
 package main
 
 import (
@@ -30,13 +30,13 @@ import (
 //go:generate go run github.com/lablup/backend.ai/tools/dbuses
 
 func main() {
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), wholeSchemaPackages()); err != nil {
 		fmt.Fprintln(os.Stderr, "dbuses:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+func run(ctx context.Context, allowed map[string][]reason) error {
 	root, err := moduleRoot(ctx)
 	if err != nil {
 		return err
@@ -56,12 +56,7 @@ func run(ctx context.Context) error {
 	if s.template, err = templateLine(ctx, root, module.path); err != nil {
 		return err
 	}
-	for _, path := range module.paths() {
-		if err := s.write(path); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-	}
-	return nil
+	return s.generate(allowed)
 }
 
 func moduleRoot(ctx context.Context) (string, error) {
@@ -87,6 +82,7 @@ type goPackage struct {
 // binaries.
 type module struct {
 	path     string
+	root     string // directory
 	packages map[string]goPackage
 	tests    map[string][]string
 }
@@ -103,7 +99,7 @@ func (m module) paths() []string {
 
 // listModule lists the packages of the module, the integration tests included.
 func listModule(ctx context.Context, root string) (module, error) {
-	m := module{path: "github.com/lablup/backend.ai", packages: map[string]goPackage{}, tests: map[string][]string{}}
+	m := module{path: "github.com/lablup/backend.ai", root: root, packages: map[string]goPackage{}, tests: map[string][]string{}}
 	cmd := exec.CommandContext(ctx, "go", "list", "-tags", "integration", "-test", "-deps",
 		"-json=Dir,ImportPath,Name,GoFiles,TestGoFiles,XTestGoFiles,Deps", "./...")
 	cmd.Dir = root
