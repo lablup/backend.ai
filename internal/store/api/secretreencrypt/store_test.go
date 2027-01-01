@@ -200,6 +200,7 @@ func (e *env) stored(t *testing.T, table, column string, id uuid.UUID) string {
 		"credentials.secret":           `SELECT secret FROM credentials WHERE id = $1`,
 		"notification_channels.secret": `SELECT secret FROM notification_channels WHERE id = $1`,
 		"ssh_keypairs.private_key":     `SELECT private_key FROM ssh_keypairs WHERE id = $1`,
+		"chat_connections.api_key":     `SELECT api_key FROM chat_connections WHERE id = $1`,
 	}[table+"."+column]
 	if !ok {
 		t.Fatalf("no query of %s.%s", table, column)

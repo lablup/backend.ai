@@ -37,6 +37,7 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[chatconnection.ChatConnection]
 	orders   search.OrderMap[chatconnection.OrderField]
+	filters  search.FilterSpec[chatconnection.Filter]
 }
 
 // New returns the Store.
@@ -78,6 +79,7 @@ func New(d Deps) (*Store, error) {
 			chatconnection.OrderCreatedAt: search.Col(schema.ChatConnectionsCreatedAt),
 			chatconnection.OrderUpdatedAt: search.Col(schema.ChatConnectionsUpdatedAt),
 		},
+		filters: filterSpec(),
 	}, nil
 }
 

@@ -14,7 +14,7 @@ func (s *Store) searchQuery(in chatconnection.SearchInput) (search.Query, error)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterSpec().Cond(in.Filter), Order: order, Page: in.Page, Columns: columns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.filters.Cond(in.Filter), Order: order, Page: in.Page, Columns: columns(), Skip: in.Skip}, nil
 }
 
 func filterSpec() search.FilterSpec[chatconnection.Filter] {
