@@ -61,6 +61,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - `go tool lint fmt` is the only check of the files the package loader skips, such as `//go:build ignore` or an OS tag.
 - The `build` job runs `.github/scripts/check-removed-files.sh` with the file name patterns `ci.yml` passes: it fails when a matching file is in the repository.
 - The `build` job runs `go run ./tools/apischema check`: it fails when the schemas merged from `api/graphql`, `api/openapi` and the legacy split files in `api/legacy/{graphql,rest}/v2` are not valid (`api/AGENTS.md`).
+- The `build` job runs `go run ./tools/migrationdeps`: it fails when a package depends on `migrations` without an entry in `tools/migrationdeps/allowed.go`, or when an entry is no longer needed.
+  - It is a CI step and not a test, because a saved test result can miss a changed dependency.
 - On a pull request the `build` job runs `go run ./tools/doclint check`.
   - The label `allow:one-side-doc` passes `--allow-one-side`: a change to one document of a `.md`/`.ko.md` pair is reported for review instead of failing. Adding or removing a label reruns `ci.yml`.
   - The check also fails for a `sources` path of a `KNOWLEDGE.md` that changed while the `KNOWLEDGE.md` and its `.ko.md` did not; the label does not skip it.
