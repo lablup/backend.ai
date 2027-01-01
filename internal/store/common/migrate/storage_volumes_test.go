@@ -26,7 +26,7 @@ const insertManagedFolder = `INSERT INTO public.vfolders (host, domain_name, quo
 		ownership_type, "user", "group", cloneable, status)
 	VALUES ($1, 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', $2, 'general', 'rw', 'group', NULL, '` + stTeam + `', false, $3)`
 
-func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
+func TestMigration0024StorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
@@ -47,7 +47,7 @@ func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
 	}
 }
 
-func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing.T) {
+func TestMigration0024StorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing.T) {
 	t.Parallel()
 	for name, caps := range map[string]string{
 		"not an array":  `{"supported": "vfolder"}`,
@@ -64,7 +64,7 @@ func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing
 	}
 }
 
-func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T) {
+func TestMigration0024StorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
@@ -90,7 +90,7 @@ func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T)
 	}
 }
 
-func TestStorageVolumeConstraints(t *testing.T) {
+func TestMigration0024StorageVolumeConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db, "storage_volumes")
@@ -104,7 +104,7 @@ func TestStorageVolumeConstraints(t *testing.T) {
 
 // The hosts of the vfolders and of the allowed host maps name volumes; a volume that no service declared
 // is a row without a backend, and its node is a global entity.
-func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
+func TestMigration0024StorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
@@ -140,7 +140,7 @@ func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 	}
 }
 
-func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
+func TestMigration0028StorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		setup string
@@ -185,7 +185,7 @@ func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 
 // A volume that main knows and one that the migration creates are created in the global scope: the
 // global node owns and governs them.
-func TestStorageVolumesAreOwnedByTheGlobalScope(t *testing.T) {
+func TestMigration0024StorageVolumesAreOwnedByTheGlobalScope(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
@@ -210,7 +210,7 @@ INSERT INTO public.storage_volume_service_holdings (service_catalog_id, storage_
 	VALUES ('0192a1b2-0600-7000-8000-000000000001', '` + idVol1 + `', 'DETECTED', '2026-03-02T00:00:00Z');
 `
 
-func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
+func TestMigration0024ServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
@@ -245,7 +245,7 @@ func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
 	}
 }
 
-func TestServiceLinkWithAStatusOfNoCounterpartStopsTheMigration(t *testing.T) {
+func TestMigration0024ServiceLinkWithAStatusOfNoCounterpartStopsTheMigration(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)

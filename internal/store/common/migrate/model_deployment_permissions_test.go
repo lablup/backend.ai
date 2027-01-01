@@ -6,7 +6,7 @@ const modelDeploymentPermissionsStep = "model_deployment_permissions"
 
 // A role and a preset people made take the bits of `deployment` as bits of `model_deployment`,
 // with their field limits. A row that exists stays.
-func TestModelDeploymentBitsFollowTheDeploymentBits(t *testing.T) {
+func TestMigration0090ModelDeploymentBitsFollowTheDeploymentBits(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, modelDeploymentPermissionsStep)
 	const domainID = "0192a1b2-0890-7000-8000-0000000000d1"

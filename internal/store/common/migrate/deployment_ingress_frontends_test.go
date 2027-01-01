@@ -75,7 +75,7 @@ func frontendsOf(t *testing.T, db *sql.DB, id string) string {
 
 // Each deployment that is not terminating and has a route that can have an address gets one in
 // the default group of its public setting.
-func TestDeploymentIngressFrontendsMigration(t *testing.T) {
+func TestMigration0124DeploymentIngressFrontendsMigration(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, deploymentFrontendsStep)
 	mustExec(t, db, `SET session_replication_role = replica`)

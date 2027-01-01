@@ -49,7 +49,7 @@ func presetID(n int) string { return fmt.Sprintf("0192a1b2-1390-7000-8000-%012d"
 
 // A database upgraded from the default presets gets the `ingress` bits the seed files give a new
 // one.
-func TestUpgradedDefaultRolesGetTheIngressPermissionsOfTheSeeds(t *testing.T) {
+func TestMigration0139UpgradedDefaultRolesGetTheIngressPermissionsOfTheSeeds(t *testing.T) {
 	t.Parallel()
 	presets, err := ruletest.RolePresets("../../../../seeds/manager/role_preset")
 	if err != nil {
@@ -84,7 +84,7 @@ func TestUpgradedDefaultRolesGetTheIngressPermissionsOfTheSeeds(t *testing.T) {
 }
 
 // The rows of hand-made roles and presets.
-func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
+func TestMigration0139HandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
 	presets := []struct {
@@ -155,7 +155,7 @@ func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 
 // A default member preset that an administrator gave UPDATE on sessions, and its role, keep the
 // use of the apps.
-func TestAMemberPresetWithUpdateGetsIngressReadAndUpdate(t *testing.T) {
+func TestMigration0139AMemberPresetWithUpdateGetsIngressReadAndUpdate(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1)`, presetID(90))
@@ -220,7 +220,7 @@ func guideListed(t *testing.T, db *sql.DB, which int) []string {
 	return out
 }
 
-func TestTheGuideListsTheRolesThatIngressPermissionsWiden(t *testing.T) {
+func TestMigration0139TheGuideListsTheRolesThatIngressPermissionsWiden(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1)`, presetID(90))
@@ -254,7 +254,7 @@ func TestTheGuideListsTheRolesThatIngressPermissionsWiden(t *testing.T) {
 }
 
 // The queries run before the upgrade of a database of main too.
-func TestTheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
+func TestMigration0001TheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "initial_schema")
 	for _, which := range []int{widenedQuery, leftOutQuery} {
@@ -265,7 +265,7 @@ func TestTheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
 }
 
 // The second query lists what gets no `ingress`: what it names gets none from the migration.
-func TestTheGuideListsWhatGetsNoIngressPermission(t *testing.T) {
+func TestMigration0139TheGuideListsWhatGetsNoIngressPermission(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1), ('session', $2), ('ingress', $3)`,
@@ -290,7 +290,7 @@ func TestTheGuideListsWhatGetsNoIngressPermission(t *testing.T) {
 
 // A role that had the permissions of `model_deployment` only gets `ingress` after they become
 // those of `deployment`.
-func TestModelDeploymentPermissionsGiveIngress(t *testing.T) {
+func TestMigration0139ModelDeploymentPermissionsGiveIngress(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "model_deployments_as_deployments")
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1)`, presetID(1))
@@ -344,7 +344,7 @@ func noticed(t *testing.T, db *sql.DB, to *[]string) *sql.DB {
 }
 
 // Each live share of a target that may update it gives a share of each ingress of the target.
-func TestSharesOfATargetBecomeSharesOfItsIngresses(t *testing.T) {
+func TestMigration0139SharesOfATargetBecomeSharesOfItsIngresses(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
 	const project, deployment, bare, web, ssh = "0192a1b2-1390-7000-8000-0000000000d1", "0192a1b2-1390-7000-8000-0000000000d2",
@@ -405,7 +405,7 @@ func TestSharesOfATargetBecomeSharesOfItsIngresses(t *testing.T) {
 }
 
 // A database without a role or a share gets no notice.
-func TestIngressPermissionsOfAnEmptyDatabaseSayNothing(t *testing.T) {
+func TestMigration0139IngressPermissionsOfAnEmptyDatabaseSayNothing(t *testing.T) {
 	t.Parallel()
 	pool := migrationtest.NewFrom(t, migrationFiles(t, ingressPermissionsStep, false))
 	db := stdlib.OpenDBFromPool(pool)

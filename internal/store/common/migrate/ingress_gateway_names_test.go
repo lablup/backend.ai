@@ -67,7 +67,7 @@ UNION ALL SELECT target_type FROM public.notification_deliveries
 UNION ALL SELECT kind FROM public.entity_extensions`
 
 // The rows that hold the old type names take the new ones, and the graph edges follow the new nodes.
-func TestIngressGatewayNamesMigrationRenamesTheStoredNames(t *testing.T) {
+func TestMigration0131IngressGatewayNamesMigrationRenamesTheStoredNames(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayNamesStep)
 	mustExec(t, db, oldIngressNameRows)

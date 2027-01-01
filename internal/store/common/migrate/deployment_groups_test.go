@@ -67,7 +67,7 @@ func permissionBits(t *testing.T, operations []string) int {
 
 // An installed database takes from the migration the bits of `deployment_group` that the seed
 // files give a new database, on the presets and on the roles made from them.
-func TestDeploymentGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
+func TestMigration0089DeploymentGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, deploymentGroupsStep)
 	const domainID = "0192a1b2-0890-7000-8000-0000000000d1"
@@ -126,7 +126,7 @@ func execError(t *testing.T, db *sql.DB, query string, args ...any) error {
 	return err
 }
 
-func TestDeploymentGroupConstraintsAndCascade(t *testing.T) {
+func TestMigration0089DeploymentGroupConstraintsAndCascade(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, deploymentGroupsStep)
 	domain := queryID(t, db, `INSERT INTO public.domains (name, state) VALUES ('d1', 'ready') RETURNING id`)

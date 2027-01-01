@@ -130,7 +130,7 @@ func noHash(t *testing.T, texts []string, names ...string) {
 
 // A token moves with its id, hash, expiry and creation time, one longer than 365 days too, and
 // its deployment row stays.
-func TestDeploymentTokenMigrationKeepsIDHashAndExpiry(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationKeepsIDHashAndExpiry(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	dep, ingresses := d.deployment(tokenFrontend{group: "default-authenticated"})
@@ -151,7 +151,7 @@ func TestDeploymentTokenMigrationKeepsIDHashAndExpiry(t *testing.T) {
 
 // The token goes to the ingress of the frontend the url of the deployment is of: the order of
 // ingressfrontend.PublicFrontendOf.
-func TestDeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	const pub, auth = "default-public", "default-authenticated"
@@ -209,7 +209,7 @@ func revisionKinds() [][]string {
 // The SQL of the step picks the ingress of the frontend ingressfrontend.PublicFrontendOf picks,
 // over every pair of kinds of frontends and every kind of revision. A change of the order of the
 // ports in either rule fails here.
-func TestDeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	// No commit of the many rows waits for the disk.
@@ -301,7 +301,7 @@ func portOf(f tokenFrontend) int {
 
 // A token without an expiry keeps none only when a dependency refers to it, and else gets 365
 // days, an ingress access token too.
-func TestDeploymentTokenMigrationSetsExpiry(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationSetsExpiry(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	dep, ingresses := d.deployment(tokenFrontend{group: "default-authenticated"})
@@ -325,7 +325,7 @@ func TestDeploymentTokenMigrationSetsExpiry(t *testing.T) {
 
 // An expired token and one of a deployment with no frontend that is not releasing are counted
 // and left out, and the dependency that referred to one loses its token.
-func TestDeploymentTokenMigrationLeavesOut(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationLeavesOut(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	served, _ := d.deployment(tokenFrontend{group: "default-authenticated", url: true})
@@ -353,7 +353,7 @@ func TestDeploymentTokenMigrationLeavesOut(t *testing.T) {
 
 // An ingress access token with the hash of a token to move on its ingress, or with its id, stops
 // the run, which changes nothing. The message names token ids and no hash.
-func TestDeploymentTokenMigrationStopsOnARepeatedHash(t *testing.T) {
+func TestMigration0140DeploymentTokenMigrationStopsOnARepeatedHash(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ id, hash string }{
 		"the hash": {id: "public.uuid_generate_v7()", hash: "sha256('one')"},

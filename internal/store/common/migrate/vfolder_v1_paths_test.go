@@ -92,7 +92,7 @@ const vpPaths = `SELECT name || ' ' || state || ' ' || coalesce(relative_path, '
 
 // The expected paths are what `mangle_vfpath` of main 26.10.3 returns for the folder, relative to
 // the mount path of the volume.
-func TestVFolderV1PathsAreFilled(t *testing.T) {
+func TestMigration0110VFolderV1PathsAreFilled(t *testing.T) {
 	t.Parallel()
 	db := vpDB(t)
 	upOK(t, db, "vfolder_v1_paths")
@@ -119,7 +119,7 @@ func TestVFolderV1PathsAreFilled(t *testing.T) {
 }
 
 // A row that is not filled does not stop the run for its quota scope.
-func TestVFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
+func TestMigration0110VFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
 	t.Parallel()
 	db := vpDB(t)
 	exec(t, db, `UPDATE public.vfolders SET quota_scope_id = 'bad' WHERE id IN ('`+vpUnman+`', '`+vpV2Create+`', '`+vpV2Clone+`', '`+vpV2Creating+`')`)
@@ -130,7 +130,7 @@ func TestVFolderV1PathsIgnoreTheQuotaScopeOfRowsNotFilled(t *testing.T) {
 	}
 }
 
-func TestVFolderV1PathsStopOnAMalformedQuotaScope(t *testing.T) {
+func TestMigration0110VFolderV1PathsStopOnAMalformedQuotaScope(t *testing.T) {
 	t.Parallel()
 	for name, scope := range map[string]string{
 		"empty":           "",

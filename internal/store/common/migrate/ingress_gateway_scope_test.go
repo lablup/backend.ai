@@ -13,7 +13,7 @@ const ingressGatewayScopeStep = "ingress_gateway_scope"
 
 // An existing ingress gateway leaves the global scope for its group, as a create makes it now, and
 // a second run of the statements changes nothing.
-func TestIngressGatewayScopeMigrationMovesTheGraphToTheGroup(t *testing.T) {
+func TestMigration0133IngressGatewayScopeMigrationMovesTheGraphToTheGroup(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayScopeStep)
 	group := queryID(t, db, `SELECT id FROM public.ingress_gateway_groups WHERE name = 'default-public'`)
@@ -61,7 +61,7 @@ func gatewayGraph(t *testing.T, db *sql.DB, node string) []string {
 
 // An installed database takes from the migration the bits of `ingress_gateway` that the seed files
 // give a new database, on the presets and on the roles made from them.
-func TestIngressGatewayBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
+func TestMigration0133IngressGatewayBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayScopeStep)
 	const domainID = "0192a1b2-1330-7000-8000-0000000000d1"

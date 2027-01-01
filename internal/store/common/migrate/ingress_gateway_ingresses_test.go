@@ -92,7 +92,7 @@ func gatewayIngresses(t *testing.T, db *sql.DB, gateway string) []string {
 
 // Each ingress joins the ingress gateways its frontends use, and a second run of the statements
 // changes nothing.
-func TestIngressGatewayIngressesMigration(t *testing.T) {
+func TestMigration0150IngressGatewayIngressesMigration(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayIngressesStep)
 	uses := insertGatewayUses(t, db)
@@ -117,7 +117,7 @@ func TestIngressGatewayIngressesMigration(t *testing.T) {
 	check("second run")
 }
 
-func TestIngressGatewayIngressesMigrationStops(t *testing.T) {
+func TestMigration0150IngressGatewayIngressesMigrationStops(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayIngressesStep)
 	uses := insertGatewayUses(t, db)

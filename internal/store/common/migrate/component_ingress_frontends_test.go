@@ -69,7 +69,7 @@ func oldSpec(deployment, ports string) string {
 
 // Each combination of the public setting and the route port becomes a list, an empty list or
 // not specified.
-func TestComponentFrontendsAreMadeFromThePublicSettingAndTheRoutePort(t *testing.T) {
+func TestMigration0144ComponentFrontendsAreMadeFromThePublicSettingAndTheRoutePort(t *testing.T) {
 	t.Parallel()
 	c := openComponentSpecs(t)
 	const http = `[{"Port":8000,"Protocol":"http"},{"Port":9000,"Protocol":"preopen"},{"Port":5432,"Protocol":"tcp"}]`
@@ -109,7 +109,7 @@ func TestComponentFrontendsAreMadeFromThePublicSettingAndTheRoutePort(t *testing
 // With no default group of its setting a waiting component stops the file, which changes
 // nothing, and applies once the group is the default. A component that is not waiting gets an
 // empty list.
-func TestComponentFrontendsWithNoDefaultGroup(t *testing.T) {
+func TestMigration0144ComponentFrontendsWithNoDefaultGroup(t *testing.T) {
 	t.Parallel()
 	c := openComponentSpecs(t)
 	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
@@ -147,7 +147,7 @@ func TestComponentFrontendsWithNoDefaultGroup(t *testing.T) {
 }
 
 // A component that is not waiting gets an empty list with no default group of its setting.
-func TestComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
+func TestMigration0144ComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
 	t.Parallel()
 	c := openComponentSpecs(t)
 	mustExec(t, c.db, `UPDATE public.ingress_gateway_groups SET is_default = false`)
@@ -167,7 +167,7 @@ func TestComponentFrontendsOfMadeComponentsWithNoDefaultGroup(t *testing.T) {
 
 // A waiting component the worker no longer makes, of a failed group or of one that is to end,
 // stops the file neither for a missing default group nor for its route port.
-func TestComponentFrontendsOfWaitingComponentsOfAnInactiveGroup(t *testing.T) {
+func TestMigration0144ComponentFrontendsOfWaitingComponentsOfAnInactiveGroup(t *testing.T) {
 	t.Parallel()
 	for name, group := range map[string]string{
 		"failed": `state = 'failed'`,
@@ -197,7 +197,7 @@ func TestComponentFrontendsOfWaitingComponentsOfAnInactiveGroup(t *testing.T) {
 // A waiting component whose route port its revision does not have stops the file, which changes
 // nothing, and applies once the value is corrected. A component that is not waiting, and one with
 // no port, do not stop it.
-func TestComponentFrontendsStopOnARoutePortOfNoRevision(t *testing.T) {
+func TestMigration0144ComponentFrontendsStopOnARoutePortOfNoRevision(t *testing.T) {
 	t.Parallel()
 	c := openComponentSpecs(t)
 	const http = `[{"Port":8000,"Protocol":"http"}]`
@@ -234,7 +234,7 @@ func TestComponentFrontendsStopOnARoutePortOfNoRevision(t *testing.T) {
 }
 
 // Stored values of another form stop the file, which changes nothing and names the components.
-func TestComponentFrontendsStopOnAnotherForm(t *testing.T) {
+func TestMigration0144ComponentFrontendsStopOnAnotherForm(t *testing.T) {
 	t.Parallel()
 	for name, spec := range map[string]string{
 		"not an object":        `[]`,

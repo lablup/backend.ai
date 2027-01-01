@@ -17,7 +17,7 @@ func (d deploymentTokens) lateToken(deployment, name, expires string) {
 
 // The table goes, and the access tokens and the references of the dependencies stay. A row that
 // 0140 left out, a moved token purged afterwards and a late row that cannot move do not stop it.
-func TestDropDeploymentAccessTokensKeepsAccessTokens(t *testing.T) {
+func TestMigration0143DropDeploymentAccessTokensKeepsAccessTokens(t *testing.T) {
 	t.Parallel()
 	d := openDeploymentTokens(t)
 	served, _ := d.deployment(tokenFrontend{group: "default-authenticated"})
@@ -48,7 +48,7 @@ func TestDropDeploymentAccessTokensKeepsAccessTokens(t *testing.T) {
 // A row written after 0140 that could move stops the file, which changes nothing, whatever the
 // time zones of the two runs. The message gives the count and no token or hash. After the row is
 // deleted the file applies.
-func TestDropDeploymentAccessTokensStopsOnALateRow(t *testing.T) {
+func TestMigration0143DropDeploymentAccessTokensStopsOnALateRow(t *testing.T) {
 	t.Parallel()
 	for name, zones := range map[string]struct{ of0140, ofDrop string }{
 		"one zone":       {of0140: "UTC", ofDrop: "UTC"},

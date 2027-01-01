@@ -59,7 +59,7 @@ func addressColumns(t *testing.T, db *sql.DB) int {
 
 // The columns go away and the frontends of 0124 stay as they are. A public setting that 0124
 // gave no frontend on purpose does not stop the run.
-func TestDropDeploymentAddressColumns(t *testing.T) {
+func TestMigration0135DropDeploymentAddressColumns(t *testing.T) {
 	t.Parallel()
 	pool := migrationtest.NewFrom(t, migrationFiles(t, deploymentFrontendsStep, false))
 	db := stdlib.OpenDBFromPool(pool)
@@ -154,7 +154,7 @@ func guideDeployments(t *testing.T, db *sql.DB) []string {
 
 // A public setting or a route port that no frontend holds, on a deployment 0124 would give one,
 // stops the run and names the deployment. The query of the upgrade guide lists the same ones.
-func TestDropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) {
+func TestMigration0135DropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, deploymentFrontendsStep)
 	mustUpThrough(t, db, deploymentFrontendsStep)

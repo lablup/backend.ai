@@ -37,7 +37,7 @@ func insertIngressTargets(t *testing.T, db *sql.DB) ingressTargets {
 
 // Each backend gets one ingress, owned and governed by itself and the project and the user of
 // its target.
-func TestIngressesMigrationGivesEachBackendOne(t *testing.T) {
+func TestMigration0134IngressesMigrationGivesEachBackendOne(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressesStep)
 	insertIngressTargets(t, db)
@@ -57,7 +57,7 @@ func TestIngressesMigrationGivesEachBackendOne(t *testing.T) {
 	wantText(t, db, want, fmt.Sprintf(holders, "public.scope_bindings s JOIN public.virtual_entities h ON h.id = s.scope_entity_id", "s.virtual_entity_id"))
 }
 
-func TestIngressesMigrationStops(t *testing.T) {
+func TestMigration0134IngressesMigrationStops(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		spoil string

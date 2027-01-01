@@ -4,7 +4,7 @@ import "testing"
 
 const modelDeploymentsStep = "model_deployments"
 
-func TestModelDeploymentIsAddedToTheSeedPresetsAndTheirRoles(t *testing.T) {
+func TestMigration0084ModelDeploymentIsAddedToTheSeedPresetsAndTheirRoles(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, modelDeploymentsStep)
 	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type, updated_at) VALUES

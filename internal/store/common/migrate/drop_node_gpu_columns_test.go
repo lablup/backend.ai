@@ -4,7 +4,7 @@ import "testing"
 
 // The GPU columns of the node resources and the function that reads them are gone, and the
 // capacity of a row that had them stays.
-func TestNodeGPUColumnsAreDroppedFromRowsThatHaveThem(t *testing.T) {
+func TestMigration0103NodeGPUColumnsAreDroppedFromRowsThatHaveThem(t *testing.T) {
 	t.Parallel()
 	const step = "drop_node_gpu_columns"
 	db := openBefore(t, step)

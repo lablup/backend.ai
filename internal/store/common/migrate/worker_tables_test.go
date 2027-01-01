@@ -12,7 +12,7 @@ const (
 	WHERE table_schema = 'public' AND table_name = 'reconcile_retries'`
 )
 
-func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
+func TestMigration0010WorkerTablesMigrationCreatesTheTables(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "drop_reconcile_retries")
 	if n := count(t, db, workerTablesQuery); n != 1 {
@@ -23,7 +23,7 @@ func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
 	}
 }
 
-func TestWorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
+func TestMigration0010WorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "worker_leases_and_retries")
 	ctx := t.Context()

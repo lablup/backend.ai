@@ -10,7 +10,7 @@ import (
 const entitySharesLowerEmail = "entity_shares_lower_email_index"
 
 // Live shares of one target offered to addresses that differ only in case upgrade as they are.
-func TestEntitySharesLowerEmailIndexKeepsSharesThatDifferInCase(t *testing.T) {
+func TestMigration0145EntitySharesLowerEmailIndexKeepsSharesThatDifferInCase(t *testing.T) {
 	t.Parallel()
 	db := migrate.Open(migrationtest.NewFrom(t, migrationFiles(t, entitySharesLowerEmail, false)).Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })

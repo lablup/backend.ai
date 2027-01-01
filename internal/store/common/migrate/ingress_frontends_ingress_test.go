@@ -26,7 +26,7 @@ func openWithFrontends(t *testing.T) *sql.DB {
 }
 
 // Each frontend takes the ingress of its backend and keeps its address.
-func TestIngressFrontendsMigrationTakeTheIngressOfTheirBackend(t *testing.T) {
+func TestMigration0136IngressFrontendsMigrationTakeTheIngressOfTheirBackend(t *testing.T) {
 	t.Parallel()
 	db := openWithFrontends(t)
 	before := queryText(t, db, `SELECT string_agg(concat_ws(' ', f.id, b.ingress_id, f.ingress_gateway_group_id, f.subdomain, f.port, f.updated_at), ',' ORDER BY f.id)
@@ -40,7 +40,7 @@ func TestIngressFrontendsMigrationTakeTheIngressOfTheirBackend(t *testing.T) {
 }
 
 // A frontend whose backend has no row stops the run, which changes nothing.
-func TestIngressFrontendsMigrationStops(t *testing.T) {
+func TestMigration0136IngressFrontendsMigrationStops(t *testing.T) {
 	t.Parallel()
 	db := openWithFrontends(t)
 	orphan := queryText(t, db, `SELECT id::text FROM public.ingress_frontends ORDER BY id LIMIT 1`)

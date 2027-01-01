@@ -30,7 +30,7 @@ func signedToken(secret, header, payload string) string {
 
 // 0051 counts the tokens it leaves out by reason and puts no token and no secret in a notice. A
 // value that is not a JWT does not stop it.
-func TestTheAccessTokensLeftOutAreCountedInNotices(t *testing.T) {
+func TestMigration0053TheAccessTokensLeftOutAreCountedInNotices(t *testing.T) {
 	t.Parallel()
 	const hs256 = `{"alg":"HS256"}`
 	key := rand.Text()
@@ -103,7 +103,7 @@ func sha256Hex(s string) string {
 }
 
 // The HMAC functions of 0051 give the values of RFC 4231, with keys under and over the block of 64 bytes.
-func TestTheHMACOfTheAccessTokenUpgradeIsRFC4231(t *testing.T) {
+func TestMigration0051TheHMACOfTheAccessTokenUpgradeIsRFC4231(t *testing.T) {
 	t.Parallel()
 	names, err := fs.Glob(migrations.Files, "0051_*.sql")
 	if err != nil || len(names) != 1 {
