@@ -17067,6 +17067,50 @@ type SessionIngressFrontendInput struct {
 	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
+// Added in 27.01.0. One line of session logs.
+type SessionLog struct {
+	// Time of the line, null when the log store does not know it.
+	Time *time.Time `json:"time,omitempty"`
+	// UUID of the session.
+	SessionID uuid.UUID `json:"sessionId"`
+	// UUID of the kernel.
+	KernelID uuid.UUID `json:"kernelId"`
+	// The output the line was written to, null when the log store does not know it.
+	Stream *SessionLogStream `json:"stream,omitempty"`
+	// The text of the line.
+	Body string `json:"body"`
+}
+
+// Added in 27.01.0. One page of the lines of session logs. The page has no total count.
+type SessionLogConnection struct {
+	// The lines of the page.
+	Edges []*SessionLogEdge `json:"edges"`
+	// Position of the page.
+	PageInfo *PageInfo `json:"pageInfo"`
+}
+
+// Added in 27.01.0. A line of session logs with the cursor of its position.
+type SessionLogEdge struct {
+	// The line.
+	Node *SessionLog `json:"node"`
+	// Position of the line. Send it as `after` to read the lines after it. Null when the lines cannot be read on from this one, as in an answer with no log data source.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// Added in 27.01.0. The scope a query of session logs reads. Set exactly one field: the id of the session, deployment, user, project or domain.
+type SessionLogScope struct {
+	// UUID of a session. A kernel is a field of the session: filter by `kernelIds`.
+	SessionID *uuid.UUID `json:"sessionId,omitempty" validate:"required_without_all=DeploymentID UserID ProjectID DomainID,excluded_with=DeploymentID UserID ProjectID DomainID"`
+	// UUID of a deployment.
+	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without_all=SessionID UserID ProjectID DomainID,excluded_with=SessionID UserID ProjectID DomainID"`
+	// UUID of a user.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=SessionID DeploymentID ProjectID DomainID,excluded_with=SessionID DeploymentID ProjectID DomainID"`
+	// UUID of a project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID DomainID,excluded_with=SessionID DeploymentID UserID DomainID"`
+	// UUID of a domain.
+	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID,excluded_with=SessionID DeploymentID UserID ProjectID"`
+}
+
 // Added in 27.01.0. A label of a series.
 type SessionMetricLabel struct {
 	// Name of the label.
@@ -26214,6 +26258,118 @@ func (e *SessionGroupPlacementEnforcement) UnmarshalJSON(b []byte) error {
 }
 
 func (e SessionGroupPlacementEnforcement) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The order of the lines of session logs.
+type SessionLogOrder string
+
+const (
+	SessionLogOrderOldestFirst SessionLogOrder = "OLDEST_FIRST"
+	SessionLogOrderNewestFirst SessionLogOrder = "NEWEST_FIRST"
+)
+
+var AllSessionLogOrder = []SessionLogOrder{
+	SessionLogOrderOldestFirst,
+	SessionLogOrderNewestFirst,
+}
+
+func (e SessionLogOrder) IsValid() bool {
+	switch e {
+	case SessionLogOrderOldestFirst, SessionLogOrderNewestFirst:
+		return true
+	}
+	return false
+}
+
+func (e SessionLogOrder) String() string {
+	return string(e)
+}
+
+func (e *SessionLogOrder) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionLogOrder(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionLogOrder", str)
+	}
+	return nil
+}
+
+func (e SessionLogOrder) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionLogOrder) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionLogOrder) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The output of a kernel a line was written to.
+type SessionLogStream string
+
+const (
+	SessionLogStreamStdout SessionLogStream = "STDOUT"
+	SessionLogStreamStderr SessionLogStream = "STDERR"
+)
+
+var AllSessionLogStream = []SessionLogStream{
+	SessionLogStreamStdout,
+	SessionLogStreamStderr,
+}
+
+func (e SessionLogStream) IsValid() bool {
+	switch e {
+	case SessionLogStreamStdout, SessionLogStreamStderr:
+		return true
+	}
+	return false
+}
+
+func (e SessionLogStream) String() string {
+	return string(e)
+}
+
+func (e *SessionLogStream) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionLogStream(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionLogStream", str)
+	}
+	return nil
+}
+
+func (e SessionLogStream) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionLogStream) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionLogStream) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
