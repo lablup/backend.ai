@@ -101,6 +101,7 @@ func TestNetworksContract(t *testing.T) {
 // writtenName is the name of the object the action writes, "" for a read.
 func writtenName(a clienttesting.Action) string {
 	switch a := a.(type) {
+	// An UpdateAction has the methods of a CreateAction, so updates match here too.
 	case clienttesting.CreateAction:
 		if o, ok := a.GetObject().(metav1.Object); ok {
 			return o.GetName()
@@ -213,9 +214,7 @@ func TestApplyOnAStaleCacheKeepsTheServiceMadeSince(t *testing.T) {
 	old.UID = "old"
 	e := newEnv(t, nil, old)
 	// The watch delivers nothing, so the cache keeps what it listed.
-	e.client.PrependWatchReactor("services", func(clienttesting.Action) (bool, watch.Interface, error) {
-		return true, watch.NewFake(), nil
-	})
+	e.client.PrependWatchReactor("services", clienttesting.DefaultWatchReactor(watch.NewFake(), nil))
 	e.start(t)
 	services := e.client.CoreV1().Services(testNamespace)
 	if err := services.Delete(t.Context(), name, metav1.DeleteOptions{}); err != nil {
