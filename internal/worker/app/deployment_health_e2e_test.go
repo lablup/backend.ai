@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
-	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	"github.com/lablup/backend.ai/internal/worker/environment"
@@ -391,20 +390,7 @@ func (h *health) notified(record func(*workerdeployment.Store)) []string {
 		h.t.Fatal(err)
 	}
 	record(store)
-	ctx, cancel := context.WithTimeout(h.ctx, 3*time.Second)
-	defer cancel()
-	g, _ := routine.NewGroup(ctx)
-	g.Go(createRoutine{name: "wake", run: wake.Run})
-	var types []string
-	for {
-		note, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			break
-		}
-		types = append(types, note.Payload)
-	}
-	// The notifier ends with ctx.
-	_ = g.Wait()
+	types := sentWakeUps(h.t, conn, wake)
 	slices.Sort(types)
 	return types
 }

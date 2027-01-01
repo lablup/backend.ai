@@ -333,6 +333,7 @@ func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
 	a.env.AppAddress.FailNext(errors.New("connection refused"))
 	a.pass()
 	a.wantAddress(frontend, "pending", "", "the request to the cluster failed")
+	a.exec(`UPDATE transition_history SET updated_at = now() + interval '1 hour' WHERE target_id = $1`, a.dep)
 	a.pass() // within the backoff
 	a.wantAddress(frontend, "pending", "", "the request to the cluster failed")
 
@@ -590,7 +591,7 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 	a := newAddressed(t)
 	waiting, group := a.publish("public", "p.example.com")
 	a.ingressGateway(group)
-	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now() - interval '30 seconds'
+	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now()
 		WHERE id = $1`, waiting)
 	read := func() string {
 		return a.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, waiting)

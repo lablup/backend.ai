@@ -380,10 +380,22 @@ func TestASessionThatNeverGetsPreparedFailsAfterTheWaitTimeout(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
-	id, _ := e.AddSession(e.GroupA, "never prepared")
+	id, kernel := e.AddSession(e.GroupA, "never prepared")
 	rt := fake.NewTargetedKernels()
 	rt.HoldPrepare("ImagePullBackOff")
-	e.startWith(rt, sessionmachine.Options{WaitTimeout: time.Second})
+	e.startWith(rt, sessionmachine.Options{WaitTimeout: time.Hour})
+	// The wait timeout passes only after the wait reason is recorded, on a machine of any speed.
+	e.waitUntil("the wait reason of the kernel", func() bool {
+		var recorded bool
+		if err := e.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM runtime_objects
+			WHERE target_type = 'kernel' AND target_id = $1 AND observed->>'wait_reason' = 'ImagePullBackOff')`, kernel).Scan(&recorded); err != nil {
+			t.Fatal(err)
+		}
+		return recorded
+	})
+	if _, err := e.pool.Exec(t.Context(), `UPDATE sessions SET state_changed_at = now() - interval '2 hours' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
 	e.waitState(id, "terminated")
 	var code, message string
 	err := e.pool.QueryRow(t.Context(), `SELECT error_code, message FROM transition_history

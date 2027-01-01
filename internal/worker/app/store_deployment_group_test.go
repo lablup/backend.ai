@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
@@ -955,10 +956,49 @@ func (w *groupWorker) latestFailure(t *testing.T, id deploymentgroup.DeploymentG
 		WHERE target_id = $1 AND phase = 'create_components' ORDER BY created_at DESC, id DESC LIMIT 1`, id.UUID())
 }
 
+// hold keeps the failures of the group within their backoff until expire.
+func (w *groupWorker) hold(t *testing.T, id deploymentgroup.DeploymentGroupID) {
+	t.Helper()
+	w.e.exec(t, `UPDATE transition_history SET updated_at = now() + interval '1 hour' WHERE target_id = $1`, id.UUID())
+}
+
 // expire ends the backoff of the failures of the group.
 func (w *groupWorker) expire(t *testing.T, id deploymentgroup.DeploymentGroupID) {
 	t.Helper()
 	w.e.exec(t, `UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1`, id.UUID())
+}
+
+// sentWakeUps runs wake and returns the payloads conn receives for the marks made so far. It
+// reads up to a second mark of its own, made once the first one arrived: that one is sent by a
+// later tick, so every earlier payload has arrived, however slow the machine is.
+func sentWakeUps(t *testing.T, conn *pgxpool.Conn, wake *wakeup.Notifier) []string {
+	t.Helper()
+	const first, last = "test-first-tick", "test-later-tick"
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	wake.NotifyPayload(first)
+	g, _ := routine.NewGroup(ctx)
+	g.Go(createRoutine{name: "wake", run: wake.Run})
+	var payloads []string
+	var err error
+	for {
+		var note *pgconn.Notification
+		if note, err = conn.Conn().WaitForNotification(ctx); err != nil || note.Payload == last {
+			break
+		}
+		if note.Payload == first {
+			wake.NotifyPayload(last)
+			continue
+		}
+		payloads = append(payloads, note.Payload)
+	}
+	// The notifier ends with ctx.
+	cancel()
+	_ = g.Wait()
+	if err != nil {
+		t.Fatalf("read the wake-ups: %v", err)
+	}
+	return payloads
 }
 
 // wakeUps runs the notifier of the worker and returns the next payload it sends, "" for none.
@@ -973,19 +1013,10 @@ func (w *groupWorker) wakeUps(t *testing.T, fn func()) string {
 		t.Fatal(err)
 	}
 	fn()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	g, _ := routine.NewGroup(ctx)
-	g.Go(createRoutine{name: "wake", run: w.wake.Run})
-	note, err := func() (*pgconn.Notification, error) {
-		defer cancel()
-		return conn.Conn().WaitForNotification(ctx)
-	}()
-	_ = g.Wait()
-	if err != nil {
-		return ""
+	if payloads := sentWakeUps(t, conn, w.wake); len(payloads) > 0 {
+		return payloads[0]
 	}
-	return note.Payload
+	return ""
 }
 
 // A refused component is recorded and tried again after the backoff; it does not stop the
@@ -1011,6 +1042,7 @@ func TestDeploymentGroupRefusedComponentIsTriedAgain(t *testing.T) {
 	if n := w.latestFailure(t, id); n != 1 {
 		t.Fatalf("attempts = %d, want 1", n)
 	}
+	w.hold(t, id)
 	w.pass(t)
 	if n := w.latestFailure(t, id); n != 1 {
 		t.Fatalf("attempts within the backoff = %d, want 1", n)

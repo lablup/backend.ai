@@ -597,6 +597,8 @@ func TestAnAddressTheClusterCouldNotBeAskedForIsWrittenAgain(t *testing.T) {
 
 	e.write(session.StateRunning)
 	e.wantFrontend(web, "pending", "", appaddress.ReasonUnreached)
+	e.exec(`UPDATE transition_history SET updated_at = now() + interval '1 hour' WHERE target_id = $1 AND phase = $2`,
+		e.id, session.PhaseWriteAddress)
 	if e.write(session.StateRunning) {
 		t.Fatal("a candidate within the backoff of the failure")
 	}
