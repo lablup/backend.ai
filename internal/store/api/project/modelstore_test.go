@@ -67,10 +67,19 @@ func provisionUser(t *testing.T, pool *pgxpool.Pool, ctx context.Context) entity
 	return u
 }
 
+// membership is what wantMember expects of one user of a project.
+type membership struct {
+	project entity.ProjectID
+	user    entity.UserID
+	role    uuid.UUID
+	member  bool
+}
+
 // wantMember checks whether the project holds the user itself, with a READ share, the user has
 // the auto_assign role, or neither.
-func wantMember(t *testing.T, pool *pgxpool.Pool, p entity.ProjectID, u entity.UserID, role uuid.UUID, want bool) {
+func wantMember(t *testing.T, pool *pgxpool.Pool, m membership) {
 	t.Helper()
+	p, u, role, want := m.project, m.user, m.role, m.member
 	var members []uuid.UUID
 	err := dbtest.InTx(t, pool, func(tx pgx.Tx) (err error) {
 		members, err = graph.New().DirectMembers(t.Context(), tx, p.Runtime(), []entity.RuntimeID{u.Runtime()})
@@ -82,6 +91,17 @@ func wantMember(t *testing.T, pool *pgxpool.Pool, p entity.ProjectID, u entity.U
 	if (len(members) > 0) != want || (roles > 0) != want {
 		t.Errorf("user %s: direct members = %d, roles = %d, member want %v", u, len(members), roles, want)
 	}
+	if !want {
+		return
+	}
+	var readShare bool
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT em.capped AND
+		(SELECT count(*) = 1 AND bool_and(c.permission = 1 AND c.all_fields) FROM entity_membership_caps c WHERE c.membership_id = em.id)
+		FROM entity_memberships em
+		JOIN virtual_entities p ON p.id = em.virtual_entity_id
+		JOIN virtual_entities u ON u.id = em.member_entity_id
+		WHERE p.entity_type = 'project' AND p.entity_id = $1 AND u.entity_type = 'user' AND u.entity_id = $2`, p.UUID(), u.UUID()).Scan(&readShare))
+	require.True(t, readShare, "user %s holds no READ share", u)
 }
 
 // autoAssignPreset adds a preset of the project type that every member gets.
@@ -103,12 +123,19 @@ func presetRole(t *testing.T, pool *pgxpool.Pool, p entity.ProjectID, preset uui
 	return id
 }
 
-func inProjectList(t *testing.T, e createEnv, s *projectstore.Store, u entity.UserID, p entity.ProjectID) {
+// listing is the project that the project list of a user has alone.
+type listing struct {
+	ctx     context.Context
+	user    entity.UserID
+	project entity.ProjectID
+}
+
+func inProjectList(t *testing.T, s *projectstore.Store, l listing) {
 	t.Helper()
-	res, err := s.ScopedSearch(e.ctx, []project.Scope{project.UserScope(u)}, project.SearchInput{})
+	res, err := s.ScopedSearch(l.ctx, []project.Scope{project.UserScope(l.user)}, project.SearchInput{})
 	require.NoError(t, err)
 	require.Len(t, res.Items, 1)
-	require.Equal(t, p, res.Items[0].ID)
+	require.Equal(t, l.project, res.Items[0].ID)
 }
 
 func TestCreateOfAModelStoreTakesTheLiveUsersOfTheDomain(t *testing.T) {
@@ -126,11 +153,11 @@ func TestCreateOfAModelStoreTakesTheLiveUsersOfTheDomain(t *testing.T) {
 
 	role := presetRole(t, pool, p.ID, preset)
 	for _, u := range live {
-		wantMember(t, pool, p.ID, u, role, true)
-		inProjectList(t, e, s, u, p.ID)
+		wantMember(t, pool, membership{project: p.ID, user: u, role: role, member: true})
+		inProjectList(t, s, listing{ctx: e.ctx, user: u, project: p.ID})
 	}
-	wantMember(t, pool, p.ID, deleted, role, false)
-	wantMember(t, pool, p.ID, other, role, false)
+	wantMember(t, pool, membership{project: p.ID, user: deleted, role: role})
+	wantMember(t, pool, membership{project: p.ID, user: other, role: role})
 }
 
 func TestCreateWithNoTypeMakesAGeneralProjectThatNoUserJoins(t *testing.T) {
@@ -142,7 +169,7 @@ func TestCreateWithNoTypeMakesAGeneralProjectThatNoUserJoins(t *testing.T) {
 	p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "general-" + suffix()})
 	require.NoError(t, err)
 	require.Equal(t, project.KindGeneral, p.Type)
-	wantMember(t, pool, p.ID, u, presetRole(t, pool, p.ID, preset), false)
+	wantMember(t, pool, membership{project: p.ID, user: u, role: presetRole(t, pool, p.ID, preset)})
 }
 
 func TestCreateOfAPersonalProjectIsRejected(t *testing.T) {
@@ -187,5 +214,5 @@ func TestCreateOfAModelStoreWaitsForAUserCreateOfTheDomain(t *testing.T) {
 
 	got := <-created
 	require.NoError(t, got.err)
-	wantMember(t, pool, got.p.ID, late, presetRole(t, pool, got.p.ID, preset), true)
+	wantMember(t, pool, membership{project: got.p.ID, user: late, role: presetRole(t, pool, got.p.ID, preset), member: true})
 }

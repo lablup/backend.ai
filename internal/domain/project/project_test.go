@@ -83,14 +83,14 @@ func TestPersonalName(t *testing.T) {
 }
 
 func TestCreateInputTakesGeneralAndModelStore(t *testing.T) {
-	for in, want := range map[project.Kind]project.Kind{
-		"":                     project.KindGeneral,
-		project.KindGeneral:    project.KindGeneral,
-		project.KindModelStore: project.KindModelStore,
+	for _, tc := range []struct{ in, want project.Kind }{
+		{"", project.KindGeneral},
+		{project.KindGeneral, project.KindGeneral},
+		{project.KindModelStore, project.KindModelStore},
 	} {
-		c := project.CreateInput{Name: "p", Type: in}
-		if err := c.Validate(); err != nil || c.Kind() != want {
-			t.Errorf("type %q: kind = %q, err = %v, want %q", in, c.Kind(), err, want)
+		c := project.CreateInput{Name: "p", Type: tc.in}
+		if err := c.Validate(); err != nil || c.Kind() != tc.want {
+			t.Errorf("type %q: kind = %q, err = %v, want %q", tc.in, c.Kind(), err, tc.want)
 		}
 	}
 	for _, k := range []project.Kind{project.KindPersonal, "other"} {
