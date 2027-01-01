@@ -2,17 +2,19 @@
 """Find words the glossary rejects in documents.
 
 Usage:
-    python3 scripts/knowledge/check_words.py [--root DIR] [--base REF] [PATH ...]
+    python3 scripts/knowledge/check_words.py [--root DIR] [--base REF | --staged] [PATH ...]
 
 Reads the rejected words from `GLOSSARY.md`, `glossary/<topic>.md` and their
 `.ko.md` pairs. With --base, checks the lines of `.md` files added since REF. With
-PATH, checks those whole files.
+--staged, checks the lines of `.md` files that the staged changes add, read from the
+index. With PATH, checks those whole files.
 
 Term variants and expressions with a qualifier in parentheses have other valid
 meanings, so a match prints as "review:" and does not fail. Code spans, fenced
 blocks, frontmatter, the glossary, `report.md` and the bundled WebUI under
 `src/ai/backend/web/static/` are not checked. Exits 1 when any
-other match exists. CI runs this via knowledge-check.yml, and `scripts/pre-push.sh` before a push.
+other match exists. CI runs this via knowledge-check.yml, and `scripts/pre-commit.sh` with
+--staged before a commit.
 """
 
 from __future__ import annotations
@@ -225,7 +227,8 @@ def _prose_lines(text: str) -> dict[int, str]:
     return prose
 
 
-def _added_lines(root: Path, base: str) -> dict[str, set[int]]:
+def _added_lines(root: Path, revisions: str) -> dict[str, set[int]]:
+    """Return the added lines of `.md` files of `git diff <revisions>`."""
     diff = subprocess.run(
         [
             "git",
@@ -235,7 +238,9 @@ def _added_lines(root: Path, base: str) -> dict[str, set[int]]:
             "--unified=0",
             "--no-color",
             "--diff-filter=d",
-            f"{base}...HEAD",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            revisions,
             "--",
             "*.md",
         ],
@@ -255,9 +260,19 @@ def _added_lines(root: Path, base: str) -> dict[str, set[int]]:
     return added
 
 
+def _staged_text(root: Path, path: str) -> str:
+    return subprocess.run(
+        ["git", "show", f":{path}"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    ).stdout
+
+
 def check_file(
-    root: Path,
     path: str,
+    text: str,
     numbers: set[int] | None,
     english: list[Word],
     korean: list[Word],
@@ -265,7 +280,7 @@ def check_file(
     words = korean if path.endswith(KO_SUFFIX) else english
     problems: list[str] = []
     reviews: list[str] = []
-    for number, line in _prose_lines((root / path).read_text(encoding="utf-8")).items():
+    for number, line in _prose_lines(text).items():
         if numbers is not None and number not in numbers:
             continue
         for word in words:
@@ -286,19 +301,28 @@ def main() -> int:
         default=Path.cwd(),
         help="repository root to check under (default: current directory)",
     )
-    parser.add_argument("--base", help="check the lines added since this git ref")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--base", help="check the lines added since this git ref")
+    source.add_argument("--staged", action="store_true", help="check the staged added lines")
     parser.add_argument("paths", nargs="*", help="check these whole files")
     args = parser.parse_args()
     english, korean = load_words(args.root)
     targets: dict[str, set[int] | None] = {}
     if args.base:
-        targets.update(_added_lines(args.root, args.base))
+        targets.update(_added_lines(args.root, f"{args.base}...HEAD"))
+    if args.staged:
+        targets.update(_added_lines(args.root, "--cached"))
     targets.update(dict.fromkeys(args.paths))
     problems: list[str] = []
     reviews: list[str] = []
     for path, numbers in sorted(targets.items()):
         if not _is_skipped(path):
-            file_problems, file_reviews = check_file(args.root, path, numbers, english, korean)
+            text = (
+                _staged_text(args.root, path)
+                if args.staged and numbers is not None
+                else (args.root / path).read_text(encoding="utf-8")
+            )
+            file_problems, file_reviews = check_file(path, text, numbers, english, korean)
             problems += file_problems
             reviews += file_reviews
     for review in reviews:

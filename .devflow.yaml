@@ -1,0 +1,22 @@
+version: 1
+repo:
+  merge_bases: [main]
+checks:
+  ruff:
+    kind: command
+    default: true
+    command: [./ruff, check, --force-exclude]
+    files: ["**/*.py", "**/*.pyi"]
+    pass: files
+  flake8:
+    kind: command
+    default: true
+    command: [./flake8]
+    files: ["**/*.py", "**/*.pyi"]
+    pass: files
+  ty:
+    kind: command
+    default: true
+    command: [./ty, check, --force-exclude, --no-progress, --output-format, concise]
+    files: ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "tests/**/*.pyi"]
+    pass: files

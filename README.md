@@ -375,8 +375,8 @@ Packages are placed in the `dist/` directory.
 
 ### Code Quality Hooks
 
-The git hooks (pre-commit, pre-push) run the low-cost checks, and CI runs lint, type checking and tests.
-See [BUILDING.md](BUILDING.md#automated-quality-checks) for what each hook runs.
+The pre-commit hook checks the Python format and the words of changed documents, `devflow verify` runs lint and type checks before a pull request, and CI runs lint, type checking and tests.
+See [BUILDING.md](BUILDING.md#automated-quality-checks) for what each one runs.
 
 ### Development Guide
 

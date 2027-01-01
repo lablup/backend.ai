@@ -37,7 +37,7 @@ Automates the post-implementation submission pipeline: changelog, commit, push, 
 
 ### Phase 2: Checks
 
-No local checks run here. Checks follow the root `AGENTS.md` "Before committing": the git hooks run on commit and push, and the pants-based checks are confirmed from the CI results in Phase 6.
+No local checks run here. Checks follow the root `AGENTS.md` "Before committing": the pre-commit hook runs on commit, `devflow verify` runs after the commit (Phase 5), and CI results are confirmed in Phase 6.
 
 ### Phase 3: Changelog Fragment
 
@@ -85,7 +85,8 @@ No local checks run here. Checks follow the root `AGENTS.md` "Before committing"
 
 ### Phase 5: PR Creation
 
-1. **Push branch**
+1. **Check and push branch**
+   - `devflow verify` (`BUILDING.md`, "Checks before a Pull Request"). Fix failures, commit (Phase 4) and run it again
    - `git push -u origin {branch_name}`
 
 2. **Generate PR content**
@@ -178,7 +179,7 @@ With `--draft`, print `CI: not watched (draft)` instead.
 
 ### Hook or CI failure
 ```
-Failed at: {pre-commit | pre-push | CI job name}
+Failed at: {pre-commit | devflow verify | CI job name}
 
 Cause:
 {cause found from the hook output or the job log}
