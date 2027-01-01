@@ -1478,8 +1478,9 @@ smoke_session_logs() {
 	local sfx=$1 viewer_token one mixed long next one_kernel mixed_kernel long_kernel pod claim node next_pod next_claim from ended took
 	local scope_one scope_mixed scope_long line out err want long_line injected share lines order i expected got reversed
 	echo "session logs:"
+	# A stack made before `up` added the viewer has neither.
+	[ -s "$stack_dir/viewer.token" ] && [ -n "${BAI_LOCAL_VIEWER_ID:-}" ] || smoke_fail "the stack has no viewer user: run down and up"
 	viewer_token=$(cat "$stack_dir/viewer.token")
-	[ -n "${BAI_LOCAL_VIEWER_ID:-}" ] || smoke_fail "the stack has no viewer user: run down and up"
 
 	line=one-line-$sfx
 	# The session of one line holds the whole device of the fake GPU.
