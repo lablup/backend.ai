@@ -3,9 +3,11 @@ package kubernetes
 import (
 	"context"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes"
@@ -110,4 +112,21 @@ func CachedNetwork(rt *Runtime, network string) (*corev1.Service, *networkingv1.
 		policy = nil
 	}
 	return svc, policy
+}
+
+// CachedWorkloads are the Deployments and the Pods as the cache holds them.
+func CachedWorkloads(rt *Runtime) ([]*appsv1.Deployment, []*corev1.Pod) {
+	l, err := rt.cache.view()
+	if err != nil {
+		return nil, nil
+	}
+	deployments, err := l.deployments.Deployments(rt.opts.Namespace).List(labels.Everything())
+	if err != nil {
+		return nil, nil
+	}
+	pods, err := l.pods.Pods(rt.opts.Namespace).List(labels.Everything())
+	if err != nil {
+		return nil, nil
+	}
+	return deployments, pods
 }
