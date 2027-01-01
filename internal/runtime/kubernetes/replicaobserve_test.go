@@ -392,3 +392,33 @@ func TestAGroupWithAReplicaSetAloneIsNotAbsent(t *testing.T) {
 		t.Errorf("report = %+v, want a group with no replica", rep)
 	}
 }
+
+func TestTheReportNamesTheGPUsOfAClaimOfTheAppliedTemplate(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	_, claimName := objectsOf(spec)
+	template, err := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claimName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the cluster makes of the template for a Pod.
+	claim := &resourcev1.ResourceClaim{
+		ObjectMeta: objectMeta("claim-of-a-replica", template.Spec.Labels),
+		Status: resourcev1.ResourceClaimStatus{Allocation: &resourcev1.AllocationResult{Devices: resourcev1.DeviceAllocationResult{
+			Results: []resourcev1.DeviceRequestAllocationResult{{Driver: "gpu.nvidia.com", Pool: "node-a", Device: "gpu-1"}},
+		}}},
+	}
+	if _, err := e.client.ResourceV1().ResourceClaims(testNamespace).Create(t.Context(), claim, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	pod := readyReplica(deploymentOf(t, e, spec.Group).Spec.Template.Labels)
+	pod.Status.ResourceClaimStatuses = []corev1.PodResourceClaimStatus{{Name: "gpu", ResourceClaimName: &claim.Name}}
+	if _, err := e.client.CoreV1().Pods(testNamespace).Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	want := &container.Allocation{Devices: []container.AllocatedDevice{{Driver: "gpu.nvidia.com", Pool: "node-a", Name: "gpu-1"}}}
+	if rep := observeIn(t, e, spec); len(rep.Replicas) != 1 || !reflect.DeepEqual(rep.Replicas[0].Allocation, want) {
+		t.Errorf("replicas = %+v, want one with %+v", rep.Replicas, want)
+	}
+}
