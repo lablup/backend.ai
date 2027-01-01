@@ -389,7 +389,7 @@ Go through the row of the part you change from the left: whether it differs from
 | Permission | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | The test of the permission types (`internal/domain/permission`). Who may do what is checked in review |
 | State transition and worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | Deployment | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.md) | [reconcile](../../internal/reconcile/AGENTS.md) | None. Checked in review |
-| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | "Storage proxy" of [internal](../../internal/AGENTS.md) | `depguard` |
+| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | App access | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md) | None | None. Checked in review |
 
 [REVIEW.md](../../REVIEW.md) has the criteria of a review finding.
