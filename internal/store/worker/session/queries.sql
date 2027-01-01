@@ -1114,12 +1114,24 @@ LIMIT @lim;
 -- name: ReleaseCandidates :many
 -- The terminated kernels whose release is not recorded: the runtime may still hold what the kernel
 -- left (a finished Pod or Job, its claim and its environ Secret), because no termination request
--- reached it. A current kernel is released once its session ends.
+-- reached it. A current kernel is released once its session ends. While a log data source is
+-- registered, a kernel that ended on its own (its history row moves it from creating or running,
+-- and no force termination was requested before it ended) is left out until grace_seconds after it
+-- ended, so the collector reads the last lines of its Pod.
 SELECT k.id
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY(@skip::uuid[]))
     AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
+    AND NOT COALESCE(
+        k.terminated_at + sqlc.arg(grace_seconds)::float8 * interval '1 second' > now()
+        AND (s.force_requested_at IS NULL OR s.force_requested_at > k.terminated_at)
+        AND EXISTS (SELECT 1 FROM data_sources d WHERE d.signal = 'log')
+        AND EXISTS (
+            SELECT 1 FROM transition_history e
+            WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
+                AND e.from_state IN ('creating', 'running') AND e.to_state = 'terminated'
+        ), false)
     AND NOT EXISTS (
         SELECT 1
         FROM (
