@@ -58,7 +58,7 @@ func ruleDeployment(t *testing.T, db *sql.DB, c routeCase, frontends []tokenFron
 // The SQL of v1_access_tokens picks the frontend ingressfrontend.PublicFrontendOf picks, over
 // every pair of kinds of frontends, the served revision and the target one. A change of either
 // rule fails here.
-func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
+func TestMigration0136V1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 	t.Parallel()
 	pool := migrationtest.NewFrom(t, migrationFiles(t, v1AccessTokensStep, false))
 	db := stdlib.OpenDB(*pool.Config().ConnConfig)

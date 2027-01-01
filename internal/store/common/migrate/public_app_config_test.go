@@ -29,7 +29,7 @@ func wantPublicConfigGraph(t *testing.T, db *sql.DB) {
 	}
 }
 
-func TestPublicAppConfigMigrationInstallsTheDefinitionAndItem(t *testing.T) {
+func TestMigration0093PublicAppConfigMigrationInstallsTheDefinitionAndItem(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, publicAppConfigStep)
 
@@ -39,7 +39,7 @@ func TestPublicAppConfigMigrationInstallsTheDefinitionAndItem(t *testing.T) {
 }
 
 // A definition and an item that exist keep their values and get the node and edges they lack.
-func TestPublicAppConfigMigrationKeepsTheRowsThatExist(t *testing.T) {
+func TestMigration0093PublicAppConfigMigrationKeepsTheRowsThatExist(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, publicAppConfigStep)
 	mustExec(t, db, `INSERT INTO public.app_config_definitions (name) VALUES ('publicConfig')`)
@@ -56,7 +56,7 @@ func TestPublicAppConfigMigrationKeepsTheRowsThatExist(t *testing.T) {
 }
 
 // The three definitions of 0073, their items and the stored fragments stay as they were.
-func TestPublicAppConfigMigrationLeavesTheOtherRows(t *testing.T) {
+func TestMigration0093PublicAppConfigMigrationLeavesTheOtherRows(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, publicAppConfigStep)
 	mustExec(t, db, `INSERT INTO public.app_config_allow_list (definition_id, scope_type, rank)
@@ -87,7 +87,7 @@ type appConfigAllowListSeedFile struct {
 }
 
 // The publicConfig item of the migration equals the item of seeds/manager/app_config_allow_list.
-func TestPublicAppConfigItemEqualsTheSeedFile(t *testing.T) {
+func TestMigration0093PublicAppConfigItemEqualsTheSeedFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../../seeds/manager/app_config_allow_list/defaults.yaml")
 	if err != nil {

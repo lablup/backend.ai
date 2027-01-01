@@ -83,7 +83,7 @@ func saveHash(t *testing.T, db *sql.DB, h savedHash) {
 
 // The token goes to the frontend the url of the deployment is of: the order of
 // ingressfrontend.PublicAddressOf.
-func TestV1AccessTokensGoToTheFrontendOfTheURL(t *testing.T) {
+func TestMigration0127V1AccessTokensGoToTheFrontendOfTheURL(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, v1AccessTokensStep)
 	mustExec(t, db, `SET session_replication_role = replica`)
@@ -150,7 +150,7 @@ func wantNotices(t *testing.T, got []string, want ...string) {
 // Of one hash on one deployment the one that expires last is moved, an expired one and one of a
 // deployment with no frontend are counted, a JWT with no expiry gets the longest lifetime, and the
 // saved table is dropped. No notice holds a hash.
-func TestV1AccessTokensAreMovedAndCounted(t *testing.T) {
+func TestMigration0127V1AccessTokensAreMovedAndCounted(t *testing.T) {
 	t.Parallel()
 	db, notices := openWithNotices(t)
 	mustExec(t, db, `SET session_replication_role = replica`)
@@ -212,7 +212,7 @@ func TestV1AccessTokensAreMovedAndCounted(t *testing.T) {
 }
 
 // A database that applied 0051 before it saved the hashes has no table.
-func TestV1AccessTokensWithNoSavedTable(t *testing.T) {
+func TestMigration0127V1AccessTokensWithNoSavedTable(t *testing.T) {
 	t.Parallel()
 	db, notices := openWithNotices(t)
 	mustExec(t, db, `DROP TABLE public.v1_access_token_hashes`)

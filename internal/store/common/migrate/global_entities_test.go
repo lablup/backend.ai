@@ -29,7 +29,7 @@ func globalGraphOf(t *testing.T, db *sql.DB) globalGraph {
 	return g
 }
 
-func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
+func TestMigration0005GlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "global_entities")
 	ctx := t.Context()
@@ -47,7 +47,7 @@ func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
 	}
 }
 
-func TestGlobalEntitiesMigrationChangesNothingOnAnExistingGraph(t *testing.T) {
+func TestMigration0005GlobalEntitiesMigrationChangesNothingOnAnExistingGraph(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "global_entities")
 	ctx := t.Context()

@@ -36,7 +36,7 @@ func selfEdges(t *testing.T, db *sql.DB, entityType, selector string) (own, gove
 	return own, govern
 }
 
-func TestAppConfigDefaultsMigrationInstallsTheDefinitionsAndSlotTypes(t *testing.T) {
+func TestMigration0073AppConfigDefaultsMigrationInstallsTheDefinitionsAndSlotTypes(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, appConfigDefaultsStep)
 
@@ -70,7 +70,7 @@ func TestAppConfigDefaultsMigrationInstallsTheDefinitionsAndSlotTypes(t *testing
 }
 
 // A row that exists keeps its values and gets the node and edges it lacks.
-func TestAppConfigDefaultsMigrationKeepsTheRowsThatExist(t *testing.T) {
+func TestMigration0073AppConfigDefaultsMigrationKeepsTheRowsThatExist(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, appConfigDefaultsStep)
 	mustExec(t, db, `INSERT INTO public.app_config_definitions (name) VALUES ('userConfig')`)
@@ -96,7 +96,7 @@ func TestAppConfigDefaultsMigrationKeepsTheRowsThatExist(t *testing.T) {
 
 // The statements insert nothing the second time: the rows of the three definitions and two slot
 // types and their edges stay as many as they were.
-func TestAppConfigDefaultsStatementsAreIdempotent(t *testing.T) {
+func TestMigration0073AppConfigDefaultsStatementsAreIdempotent(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, appConfigDefaultsStep)
 	count := func() string {
@@ -142,7 +142,7 @@ type slotTypeSeedFile struct {
 }
 
 // The cpu and mem rows of 0073 equal the items of seeds/manager/resource_slot_type.
-func TestAppConfigDefaultsSlotTypesEqualTheSeedFile(t *testing.T) {
+func TestMigration0073AppConfigDefaultsSlotTypesEqualTheSeedFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../../seeds/manager/resource_slot_type/defaults.yaml")
 	if err != nil {

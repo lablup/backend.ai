@@ -28,7 +28,7 @@ func holderGroups(t *testing.T, db *sql.DB, holder struct{ kind, id string }) st
 
 // A domain or a project that may use no group gets the default authenticated one; one that may
 // use any group keeps its relations.
-func TestDefaultIngressGatewayGroupLinksMigration(t *testing.T) {
+func TestMigration0122DefaultIngressGatewayGroupLinksMigration(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, defaultLinksStep)
 	unlinked := queryID(t, db, `INSERT INTO public.domains (name, state) VALUES ('unlinked', 'ready') RETURNING id`)

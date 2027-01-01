@@ -63,7 +63,7 @@ func openBeforeDrop(t *testing.T) *sql.DB {
 }
 
 // A case changes one value on one side, with the foreign keys off for a row that does not exist.
-func TestDropModelColumnsStopsOnAValueNoModelRevisionHolds(t *testing.T) {
+func TestMigration0120DropModelColumnsStopsOnAValueNoModelRevisionHolds(t *testing.T) {
 	t.Parallel()
 	const (
 		revision = "UPDATE public.deployment_revisions SET "
@@ -137,7 +137,7 @@ func TestDropModelColumnsStopsOnAValueNoModelRevisionHolds(t *testing.T) {
 	}
 }
 
-func TestDropModelColumnsKeepsTheValuesInTheModelRevisions(t *testing.T) {
+func TestMigration0120DropModelColumnsKeepsTheValuesInTheModelRevisions(t *testing.T) {
 	t.Parallel()
 	db := openBeforeDrop(t)
 	mustUpThrough(t, db, dropModelColumnsStep)
@@ -148,7 +148,7 @@ func TestDropModelColumnsKeepsTheValuesInTheModelRevisions(t *testing.T) {
 }
 
 // A purge of the folder or of a preset empties both sides.
-func TestDropModelColumnsPassesAfterWhatTheRevisionsNameIsRemoved(t *testing.T) {
+func TestMigration0120DropModelColumnsPassesAfterWhatTheRevisionsNameIsRemoved(t *testing.T) {
 	t.Parallel()
 	db := openBeforeDrop(t)
 	mustExec(t, db, `DELETE FROM public.vfolders`)
@@ -157,7 +157,7 @@ func TestDropModelColumnsPassesAfterWhatTheRevisionsNameIsRemoved(t *testing.T) 
 	mustUpThrough(t, db, dropModelColumnsStep)
 }
 
-func TestDropModelColumnsCountsTheDefinitionItDrops(t *testing.T) {
+func TestMigration0120DropModelColumnsCountsTheDefinitionItDrops(t *testing.T) {
 	t.Parallel()
 	pool := migrationtest.NewFrom(t, migrationFiles(t, dropModelColumnsStep, false))
 	db := stdlib.OpenDBFromPool(pool)
@@ -193,7 +193,7 @@ func TestDropModelColumnsCountsTheDefinitionItDrops(t *testing.T) {
 
 // The values 0111 and 0112 moved are not reported: the four revisions that are are the rows of the
 // fixture made by hand, which hold another value than their model revision or have none.
-func TestDropModelColumnsAfterTheModelValuesMove(t *testing.T) {
+func TestMigration0120DropModelColumnsAfterTheModelValuesMove(t *testing.T) {
 	t.Parallel()
 	db := openModelValues(t).db
 	byHand := []string{

@@ -38,7 +38,7 @@ func beforeDrop(t *testing.T) *sql.DB {
 const oldColumns = `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
 	AND table_name = 'execution_environments' AND column_name IN ('resource_group_id', 'node_pool_label')`
 
-func TestTheOldColumnsOfAnExecutionEnvironmentAreDropped(t *testing.T) {
+func TestMigration0096TheOldColumnsOfAnExecutionEnvironmentAreDropped(t *testing.T) {
 	t.Parallel()
 	db := beforeDrop(t)
 	upOK(t, db, dropColumns)
@@ -47,7 +47,7 @@ func TestTheOldColumnsOfAnExecutionEnvironmentAreDropped(t *testing.T) {
 	}
 }
 
-func TestOldColumnsThatDisagreeStopTheMigration(t *testing.T) {
+func TestMigration0096OldColumnsThatDisagreeStopTheMigration(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]string{
 		"group": `UPDATE public.resource_groups SET execution_environment_id = NULL WHERE name = 'local'`,

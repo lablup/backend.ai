@@ -262,13 +262,13 @@ func expectRows(t *testing.T, db *sql.DB, query string, want [][]string) {
 	}
 }
 
-func TestDeploymentSchemaAppliesOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0053DeploymentSchemaAppliesOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, lastDeploymentMigration)
 	expectRows(t, db, `SELECT count(*)::text FROM public.metric_presets WHERE id IN ('`+presetCPU+`', '`+presetMem+`', '`+presetGPU+`')`, [][]string{{"3"}})
 }
 
-func TestMetricPresetsKeepTheirRowsAndRenameTheLabels(t *testing.T) {
+func TestMigration0053MetricPresetsKeepTheirRowsAndRenameTheLabels(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT name, target_type, array_to_string(filter_labels, ','), array_to_string(group_labels, ',')
@@ -297,7 +297,7 @@ func TestMetricPresetsKeepTheirRowsAndRenameTheLabels(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.tables WHERE table_name = 'prometheus_query_preset_categories'`, [][]string{{"0"}})
 }
 
-func TestMetricPresetsAddTheThreeDeploymentPresets(t *testing.T) {
+func TestMigration0053MetricPresetsAddTheThreeDeploymentPresets(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT id::text, target_type, metric_name, query_template, category_id::text, array_length(filter_labels, 1)::text
@@ -314,7 +314,7 @@ func TestMetricPresetsAddTheThreeDeploymentPresets(t *testing.T) {
 		WHERE v.entity_type = 'metric_preset' AND v.entity_id = '`+presetCPU+`'`, [][]string{{"2"}})
 }
 
-func TestMetricPresetTypeValuesMoveInTheGraphAndThePermissions(t *testing.T) {
+func TestMigration0053MetricPresetTypeValuesMoveInTheGraphAndThePermissions(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeployments(t, `
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('prometheus_query_preset', '{mp-agent}'), ('prometheus_query_preset_category', '{cat}');
@@ -333,7 +333,7 @@ INSERT INTO public.audit_logs (entity_type, operation, entity_id, action_name, a
 	expectRows(t, db, `SELECT entity_type FROM public.audit_logs`, [][]string{{"prometheus_query_preset"}})
 }
 
-func TestMetricPresetFailures(t *testing.T) {
+func TestMigration0053MetricPresetFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"options that are not label lists": {`UPDATE public.metric_presets SET options = '{"filter_labels": [1], "group_labels": []}' WHERE id = '{mp-agent}'`,
@@ -367,7 +367,7 @@ func runFailures(t *testing.T, cases map[string]struct{ mutation, want string })
 	}
 }
 
-func TestRuntimeVariantPresetsGetTheirForeignKeyAndChecks(t *testing.T) {
+func TestMigration0053RuntimeVariantPresetsGetTheirForeignKeyAndChecks(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT runtime_variant_id::text FROM public.runtime_variant_presets ORDER BY rank`, [][]string{{deploymentIDs()["rv"]}, {deploymentIDs()["rv"]}})
@@ -386,7 +386,7 @@ func TestRuntimeVariantPresetsGetTheirForeignKeyAndChecks(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM public.runtime_variant_presets`, [][]string{{"0"}})
 }
 
-func TestRuntimeVariantPresetsDropThePresetsOfAMissingVariant(t *testing.T) {
+func TestMigration0053RuntimeVariantPresetsDropThePresetsOfAMissingVariant(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeployments(t, `ALTER TABLE public.runtime_variant_presets DROP CONSTRAINT IF EXISTS fk_runtime_variant_presets_runtime_variant;
 INSERT INTO public.runtime_variant_presets (id, runtime_variant, name, rank, preset_target, value_type, key) VALUES ('{ghost}', '{missing}', 'orphan', 9, 'env', 'str', 'K')`)
@@ -396,7 +396,7 @@ INSERT INTO public.runtime_variant_presets (id, runtime_variant, name, rank, pre
 	expectRows(t, db, `SELECT count(*)::text FROM public.runtime_variant_presets WHERE id = '{ghost}'`, [][]string{{"0"}})
 }
 
-func TestRuntimeVariantPresetFailures(t *testing.T) {
+func TestMigration0053RuntimeVariantPresetFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a preset_target other than env and args": {`UPDATE public.runtime_variant_presets SET preset_target = 'x' WHERE id = '{rvp1}'`, "preset_target other than env and args: {rvp1}"},
@@ -406,7 +406,7 @@ func TestRuntimeVariantPresetFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestDeploymentRevisionPresetConversions(t *testing.T) {
+func TestMigration0053DeploymentRevisionPresetConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT strategy, strategy_settings::text, cluster_mode, resource_opts::text, image_id::text, runtime_variant_id::text
@@ -421,7 +421,7 @@ func TestDeploymentRevisionPresetConversions(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'deployment_revision_presets' AND column_name IN ('preset_values', 'runtime_variant', 'deployment_strategy')`, [][]string{{"0"}})
 }
 
-func TestDeploymentRevisionPresetsDropThePresetsOfAMissingVariant(t *testing.T) {
+func TestMigration0053DeploymentRevisionPresetsDropThePresetsOfAMissingVariant(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeployments(t, `INSERT INTO public.deployment_revision_presets (id, runtime_variant, name, rank, image_id) VALUES ('{ghost}', '{missing}', 'orphan', 9, '{img}')`)
 	if err != nil {
@@ -430,7 +430,7 @@ func TestDeploymentRevisionPresetsDropThePresetsOfAMissingVariant(t *testing.T) 
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_revision_presets WHERE id = '{ghost}'`, [][]string{{"0"}})
 }
 
-func TestDeploymentRevisionPresetFailures(t *testing.T) {
+func TestMigration0053DeploymentRevisionPresetFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a cluster_mode of no kind":         {`UPDATE public.deployment_revision_presets SET cluster_mode = 'ring' WHERE id = '{drp}'`, "cluster_mode is not single-node or multi-node: {drp}"},
@@ -442,7 +442,7 @@ func TestDeploymentRevisionPresetFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestModelCardConversions(t *testing.T) {
+func TestMigration0053ModelCardConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT project_id::text, vfolder_id::text, creator_id::text, access_level FROM public.model_cards WHERE id = '{card}'`,
@@ -464,7 +464,7 @@ func TestModelCardConversions(t *testing.T) {
 	}
 }
 
-func TestModelCardFailures(t *testing.T) {
+func TestMigration0053ModelCardFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"an access_level of no kind": {`UPDATE public.model_cards SET access_level = 'private' WHERE id = '{card}'`, "access_level is not public or internal: {card}"},
@@ -473,7 +473,7 @@ func TestModelCardFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestDeploymentStates(t *testing.T) {
+func TestMigration0053DeploymentStates(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT name, state, desired_state, terminated_at IS NOT NULL, CASE WHEN state = 'terminated' THEN state_changed_at::date::text ELSE (state_changed_at > pg_catalog.now() - interval '1 hour')::text END
@@ -491,7 +491,7 @@ func TestDeploymentStates(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_revisions WHERE id = '{r8}'`, [][]string{{"0"}})
 }
 
-func TestDeploymentConversions(t *testing.T) {
+func TestMigration0053DeploymentConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT domain_id::text, project_id::text, resource_group_id::text, creator_id::text, owner_id::text, tags::text, open_to_public::text,
@@ -507,7 +507,7 @@ func TestDeploymentConversions(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.tables WHERE table_name IN ('deployment_policies', 'deployment_auto_scaling_policies', 'endpoint_tokens')`, [][]string{{"0"}})
 }
 
-func TestDeploymentFailures(t *testing.T) {
+func TestMigration0053DeploymentFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a lifecycle_stage of no kind": {`UPDATE public.deployments SET lifecycle_stage = 'weird' WHERE id = '{e1}'`, "lifecycle_stage that has no state: {e1}"},
@@ -524,7 +524,7 @@ func TestDeploymentFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestReplicaGroupConversions(t *testing.T) {
+func TestMigration0053ReplicaGroupConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT id::text, state, current_revision_id::text, target_revision_id::text, traffic_weight_changed_at::text
@@ -537,7 +537,7 @@ func TestReplicaGroupConversions(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'replica_groups' AND column_name IN ('lifecycle', 'scaling_status', 'rollout')`, [][]string{{"0"}})
 }
 
-func TestReplicaGroupFailures(t *testing.T) {
+func TestMigration0053ReplicaGroupFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a lifecycle of no kind":        {`UPDATE public.replica_groups SET lifecycle = 'weird' WHERE id = '{g1}'`, "replica groups with a lifecycle that has no state: {g1}"},
@@ -547,7 +547,7 @@ func TestReplicaGroupFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestReplicaConversions(t *testing.T) {
+func TestMigration0053ReplicaConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT id::text, state, traffic, replica_group_id::text, revision_id::text FROM public.replicas ORDER BY id`, [][]string{
@@ -570,7 +570,7 @@ func TestReplicaConversions(t *testing.T) {
 	}
 }
 
-func TestReplicaFailures(t *testing.T) {
+func TestMigration0053ReplicaFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a status of no kind":         {`UPDATE public.replicas SET status = 'weird' WHERE id = '{ra}'`, "replicas with a status that has no state"},
@@ -581,7 +581,7 @@ func TestReplicaFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestDeploymentRevisionConversions(t *testing.T) {
+func TestMigration0053DeploymentRevisionConversions(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT deployment_id::text, image_id::text, model_vfolder_id::text, model_mount_permission, cluster_mode, resource_group_id::text, model_definition_override::text
@@ -606,7 +606,7 @@ func TestDeploymentRevisionConversions(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'deployment_revisions' AND column_name IN ('extra_mounts', 'preset_values', 'resource_group', 'endpoint', 'image', 'model')`, [][]string{{"0"}})
 }
 
-func TestDeploymentRevisionFailures(t *testing.T) {
+func TestMigration0053DeploymentRevisionFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a cluster_mode of no kind":         {`UPDATE public.deployment_revisions SET cluster_mode = 'ring' WHERE id = '{r1}'`, "revisions whose cluster_mode is not single-node or multi-node: {r1}"},
@@ -619,7 +619,7 @@ func TestDeploymentRevisionFailures(t *testing.T) {
 }
 
 // The token of the seed is not a JWT: nothing of it moves.
-func TestAccessTokensTakeHashes(t *testing.T) {
+func TestMigration0053AccessTokensTakeHashes(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_access_tokens`, [][]string{{"0"}})
@@ -636,7 +636,7 @@ func TestAccessTokensTakeHashes(t *testing.T) {
 }
 
 // The Expected Behavior of the issue: a KERNEL rule on CPU and a PROMETHEUS rule point to the default CPU preset.
-func TestAutoScalingRulesPointToThePresets(t *testing.T) {
+func TestMigration0053AutoScalingRulesPointToThePresets(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT id::text, metric_preset_id::text, min_threshold::text, max_threshold::text FROM public.deployment_auto_scaling_rules ORDER BY id`, [][]string{
@@ -649,7 +649,7 @@ func TestAutoScalingRulesPointToThePresets(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_auto_scaling_rules WHERE id IN ('{ru1}', '{ru5}', '{ru6}')`, [][]string{{"0"}})
 }
 
-func TestAutoScalingRuleFailures(t *testing.T) {
+func TestMigration0053AutoScalingRuleFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ mutation, want string }{
 		"a threshold that is not a number": {`UPDATE public.endpoint_auto_scaling_rules SET max_threshold = 'high' WHERE id = '{ru2}'`, "threshold is not a number: {ru2}"},
@@ -659,7 +659,7 @@ func TestAutoScalingRuleFailures(t *testing.T) {
 	runFailures(t, cases)
 }
 
-func TestAgentDeploymentRelations(t *testing.T) {
+func TestMigration0053AgentDeploymentRelations(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT agent_id::text, deployment_id::text FROM public.agent_deployment_relations`, [][]string{{deploymentIDs()["agent"], deploymentIDs()["e1"]}})
@@ -668,7 +668,7 @@ func TestAgentDeploymentRelations(t *testing.T) {
 	}
 }
 
-func TestDeploymentCascadeAndTheCircularReferences(t *testing.T) {
+func TestMigration0053DeploymentCascadeAndTheCircularReferences(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	// A deployment goes with its replica groups, revisions and replicas in one statement, though they refer to each other.
@@ -680,7 +680,7 @@ func TestDeploymentCascadeAndTheCircularReferences(t *testing.T) {
 	expectRows(t, db, `SELECT count(*)::text FROM public.deployment_revisions WHERE deployment_id = '{e1}'`, [][]string{{"0"}})
 }
 
-func TestDeploymentSchemaConstraintsAndIndexes(t *testing.T) {
+func TestMigration0053DeploymentSchemaConstraintsAndIndexes(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	// Every table of the deployment area has the constraints and indexes of the schema.
@@ -706,7 +706,7 @@ func TestDeploymentSchemaConstraintsAndIndexes(t *testing.T) {
 }
 
 // The failure message has the number of the rows and at most 20 of them with their names.
-func TestFailureListsTheRowsWithTheirNames(t *testing.T) {
+func TestMigration0053FailureListsTheRowsWithTheirNames(t *testing.T) {
 	t.Parallel()
 	_, err := migratedDeployments(t, `INSERT INTO public.metric_presets (name, metric_name, query_template, rank, options)
 		SELECT 'bad-' || n, 'm', 'x', -1, '{"filter_labels": [], "group_labels": []}' FROM generate_series(1, 25) AS n`)
@@ -725,7 +725,7 @@ func TestFailureListsTheRowsWithTheirNames(t *testing.T) {
 
 // A node of an old entity type is replaced by a node of the new type: the edges, shares, roles, labels
 // and fields move with it.
-func TestMetricPresetNodesMoveWithWhatRefersToThem(t *testing.T) {
+func TestMigration0053MetricPresetNodesMoveWithWhatRefersToThem(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('prometheus_query_preset', '{mp-agent}'), ('prometheus_query_preset_category', '{cat}');
@@ -750,7 +750,7 @@ INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) 
 }
 
 // The rows the migrations delete take their node, labels, shares and the roles scoped to them along.
-func TestDeletedRowsTakeTheirNodesAlong(t *testing.T) {
+func TestMigration0053DeletedRowsTakeTheirNodesAlong(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.deployment_revision_presets (id, runtime_variant, name, rank, image_id) VALUES ('{ghost}', '{missing}', 'orphan', 9, '{img}');
@@ -771,7 +771,7 @@ INSERT INTO public.entity_shares (target_entity_type, target_entity_id, recipien
 
 // main does not clean up a deployment with a limit of 0 or less, a destroyed deployment can have -1 replicas and a
 // cooldown of 0 means no wait.
-func TestOutOfRangeValuesMoveToTheNearestMeaning(t *testing.T) {
+func TestMigration0053OutOfRangeValuesMoveToTheNearestMeaning(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeployments(t, `
 UPDATE public.deployments SET revision_history_limit = 0 WHERE id = '{e1}';
@@ -789,7 +789,7 @@ UPDATE public.deployment_revision_presets SET revision_history_limit = -1 WHERE 
 }
 
 // A deployment that has ended keeps no replica group and no target revision.
-func TestEndedDeploymentHasNoGroupAndNoTarget(t *testing.T) {
+func TestMigration0053EndedDeploymentHasNoGroupAndNoTarget(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeployments(t, `UPDATE public.deployments SET primary_replica_group_id = '{g4}', deploying_revision_id = '{r2}' WHERE id = '{e4}'`)
 	if err != nil {
@@ -800,13 +800,13 @@ func TestEndedDeploymentHasNoGroupAndNoTarget(t *testing.T) {
 }
 
 // The preset of a rule on the agent is not changed; one without a type that a rule uses is a session preset.
-func TestPresetOfAnAutoScalingRuleIsASessionPreset(t *testing.T) {
+func TestMigration0053PresetOfAnAutoScalingRuleIsASessionPreset(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT target_type FROM public.metric_presets WHERE id = '{mp-prom}'`, [][]string{{"session"}})
 }
 
-func TestReplicasLoseTheirSessionColumn(t *testing.T) {
+func TestMigration0053ReplicasLoseTheirSessionColumn(t *testing.T) {
 	t.Parallel()
 	db := mustMigrateDeployments(t)
 	expectRows(t, db, `SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'replicas' AND column_name = 'session'`, [][]string{{"0"}})
@@ -814,7 +814,7 @@ func TestReplicasLoseTheirSessionColumn(t *testing.T) {
 		[][]string{{"fk_sessions_replica_id_replicas"}})
 }
 
-func TestIdleCheckerLabelsFollowTheMetricPresetLabels(t *testing.T) {
+func TestMigration0053IdleCheckerLabelsFollowTheMetricPresetLabels(t *testing.T) {
 	t.Parallel()
 	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.idle_checkers (id, name, target_session_types, spec) VALUES

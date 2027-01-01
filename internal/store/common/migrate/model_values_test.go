@@ -238,7 +238,7 @@ func modelValuesChanges(before, after []string) []string {
 
 // The migration changes the rows of testdata/model_values_changes.txt and no other row of any
 // table, and a second run of its data statements changes none.
-func TestModelValuesMoveIntoTheModelDeployment(t *testing.T) {
+func TestMigration0111ModelValuesMoveIntoTheModelDeployment(t *testing.T) {
 	t.Parallel()
 	v := openModelValues(t)
 	pool, db := v.pool, v.db
@@ -291,7 +291,7 @@ func TestModelValuesMoveIntoTheModelDeployment(t *testing.T) {
 		WHERE m.capped`)
 }
 
-func TestModelValuesMigrationCountsTheDefinitionItLeaves(t *testing.T) {
+func TestMigration0111ModelValuesMigrationCountsTheDefinitionItLeaves(t *testing.T) {
 	t.Parallel()
 	v := openModelValues(t)
 	pool, db := v.pool, v.db
@@ -307,7 +307,7 @@ func TestModelValuesMigrationCountsTheDefinitionItLeaves(t *testing.T) {
 	}
 }
 
-func TestModelValuesMigrationOnAnEmptyDatabaseChangesNoRow(t *testing.T) {
+func TestMigration0111ModelValuesMigrationOnAnEmptyDatabaseChangesNoRow(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, modelValuesStep)
 	since := databaseNow(t, db)
@@ -316,7 +316,7 @@ func TestModelValuesMigrationOnAnEmptyDatabaseChangesNoRow(t *testing.T) {
 	wantSameRows(t, dumpRows(t, db, since), before)
 }
 
-func TestModelValuesMigrationStopsOnADeploymentWithNoNode(t *testing.T) {
+func TestMigration0111ModelValuesMigrationStopsOnADeploymentWithNoNode(t *testing.T) {
 	t.Parallel()
 	db := openModelValues(t).db
 	mustExec(t, db, withIDs(`DELETE FROM public.entity_shares; DELETE FROM public.virtual_entities WHERE entity_type = 'deployment' AND entity_id = '{e2}'`))

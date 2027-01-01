@@ -79,7 +79,7 @@ INSERT INTO public.users (id, username, email, status, domain_name, domain_id, r
 `
 
 // A DB with users of every status gets the state and the flags of the spec table.
-func TestUserStatusSplitsIntoStateAndFlags(t *testing.T) {
+func TestMigration0046UserStatusSplitsIntoStateAndFlags(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, insertUsers)
 	type want struct {
@@ -116,7 +116,7 @@ func TestUserStatusSplitsIntoStateAndFlags(t *testing.T) {
 	}
 }
 
-func TestProjectStateDomainAndDotfiles(t *testing.T) {
+func TestMigration0046ProjectStateDomainAndDotfiles(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, `
 INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles, status, is_active) VALUES
@@ -147,7 +147,7 @@ INSERT INTO public.projects (name, domain_name, type, resource_policy, total_res
 
 // A project-admin role that reads the session and the agent gets READ of the metric types,
 // in the roles and in the presets.
-func TestMetricReadFollowsSessionAndAgent(t *testing.T) {
+func TestMigration0046MetricReadFollowsSessionAndAgent(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, projectNode+`
 INSERT INTO public.role_presets (id, name, role_name_template, scope_type) VALUES ('0192a1b2-0000-7000-8000-0000000000c1', 'admin', '{{ scope.name }}-admin', 'project');
@@ -168,7 +168,7 @@ INSERT INTO public.permissions (role_id, entity_type, permission, all_fields) VA
 		`SELECT string_agg(entity_type || ':' || permission || ':' || all_fields, ',' ORDER BY entity_type, permission) FROM public.permissions`)
 }
 
-func TestRoleStatesAndUserRoleRelations(t *testing.T) {
+func TestMigration0046RoleStatesAndUserRoleRelations(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, projectNode+insertUsers+`
 INSERT INTO public.roles (id, name, source, status, scope_type, scope_id) VALUES
@@ -186,7 +186,7 @@ INSERT INTO public.role_presets (name, scope_type, deleted_at) VALUES ('old', 'd
 	wantText(t, db, "deleted,ready", `SELECT string_agg(state, ',' ORDER BY state) FROM public.role_presets`)
 }
 
-func TestRoleAreaFailureConditions(t *testing.T) {
+func TestMigration0046RoleAreaFailureConditions(t *testing.T) {
 	t.Parallel()
 	wantMigrateError(t, projectNode+`INSERT INTO public.roles (name, source, status, scope_type, scope_id) VALUES ('x', 'custom', 'archived', 'project', '`+uProj+`');`,
 		"roles with a status outside", "archived")
@@ -198,7 +198,7 @@ func TestRoleAreaFailureConditions(t *testing.T) {
 		"role presets that assign to the owner")
 }
 
-func TestLoginTables(t *testing.T) {
+func TestMigration0046LoginTables(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, insertUsers+`
 INSERT INTO public.login_sessions (session_token, user_id, access_key, status) VALUES ('tok', '0192a1b2-0000-7000-8000-000000000001', 'AK', 'active');
@@ -216,7 +216,7 @@ INSERT INTO public.entity_shares (recipient_email, target_entity_type, target_en
 		"entity shares with a status outside", "maybe")
 }
 
-func TestAppConfigDefinitionIDs(t *testing.T) {
+func TestMigration0046AppConfigDefinitionIDs(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, `
 INSERT INTO public.app_config_definitions (config_name) VALUES ('theme'), ('limits');
@@ -234,7 +234,7 @@ INSERT INTO public.app_config_fragments (config_name, scope_type, scope_id, conf
 INSERT INTO public.app_config_allow_list (config_name, scope_type, rank) VALUES ('x', 'project', 0);`, "app config allow list items with a scope_type outside", "project")
 }
 
-func TestRecordTables(t *testing.T) {
+func TestMigration0046RecordTables(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, insertUsers+`
 INSERT INTO public.audit_logs (operation, action_name, action_id, description, status, triggered_by) VALUES
@@ -258,7 +258,7 @@ INSERT INTO public.event_logs (event_domain, event_name, domain_id) VALUES ('d',
 		"audit logs with a status outside", "unknown")
 }
 
-func TestNotificationConfigBecomesSettingsAndSecret(t *testing.T) {
+func TestMigration0046NotificationConfigBecomesSettingsAndSecret(t *testing.T) {
 	t.Parallel()
 	const creator = "0192a1b2-0000-7000-8000-000000000001"
 	db := mustMigrate(t, insertUsers+`
@@ -290,7 +290,7 @@ INSERT INTO public.notification_rules (id, name, rule_type, channel_id, message_
 	wantMigrateError(t, badChannel("sms", `{}`), "unknown channel type", "sms")
 }
 
-func TestRetentionPolicies(t *testing.T) {
+func TestMigration0046RetentionPolicies(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, `
 INSERT INTO public.retention_policies (category, retention_period, enabled) VALUES ('reconcile_history', interval '30 days', true), ('logs', interval '7 days', false);`)
@@ -304,7 +304,7 @@ INSERT INTO public.retention_policies (category, retention_period, enabled) VALU
 }
 
 // The migrations apply to a database with no rows.
-func TestAreaMigrationsApplyToAnEmptyDatabase(t *testing.T) {
+func TestMigration0046AreaMigrationsApplyToAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, "")
 	wantText(t, db, "", `SELECT to_regclass('public.event_logs')::text`)
@@ -313,7 +313,7 @@ func TestAreaMigrationsApplyToAnEmptyDatabase(t *testing.T) {
 }
 
 // A JSON null in the config is a key that is not set.
-func TestNotificationNullConfigValuesAreNotKeys(t *testing.T) {
+func TestMigration0046NotificationNullConfigValuesAreNotKeys(t *testing.T) {
 	t.Parallel()
 	const creator = "0192a1b2-0000-7000-8000-000000000001"
 	db := mustMigrate(t, insertUsers+`
@@ -326,7 +326,7 @@ INSERT INTO public.notification_channels (name, channel_type, config, enabled, c
 	wantText(t, db, "true", `SELECT (column_default = 'true')::text FROM information_schema.columns WHERE table_name = 'notification_rules' AND column_name = 'enabled'`)
 }
 
-func TestNotificationConfigFailureConditions(t *testing.T) {
+func TestMigration0046NotificationConfigFailureConditions(t *testing.T) {
 	t.Parallel()
 	const creator = "0192a1b2-0000-7000-8000-000000000001"
 	insert := func(name, channelType, config string) string {
@@ -341,7 +341,7 @@ func TestNotificationConfigFailureConditions(t *testing.T) {
 }
 
 // The checks and the unique constraints that the migrations add refuse a bad row.
-func TestAreaConstraintsRefuseBadRows(t *testing.T) {
+func TestMigration0046AreaConstraintsRefuseBadRows(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, projectNode+insertUsers+`
 INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
@@ -386,7 +386,7 @@ INSERT INTO public.retention_policies (category, retention_period) VALUES ('logs
 
 // The policy that the migration adds is in the graph: it owns and governs itself, and the
 // global node owns and governs it.
-func TestNewRetentionPolicyIsInTheGraph(t *testing.T) {
+func TestMigration0046NewRetentionPolicyIsInTheGraph(t *testing.T) {
 	t.Parallel()
 	db := mustMigrate(t, "")
 	const node = `(SELECT id FROM public.virtual_entities WHERE entity_type = 'retention_policy' AND entity_id = 'b1e5f4a0-000a-4c10-8a01-00000000000a')`
@@ -403,7 +403,7 @@ func TestNewRetentionPolicyIsInTheGraph(t *testing.T) {
 	}
 }
 
-func TestMoreFailureConditions(t *testing.T) {
+func TestMigration0046MoreFailureConditions(t *testing.T) {
 	t.Parallel()
 	wantMigrateError(t, projectNode+`INSERT INTO public.role_presets (id, name, scope_type) VALUES ('0192a1b2-0000-7000-8000-0000000000c1', 'p', 'domain');
 INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) VALUES ('0192a1b2-0000-7000-8000-0000000000c1', 'session', -1);`,
@@ -420,7 +420,7 @@ INSERT INTO public.app_config_fragments (config_name, scope_type, config) VALUES
 
 // A fragment of a scope that is gone is deleted with its node and its labels, and the
 // membership of a user that the graph does not hold does not stop the migration.
-func TestOrphanFragmentLeavesNoNode(t *testing.T) {
+func TestMigration0046OrphanFragmentLeavesNoNode(t *testing.T) {
 	t.Parallel()
 	const orphan = "0192a1b2-0000-7000-8000-0000000000ff"
 	db := mustMigrate(t, insertUsers+`
@@ -460,7 +460,7 @@ INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES
 }
 
 // A rule of a channel that is gone is deleted with its node, its roles, its shares and the labels of all.
-func TestOrphanNotificationRuleLeavesNoRows(t *testing.T) {
+func TestMigration0046OrphanNotificationRuleLeavesNoRows(t *testing.T) {
 	t.Parallel()
 	const rule = "0192a1b2-0000-7000-8000-0000000000a9"
 	db := mustMigrate(t, insertUsers+`

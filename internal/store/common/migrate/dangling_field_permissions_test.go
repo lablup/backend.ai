@@ -4,7 +4,7 @@ import "testing"
 
 const danglingFieldPermissionsStep = "dangling_field_permissions"
 
-func TestDanglingFieldPermissionsAreDeletedFromRolesAndPresets(t *testing.T) {
+func TestMigration0087DanglingFieldPermissionsAreDeletedFromRolesAndPresets(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, danglingFieldPermissionsStep)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES

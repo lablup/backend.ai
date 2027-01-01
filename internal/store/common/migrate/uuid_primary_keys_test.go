@@ -165,7 +165,7 @@ func followRenames(line string) string {
 	return strings.Join(parts, " ")
 }
 
-func TestUUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
@@ -193,7 +193,7 @@ func TestUUIDPrimaryKeysKeepEveryForeignKey(t *testing.T) {
 	}
 }
 
-func TestUUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, migrationsBefore(t, "0013"))
 	ctx := t.Context()
@@ -235,7 +235,7 @@ func TestUUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 	}
 }
 
-func TestUUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
+func TestMigration0013UUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "uuid_primary_keys")
 	for _, table := range []string{"domains", "scaling_groups", "agents", "resource_slot_types", "users"} {
@@ -288,7 +288,7 @@ func TestUUIDPrimaryKeysKeepTheNamesUnique(t *testing.T) {
 const insertRuntimeObject = `INSERT INTO public.runtime_objects (id, external_kind, external_id, target_type, target_id)
 	VALUES ('` + idKernel + `', 'pod', 'kernel-1', 'kernel', '` + idSession + `')`
 
-func TestRuntimeObjectsTables(t *testing.T) {
+func TestMigration0014RuntimeObjectsTables(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "runtime_objects")
 	ctx := t.Context()
