@@ -64,6 +64,12 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
   - `cache-mode: read`: a chosen branch runs in the Actions cache scope of `main`, so no run saves a cache.
 - Its service, preparation steps and environment variables follow the `test-db` job of `ci.yml` on `v2`. Change them together.
 
+## v2 full check
+
+- `v2-full-check.yml` runs the lint, `go test -timeout 30m ./...` and `go test -race -timeout 20m ./...` on one commit of `v2`: the newest one every 3 hours, or a chosen one on `workflow_dispatch`. It saves no cache.
+- `scripts/plan-v2-full-check.sh` chooses the commit, rejects one that is not on `v2` and skips a scheduled run whose commit was checked; its header holds the rule. A run started by hand and a re-run check in either case.
+- The checked commit is in the job names (`lint v2@<sha>`, `test v2@<sha>`, `race v2@<sha>`) and in the run summary; the run name `v2-full-check v2@<sha>` holds an unchecked input. Other tools read these names. The steps follow the `lint` job of `ci.yml` and `test.yml` on `v2`. Change them together.
+
 ## Test durations
 
 - `test-record.yml` runs every `unit` and `component` test on each push to main (`plan-ci-targets.py --full-run`, then `ci-pytest.yml`), sums the testcase `time` of each file from the junit reports with `scripts/compute-test-durations.py`, and saves `test-durations.json` (`{"<suite>": {"<path>": <seconds>}}`) as `test-durations-main-<sha>`. The older `test-durations-main-*` entries are deleted. A failed test fails the run after the save.
