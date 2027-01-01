@@ -166,6 +166,14 @@ JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
 
+-- name: SelectDirectMembers :many
+SELECT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS holder ON holder.id = em.virtual_entity_id
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+WHERE holder.entity_type = @scope_type AND holder.entity_id = @scope_id
+  AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
+
 -- name: SelectGraphNodes :many
 SELECT id
 FROM virtual_entities
