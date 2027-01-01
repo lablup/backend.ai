@@ -1,0 +1,106 @@
+"""
+Added in 27.01.0. The output of a kernel a line was written to.
+"""
+enum SessionLogStream {
+  STDOUT
+  STDERR
+}
+
+"""
+Added in 27.01.0. The order of the lines of session logs.
+"""
+enum SessionLogOrder {
+  OLDEST_FIRST
+  NEWEST_FIRST
+}
+
+"""
+Added in 27.01.0. The scope a query of session logs reads. Set exactly one field: the id of the session, deployment, user, project or domain.
+"""
+input SessionLogScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by `kernelIds`.
+  """
+  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=DeploymentID UserID ProjectID DomainID,excluded_with=DeploymentID UserID ProjectID DomainID")
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID DomainID,excluded_with=SessionID UserID ProjectID DomainID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID ProjectID DomainID,excluded_with=SessionID DeploymentID ProjectID DomainID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID DomainID,excluded_with=SessionID DeploymentID UserID DomainID")
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID,excluded_with=SessionID DeploymentID UserID ProjectID")
+}
+
+"""
+Added in 27.01.0. One line of session logs.
+"""
+type SessionLog {
+  """
+  Time of the line, null when the log store does not know it.
+  """
+  time: DateTime
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  The output the line was written to, null when the log store does not know it.
+  """
+  stream: SessionLogStream
+  """
+  The text of the line.
+  """
+  body: String!
+}
+
+"""
+Added in 27.01.0. A line of session logs with the cursor of its position.
+"""
+type SessionLogEdge {
+  """
+  The line.
+  """
+  node: SessionLog!
+  """
+  Position of the line. Send it as `after` to read the lines after it. Null when the lines cannot be read on from this one, as in an answer with no log data source.
+  """
+  cursor: String
+}
+
+"""
+Added in 27.01.0. One page of the lines of session logs. The page has no total count.
+"""
+type SessionLogConnection {
+  """
+  The lines of the page.
+  """
+  edges: [SessionLogEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the session logs of one scope by cursor, with no total count. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. The lines are those from `since` to `until` that are of `kernelIds`, were written to `stream` and hold `contains` as text, not as a pattern; In the scope of a session, `kernelIds` left out is the main kernel, `since` the creation of the session (not the time it started) and `until` the end of the session, with the lines collected shortly after it ended. In the other scopes an argument left out limits nothing, as `stream` and `contains` do in every scope. The order is `OLDEST_FIRST` when left out. A page has at most `first` lines: 100 when left out, and a value below 1 or over 1000 is a bad request. `after` is the cursor of a query with the same scope, conditions and order.
+  """
+  scopedSessionLogConnection(scope: SessionLogScope!, since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+  """
+  Added in 27.01.0. Read the session logs of the whole system by cursor, with no total count (a superadmin or a monitor). The conditions, the order, `first` and `after` are those of `scopedSessionLogConnection`.
+  """
+  adminSessionLogConnection(since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+}

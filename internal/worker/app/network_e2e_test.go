@@ -93,6 +93,7 @@ func networkState(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 
 // A creating network is created on the runtime and becomes ready, once.
 func TestACreatingNetworkBecomesReady(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
@@ -102,6 +103,7 @@ func TestACreatingNetworkBecomesReady(t *testing.T) {
 
 // A network the runtime rejects fails with the reason of the runtime.
 func TestARejectedNetworkFails(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
@@ -119,6 +121,7 @@ func TestARejectedNetworkFails(t *testing.T) {
 // A network whose purge is requested is deleted from the runtime and then from the table, but
 // not while an unfinished session names it: it stays ready until the session ends.
 func TestAPurgedNetworkWaitsForItsSessions(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	purged := "purged"
 	id := addNetwork(t, pool, "ready", &purged)

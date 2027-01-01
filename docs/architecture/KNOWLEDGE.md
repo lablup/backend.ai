@@ -241,13 +241,14 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 | Transition history | Every entity with a state | Manager DB | Exists |
 | Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
 | Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, the collection on Kubernetes does not ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
-| Session log, node log | Session and deployment, agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Session log | Session and deployment | Log store | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Node log | Agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 
 - After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
 - The metrics of a purged session are also read in the scope of the user, project or domain it was created in, with the session READ of that scope.
 - The metric and log stores are registered as data sources. Their data is not copied into the manager DB.
 - The node log is an exception: only a superadmin or a monitor reads it, because it holds content of other projects.
-- The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query.
+- The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query, and a query of the logs of one session reads its main kernel by default, from the creation of the session.
 
 ## The figure of each group has every entity and field
 

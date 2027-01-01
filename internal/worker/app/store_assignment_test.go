@@ -270,6 +270,7 @@ const (
 // agent of another resource group, and a session is not placed on an agent that stopped being
 // schedulable after it was picked. A session on another agent is placed.
 func TestAnAssignmentAndAChangeOfItsAgentAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change      string
 		changeFirst bool

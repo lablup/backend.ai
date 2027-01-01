@@ -81,6 +81,9 @@ type Options struct {
 	// hold SessionMetricMaxSessions of them per selector, and the metric store has to take a
 	// query of this length (-search.maxQueryLen of VictoriaMetrics).
 	SessionMetricMaxRewrittenBytes int
+	// LogIngestDelay is how long a line takes to reach a log store: a session log query reads no
+	// line more recent. Zero means logqueryservice.DefaultIngestDelay.
+	LogIngestDelay time.Duration
 	// TrustedOrigins are the origins (scheme://host[:port], no `*`, no path) of a WebUI served
 	// from another host whose write requests the server accepts (BEP-1093).
 	TrustedOrigins []string
@@ -126,6 +129,7 @@ type Completed struct {
 	sessionMetricMaxRewrittenBytes int
 	export                         *exportapi.Exporter
 	maxMetricCharts                int
+	logIngestDelay                 time.Duration
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -156,6 +160,9 @@ func (o Options) Complete() (Completed, error) {
 	}
 	if o.SessionMetricMaxRewrittenBytes < 0 {
 		return Completed{}, fmt.Errorf("session metric max rewritten bytes must not be negative: %d", o.SessionMetricMaxRewrittenBytes)
+	}
+	if o.LogIngestDelay < 0 {
+		return Completed{}, fmt.Errorf("log ingest delay must not be negative: %s", o.LogIngestDelay)
 	}
 	if o.NodeWait < 0 {
 		return Completed{}, fmt.Errorf("node wait must not be negative: %s", o.NodeWait)
@@ -229,6 +236,7 @@ func (o Options) Complete() (Completed, error) {
 		metricBootstrap:                metricBootstrap,
 		sessionMetricMaxSessions:       o.SessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: o.SessionMetricMaxRewrittenBytes,
+		logIngestDelay:                 o.LogIngestDelay,
 		storageProxies:                 proxies,
 		publicURL:                      publicURL,
 		export:                         exporter,
@@ -303,6 +311,8 @@ type Server struct {
 	export *exportapi.Exporter
 	// maxMetricCharts is the limit of the metric charts of a user.
 	maxMetricCharts int
+	// logIngestDelay is Options.LogIngestDelay.
+	logIngestDelay time.Duration
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -337,6 +347,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		metricBootstrap:                c.metricBootstrap,
 		sessionMetricMaxSessions:       c.sessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: c.sessionMetricMaxRewrittenBytes,
+		logIngestDelay:                 c.logIngestDelay,
 		registry:                       containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies:                 c.storageProxies,
 		publicURL:                      c.publicURL,
@@ -413,6 +424,7 @@ func (s *Server) Start(ctx context.Context) error {
 		storageProxies:                 s.storageProxies,
 		sessionMetricMaxSessions:       s.sessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: s.sessionMetricMaxRewrittenBytes,
+		logIngestDelay:                 s.logIngestDelay,
 		registry:                       s.registry,
 		publicURL:                      s.publicURL,
 		export:                         s.export,

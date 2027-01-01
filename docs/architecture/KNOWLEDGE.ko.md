@@ -211,13 +211,14 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 | 상태 변경 기록 | 상태가 있는 모든 엔티티 | Manager DB | 있음 |
 | 기간별 사용량 | 도메인, 프로젝트, 사용자, 자원 그룹 | Manager DB | 있음. 코드의 선언은 아직 field |
 | 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집이 없음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
-| 세션 로그, 노드 로그 | 세션과 deployment, agent | 로그 저장소 | 예정([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
+| 세션 로그 | 세션과 deployment | 로그 저장소 | 있음([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
+| 노드 로그 | agent | 로그 저장소 | 예정([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 
 - 엔티티를 영구 삭제한 뒤의 감사 로그, 상태 변경 기록, 기간별 사용량은 superadmin 과 monitor 가 전역 검색으로 조회합니다. 감사 로그의 상위 엔티티는 동작의 대상이고, 함께 적힌 다른 엔티티의 READ 로도 조회합니다.
 - 영구 삭제한 세션의 지표는 그 세션이 created_in 인 사용자, 프로젝트, 도메인 범위에서 그 범위의 세션 READ 로도 조회합니다.
 - 지표와 로그 저장소는 data source 로 등록하고, 데이터는 Manager DB 에 복사하지 않습니다.
 - 노드 로그는 예외로 superadmin 과 monitor 만 조회합니다. 다른 프로젝트의 정보가 섞이기 때문입니다.
-- 커널의 지표와 로그는 세션의 dangling field 이고, 커널은 조회 조건입니다.
+- 커널의 지표와 로그는 세션의 dangling field 이고, 커널은 조회 조건입니다. 세션 하나의 로그 조회는 기본으로 main kernel 을 세션의 생성부터 읽습니다.
 
 ## 묶음별 그림에는 모든 엔티티와 field 가 있다
 

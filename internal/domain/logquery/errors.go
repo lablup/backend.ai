@@ -39,7 +39,7 @@ func InstanceChanged(cause error) error {
 
 // invalidCondition is the error of a Query the server built wrong (500).
 func invalidCondition(label string) error {
-	return storeError(errcode.Internal).Wrap(fmt.Errorf("the condition on %q has no value", label))
+	return storeError(errcode.Internal).Wrap(fmt.Errorf("the condition on %q has no value or an empty one", label))
 }
 
 const field = "log"
@@ -49,6 +49,12 @@ const field = "log"
 // Invalid is the error of a query that cannot run (400).
 func Invalid(kind entity.Type, msg string) error {
 	return errcode.NewField(kind, field, errcode.Read, errcode.InvalidInput).WithMsg(msg)
+}
+
+// Busy is the error of a user that runs as many queries as it may at once (429).
+func Busy(kind entity.Type) error {
+	return errcode.NewField(kind, field, errcode.Read, errcode.TooManyRequests).
+		WithMsg("too many log queries are running")
 }
 
 // Forbidden is the error of a scope the acting user may not query.

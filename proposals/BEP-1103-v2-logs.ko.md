@@ -40,7 +40,7 @@
 | 항목 | 규칙 |
 |---|---|
 | API | GraphQL `scopedSessionLogConnection(scope: SessionLogScope)`, `scopedAgentLogConnection(scope: AgentLogScope)`, global 은 `admin` 접두어. REST `POST /v2/session-logs/scoped/search/cursor`, agent 도 같은 모양 |
-| 조건 | 기간, kernel, stream(stdout, stderr), 포함 문자열. session 조회의 기본은 main kernel 과 세션의 시작부터 끝까지 |
+| 조건 | 기간, kernel, stream(stdout, stderr), 포함 문자열. session 조회의 기본은 main kernel 과 세션의 생성부터 끝까지 |
 | 결과 | 시각, session, kernel, stream, 본문의 줄 목록. 시각 순 |
 | 커서 | 저장소마다 읽은 위치(시각과 같은 시각 안의 순번). 같은 조건으로만 이어 읽고, 실행 중 세션도 커서로 이어 읽음(follow 없음). 현재 시각에서 수집 지연(서버 설정)보다 이전의 줄만 반환. 조회 인스턴스가 바뀌면 커서를 거절(409)하고 클라이언트가 다시 조회 |
 | scope 조건 | plugin 이 사용자 조건과 별도로 전달(VictoriaLogs 는 `extra_stream_filters`). 포함 문자열은 phrase filter 로 escape |

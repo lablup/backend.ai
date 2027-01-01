@@ -119,6 +119,7 @@ func newAutoScaleHarnessWith(t *testing.T, store metricpresetservice.MetricStore
 }
 
 func TestAutoScalingAddsAReplicaOverTheMaxThresholdAndRemovesOneUnderTheMinThreshold(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.autoScaleRule(d.id)
@@ -155,6 +156,7 @@ func TestAutoScalingAddsAReplicaOverTheMaxThresholdAndRemovesOneUnderTheMinThres
 }
 
 func TestAnUnreadableMetricKeepsTheReplicaCountAndRecordsWhy(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
@@ -172,6 +174,7 @@ func TestAnUnreadableMetricKeepsTheReplicaCountAndRecordsWhy(t *testing.T) {
 }
 
 func TestTheReasonOfAnUnreachableMetricStoreHasNoAddress(t *testing.T) {
+	t.Parallel()
 	url := func() string {
 		server := httptest.NewServer(http.NotFoundHandler())
 		defer server.Close()
@@ -191,6 +194,7 @@ func TestTheReasonOfAnUnreachableMetricStoreHasNoAddress(t *testing.T) {
 }
 
 func TestARuleAfterAnUnreadableRuleStillScales(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.brokenAutoScaleRule(d.id)
@@ -207,6 +211,7 @@ func TestARuleAfterAnUnreadableRuleStillScales(t *testing.T) {
 }
 
 func TestADeploymentWhoseRulesDoNotScaleAndOneFailedGetsAFailureRow(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
@@ -224,6 +229,7 @@ func TestADeploymentWhoseRulesDoNotScaleAndOneFailedGetsAFailureRow(t *testing.T
 }
 
 func TestARuleInItsCooldownIsNotRead(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.autoScaleRuleOf(d.id, "'session'", 3600)
@@ -240,6 +246,7 @@ func TestARuleInItsCooldownIsNotRead(t *testing.T) {
 }
 
 func TestAFailedMetricStoreIsAskedOncePerPass(t *testing.T) {
+	t.Parallel()
 	h, server := newAutoScaleHarness(t)
 	h.retry = true
 	first := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
@@ -260,6 +267,7 @@ func TestAFailedMetricStoreIsAskedOncePerPass(t *testing.T) {
 }
 
 func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
+	t.Parallel()
 	h := newAutoScaleHarnessWith(t, notConfigured{})
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
@@ -273,6 +281,7 @@ func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
 }
 
 func TestARefusedQueryOfOneDeploymentDoesNotStopTheNext(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if calls.Add(1) == 1 {
