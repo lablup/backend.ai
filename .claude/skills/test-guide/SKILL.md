@@ -264,7 +264,7 @@ Run only the tests you changed or added.
 - The PR checks of CI are `docs-only`, lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
 - `test-db` runs `go test` with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
   - A push to `v2` runs every package except `internal/store/common/sql` (which `sql-check` runs).
-  - A pull request also leaves out `internal/worker/app`, `internal/manager/app` and `tools/v1db` unless it changes their test files.
+  - A pull request runs the packages with a changed file, and of `internal/worker/app`, `internal/manager/app` and `tools/v1db` the tests their changed test files ask for.
   - It runs the tests of `internal/store/common/migrate` that its migrations and changed test files need (`.github/AGENTS.md`).
 - Name the test of a migration `TestMigration<number>...`: a pull request that adds a migration fails without one.
 - A pull request that changes only files other than Go under `proposals/` and `changes/unreleased/` skips `test-db` (`.github/AGENTS.md`).

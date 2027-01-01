@@ -6,18 +6,26 @@
 //
 // It compares the merge commit of the pull request with its first parent, the base, and prints one
 // line per `go test` run: the arguments of that run. The caller runs every line
-// (`xargs -L1 go test`). The reasons of the decision go to standard error.
+// (`xargs -r -L1 go test`). The reasons of the decision go to standard error.
 //
-//   - The packages are those of `go list ./...` without internal/store/common/sql, which
-//     `sql-check` runs.
-//   - internal/worker/app, internal/manager/app and tools/v1db are left out, unless the pull
-//     request changes a test file of the package.
-//   - internal/store/common/migrate is left out when the pull request changes no migration, no
-//     test of it and no code its tests depend on. With a new migration or a changed test file it
-//     runs the tests of those and the tests without a number, on a line of its own with `-run`.
-//     A change of the code around its tests runs all of them.
+//   - A package is run when a file of its directory is changed, a document aside. A change below
+//     testdata or internal/sqlgen is one of the package that holds it. A package that imports a
+//     changed one is not run, and a deleted package is left out.
+//   - internal/store/common/sql is never run: `sql-check` runs it.
+//   - internal/worker/app, internal/manager/app and tools/v1db run the tests of their changed test
+//     files and of the files that use what these declare, on a line of their own with `-run`.
+//     They run every test when a test file is deleted, the TestMain of a changed one is there, or
+//     a file that is not Go is changed.
+//   - A change of go.mod, go.sum or of a file below internal/dbtest that is not a test runs every
+//     package whose tests use the test database, those three aside.
+//   - internal/store/common/migrate is run when the pull request changes a migration, a test of it
+//     or code its tests depend on. With a new migration or a changed test file it runs the tests
+//     of those and the tests without a number, on a line of its own with `-run`. A change of the
+//     code around its tests runs all of them.
+//   - A new migration also runs internal/dbtest/templatedb.
 //   - A changed, renamed or deleted migration, and a commit whose base cannot be compared, run
 //     everything a push runs.
+//   - With nothing to run it prints no line.
 //
 // It exits with 1, printing no line, when a new migration has no test `TestMigration<number>...`.
 package main

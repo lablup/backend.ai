@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"regexp"
@@ -16,9 +17,15 @@ const (
 	// migrationTestDir holds the tests of the migrations that need the server or a store.
 	migrationTestDir = "internal/dbtest/migrationtest"
 	migrationsDir    = "migrations"
+	// dbtestDir holds the code the database tests run with.
+	dbtestDir = "internal/dbtest"
+	// testdbDir is the package every database test depends on.
+	testdbDir = "internal/dbtest/testdb"
+	// templatedbDir holds the tests of the template database the migrations build.
+	templatedbDir = "internal/dbtest/templatedb"
 )
 
-// slowDirs is the packages a pull request leaves out unless it changes their test files.
+// slowDirs is the packages of which a pull request runs only the tests its test files ask for.
 func slowDirs() []string {
 	return []string{"internal/worker/app", "internal/manager/app", "tools/v1db"}
 }
@@ -112,13 +119,42 @@ func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 	return sorted, rewritten
 }
 
-// changedSlowDirs returns the slow packages with a changed test file.
-func changedSlowDirs(changes []change) []string {
-	return slices.DeleteFunc(slowDirs(), func(dir string) bool {
-		return !slices.ContainsFunc(changes, func(c change) bool {
-			return path.Dir(c.path) == dir && strings.HasSuffix(c.path, "_test.go")
-		})
-	})
+// packageDir returns the directory of the package a change counts as, or "". dirs is the
+// packages of the module and deletedCode the directories with a deleted .go file: such a
+// directory that is no package any more was a package, and a file deleted with it does not count
+// as one of the package above. A file that stays, or of a directory that held only data, does.
+func packageDir(dirs, deletedCode map[string]bool, c change) string {
+	file := c.path
+	dir := path.Dir(file)
+	if before, _, ok := strings.Cut(file, "/testdata/"); ok {
+		dir = before
+	} else if strings.HasSuffix(file, ".md") {
+		return ""
+	}
+	// The queries sqlc generates belong to the store that holds queries.sql.
+	dir = strings.TrimSuffix(dir, "/internal/sqlgen")
+	for !dirs[dir] {
+		// A .go file outside every package is of a deleted one, or of one no build holds.
+		if dir == "." || strings.HasSuffix(file, ".go") || c.status == deleted && deletedCode[dir] {
+			return ""
+		}
+		dir = path.Dir(dir)
+	}
+	return dir
+}
+
+// usedByDBTests returns a change of what every database test runs with, or "".
+func usedByDBTests(changes []change) string {
+	for _, c := range changes {
+		if c.path == "go.mod" || c.path == "go.sum" {
+			return c.path
+		}
+		if strings.HasPrefix(c.path, dbtestDir+"/") && !strings.HasSuffix(c.path, "_test.go") &&
+			!strings.HasSuffix(c.path, ".md") {
+			return c.path
+		}
+	}
+	return ""
 }
 
 // decide returns the runs for the changes of a pull request; root is its checkout.
@@ -133,32 +169,83 @@ func decide(root string, pkgs []string, changes []change) (plan, error) {
 		return everything(pkgs, "a merged migration is changed: "+rewritten), nil
 	}
 
-	left := []string{sqlDir}
-	var p plan
-	changed := changedSlowDirs(changes)
-	for _, dir := range slowDirs() {
-		if slices.Contains(changed, dir) {
-			p.reasons = append(p.reasons, "runs "+dir+": its test files are changed")
-			continue
-		}
-		left = append(left, dir)
-		p.reasons = append(p.reasons, "leaves out "+dir)
+	dirs := map[string]bool{}
+	for _, pkg := range pkgs {
+		dirs[strings.TrimPrefix(pkg, module)] = true
 	}
-	var filtered []string
+	deletedCode := map[string]bool{}
+	for _, c := range changes {
+		if c.status == deleted && strings.HasSuffix(c.path, ".go") {
+			deletedCode[path.Dir(c.path)] = true
+		}
+	}
+	var p plan
+	chosen := map[string]bool{}
+	slowChanges := map[string][]change{}
+	for _, c := range changes {
+		dir := packageDir(dirs, deletedCode, c)
+		switch {
+		case dir == "" || dir == sqlDir || dir == migrateDir:
+		case slices.Contains(slowDirs(), dir):
+			slowChanges[dir] = append(slowChanges[dir], c)
+		case !chosen[dir]:
+			chosen[dir] = true
+			p.reasons = append(p.reasons, "runs "+dir+": "+c.path+" is changed")
+		}
+	}
+	if len(sorted.numbers) > 0 {
+		chosen[templatedbDir] = true
+		p.reasons = append(p.reasons, "runs "+templatedbDir+": a migration is added")
+	}
+	if file := usedByDBTests(changes); file != "" {
+		// run passes no context to decide.
+		dbPkgs, err := listDBPackages(context.Background(), root)
+		if err != nil {
+			return plan{}, err
+		}
+		for _, pkg := range dbPkgs {
+			dir := strings.TrimPrefix(pkg, module)
+			if dir != sqlDir && dir != migrateDir && !slices.Contains(slowDirs(), dir) {
+				chosen[dir] = true
+			}
+		}
+		p.reasons = append(p.reasons, "runs every database test but those of "+
+			strings.Join(slowDirs(), ", ")+": "+file+" is changed")
+	}
+	var filtered [][]string
 	switch {
 	case selected.all != "":
+		chosen[migrateDir] = true
 		p.reasons = append(p.reasons, "runs every test of "+migrateDir+": "+selected.all)
 	case len(selected.names) > 0:
-		left = append(left, migrateDir)
-		filtered = []string{"-run", "^(" + strings.Join(selected.names, "|") + ")$", module + migrateDir}
+		filtered = append(filtered, selected.run(migrateDir))
 		p.reasons = append(p.reasons, fmt.Sprintf("runs %d tests of %s", len(selected.names), migrateDir))
-	default:
-		left = append(left, migrateDir)
-		p.reasons = append(p.reasons, "leaves out "+migrateDir)
 	}
-	p.runs = [][]string{without(pkgs, left...)}
-	if filtered != nil {
-		p.runs = append(p.runs, filtered)
+	for _, dir := range slowDirs() {
+		slow, err := selectSlowTests(root, dir, slowChanges[dir])
+		if err != nil {
+			return plan{}, err
+		}
+		switch {
+		case slow.all != "":
+			chosen[dir] = true
+			p.reasons = append(p.reasons, "runs every test of "+dir+": "+slow.all)
+		case len(slow.names) > 0:
+			filtered = append(filtered, slow.run(dir))
+			p.reasons = append(p.reasons, fmt.Sprintf("runs %d tests of %s", len(slow.names), dir))
+		}
+	}
+
+	whole := slices.DeleteFunc(slices.Clone(pkgs), func(pkg string) bool {
+		return !chosen[strings.TrimPrefix(pkg, module)]
+	})
+	// A `go test` without a package tests the current directory, so an empty list is no line.
+	if len(whole) > 0 {
+		p.runs = append(p.runs, whole)
+	}
+	p.runs = append(p.runs, filtered...)
+	if len(p.runs) == 0 {
+		p.reasons = append(p.reasons, "no test to run")
 	}
 	return p, nil
 }

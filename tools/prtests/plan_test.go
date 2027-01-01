@@ -18,6 +18,7 @@ func testPackages() []string {
 	var pkgs []string
 	for _, dir := range []string{
 		"internal/domain/entity", "internal/manager/app", sqlDir, migrateDir, "internal/worker/app", "tools/v1db",
+		templatedbDir, "internal/store/api/a", "internal/store/api/b",
 	} {
 		pkgs = append(pkgs, module+dir)
 	}
@@ -65,6 +66,57 @@ import "testing"
 
 func TestMigration0004Server(t *testing.T) {}
 `,
+		"internal/manager/app/app_test.go": `package app
+
+import "testing"
+
+func TestMain(m *testing.M) {}
+`,
+		"internal/manager/app/export_test.go": `package app
+
+const Exported = 1
+`,
+		"internal/manager/app/exported_test.go": `package app_test
+
+import (
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/manager/app"
+)
+
+func TestExported(t *testing.T) { _ = app.Exported }
+`,
+		"internal/manager/app/fake_test.go": `package app_test
+
+type fake struct{}
+
+func newFake() fake { return fake{} }
+
+func (fake) body() {}
+`,
+		"internal/manager/app/server_test.go": `package app_test
+
+func newServer() { newFake() }
+`,
+		"internal/manager/app/one_test.go": `package app_test
+
+import "testing"
+
+func TestOne(t *testing.T) { newServer() }
+`,
+		"internal/manager/app/two_test.go": `package app_test
+
+import "testing"
+
+type other struct{}
+
+func (other) body() {}
+
+func TestTwo(t *testing.T) { other{}.body() }
+`,
+		"internal/store/api/a/queries.sql":     "-- a\n",
+		"internal/domain/entity/testdata/a.md": "a\n",
+		"tools/v1db/schema/fresh.sql":          "-- fresh\n",
 	}
 	for name, src := range files {
 		write(t, root, name, src)
@@ -95,54 +147,100 @@ func lines(p plan) []string {
 func TestDecide(t *testing.T) {
 	const (
 		usual = "internal/domain/entity"
-		all   = "internal/domain/entity " + migrateDir
-		push  = "internal/domain/entity internal/manager/app " + migrateDir + " internal/worker/app tools/v1db"
+		app   = "internal/manager/app/"
+		push  = "internal/domain/entity internal/manager/app " + migrateDir + " internal/worker/app tools/v1db " +
+			templatedbDir + " internal/store/api/a internal/store/api/b"
+		added003 = "migrations/0003_new.sql"
 	)
-	filtered := func(names string) []string {
-		return []string{usual, "-run ^(" + names + ")$ " + migrateDir}
+	filtered := func(names, dir string) string { return "-run ^(" + names + ")$ " + dir }
+	modified := func(files ...string) []change {
+		var changes []change
+		for _, file := range files {
+			changes = append(changes, change{"M", file})
+		}
+		return changes
 	}
 	cases := []struct {
 		name    string
 		changes []change
 		want    []string
 	}{
-		{"no migration", []change{{"M", "internal/domain/entity/a.go"}, {"M", migrateDir + "/KNOWLEDGE.md"}}, []string{usual}},
-		{"no change", nil, []string{usual}},
+		{"no change", nil, nil},
+		{"workflow", modified(".github/workflows/ci.yml", ".github/AGENTS.md"), nil},
+		{"document of a package", modified("internal/domain/entity/AGENTS.md", migrateDir+"/KNOWLEDGE.md"), nil},
+		{"code of a package", modified("internal/domain/entity/a.go"), []string{usual}},
+		{"testdata, a document included", modified("internal/domain/entity/testdata/a.md"), []string{usual}},
+		{"queries", modified("internal/store/api/a/queries.sql"), []string{"internal/store/api/a"}},
+		{"generated queries", modified("internal/store/api/a/internal/sqlgen/queries.sql.go"), []string{"internal/store/api/a"}},
+		{"generated table hashes", modified("internal/store/api/b/uses_gen_test.go"), []string{"internal/store/api/b"}},
+		{"deleted package", []change{{deleted, "internal/gone/a.go"}, {deleted, "internal/gone/queries.sql"}}, nil},
+		{
+			"deleted data directory of a package",
+			[]change{{deleted, "internal/domain/entity/templates/a.tmpl"}},
+			[]string{usual},
+		},
+		{
+			"deleted data directory of a slow package",
+			[]change{{deleted, "tools/v1db/removed/fresh.sql"}, {deleted, "tools/v1db/removed/upgraded.sql"}},
+			[]string{"tools/v1db"},
+		},
+		{
+			"deleted package below another",
+			[]change{
+				{deleted, "internal/domain/entity/gone/a.go"},
+				{deleted, "internal/domain/entity/gone/queries.sql"},
+				{deleted, "internal/domain/entity/gone/templates/a.tmpl"},
+			},
+			nil,
+		},
+		{
+			"data kept by a deleted package",
+			[]change{{deleted, "internal/domain/entity/gone/a.go"}, {"M", "internal/domain/entity/gone/a.yaml"}},
+			[]string{usual},
+		},
 		{
 			"new migration",
-			[]change{{added, "migrations/0003_new.sql"}, {added, newTest}},
-			filtered("TestMigration0003New|TestUpAppliesAll"),
+			[]change{{added, added003}, {added, newTest}},
+			[]string{templatedbDir, filtered("TestMigration0003New|TestUpAppliesAll", migrateDir)},
 		},
 		{
 			"new migration tested beside the server",
 			[]change{{added, "migrations/0004_new.sql"}},
-			filtered("TestUpAppliesAll"),
+			[]string{templatedbDir, filtered("TestUpAppliesAll", migrateDir)},
 		},
 		{
-			"changed test file",
-			[]change{{"M", migrateTests + "old_test.go"}},
-			filtered("TestMigration0002Old|TestUpAppliesAll"),
+			"changed test file of the migrations",
+			modified(migrateTests + "old_test.go"),
+			[]string{filtered("TestMigration0002Old|TestUpAppliesAll", migrateDir)},
 		},
-		{"changed helper other files use", []change{{"M", migrateTests + "helper_test.go"}}, []string{all}},
-		{"changed migration", []change{{"M", "migrations/0002_old.sql"}}, []string{push}},
+		{"changed helper other files use", modified(migrateTests + "helper_test.go"), []string{migrateDir}},
+		{"changed migration", modified("migrations/0002_old.sql"), []string{push}},
 		{"deleted migration", []change{{deleted, "migrations/0002_old.sql"}}, []string{push}},
 		{
 			"renamed migration",
 			[]change{{deleted, "migrations/0002_old.sql"}, {added, "migrations/0003_old.sql"}},
 			[]string{push},
 		},
-		{"deleted test file", []change{{deleted, migrateTests + "gone_test.go"}}, []string{all}},
-		{"code of the migrations", []change{{"M", migrateDir + "/migrate.go"}}, []string{all}},
-		{"test database code", []change{{"M", "internal/dbtest/templatedb/templatedb.go"}}, []string{all}},
-		{"seed", []change{{"M", "seeds/manager/role_preset/a.yaml"}}, []string{all}},
-		{"module", []change{{"M", "go.mod"}}, []string{all}},
-		{"upgrade guide", []change{{"M", "migrations/docs/upgrade.md"}}, []string{all}},
-		{"constants the tests read", []change{{"M", "internal/domain/recipe/recipe.go"}}, []string{all}},
+		{"deleted test file of the migrations", []change{{deleted, migrateTests + "gone_test.go"}}, []string{migrateDir}},
+		{"code of the migrations", modified(migrateDir + "/migrate.go"), []string{migrateDir}},
+		{"seed", modified("seeds/manager/role_preset/a.yaml"), []string{migrateDir}},
+		{"upgrade guide", modified("migrations/docs/upgrade.md"), []string{migrateDir}},
+		{"constants the tests read", modified("internal/domain/recipe/recipe.go"), []string{migrateDir}},
+		{"code of a slow package", modified(app+"a.go", "internal/worker/app/a.go"), nil},
+		{"test file of a slow package", modified(app + "two_test.go"), []string{filtered("TestTwo", "internal/manager/app")}},
 		{
-			"test file of a slow package",
-			[]change{{"M", "internal/manager/app/a_test.go"}, {"M", "internal/worker/app/a.go"}},
-			[]string{"internal/domain/entity internal/manager/app"},
+			"helper used through another helper",
+			modified(app + "fake_test.go"),
+			[]string{filtered("TestOne", "internal/manager/app")},
 		},
+		{
+			"helper an external test package selects",
+			modified(app + "export_test.go"),
+			[]string{filtered("TestExported", "internal/manager/app")},
+		},
+		{"TestMain of a slow package", modified(app + "app_test.go"), []string{"internal/manager/app"}},
+		{"deleted test file of a slow package", []change{{deleted, app + "gone_test.go"}}, []string{"internal/manager/app"}},
+		{"data of a slow package", modified("tools/v1db/schema/fresh.sql"), []string{"tools/v1db"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,6 +249,42 @@ func TestDecide(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := lines(p); !slices.Equal(got, tc.want) {
+				t.Errorf("runs:\n%q\nwant:\n%q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDecideRunsEveryDatabaseTest lists the packages of a real module.
+func TestDecideRunsEveryDatabaseTest(t *testing.T) {
+	root := checkout(t)
+	write(t, root, "go.mod", "module "+strings.TrimSuffix(module, "/")+"\n\ngo 1.27\n")
+	dbTest := "package a_test\n\nimport _ \"" + module + testdbDir + "\"\n"
+	write(t, root, testdbDir+"/testdb.go", "package testdb\n")
+	pkgs := []string{module + testdbDir, module + migrateDir}
+	for _, dir := range []string{"internal/store/api/a", "internal/worker/app", sqlDir, "internal/domain/entity"} {
+		write(t, root, dir+"/a.go", "package a\n")
+		if dir != "internal/domain/entity" {
+			write(t, root, dir+"/db_test.go", dbTest)
+		}
+		pkgs = append(pkgs, module+dir)
+	}
+	const dbPackages = "internal/store/api/a"
+	// The tests of the migrations run with their own inputs, which are fewer.
+	withMigrate := migrateDir + " " + dbPackages
+	for _, tc := range []struct{ file, want string }{
+		{testdbDir + "/testdb.go", testdbDir + " " + withMigrate},
+		{templatedbDir + "/templatedb.go", withMigrate},
+		{"go.mod", withMigrate},
+		{"go.sum", withMigrate},
+		{"internal/dbtest/seed/minimum/a.yaml", dbPackages},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			p, err := decide(root, pkgs, []change{{"M", tc.file}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := lines(p); !slices.Equal(got, []string{tc.want}) {
 				t.Errorf("runs:\n%q\nwant:\n%q", got, tc.want)
 			}
 		})
@@ -201,6 +335,7 @@ func TestRun(t *testing.T) {
 	write(t, root, "go.mod", "module "+strings.TrimSuffix(module, "/")+"\n\ngo 1.27\n")
 	write(t, root, "internal/domain/entity/a.go", "package entity\n")
 	write(t, root, "internal/manager/app/a.go", "package app\n")
+	write(t, root, templatedbDir+"/a.go", "package templatedb\n")
 	write(t, root, migrateDir+"/migrate.go", "package migrate\n")
 	commit := func(message string) {
 		git(t, root, "add", "--all")
@@ -217,11 +352,11 @@ func TestRun(t *testing.T) {
 	for _, tc := range []struct{ name, commit, want string }{
 		{
 			"merge commit", "HEAD",
-			"internal/domain/entity\n-run ^(TestMigration0003New|TestUpAppliesAll)$ " + migrateDir + "\n",
+			templatedbDir + "\n-run ^(TestMigration0003New|TestUpAppliesAll)$ " + migrateDir + "\n",
 		},
 		{
 			"not a merge commit", "base",
-			"internal/domain/entity internal/manager/app " + migrateDir + "\n",
+			templatedbDir + " internal/domain/entity internal/manager/app " + migrateDir + "\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
