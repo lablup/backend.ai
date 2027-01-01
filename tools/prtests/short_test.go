@@ -26,6 +26,8 @@ func TestDecideShort(t *testing.T) {
 		// every runs every package; otherwise the packages of added run beside the tables.
 		every bool
 		added []string
+		// reason is a reason the plan has to give.
+		reason string
 	}{
 		{name: "no change"},
 		{name: "handler", changes: []change{{"M", handler + "/a.go"}}, added: []string{handler}},
@@ -45,7 +47,11 @@ func TestDecideShort(t *testing.T) {
 			added:   []string{handler},
 		},
 		{name: "queries, without the SQL package", changes: []change{{"M", sqlInput}}, added: []string{"internal/store/api/a"}},
-		{name: "SQL package", changes: []change{{"M", sqlDir + "/sql_test.go"}}},
+		{
+			name:    "SQL package",
+			changes: []change{{"M", sqlDir + "/sql_test.go"}},
+			reason:  "sql-check runs " + sqlDir + ": " + sqlDir + "/sql_test.go is changed",
+		},
 		{
 			name:    "new migration",
 			changes: []change{{added, "migrations/0003_new.sql"}},
@@ -62,6 +68,9 @@ func TestDecideShort(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := decideShort(pkgs, tc.changes)
+			if tc.reason != "" && !slices.Contains(p.reasons, tc.reason) {
+				t.Errorf("reasons = %q, want %q", p.reasons, tc.reason)
+			}
 			if tc.every {
 				if len(p.runs) != 1 || !slices.Equal(p.runs[0], everyPackage) {
 					t.Fatalf("runs = %q, want every package but %s", p.runs, sqlDir)

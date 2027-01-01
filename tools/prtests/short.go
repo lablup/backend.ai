@@ -45,7 +45,11 @@ func decideShort(pkgs []string, changes []change) plan {
 	for i, c := range changes {
 		if dir := dirs[i]; exists[dir] && !slices.Contains(changed, dir) {
 			changed = append(changed, dir)
-			p.reasons = append(p.reasons, "runs "+dir+": "+c.path+" is changed")
+			reason := "runs " + dir
+			if dir == sqlDir {
+				reason = "sql-check runs " + dir
+			}
+			p.reasons = append(p.reasons, reason+": "+c.path+" is changed")
 		}
 	}
 	for _, run := range inputRuns(changes, changed) {
