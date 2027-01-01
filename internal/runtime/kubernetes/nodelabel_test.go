@@ -10,9 +10,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -103,9 +101,7 @@ func TestLabelNodeOfAnAgentWithNoNodeWritesNothing(t *testing.T) {
 
 func TestLabelNodeReturnsTheRefusalOfThePatch(t *testing.T) {
 	e := newEnv(t, nil, node("a", true, corev1.ConditionTrue, false))
-	e.client.PrependReactor("patch", "nodes", func(clienttesting.Action) (bool, k8sruntime.Object, error) {
-		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "nodes"}, "a", nil)
-	})
+	e.client.PrependReactor("patch", "nodes", failWith(apierrors.NewForbidden(schema.GroupResource{Resource: "nodes"}, "a", nil)))
 	id := e.dir.add("a")
 	e.start(t)
 	if err := e.rt.LabelNode(t.Context(), id, newID[entity.ResourceGroupKind]()); err == nil {

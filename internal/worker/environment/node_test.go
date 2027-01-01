@@ -25,6 +25,11 @@ type stepClock struct{}
 func (stepClock) Now() time.Time                       { return time.Unix(0, 0) }
 func (stepClock) After(time.Duration) <-chan time.Time { return nil }
 
+// nodeOptions has a label timeout apart from the interval, which a test clock tells them by.
+func nodeOptions() environment.NodeOptions {
+	return environment.NodeOptions{Interval: time.Second, LabelTimeout: 500 * time.Millisecond}
+}
+
 // termReporter stores the writes it accepts and refuses one under a term below the current one,
 // as the store does.
 type termReporter struct {
@@ -47,7 +52,7 @@ func (r *termReporter) ReportFromEnvironment(_ context.Context, w agent.Environm
 
 func runOnce(t *testing.T, f fixture, rep *termReporter, term int64) error {
 	t.Helper()
-	nodes, err := environment.NewNodeReport(f.reg, rep, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, rep, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +98,7 @@ func TestAFailedNodeDoesNotStopTheOtherNodes(t *testing.T) {
 		agent.Report{Name: "env-a_good", Status: agent.StatusAlive, Architecture: "x86_64", Version: "k8s"},
 	)
 	rep := &failingFirst{termReporter: &termReporter{}, bad: "env-a_bad"}
-	nodes, err := environment.NewNodeReport(f.reg, rep, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, rep, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +139,7 @@ func TestTheNodeOfAnAppliedReportIsLabelledWithTheIDsOfTheResult(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	f.a.SetNodes(nodeReports("env-a_n1", "env-a_old")...)
 	res := resultReporter{"env-a_n1": applied(), "env-a_old": {AgentID: applied().AgentID, ResourceGroupID: newGroupID()}}
-	nodes, err := environment.NewNodeReport(f.reg, res, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, res, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +195,7 @@ func TestAFailedLabelIsLoggedOnceForAReasonAndDoesNotStopTheReport(t *testing.T)
 	f.a.FailLabelNode(errors.New("forbidden"))
 	rep := &termReporter{}
 	ticks := make(chan time.Time)
-	nodes, err := environment.NewNodeReport(f.reg, appliedReporter{rep}, tickClock{ticks: ticks}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, appliedReporter{rep}, tickClock{ticks: ticks}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +272,7 @@ func TestANodeOfAnotherEnvironmentIsLeftOut(t *testing.T) {
 
 func TestLeaseNamesListTheRegisteredEnvironments(t *testing.T) {
 	f := fakeRegistry(t, 4)
-	nodes, err := environment.NewNodeReport(f.reg, &termReporter{}, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, &termReporter{}, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +353,7 @@ func TestTheRoutineOfAWatcherRunsWithTheNodeReportAndStopsWithIt(t *testing.T) {
 	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-w", entity.ResourceGroupID{})}); err != nil {
 		t.Fatal(err)
 	}
-	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,18 +382,24 @@ func (f watchFactory) Build(context.Context, executionenvironment.Registration) 
 	return f.env, nil
 }
 
-// tickClock fires After when the test sends on ticks.
+// tickClock fires After of the interval when the test sends on ticks. A label never times out.
 type tickClock struct{ ticks chan time.Time }
 
-func (tickClock) Now() time.Time                         { return time.Unix(0, 0) }
-func (c tickClock) After(time.Duration) <-chan time.Time { return c.ticks }
+func (tickClock) Now() time.Time { return time.Unix(0, 0) }
+
+func (c tickClock) After(d time.Duration) <-chan time.Time {
+	if d != time.Second {
+		return nil
+	}
+	return c.ticks
+}
 
 func TestTheJobWaitsForAnEnvironmentToBeSyncedAndKeepsTheWatchRunning(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	f.a.SetSynced(false)
 	rep := &termReporter{}
 	ticks := make(chan time.Time)
-	nodes, err := environment.NewNodeReport(f.reg, rep, tickClock{ticks: ticks}, environment.NodeOptions{Interval: time.Second})
+	nodes, err := environment.NewNodeReport(f.reg, rep, tickClock{ticks: ticks}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
