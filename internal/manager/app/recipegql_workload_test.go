@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -209,6 +210,8 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	root.UseRecipes(recipes)
 	root.UseSessions(sessionReads{store: sessions})
 	root.UseDeployments(deploymentReads{store: deployments})
+	// A slow run must not split the ids of one request into two batches.
+	root.Options.NodeWait = 200 * time.Millisecond
 	e.handler = resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
 	return e
 }

@@ -14,7 +14,6 @@ import (
 //
 //nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerHasNoDeploymentTokenAPI(t *testing.T) {
-	t.Parallel()
 	f := newAccessTokenFixture(t)
 	id := uuid.Must(uuid.NewV7()).String()
 	post := func(path, body string) (int, []byte) {
