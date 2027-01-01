@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/chatconnection"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
@@ -106,44 +106,6 @@ func TestRevealRefusesARequestWithoutALoginSession(t *testing.T) {
 	}
 }
 
-// domainAdmin makes a user with a role of the domain of owner that holds the UPDATE on the users
-// of the domain, owner included, and checks that the gate allows it.
-func domainAdmin(t *testing.T, e *env, owner entity.UserID) entity.UserID {
-	t.Helper()
-	admin := insertUser(t, e.pool, "chat-reveal-domain-admin")
-	var domain uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `SELECT domain_id FROM users WHERE id = $1`, owner.UUID()).Scan(&domain); err != nil {
-		t.Fatal(err)
-	}
-	var node, role uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('domain', $1) RETURNING id`, domain).Scan(&node); err != nil {
-		t.Fatal(err)
-	}
-	exec(t, e.pool, `INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`, node)
-	exec(t, e.pool, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
-		SELECT $1, id, false FROM virtual_entities WHERE entity_type = 'user' AND entity_id = $2`, node, owner.UUID())
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('domain-admin-' || gen_random_uuid()::text, 'custom', 'ready', 'domain', $1) RETURNING id`, domain).Scan(&role); err != nil {
-		t.Fatal(err)
-	}
-	exec(t, e.pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(entity.UserKind{}.Type()), int16(rbac.PermissionUpdate))
-	exec(t, e.pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, admin.UUID(), role)
-
-	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
-	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return gate.Single(actorCtx(admin, rbac.User), tx, chatconnection.RevealAPIKeyOperation(), owner.Runtime())
-	})
-	if err != nil {
-		t.Fatalf("the domain admin has no UPDATE on the owner: %v", err)
-	}
-	return admin
-}
-
 // A domain admin with the UPDATE on the owner is refused as any other user.
 func TestRevealRefusesADomainAdminOfTheOwner(t *testing.T) {
 	e := newEnv(t)
@@ -152,7 +114,12 @@ func TestRevealRefusesADomainAdminOfTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := sessionCtx(domainAdmin(t, e, u), rbac.User)
+	admin := owner(t, e.pool, "chat-reveal-domain-admin")
+	grant(t, e.pool, roleGrant{holder: admin, scope: u, permission: rbac.PermissionUpdate})
+	if !holds(t, e, admin, u) {
+		t.Fatal("the domain admin does not hold the update of the user")
+	}
+	ctx := sessionCtx(admin, rbac.User)
 	missing := entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
 	ofOwner := wantRefused(t, e, ctx, created.ID)
 	ofNone := wantRefused(t, e, ctx, missing)
@@ -241,4 +208,29 @@ func TestRevealFailsWithoutTheKeyWhenTheValueDoesNotDecrypt(t *testing.T) {
 	fails("no key encryption key", without, one.ID)
 	exec(t, e.pool, `UPDATE chat_connections SET api_key = $1 WHERE id = $2`, stored, two.ID.UUID())
 	fails("the value of another row", e.store, two.ID)
+}
+
+// The reveal answers the key an update set, and none after an update deleted it.
+func TestRevealFollowsTheKeyOfAnUpdate(t *testing.T) {
+	e := newEnv(t)
+	u := owner(t, e.pool, "chat-reveal-updated")
+	ctx := sessionCtx(u, rbac.User)
+	created, err := e.store.Create(ctx, create("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(ctx, created.ID, chatconnection.UpdateInput{APIKey: keyInput(newKey)}); err != nil {
+		t.Fatal(err)
+	}
+	key, err := e.store.RevealAPIKey(ctx, created.ID)
+	if err != nil || key == nil || string(*key) != newKey {
+		t.Fatalf("RevealAPIKey after a new key: %v, err %v", key != nil, err)
+	}
+	deleted := chatconnection.UpdateInput{APIKey: chatconnection.APIKeyPatch(patch.Null[string]())}
+	if _, err := e.store.Update(ctx, created.ID, deleted); err != nil {
+		t.Fatal(err)
+	}
+	if key, err = e.store.RevealAPIKey(ctx, created.ID); err != nil || key != nil {
+		t.Errorf("RevealAPIKey after the delete: key %v, err %v", key != nil, err)
+	}
 }

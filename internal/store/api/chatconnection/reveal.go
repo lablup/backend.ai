@@ -20,22 +20,18 @@ import (
 // does not act as another user. The connection of another user and an id of no row are the same
 // Forbidden, to a superadmin too.
 func (s *Store) RevealAPIKey(ctx context.Context, id chatconnection.ID) (*chatconnection.APIKey, error) {
-	return pipeline.Write(ctx, s.env, revealWrite{s: s, id: id})
+	u, err := actingUser(ctx, errcode.Read)
+	if err != nil {
+		return nil, err
+	}
+	return pipeline.Write(ctx, s.env, revealWrite{ownedRow{s: s, id: id, user: u}})
 }
 
-type revealWrite struct {
-	s  *Store
-	id chatconnection.ID
-}
+type revealWrite struct{ ownedRow }
 
 func (revealWrite) Requirement() rbac.Requirement {
 	return rbac.FieldOwnerRequirement{Op: chatconnection.RevealAPIKeyOperation()}
 }
-
-func (w revealWrite) AuditDetail() string { return "chat connection " + w.id.String() }
-
-// OwnActor makes the pipeline refuse a request that acts as another user (pipeline.OwnActor).
-func (revealWrite) OwnActor() {}
 
 // LoginSessionOnly makes the pipeline refuse a token (pipeline.LoginSessionOnly).
 func (revealWrite) LoginSessionOnly() {}
@@ -43,22 +39,13 @@ func (revealWrite) LoginSessionOnly() {}
 // OwnRowsOnly makes the pipeline refuse every user but the owner (pipeline.OwnRowsOnly).
 func (revealWrite) OwnRowsOnly() {}
 
-// FieldOwners returns the user of the row, else NotFound.
 func (w revealWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	row, err := w.s.q.GetChatConnection(ctx, tx, w.id.UUID())
-	if err != nil {
-		return nil, db.TranslateError(err, chatconnection.Type(), errcode.Read)
-	}
-	return []entity.RuntimeID{row.UserID.Runtime()}, nil
+	return w.owners(ctx, tx, errcode.Read)
 }
 
 // Write reads and decrypts the key. An error holds neither the key nor the stored value.
 func (w revealWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (*chatconnection.APIKey, error) {
-	user, err := actingUser(ctx, errcode.Read)
-	if err != nil {
-		return nil, err
-	}
-	stored, err := w.s.q.GetChatConnectionAPIKey(ctx, tx, sqlgen.GetChatConnectionAPIKeyParams{ID: w.id.UUID(), UserID: user})
+	stored, err := w.s.q.GetChatConnectionAPIKey(ctx, tx, sqlgen.GetChatConnectionAPIKeyParams{ID: w.id.UUID(), UserID: w.user})
 	if err != nil {
 		return nil, db.TranslateError(err, chatconnection.Type(), errcode.Read)
 	}
