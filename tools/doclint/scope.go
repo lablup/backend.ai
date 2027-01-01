@@ -25,6 +25,8 @@ type scope struct {
 	specFile string
 	// stdin is the text of the standard input: the only document of a --stdin run.
 	stdin *string
+	// index is the index of a staged run, read at the first use.
+	index *stagedIndex
 }
 
 // stdinName is the path of the standard input in a result.
@@ -91,24 +93,29 @@ func (s *scope) read(rel string) ([]byte, error) {
 	if s.stdin != nil && rel == stdinName {
 		return []byte(*s.stdin), nil
 	}
-	if s.staged && s.inIndex(rel) {
-		out, err := git(s.root, "show", ":./"+rel)
-		return []byte(out), err
+	if s.staged {
+		index, err := s.stagedIndex()
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := index.objects[rel]; ok {
+			return s.readIndex(rel)
+		}
 	}
 	return os.ReadFile(resolve(s.root, rel))
 }
 
 // has reports whether the checked version holds the file.
-func (s *scope) has(rel string) bool {
+func (s *scope) has(rel string) (bool, error) {
 	if s.staged {
-		return s.inIndex(rel)
+		index, err := s.stagedIndex()
+		if err != nil {
+			return false, err
+		}
+		_, ok := index.objects[rel]
+		return ok, nil
 	}
-	return exists(resolve(s.root, rel))
-}
-
-func (s *scope) inIndex(rel string) bool {
-	_, err := git(s.root, "cat-file", "-e", ":./"+rel)
-	return err == nil
+	return exists(resolve(s.root, rel)), nil
 }
 
 // restricted reports whether the run is limited to some documents.
@@ -180,21 +187,4 @@ func (s *scope) listFiles(pattern string) ([]string, error) {
 	}
 	sort.Strings(existing)
 	return existing, nil
-}
-
-// listIndex returns the regular files of the index matching pattern.
-func (s *scope) listIndex(pattern string) ([]string, error) {
-	entries, err := gitLines(s.root, "ls-files", "--stage", pattern)
-	if err != nil {
-		return nil, err
-	}
-	var paths []string
-	for _, entry := range entries {
-		meta, path, ok := strings.Cut(entry, "\t")
-		if ok && strings.HasPrefix(meta, "100") {
-			paths = append(paths, path)
-		}
-	}
-	sort.Strings(paths)
-	return paths, nil
 }
