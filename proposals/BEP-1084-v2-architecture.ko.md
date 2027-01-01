@@ -74,7 +74,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 |---|---|
 | interactive session | Pod |
 | batch session | Job |
-| 복제본 그룹 | Deployment + Service, drain 은 readinessGates condition |
+| 복제본 그룹 | Deployment + Service, drain 은 readinessGates condition. 종료 방식은 [BEP-1110](BEP-1110-v2-runtime-interface.ko.md) 이 preStop 으로 대체 |
 | deployment | HTTPRoute, 그룹 비율은 backendRefs weight |
 | 리비전 | 그룹 Deployment 의 ReplicaSet, Pod template annotation 의 리비전 id |
 

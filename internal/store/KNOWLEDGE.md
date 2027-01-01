@@ -59,7 +59,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2027-01-01
+  at: 2027-01-02
 status: draft
 ---
 
@@ -269,3 +269,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - A purge deletes the children it owns: the session groups, session templates, recipes, vfolder auto mounts and auto generated files of the user or the project, each with its node (`graph.Teardown`), and the app config fragments of a user (the foreign key to `virtual_entities` is not CASCADE), its keypairs and its error logs. The bootstrap scripts go with the row by foreign key. `WithChildren` names the children another entity purges (deployments, sessions, vfolders, model cards, networks, the personal project) and a user or a project whose session group a replica group of another deployment names (`replica_groups.session_group_id` is RESTRICT).
 - `users.resource_policy` and `projects.resource_policy` are the name columns of main. `0054_nullable_legacy_policy_columns.sql` makes them nullable, so the v2 stores do not fill them (`users.sudo_session_enabled`, `projects.total_resource_slots` and `projects.allowed_vfolder_hosts` are filled with constants). The last migration of the policy area drops the two columns.
 - A worker store write that must not roll back the rest of a batch when one row fails or is rejected (the write of an artifact revision, the creation of a replica and its session, the report of an artifact registry scan, the reservation and move of a session) runs in a savepoint. The row that failed is rolled back, its failure goes to the parent or to a failure row, and the rest commits.
+- [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the replica session with a Pod of a Deployment. This document describes the current code.
