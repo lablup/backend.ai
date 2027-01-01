@@ -358,6 +358,7 @@ linters:
             - "!${base-path}/internal/domain/export/**"
             - "!${base-path}/internal/domain/metric/**"
             - "!${base-path}/internal/domain/logquery/**"
+            - "!${base-path}/internal/domain/sessionvalues/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -383,9 +384,10 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/logquery$
             - github.com/lablup/backend.ai/internal/domain/container$
             - github.com/lablup/backend.ai/internal/domain/replicagroup$
+            - github.com/lablup/backend.ai/internal/domain/sessionvalues$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric, logquery, container and replicagroup of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric, logquery, container, replicagroup and sessionvalues of domain
         api:
           list-mode: lax
           files:
@@ -450,6 +452,8 @@ linters:
             # encrypts and decrypts for every store.
             - github.com/lablup/backend.ai/internal/domain/entityext$
             - github.com/lablup/backend.ai/internal/domain/secret$
+            # sessionvalues is the values of a session profile, which sessionprofile reads.
+            - github.com/lablup/backend.ai/internal/domain/sessionvalues$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: entity code lives only in store/api/<entity> and store/worker/<entity>

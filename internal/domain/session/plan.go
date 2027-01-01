@@ -9,26 +9,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
-// Profile is a session profile: the values a session takes when its request gives none, and
-// the account the kernels run as. A nil field is a value the profile does not set.
-type Profile struct {
-	UID               *int32
-	MainGID           *int32
-	UseSudo           *bool
-	ClusterMode       *ClusterMode
-	Interpolation     *Interpolation
-	ImageID           *entity.ImageID
-	Shmem             *int64
-	StartupCommand    *string
-	BootstrapScript   *string
-	BatchTimeoutSec   *int32
-	Slots             []SlotInput
-	SupplementaryGIDs []int32
-	Environ           []EnvironInput
-	Mounts            []MountInput
-}
+// Profile is a session profile.
+type Profile = sessionvalues.Profile
 
 // Defaults are the values of the scheduling profile of the resource group a session takes when
 // its request gives none.

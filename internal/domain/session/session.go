@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
 // Type is the entity type of a session.
@@ -56,12 +57,12 @@ const (
 )
 
 // ClusterMode is how the kernels of a session are placed.
-type ClusterMode string
+type ClusterMode = sessionvalues.ClusterMode
 
 // The cluster modes.
 const (
-	SingleNode ClusterMode = "single-node"
-	MultiNode  ClusterMode = "multi-node"
+	SingleNode = sessionvalues.SingleNode
+	MultiNode  = sessionvalues.MultiNode
 )
 
 // AgentSelectionPolicy tells whether the designated agents are a hard condition.
@@ -94,15 +95,10 @@ const (
 )
 
 // Delimiter is a pair of delimiters of a variable in the service arguments.
-type Delimiter struct {
-	Start string `json:"start"`
-	End   string `json:"end"`
-}
+type Delimiter = sessionvalues.Delimiter
 
 // Interpolation is the variable syntax of the service arguments.
-type Interpolation struct {
-	Delimiters []Delimiter `json:"delimiters"`
-}
+type Interpolation = sessionvalues.Interpolation
 
 // Batch is the batch setting of a batch session.
 type Batch struct {

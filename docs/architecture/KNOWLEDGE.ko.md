@@ -354,6 +354,8 @@ kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernel
 
 세션과 배포가 함께 쓰는 컨테이너 하나의 내용은 공용 domain 상자의 `internal/domain/container` 에 있다. 실행 환경이 받고 답하는 replica group 의 값은 공용 domain 상자의 `internal/domain/replicagroup` 에 있다.
 
+세션 프로필의 값과 mount 위치의 규칙은 `internal/domain/sessionvalues` 에 있고, `domain/session` 과 프로필을 읽는 공통 store `internal/store/common/sessionprofile` 이 함께 import 하도록 공용 domain box 에 속합니다.
+
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다

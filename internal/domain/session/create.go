@@ -15,6 +15,7 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
 // Limits of a create.
@@ -45,18 +46,10 @@ func reservedPort(p int32) bool {
 type SlotInput = resourceopts.Slot
 
 // EnvironInput is an environment variable of a kernel group.
-type EnvironInput struct {
-	Key   string
-	Value string
-}
+type EnvironInput = sessionvalues.EnvironInput
 
 // MountInput is a virtual folder a kernel group mounts.
-type MountInput struct {
-	VFolderID        entity.VFolderID
-	Subpath          *string
-	MountDestination *string
-	Permission       *string
-}
+type MountInput = sessionvalues.MountInput
 
 // KernelGroupInput is the execution setting of one role.
 type KernelGroupInput struct {
@@ -321,38 +314,8 @@ func (g KernelGroupInput) validate(refusal func(name string) string) error {
 	return CheckMountDestinations(g.Mounts)
 }
 
-// Destination is the mount path inside the container: the given one, or the folder name under
-// /home/work once WithDefaultDestination has set it. It is empty before that.
-func (m MountInput) Destination() string {
-	if m.MountDestination == nil {
-		return ""
-	}
-	return *m.MountDestination
-}
-
-// WithDefaultDestination returns the mount with /home/work/<name> as the destination when it
-// names none.
-func (m MountInput) WithDefaultDestination(name string) MountInput {
-	if m.Destination() == "" {
-		d := "/home/work/" + name
-		m.MountDestination = &d
-	}
-	return m
-}
-
 // CheckMountDestinations rejects two mounts of one destination. A mount with no destination
 // is not compared.
 func CheckMountDestinations(mounts []MountInput) error {
-	dests := make(map[string]struct{}, len(mounts))
-	for _, m := range mounts {
-		d := m.Destination()
-		if d == "" {
-			continue
-		}
-		if _, dup := dests[d]; dup {
-			return invalid(errcode.Create, fmt.Sprintf("mount destination %s is given twice", d))
-		}
-		dests[d] = struct{}{}
-	}
-	return nil
+	return sessionvalues.CheckMountDestinations(mounts)
 }

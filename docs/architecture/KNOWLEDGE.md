@@ -384,6 +384,8 @@ The query and the answer of a log store are in `internal/domain/logquery`, in th
 
 The content of one container that a session and a deployment share is in `internal/domain/container`, in the shared domain box. The values of a replica group that an execution environment takes and answers are in `internal/domain/replicagroup`, in the shared domain box.
 
+The values of a session profile and the rule of the mount destinations are in `internal/domain/sessionvalues`, in the shared domain box, so `domain/session` and the shared store `internal/store/common/sessionprofile`, which reads the profiles, both import them.
+
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 
 ## Each part has its documents and checks

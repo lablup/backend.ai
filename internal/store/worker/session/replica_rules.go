@@ -2,11 +2,8 @@ package workersession
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"maps"
 	"math/big"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,52 +11,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
-	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
-// owners are the rows the session of a replica belongs to: the project, the owner and the domain
-// with the policy and the profile each holds.
+// owners are the rows the session of a replica belongs to: the policy of the domain and the rows of
+// the project and the owner.
 type owners struct {
 	project sqlgen.GetReplicaProjectRow
 	user    sqlgen.GetReplicaOwnerRow
-	domain  sqlgen.GetReplicaDomainRow
-}
-
-// assigned are the profile (or policy) of the resource group assignment of each owner.
-type assigned[T any] struct{ project, user, domain *T }
-
-// groupAssignments are the profiles and policies the resource group assigns to the project, the
-// user and the domain.
-type groupAssignments struct {
-	profiles assigned[entity.SessionProfileID]
-	policies assigned[entity.ResourcePolicyID]
-}
-
-func (r *ReplicaSessions) assignments(ctx context.Context, tx pgx.Tx, in deploymentIDs) (groupAssignments, error) {
-	var out groupAssignments
-	p, found, err := db.Optional(r.q.GetReplicaProjectAssignment(ctx, tx, sqlgen.GetReplicaProjectAssignmentParams{ProjectID: in.project, ResourceGroupID: in.group}))
-	if err != nil {
-		return out, fmt.Errorf("read the project assignment: %w", err)
-	}
-	if found {
-		out.profiles.project, out.policies.project = p.SessionProfileID, p.ResourcePolicyID
-	}
-	u, found, err := db.Optional(r.q.GetReplicaUserAssignment(ctx, tx, sqlgen.GetReplicaUserAssignmentParams{UserID: in.user, ResourceGroupID: in.group}))
-	if err != nil {
-		return out, fmt.Errorf("read the user assignment: %w", err)
-	}
-	if found {
-		out.profiles.user, out.policies.user = u.SessionProfileID, u.ResourcePolicyID
-	}
-	d, found, err := db.Optional(r.q.GetReplicaDomainAssignment(ctx, tx, sqlgen.GetReplicaDomainAssignmentParams{DomainID: in.domain, ResourceGroupID: in.group}))
-	if err != nil {
-		return out, fmt.Errorf("read the domain assignment: %w", err)
-	}
-	if found {
-		out.profiles.domain, out.policies.domain = d.SessionProfileID, d.ResourcePolicyID
-	}
-	return out, nil
+	domain  *entity.ResourcePolicyID
 }
 
 // deploymentIDs are the ids of the owners and the resource group of a replica.
@@ -68,110 +29,6 @@ type deploymentIDs struct {
 	user    entity.UserID
 	domain  entity.DomainID
 	group   entity.ResourceGroupID
-}
-
-// targetProfile is the profile of a target: the one linked to the resource group when there is
-// one, else the profile of the target itself.
-func targetProfile(assigned, own *entity.SessionProfileID) *entity.SessionProfileID {
-	if assigned != nil {
-		return assigned
-	}
-	return own
-}
-
-// profiles lists the profiles in the order the values are taken, as the session create does: the
-// project, the personal values of the user, the user, the domain, then the resource group.
-func (r *ReplicaSessions) profiles(ctx context.Context, tx pgx.Tx, ids []*entity.SessionProfileID, personal session.Profile) ([]session.Profile, error) {
-	var out []session.Profile
-	for i, id := range ids {
-		if i == 1 {
-			out = append(out, personal)
-		}
-		if id == nil {
-			continue
-		}
-		p, err := r.profile(ctx, tx, *id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, nil
-}
-
-// profile reads one session profile with its slots and mounts.
-func (r *ReplicaSessions) profile(ctx context.Context, tx pgx.Tx, id entity.SessionProfileID) (session.Profile, error) {
-	row, err := r.q.GetReplicaProfile(ctx, tx, id)
-	if err != nil {
-		return session.Profile{}, fmt.Errorf("read the session profile: %w", err)
-	}
-	p := session.Profile{ImageID: row.KernelImageID, SupplementaryGIDs: row.SupplementaryGids}
-	if row.ContainerUid.Valid {
-		p.UID = &row.ContainerUid.Int32
-	}
-	if row.ContainerMainGid.Valid {
-		p.MainGID = &row.ContainerMainGid.Int32
-	}
-	if row.UseSudo.Valid {
-		p.UseSudo = &row.UseSudo.Bool
-	}
-	if row.ClusterMode.Valid {
-		m := session.ClusterMode(row.ClusterMode.String)
-		p.ClusterMode = &m
-	}
-	if row.InterpolationDelimiters != nil {
-		var delims []session.Delimiter
-		if err := json.Unmarshal(row.InterpolationDelimiters, &delims); err != nil {
-			return p, fmt.Errorf("read the delimiters of the session profile: %w", err)
-		}
-		p.Interpolation = &session.Interpolation{Delimiters: delims}
-	}
-	if row.KernelSharedMemory.Valid {
-		p.Shmem = &row.KernelSharedMemory.Int64
-	}
-	if row.KernelStartupCommand.Valid {
-		p.StartupCommand = &row.KernelStartupCommand.String
-	}
-	if row.KernelBootstrapScript.Valid {
-		p.BootstrapScript = &row.KernelBootstrapScript.String
-	}
-	if row.KernelBatchTimeoutSeconds.Valid {
-		p.BatchTimeoutSec = &row.KernelBatchTimeoutSeconds.Int32
-	}
-	var environ map[string]string
-	if len(row.KernelEnviron) > 0 {
-		if err := json.Unmarshal(row.KernelEnviron, &environ); err != nil {
-			return p, fmt.Errorf("read the environment of the session profile: %w", err)
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(environ)) {
-		p.Environ = append(p.Environ, session.EnvironInput{Key: k, Value: environ[k]})
-	}
-	slots, err := r.q.ListReplicaProfileSlots(ctx, tx, id)
-	if err != nil {
-		return p, fmt.Errorf("read the slots of the session profile: %w", err)
-	}
-	for _, sl := range slots {
-		p.Slots = append(p.Slots, session.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
-	}
-	mounts, err := r.q.ListReplicaProfileMounts(ctx, tx, id)
-	if err != nil {
-		return p, fmt.Errorf("read the mounts of the session profile: %w", err)
-	}
-	for _, m := range mounts {
-		mi := session.MountInput{VFolderID: m.VfolderID}
-		if m.Subpath.Valid {
-			mi.Subpath = &m.Subpath.String
-		}
-		if m.MountDestination.Valid {
-			mi.MountDestination = &m.MountDestination.String
-		}
-		if m.MountPermission.Valid {
-			mi.Permission = &m.MountPermission.String
-		}
-		p.Mounts = append(p.Mounts, mi)
-	}
-	return p, nil
 }
 
 // policyRef is a place a resource policy is read from: the policy of an owner counts the pending
@@ -186,7 +43,7 @@ type policyRef struct {
 }
 
 // policyRefs lists the places of the policies of the three owners.
-func policyRefs(ids deploymentIDs, o owners, as groupAssignments) []policyRef {
+func policyRefs(ids deploymentIDs, o owners, assigned sessionprofile.Policies) []policyRef {
 	var out []policyRef
 	g := ids.group
 	add := func(id *entity.ResourcePolicyID, ref policyRef) {
@@ -196,11 +53,11 @@ func policyRefs(ids deploymentIDs, o owners, as groupAssignments) []policyRef {
 		}
 	}
 	add(o.project.ResourcePolicyID, policyRef{proj: &ids.project})
-	add(as.policies.project, policyRef{proj: &ids.project, group: &g})
+	add(assigned.Project, policyRef{proj: &ids.project, group: &g})
 	add(&o.user.ResourcePolicyID, policyRef{user: &ids.user})
-	add(as.policies.user, policyRef{user: &ids.user, group: &g})
-	add(o.domain.ResourcePolicyID, policyRef{dom: &ids.domain})
-	add(as.policies.domain, policyRef{dom: &ids.domain, group: &g})
+	add(assigned.User, policyRef{user: &ids.user, group: &g})
+	add(o.domain, policyRef{dom: &ids.domain})
+	add(assigned.Domain, policyRef{dom: &ids.domain, group: &g})
 	return out
 }
 
@@ -208,7 +65,8 @@ func policyRefs(ids deploymentIDs, o owners, as groupAssignments) []policyRef {
 type policyScope struct {
 	ids    deploymentIDs
 	owners owners
-	as     groupAssignments
+	// assigned are the policies of the resource group assignments of the owners.
+	assigned sessionprofile.Policies
 }
 
 // checkPolicies reads the resource policies that apply and the pending sessions of the owners and
@@ -222,7 +80,7 @@ func (r *ReplicaSessions) checkPolicies(ctx context.Context, tx pgx.Tx, sc polic
 	if err := r.q.LockReplicaOwners(ctx, tx, lock); err != nil {
 		return "", fmt.Errorf("lock the owners: %w", err)
 	}
-	refs := policyRefs(ids, sc.owners, sc.as)
+	refs := policyRefs(ids, sc.owners, sc.assigned)
 	policies := make([]session.Policy, 0, len(refs))
 	for _, ref := range refs {
 		p, err := r.policy(ctx, tx, ref)
