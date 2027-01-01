@@ -48,7 +48,7 @@ type stuckAddresses struct {
 	asked []entity.ExecutionEnvironmentID
 }
 
-func (a *stuckAddresses) ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, _ appaddress.Address) (appaddress.Reply, error) {
+func (a *stuckAddresses) ApplyEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, _ appaddress.Endpoint) (appaddress.Reply, error) {
 	a.asked = append(a.asked, *env)
 	if *env != a.stuck {
 		return appaddress.Reply{}, nil
@@ -57,11 +57,15 @@ func (a *stuckAddresses) ApplyAppAddress(ctx context.Context, env *entity.Execut
 	return appaddress.Reply{}, ctx.Err()
 }
 
-func (*stuckAddresses) ObserveAppAddress(context.Context, *entity.ExecutionEnvironmentID, ingressfrontend.FrontendID) (appaddress.Status, error) {
-	return appaddress.Status{State: appaddress.StateApplied}, nil
+func (*stuckAddresses) ApplyRoute(context.Context, *entity.ExecutionEnvironmentID, appaddress.Route) (appaddress.Reply, error) {
+	return appaddress.Reply{}, nil
 }
 
-func (*stuckAddresses) DeleteAppPreviousRoute(context.Context, *entity.ExecutionEnvironmentID, ingressfrontend.FrontendID) error {
+func (*stuckAddresses) ObserveRoutes(_ context.Context, _ *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
+	return []appaddress.RouteReport{{Key: routes[0], State: appaddress.RouteApplied}}, nil
+}
+
+func (*stuckAddresses) DeleteRoute(context.Context, *entity.ExecutionEnvironmentID, appaddress.RouteKey) error {
 	return nil
 }
 

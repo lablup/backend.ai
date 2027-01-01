@@ -67,20 +67,20 @@ func newFrontend() ingressfrontend.FrontendID {
 
 func fakeAuthCluster(*testing.T) authCluster {
 	e := environment.NewFakeEnvironment("cluster-a")
-	apps, auths := e.AppAddress, e.GatewayAuth
+	auths := e.GatewayAuth
 	return authCluster{
 		auths: e.GatewayAuths(), namespace: fake.KernelNamespace,
 		appRoute: func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID {
 			t.Helper()
 			backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
 			frontend := newFrontend()
-			reply, err := apps.ApplyAppAddress(t.Context(), appaddress.Address{
+			reply := apply(t, e.Addresses(), appaddress.Address{
 				Frontend: frontend, Gateway: gateway, Hostname: appRouteHost,
 				Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
 				Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
 			})
-			if err != nil || reply.Rejected {
-				t.Fatalf("apply the address: %+v, %v", reply, err)
+			if reply.Rejected {
+				t.Fatalf("apply the address: %+v", reply)
 			}
 			return frontend
 		},

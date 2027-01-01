@@ -7,21 +7,22 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 // Addresses is the runtime of the app addresses with the endpoint and the route apart. Get it
-// from Runtime.Addresses. An endpoint is a Service and a route an HTTPRoute, made as
-// ApplyAppAddress makes them.
+// from Runtime.Addresses. An endpoint is a Service and a route an HTTPRoute.
 type Addresses struct{ rt *Runtime }
 
 // Addresses is the runtime of the endpoints and the routes.
 func (r *Runtime) Addresses() *Addresses { return &Addresses{rt: r} }
 
-// ApplyEndpoint writes the Service of the session or of the replica group. It rejects two
-// backends that would take one Service port number: a route finds the port of its backend by the
-// number its id gives.
+// ApplyEndpoint writes the Service of the session or of the replica group, which records the
+// number of its port of each backend. A number given stays when other backends are added or left
+// out.
 func (a *Addresses) ApplyEndpoint(ctx context.Context, e appaddress.Endpoint) (appaddress.Reply, error) {
 	return appReply(a.applyEndpoint(ctx, e))
 }
@@ -34,20 +35,15 @@ func (a *Addresses) applyEndpoint(ctx context.Context, e appaddress.Endpoint) er
 	for id, port := range e.Ports {
 		backends = append(backends, appaddress.Backend{ID: id, Port: port})
 	}
-	for id, number := range servicePorts(backends) {
-		if number != portNumber(id) {
-			return rejected(CodeInvalid, "two backends of the endpoint take one Service port number")
-		}
-	}
-	return a.rt.writeAppService(ctx, a.service(e.Target, backends))
+	return a.rt.writeAppService(ctx, serviceOf(e.Target), backends)
 }
 
-// service is the Service of the target with the backends.
-func (a *Addresses) service(t appaddress.EndpointTarget, backends []appaddress.Backend) *corev1.Service {
+// serviceOf is the Service of the target.
+func serviceOf(t appaddress.EndpointTarget) appServiceOf {
 	if s := t.Session; s != nil {
-		return a.rt.sessionService(appaddress.Session{ID: s.Session, Kernel: s.MainKernel.String()}, backends)
+		return sessionService(s.Session, s.MainKernel)
 	}
-	return a.rt.groupService(appaddress.Group{ID: t.Group.UUID()}, backends)
+	return groupService(t.Group)
 }
 
 // DeleteEndpoint deletes the Service of the target. An absent one is success, and one that
@@ -57,11 +53,12 @@ func (a *Addresses) DeleteEndpoint(ctx context.Context, t appaddress.EndpointTar
 		return rejected(CodeInvalid, "the target has not one of a replica group and a session")
 	}
 	services := a.rt.client.CoreV1().Services(a.rt.opts.Namespace)
-	return removeMade[*corev1.Service](ctx, a.rt.limit, services, a.service(t, nil))
+	of := serviceOf(t)
+	return removeMade[*corev1.Service](ctx, a.rt.limit, services, &metav1.ObjectMeta{Name: of.name, Labels: of.labels})
 }
 
-// ApplyRoute writes the HTTPRoute alone. Each destination must have the Service port of the
-// backend, which is an error to retry until then.
+// ApplyRoute writes the HTTPRoute alone. The Service of each destination must record a port of
+// the backend, which is an error to retry until then.
 func (a *Addresses) ApplyRoute(ctx context.Context, r appaddress.Route) (appaddress.Reply, error) {
 	return appReply(a.applyRoute(ctx, r))
 }
@@ -81,38 +78,40 @@ func (a *Addresses) applyRoute(ctx context.Context, r appaddress.Route) error {
 		return rejected(CodeInvalid, "the Gateway is not <namespace>/<name>")
 	}
 	gateway.Port = r.ListenerPort
-	port := portNumber(r.Backend)
 	backends := make([]routeBackend, 0, len(r.Destinations))
 	for _, d := range r.Destinations {
-		want := a.service(d.Target, nil)
-		if err := a.servesPort(ctx, want, port); err != nil {
+		of := serviceOf(d.Target)
+		port, err := a.portOf(ctx, of, r.Backend)
+		if err != nil {
 			return err
 		}
-		backends = append(backends, routeBackend{service: want.Name, weight: d.Weight})
+		backends = append(backends, routeBackend{service: of.name, port: port, weight: d.Weight})
 	}
 	return a.rt.writeAppRoute(ctx, a.rt.httpRoute(routeOf{
 		frontend: r.Key.Frontend, previous: r.Key.Previous, gateway: gateway,
 		hostname: r.Hostname, origins: r.AllowedOrigins, backends: backends,
-	}, port))
+	}))
 }
 
-// servesPort returns an error unless the Service of the name of want has the port.
-func (a *Addresses) servesPort(ctx context.Context, want *corev1.Service, port int32) error {
+// portOf is the number the Service records for the backend. It returns an error unless the
+// Service has that port.
+func (a *Addresses) portOf(ctx context.Context, of appServiceOf, backend ingressfrontend.BackendID) (int32, error) {
 	services := a.rt.client.CoreV1().Services(a.rt.opts.Namespace)
-	cur, found, err := find[*corev1.Service](ctx, a.rt.limit, services, want.Name)
+	cur, found, err := find[*corev1.Service](ctx, a.rt.limit, services, of.name)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !found {
-		return fmt.Errorf("the Service %s is not there yet", want.Name)
+		return 0, fmt.Errorf("the Service %s is not there yet", of.name)
 	}
-	if !madeAs(cur, want) {
-		return foreignObject(want.Name)
+	if !madeAs(cur, &metav1.ObjectMeta{Labels: of.labels}) {
+		return 0, foreignObject(of.name)
 	}
-	if !slices.ContainsFunc(cur.Spec.Ports, func(p corev1.ServicePort) bool { return p.Port == port }) {
-		return fmt.Errorf("the Service %s does not have the port %d yet", want.Name, port)
+	port, ok := recordedPorts(cur)[backend.String()]
+	if !ok || !slices.ContainsFunc(cur.Spec.Ports, func(p corev1.ServicePort) bool { return p.Port == port }) {
+		return 0, fmt.Errorf("the Service %s does not have the port of the backend %s yet", of.name, backend)
 	}
-	return nil
+	return port, nil
 }
 
 // gatewayOf reads a GatewayRef of Kubernetes, <namespace>/<name>. An empty namespace is the
@@ -131,8 +130,9 @@ func (a *Addresses) DeleteRoute(ctx context.Context, route appaddress.RouteKey) 
 	return a.rt.deleteRoute(ctx, a.rt.addressRouteMeta(route.Frontend, route.Previous))
 }
 
-// ObserveRoutes reads the status of each HTTPRoute as ObserveAppAddress does, but absent for one
-// that is not there. It fails with ErrNotSynced until the cache is synchronized.
+// ObserveRoutes reads whether the Gateway serves each HTTPRoute: Envoy Gateway accepted it and
+// resolved its backends, for its parent of now and at its generation. Whether the ext_authz
+// settings apply to it is not part of the answer. A route that is not there is absent. It fails with ErrNotSynced until the cache is synchronized.
 func (a *Addresses) ObserveRoutes(ctx context.Context, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
 	if _, err := a.rt.cache.view(); err != nil {
 		return nil, err

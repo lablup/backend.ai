@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
 
@@ -61,12 +62,11 @@ type Store interface {
 	RecordSession(ctx context.Context, session ingressfrontend.EndedSession, deleted bool) error
 }
 
-// Routes deletes the routes of a frontend and the Services of replica groups and sessions;
+// Routes deletes the routes of a frontend and the endpoints of replica groups and sessions;
 // `environment.AppAddressRouter` implements it. An absent one is success.
 type Routes interface {
-	DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressid.FrontendID) error
-	DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error
-	DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error
+	DeleteRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error
+	DeleteEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error
 }
 
 // Runtimes says whether the execution environments are read; `environment.Registry` implements it.
@@ -173,7 +173,8 @@ func (j *Job) services(ctx context.Context, stalled map[entity.ExecutionEnvironm
 func (j *Job) deleteService(ctx context.Context, g ingressfrontend.EndedGroup) bool {
 	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
 	defer cancel()
-	err := j.deps.Routes.DeleteAppServices(call, g.EnvironmentID, []appaddress.Group{{ID: g.ID}})
+	target := appaddress.EndpointTarget{Group: entity.NewID[replicagroup.ReplicaGroupKind](g.ID)}
+	err := j.deps.Routes.DeleteEndpoint(call, g.EnvironmentID, target)
 	timedOut := err != nil && call.Err() != nil
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "delete the app Service of the replica group failed", "replica_group", g.ID, "error", err)
@@ -210,7 +211,7 @@ func (j *Job) sessionServices(ctx context.Context, stalled map[entity.ExecutionE
 func (j *Job) deleteSessionService(ctx context.Context, s ingressfrontend.EndedSession) bool {
 	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
 	defer cancel()
-	err := j.deps.Routes.DeleteSessionAppService(call, s.EnvironmentID, s.ID)
+	err := j.deps.Routes.DeleteEndpoint(call, s.EnvironmentID, appaddress.EndpointTarget{Session: &appaddress.SessionRun{Session: s.ID}})
 	timedOut := err != nil && call.Err() != nil
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "delete the app Service of the session failed", "session", s.ID, "error", err)
@@ -234,7 +235,7 @@ func environmentOf(id *entity.ExecutionEnvironmentID) entity.ExecutionEnvironmen
 func (j *Job) remove(ctx context.Context, f ingressfrontend.Released) bool {
 	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
 	defer cancel()
-	err := j.deps.Routes.DeleteAppRoute(call, f.EnvironmentID, f.Frontend)
+	err := j.closeRoutes(call, f)
 	timedOut := err != nil && call.Err() != nil
 	if err == nil {
 		err = j.deps.Store.Remove(ctx, f.Frontend)
@@ -246,4 +247,15 @@ func (j *Job) remove(ctx context.Context, f ingressfrontend.Released) bool {
 		}
 	}
 	return timedOut
+}
+
+// closeRoutes deletes the route of the previous address of the frontend and then the one of the
+// current address.
+func (j *Job) closeRoutes(ctx context.Context, f ingressfrontend.Released) error {
+	for _, previous := range []bool{true, false} {
+		if err := j.deps.Routes.DeleteRoute(ctx, f.EnvironmentID, appaddress.RouteKey{Frontend: f.Frontend, Previous: previous}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -21,8 +21,7 @@ type Address struct {
 	Backend ingressfrontend.BackendID
 	// Backends are all backends of the deployment or the session, the ones of its other frontends
 	// included: the Services are shared, so every write names all of them. Leave a backend out only
-	// after the HTTPRoutes of its frontends are deleted: a write removes its port. Then write the
-	// address of every other frontend of the target, because the number of a Service port may move.
+	// after the HTTPRoutes of its frontends are deleted: a write removes its port.
 	Backends []Backend
 	// Groups are the replica groups of a deployment and their ratio. An address names Groups or
 	// Session, one of them.

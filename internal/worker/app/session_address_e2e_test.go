@@ -36,25 +36,29 @@ type acceptingAddresses struct {
 	asked *func() error
 }
 
-func (a acceptingAddresses) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+func (a acceptingAddresses) ApplyEndpoint(ctx context.Context, _ *entity.ExecutionEnvironmentID, endpoint appaddress.Endpoint) (appaddress.Reply, error) {
 	if ask := *a.asked; ask != nil {
 		if err := ask(); err != nil {
 			return appaddress.Reply{}, err
 		}
 	}
-	reply, err := a.apps.ApplyAppAddress(ctx, address)
-	if err != nil || reply.Rejected || address.Previous || *a.hold {
+	return a.apps.ApplyEndpoint(ctx, endpoint)
+}
+
+func (a acceptingAddresses) ApplyRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.Route) (appaddress.Reply, error) {
+	reply, err := a.apps.ApplyRoute(ctx, route)
+	if err != nil || reply.Rejected || route.Key.Previous || *a.hold {
 		return reply, err
 	}
-	return reply, a.apps.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
+	return reply, a.apps.SetStatus(route.Key.Frontend, appaddress.Status{State: appaddress.StateApplied})
 }
 
-func (a acceptingAddresses) ObserveAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, id ingressfrontend.FrontendID) (appaddress.Status, error) {
-	return a.apps.ObserveAppAddress(ctx, id)
+func (a acceptingAddresses) ObserveRoutes(ctx context.Context, _ *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
+	return a.apps.ObserveRoutes(ctx, routes)
 }
 
-func (a acceptingAddresses) DeleteAppPreviousRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, id ingressfrontend.FrontendID) error {
-	return a.apps.DeleteAppPreviousRoute(ctx, id)
+func (a acceptingAddresses) DeleteRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
+	return a.apps.DeleteRoute(ctx, route)
 }
 
 // sessionAddresses is a running session with the apps `web`, `other` and `db` (TCP), and a
