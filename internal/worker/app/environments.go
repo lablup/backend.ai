@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	defaultEnvironmentSyncInterval = 30 * time.Second
-	defaultEnvironmentNodeInterval = 15 * time.Second
-	defaultEnvironmentConcurrency  = 16
-	defaultUnsyncedWarnAfter       = 5 * time.Minute
-	environmentSetName             = "execution environments"
+	defaultEnvironmentSyncInterval     = 30 * time.Second
+	defaultEnvironmentNodeInterval     = 15 * time.Second
+	defaultEnvironmentNodeLabelTimeout = 5 * time.Second
+	defaultEnvironmentConcurrency      = 16
+	defaultUnsyncedWarnAfter           = 5 * time.Minute
+	environmentSetName                 = "execution environments"
 )
 
 // EnvironmentsOptions configures the runtimes of the sessions and the networks (BEP-1099).
@@ -47,6 +48,8 @@ type EnvironmentsOptions struct {
 	SyncInterval time.Duration
 	// NodeInterval is the time between two node reports of an environment. Zero means 15s.
 	NodeInterval time.Duration
+	// NodeLabelTimeout is the time one node report spends to label the nodes. Zero means 5s.
+	NodeLabelTimeout time.Duration
 	// Concurrency is the number of calls one environment takes at the same time. Zero means 16.
 	Concurrency int
 	// UnsyncedWarnAfter is how long an environment may stay unsynced before an Observe logs a
@@ -80,7 +83,10 @@ func (o *EnvironmentsOptions) complete() (*environments, error) {
 		unsynced:    orDefault(o.UnsyncedWarnAfter, defaultUnsyncedWarnAfter),
 		factories:   factories,
 		sync:        environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
-		node:        environment.NodeOptions{Interval: orDefault(o.NodeInterval, defaultEnvironmentNodeInterval)},
+		node: environment.NodeOptions{
+			Interval:     orDefault(o.NodeInterval, defaultEnvironmentNodeInterval),
+			LabelTimeout: orDefault(o.NodeLabelTimeout, defaultEnvironmentNodeLabelTimeout),
+		},
 	}
 	if err := e.sync.Validate(); err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,12 +27,18 @@ type Reporter interface {
 type NodeOptions struct {
 	// Interval is the time between two reports of the nodes of an environment.
 	Interval time.Duration
+	// LabelTimeout is the time one pass spends to label the nodes, so that a slow or refused
+	// label does not delay the next report. The nodes left are labelled at the next passes.
+	LabelTimeout time.Duration
 }
 
 // Validate checks the options.
 func (o NodeOptions) Validate() error {
 	if o.Interval <= 0 {
 		return fmt.Errorf("node report interval must be positive: %s", o.Interval)
+	}
+	if o.LabelTimeout <= 0 {
+		return fmt.Errorf("node label timeout must be positive: %s", o.LabelTimeout)
 	}
 	return nil
 }
@@ -78,6 +85,9 @@ type nodeJob struct {
 	// labelFailures is why the label of each node failed last, for the nodes whose label is not
 	// written yet. The same reason is logged once.
 	labelFailures map[string]string
+	// labelNext is the node the labels of the next pass start at: where the time of the last one
+	// ran out. Empty starts at the first node.
+	labelNext string
 }
 
 func (j *nodeJob) Name() string { return "node report " + j.lease.Name }
@@ -147,8 +157,8 @@ func (w *watch) stop(ctx context.Context) {
 // logged and the others are still reported: a lost lease fails every node, and the lease routine
 // stops the job. A node that is not named after the environment is left out. An environment that
 // is not synced yet, and a read of the nodes that fails, are logged and tried again at the next
-// interval, with the watch still running. The node of an applied report is labelled with the ids
-// of its agent and resource group; a label that fails is logged and tried again at the next one.
+// interval, with the watch still running. The nodes of the applied reports are labelled after
+// every node is reported (label).
 func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, w *watch) error {
 	found, ok := j.n.reg.Lookup(id)
 	if !ok {
@@ -168,15 +178,14 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 	write := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ClusterGroupID}
 	// Only the failures of the nodes still listed are kept.
 	failures := map[string]string{}
-	defer func() { j.labelFailures = failures }()
+	var targets []labelTarget
 	for _, r := range reports {
 		if !strings.HasPrefix(r.Name, prefix) {
 			slog.WarnContext(ctx, "a node is not named after its execution environment", "environment", reg.Name, "node", r.Name)
 			continue
 		}
 		r.ResourceGroup = ""
-		last, failed := j.labelFailures[r.Name]
-		if failed {
+		if last, failed := j.labelFailures[r.Name]; failed {
 			failures[r.Name] = last
 		}
 		res, err := j.n.reporter.ReportFromEnvironment(ctx, write, r)
@@ -184,17 +193,90 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 			slog.WarnContext(ctx, "report the node failed", "environment", reg.Name, "node", r.Name, "lease_term", j.lease.Term, "error", err)
 			continue
 		}
-		if !res.Applied {
-			continue
+		if res.Applied {
+			targets = append(targets, labelTarget{node: r.Name, agent: res.AgentID, group: res.ResourceGroupID})
 		}
-		if err := env.LabelNode(ctx, res.AgentID, res.ResourceGroupID); err != nil {
-			if !failed || last != err.Error() {
-				slog.WarnContext(ctx, "label the node failed", "environment", reg.Name, "node", r.Name, "error", err)
+	}
+	j.labelFailures = failures
+	j.label(ctx, labelPass{environment: reg.Name, env: env, targets: targets})
+	return nil
+}
+
+// labelTarget is the node of an applied report and the ids it is labelled with.
+type labelTarget struct {
+	node  string
+	agent entity.AgentID
+	group entity.ResourceGroupID
+}
+
+// labelPass is the labels of one report of the nodes of an environment.
+type labelPass struct {
+	environment string
+	env         Environment
+	targets     []labelTarget
+}
+
+// label writes the labels of the targets within NodeOptions.LabelTimeout, from labelNext in the
+// order of the names. A label that fails is logged once for each reason and tried again at the
+// next pass. When the time runs out, the next pass starts at the node it stopped at, or after it
+// when that node alone took the whole time, so that every node has its turn.
+func (j *nodeJob) label(ctx context.Context, p labelPass) {
+	targets := p.targets
+	if len(targets) == 0 {
+		return
+	}
+	slices.SortFunc(targets, func(a, b labelTarget) int { return strings.Compare(a.node, b.node) })
+	start := max(0, slices.IndexFunc(targets, func(t labelTarget) bool { return t.node >= j.labelNext }))
+	j.labelNext = ""
+
+	// The context has no deadline: the rate limiter of a client refuses a wait that passes one
+	// before the context ends, which would look like a failure of the node.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	g, _ := routine.NewGroup(ctx)
+	defer func() {
+		g.Stop()
+		if err := g.Wait(); err != nil {
+			slog.WarnContext(ctx, "the timer of the node labels failed", "error", err)
+		}
+	}()
+	g.Go(expiry{after: j.n.clock.After(j.n.opts.LabelTimeout), expire: cancel})
+
+	for i := range targets {
+		t := targets[(start+i)%len(targets)]
+		err := p.env.LabelNode(ctx, t.agent, t.group)
+		switch {
+		case err == nil:
+			delete(j.labelFailures, t.node)
+		case ctx.Err() != nil:
+			if i == 0 {
+				t = targets[(start+1)%len(targets)]
 			}
-			failures[r.Name] = err.Error()
-			continue
+			j.labelNext = t.node
+			slog.DebugContext(ctx, "the labels of the other nodes wait for the next report", "environment", p.environment, "next", t.node)
+			return
+		default:
+			if last, failed := j.labelFailures[t.node]; !failed || last != err.Error() {
+				slog.WarnContext(ctx, "label the node failed", "environment", p.environment, "node", t.node, "error", err)
+			}
+			j.labelFailures[t.node] = err.Error()
 		}
-		delete(failures, r.Name)
+	}
+}
+
+// expiry calls expire once after fires, unless its context ends first.
+type expiry struct {
+	after  <-chan time.Time
+	expire context.CancelFunc
+}
+
+func (expiry) Name() string { return "node label timeout" }
+
+func (e expiry) Run(ctx context.Context) error {
+	select {
+	case <-e.after:
+		e.expire()
+	case <-ctx.Done():
 	}
 	return nil
 }
