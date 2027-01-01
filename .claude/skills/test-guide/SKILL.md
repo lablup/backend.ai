@@ -273,7 +273,7 @@ Run only the tests you changed or added.
   - It runs the tests of `internal/store/common/migrate` that its migrations and changed test files need (`.github/AGENTS.md`).
 - Name the test of a migration `TestMigration<number>...`: a pull request that adds a migration fails without one.
 - A pull request that changes only files other than Go under `proposals/` and `changes/unreleased/` skips `test-db` (`.github/AGENTS.md`).
-- The `-race` run (`go test -race ./...` with PostgreSQL 16) runs on a push to `v2` and on a release; it does not block a pull request.
+- The `-race` run (`go test -race ./...` with PostgreSQL 16) runs in `v2-full-check` every 3 hours on the newest commit of `v2` and on a release; it does not run on a pull request or a push.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint` except for a false report of a linter (root `AGENTS.md`).
 
 ## Related documents

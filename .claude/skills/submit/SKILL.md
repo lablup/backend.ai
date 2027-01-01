@@ -114,7 +114,7 @@ A draft PR skips this step.
      - `go.mod`, `go.sum` and the code of `internal/dbtest` run every database test but those of the three packages.
      - A new migration without a test `TestMigration<number>...` fails it.
    - A package `test-db` does not pick does not run on the PR; it runs on the push to `v2`. A picked package whose inputs did not change is `(cached)`.
-   - The `-race` run (Postgres) runs on a push to `v2` and on a release and does not block a PR (`.github/AGENTS.md`).
+   - The `-race` run (Postgres) does not run on a PR or on a push to `v2`. It runs in `v2-full-check` every 3 hours and on a release (`.github/AGENTS.md`).
 2. Look at the result. To wait, do not repeat `gh pr checks <PR>`; wait with one `gh run watch <run id> -i 60`.
 
 ```bash
