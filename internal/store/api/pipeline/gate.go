@@ -91,6 +91,9 @@ func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequiremen
 		return err
 	}
 	owners, err := c.owners.FieldOwners(ctx, c.tx)
+	if c.ownRows && errors.Is(err, errcode.NotFound) {
+		return forbidden(op)
+	}
 	if err != nil {
 		return unresolvable(a.ActedAs, op, err)
 	}
@@ -98,12 +101,18 @@ func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequiremen
 		return invalidInput(op, "no entity is named")
 	}
 	c.targets = slices.Clone(owners)
+	if c.ownRows && slices.ContainsFunc(owners, func(o entity.RuntimeID) bool { return o != a.ActedAs.ID.Runtime() }) {
+		return forbidden(op)
+	}
 	decision, err := c.env.Gate.Bulk(ctx, c.tx, rbac.BulkOp(r.Op), owners)
 	if err != nil {
 		return err
 	}
 	if len(decision.Denied) == 0 {
 		return nil
+	}
+	if c.ownRows {
+		return forbidden(op)
 	}
 	if r.Read != (rbac.SingleOp{}) {
 		readable, err := c.env.Gate.Bulk(ctx, c.tx, rbac.BulkOp(r.Read), decision.Denied)

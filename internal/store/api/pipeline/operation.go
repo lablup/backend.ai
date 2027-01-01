@@ -38,8 +38,10 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error) {
 	}
 	refs := referencesOf(w)
 	_, own := w.(OwnActor)
+	_, session := w.(LoginSessionOnly)
+	_, c.ownRows = w.(OwnRowsOnly)
 	body := &writeBody[T]{w: w}
-	steps := chain{writeCaller{}, guard{err: validateAll(req, refs)}, position{}, writeTx{}, auditStep{}, gateStep{req: req, refs: refs, own: own}, body}
+	steps := chain{writeCaller{}, guard{err: validateAll(req, refs)}, position{}, writeTx{}, auditStep{}, gateStep{req: req, refs: refs, own: own, session: session}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return zero, err
 	}

@@ -9,6 +9,8 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | One of several requirements passes (the target READ or the global READ; one of the candidates) | `rbac.AnyOfRequirement{Op, Options}` |
 | Other entities the operation refers to need a bit too (the READ of the image, vfolder and network of a session) | `Referencer.References() []rbac.Requirement` on the `Writer` or `Reader` |
 | The user does the operation for itself, so a request that acts as another user is rejected (`denied` audit entry, Forbidden) | `OwnActor` on the `Writer` |
+| Only a request authenticated by a login session runs the operation; a token and an unknown method are rejected (`denied`, Forbidden) | `LoginSessionOnly` on the `Writer` |
+| Only the owner of the field row runs the operation, whatever the role; a missing row and another owner are the same rejection (`denied`, Forbidden) | `OwnRowsOnly` on a `Writer` of `rbac.FieldOwnerRequirement` |
 | One field of the input needs more (only a superadmin sets it) | `rbac.SuperadminRequirement` in `References()`, returned only when the input sets the field |
 | A request names a field row by id alone | `rbac.FieldOwnerRequirement` with `FieldOwnerResolver` on the `Writer` or `Reader` |
 | A request names a field row by id alone and the row has several candidate owners | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |

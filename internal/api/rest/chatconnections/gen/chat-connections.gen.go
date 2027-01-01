@@ -196,6 +196,12 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// RevealChatConnectionApiKeyPayload The stored API key of a chat connection.
+type RevealChatConnectionApiKeyPayload struct {
+	// ApiKey The API key. null when none is stored.
+	ApiKey *string `json:"api_key"`
+}
+
 // ScopedChatConnectionFilter Filter for the search of chat connections: the fields of ChatConnectionFilter and AND, OR, NOT.
 type ScopedChatConnectionFilter struct {
 	// AND All of these conditions apply. At least one condition.
@@ -327,6 +333,9 @@ type ServerInterface interface {
 	// GetChatConnection Get a chat connection of the caller.
 	// (GET /v2/chat-connections/{chat_connection_id})
 	GetChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
+	// RevealChatConnectionApiKey Get the API key of a chat connection of the caller. Each call leaves an audit log.
+	// (POST /v2/chat-connections/{chat_connection_id}/reveal-api-key)
+	RevealChatConnectionApiKey(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -383,6 +392,32 @@ func (siw *ServerInterfaceWrapper) GetChatConnection(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetChatConnection(w, r, chatConnectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevealChatConnectionApiKey operation middleware
+func (siw *ServerInterfaceWrapper) RevealChatConnectionApiKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chat_connection_id" -------------
+	var chatConnectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chat_connection_id", r.PathValue("chat_connection_id"), &chatConnectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chat_connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevealChatConnectionApiKey(w, r, chatConnectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -513,6 +548,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}", wrapper.GetChatConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}/reveal-api-key", wrapper.RevealChatConnectionApiKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/my", wrapper.CreateMyChatConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/my/search", wrapper.MySearchChatConnections)
 
@@ -697,6 +733,72 @@ func (response GetChatConnection404ApplicationProblemPlusJSONResponse) VisitGetC
 	return err
 }
 
+type RevealChatConnectionApiKeyRequestObject struct {
+	ChatConnectionId openapi_types.UUID `json:"chat_connection_id"`
+}
+
+type RevealChatConnectionApiKeyResponseObject interface {
+	VisitRevealChatConnectionApiKeyResponse(w http.ResponseWriter) error
+}
+
+type RevealChatConnectionApiKey200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type RevealChatConnectionApiKey200JSONResponse struct {
+	Body    RevealChatConnectionApiKeyPayload
+	Headers RevealChatConnectionApiKey200ResponseHeaders
+}
+
+func (response RevealChatConnectionApiKey200JSONResponse) VisitRevealChatConnectionApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevealChatConnectionApiKey400ApplicationProblemPlusJSONResponse Problem
+
+func (response RevealChatConnectionApiKey400ApplicationProblemPlusJSONResponse) VisitRevealChatConnectionApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevealChatConnectionApiKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response RevealChatConnectionApiKey403ApplicationProblemPlusJSONResponse) VisitRevealChatConnectionApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateMyChatConnection Save a chat connection of the caller.
@@ -708,6 +810,9 @@ type StrictServerInterface interface {
 	// GetChatConnection Get a chat connection of the caller.
 	// (GET /v2/chat-connections/{chat_connection_id})
 	GetChatConnection(ctx context.Context, request GetChatConnectionRequestObject) (GetChatConnectionResponseObject, error)
+	// RevealChatConnectionApiKey Get the API key of a chat connection of the caller. Each call leaves an audit log.
+	// (POST /v2/chat-connections/{chat_connection_id}/reveal-api-key)
+	RevealChatConnectionApiKey(ctx context.Context, request RevealChatConnectionApiKeyRequestObject) (RevealChatConnectionApiKeyResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -833,6 +938,32 @@ func (sh *strictHandler) GetChatConnection(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetChatConnectionResponseObject); ok {
 		if err := validResponse.VisitGetChatConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevealChatConnectionApiKey operation middleware
+func (sh *strictHandler) RevealChatConnectionApiKey(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID) {
+	var request RevealChatConnectionApiKeyRequestObject
+
+	request.ChatConnectionId = chatConnectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevealChatConnectionApiKey(ctx, request.(RevealChatConnectionApiKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevealChatConnectionApiKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevealChatConnectionApiKeyResponseObject); ok {
+		if err := validResponse.VisitRevealChatConnectionApiKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

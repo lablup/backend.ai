@@ -49,23 +49,40 @@ func unauthorized() error {
 
 // Authenticate returns the user of the token of r.
 func (b *BearerAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
+	got, err := b.Identify(r)
+	return got.User, err
+}
+
+// tokenMethod is the authentication method of a token of kind.
+func tokenMethod(kind usertoken.Kind) requestctx.AuthMethod {
+	switch kind {
+	case usertoken.KindPersonal:
+		return requestctx.AuthMethodPersonalToken
+	case usertoken.KindCLI:
+		return requestctx.AuthMethodCLIToken
+	}
+	return requestctx.AuthMethodUnknown
+}
+
+// Identify returns the user of the token of r and the kind of the token as the method.
+func (b *BearerAuthenticator) Identify(r *http.Request) (Identity, error) {
 	text, ok := usertoken.BearerToken(r.Header.Get("Authorization"))
 	if !ok {
-		return requestctx.ActorUser{}, unauthorized()
+		return Identity{}, unauthorized()
 	}
 	parsed, err := usertoken.Parse(text)
 	if err != nil {
-		return requestctx.ActorUser{}, unauthorized()
+		return Identity{}, unauthorized()
 	}
 	ctx := r.Context()
 	id := entity.NewFieldID[entity.UserTokenKind](parsed.ID)
 	cred, found, err := b.store.Lookup(ctx, id)
 	if err != nil {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+		return Identity{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
 	}
 	now := b.now()
 	if !found || cred.Check(parsed, now) != nil {
-		return requestctx.ActorUser{}, unauthorized()
+		return Identity{}, unauthorized()
 	}
 	if cred.NeedsTouch(now, b.interval) {
 		if err := b.store.Touch(ctx, id, b.interval); err != nil {
@@ -74,7 +91,8 @@ func (b *BearerAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUse
 	}
 	role, err := b.store.SystemRole(cred.UserRole)
 	if err != nil {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+		return Identity{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
 	}
-	return requestctx.ActorUser{ID: cred.UserID, Role: role, DomainID: cred.DomainID}, nil
+	user := requestctx.ActorUser{ID: cred.UserID, Role: role, DomainID: cred.DomainID}
+	return Identity{User: user, Method: tokenMethod(cred.Kind)}, nil
 }

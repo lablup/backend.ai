@@ -28,11 +28,12 @@ type ActorUser struct {
 // Actor is who makes the changes of a request or of a worker run. Requester is the user who
 // sent the request and ActedAs the user the request runs as; they are the same user unless
 // the request acts as another. The gate decides for ActedAs, and the records name both.
-// Both are zero for the worker.
+// Both are zero for the worker. Method is how the requester was authenticated.
 type Actor struct {
 	Kind      ActorKind
 	Requester ActorUser
 	ActedAs   ActorUser
+	Method    AuthMethod
 }
 
 // UserActor is the actor of a request of requester that runs as actedAs.

@@ -239,6 +239,15 @@ components:
             $ref: '#/components/schemas/FieldError'
           type: array
       type: object
+    RevealChatConnectionApiKeyPayload:
+      description: The stored API key of a chat connection.
+      properties:
+        api_key:
+          description: The API key. null when none is stored.
+          nullable: true
+          type: string
+          x-omitempty: false
+      type: object
     ScopedChatConnectionFilter:
       allOf:
         - $ref: '#/components/schemas/ChatConnectionFilter'
@@ -512,6 +521,43 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: 'A superadmin gave an id of no connection of theirs: a missing one or that of another user.'
       summary: Get a chat connection of the caller.
+      tags:
+        - chat-connections
+  /v2/chat-connections/{chat_connection_id}/reveal-api-key:
+    post:
+      operationId: revealChatConnectionApiKey
+      parameters:
+        - in: path
+          name: chat_connection_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevealChatConnectionApiKeyPayload'
+          description: The API key.
+          headers:
+            Cache-Control:
+              description: no-store.
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The id is malformed.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not authenticated by a login session, acts as another user or is not the owner. A missing id answers as the connection of another user.
+      summary: Get the API key of a chat connection of the caller. Each call leaves an audit log.
       tags:
         - chat-connections
   /v2/chat-connections/my:

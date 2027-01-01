@@ -270,7 +270,8 @@ func (h *ExtAuthz) judgeAccessToken(r *http.Request, frontend ingressfrontend.Ap
 	if cred.User == nil {
 		return true, nil
 	}
-	return h.mayOpen(ctx, appUser{id: cred.User.ID, role: cred.User.Role, domain: cred.User.DomainID}, frontend.IngressID)
+	who := appUser{id: cred.User.ID, role: cred.User.Role, domain: cred.User.DomainID, method: requestctx.AuthMethodAppAccessToken}
+	return h.mayOpen(ctx, who, frontend.IngressID)
 }
 
 type appCookieRequest struct {
@@ -308,7 +309,8 @@ func (h *ExtAuthz) judgeAppCookie(r *http.Request, in appCookieRequest) (bool, e
 	if err != nil || !found || !cred.Valid(now, h.deps.SessionIdleLimit) {
 		return false, err
 	}
-	allowed, err := h.mayOpen(ctx, appUser{id: cred.UserID, role: cred.UserRole, domain: cred.DomainID}, in.frontend.IngressID)
+	who := appUser{id: cred.UserID, role: cred.UserRole, domain: cred.DomainID, method: requestctx.AuthMethodAppCookie}
+	allowed, err := h.mayOpen(ctx, who, in.frontend.IngressID)
 	if err != nil || !allowed {
 		return false, err
 	}
@@ -321,6 +323,7 @@ type appUser struct {
 	id     entity.UserID
 	role   string
 	domain entity.DomainID
+	method requestctx.AuthMethod
 }
 
 // actingAs is ctx with the user as the actor.
@@ -330,7 +333,9 @@ func (h *ExtAuthz) actingAs(ctx context.Context, u appUser) (context.Context, er
 		return nil, err
 	}
 	user := requestctx.ActorUser{ID: u.id, Role: role, DomainID: u.domain}
-	return requestctx.WithActor(ctx, requestctx.UserActor(user, user)), nil
+	actor := requestctx.UserActor(user, user)
+	actor.Method = u.method
+	return requestctx.WithActor(ctx, actor), nil
 }
 
 // mayOpen reports whether the user has the UPDATE of the ingress.

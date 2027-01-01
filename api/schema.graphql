@@ -24982,6 +24982,16 @@ type RetentionPolicyPage {
 }
 
 """
+Added in 27.01.0. The stored API key of a chat connection.
+"""
+type RevealChatConnectionApiKeyPayload {
+  """
+  The API key. `null` when none is stored.
+  """
+  apiKey: String
+}
+
+"""
 Added in 27.01.0. Result of revoking every login session of a user.
 """
 type RevokedLoginSessionsPayload {
@@ -35673,6 +35683,10 @@ extend type Mutation {
   Added in 27.01.0. Save a chat connection of the caller. A name the caller has used is a conflict.
   """
   createMyChatConnection(input: CreateMyChatConnectionInput!): ChatConnection!
+  """
+  Added in 27.01.0. Get the API key of a chat connection of the caller. Only the owner, authenticated by a login session and not acting as another user, gets it; a token is forbidden. A missing id and the connection of another user are forbidden alike. Each call leaves an audit log.
+  """
+  revealChatConnectionApiKey(id: UUID!): RevealChatConnectionApiKeyPayload!
 }
 
 extend type Mutation {

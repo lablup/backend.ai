@@ -7,6 +7,7 @@
   - `UserActor(requester, actedAs)` holds the user who sent the request and the user it runs as, each an `ActorUser` (id, system role, domain). `WorkerActor()` is the worker.
   - `ActingUser` returns the user it runs as and is false for no actor, the worker or no role; the gate decides for that user.
   - `api/middleware.Authenticate` puts in the authenticated user as both (an act-as header is not implemented); `worker/app` puts in the worker before it starts.
+  - `Actor.Method` is how the requester was authenticated (`AuthMethod`). Every path that authenticates a user sets it; the zero value is rejected by an operation that asks for a method.
   - `store/common/history` fails a write whose context has no actor.
 - `WithWritePositions` and `WritePositionsFrom` carry the user and permission write positions (BEP-1094). The positions middleware puts them in after authentication.
 - A read declared `ReadStandby` or `ReadStandbyPermissionOnly` with no positions in the context runs on the primary (`store/common/db/AGENTS.md`, "Read targets").

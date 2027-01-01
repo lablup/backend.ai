@@ -17,7 +17,7 @@ Save the connection of an OpenAI-compatible endpoint a user chats with on the v2
 |---|---|---|---|
 | Saved connections | Partly. Create, read and search exist (`api/graphql/chat-connection.graphqls`). No update or delete | Another browser reads, updates and deletes a saved connection | BAI-3851, BAI-3852 |
 | Encrypted API key | Done. A re-encryption target (`internal/store/api/secretreencrypt/targets.go`) | With encryption on, the DB holds ciphertext only, and re-encryption moves it to the new key | BAI-3851 |
-| Plaintext read by the owner | Not yet. No API returns a saved key (`api/graphql/`) | Only a login session of the owner gets the plaintext, and an audit log is left | BAI-3853 |
+| Plaintext read by the owner | Done. `revealChatConnectionApiKey` and a REST `POST` (`internal/store/api/chatconnection/reveal.go`) | Only a login session of the owner gets the plaintext, and an audit log is left | BAI-3853 |
 | Use by chat page and assistant | Not yet. The assistant saves only the address in `userConfig` (WebUI `webUIAssistantPrompt.ts`) | After a reload the user chats without typing the API key again | (WebUI Epic) |
 
 ## Non-goals

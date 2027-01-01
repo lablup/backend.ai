@@ -2652,6 +2652,7 @@ type ComplexityRoot struct {
 		RestoreUser                                  func(childComplexity int, id uuid.UUID) int
 		RestoreVFolder                               func(childComplexity int, id uuid.UUID) int
 		RestoreVFolderAutoMount                      func(childComplexity int, id uuid.UUID) int
+		RevealChatConnectionAPIKey                   func(childComplexity int, id uuid.UUID) int
 		RevokeEntityShare                            func(childComplexity int, id uuid.UUID) int
 		RevokeLoginSession                           func(childComplexity int, id uuid.UUID) int
 		RevokeUserLoginSessions                      func(childComplexity int, id uuid.UUID) int
@@ -4477,6 +4478,10 @@ type ComplexityRoot struct {
 	RetentionPolicyPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	RevealChatConnectionApiKeyPayload struct {
+		APIKey func(childComplexity int) int
 	}
 
 	RevokedLoginSessionsPayload struct {
@@ -18794,6 +18799,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RestoreVFolderAutoMount(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.revealChatConnectionApiKey":
+		if e.ComplexityRoot.Mutation.RevealChatConnectionAPIKey == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revealChatConnectionApiKey_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevealChatConnectionAPIKey(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.revokeEntityShare":
 		if e.ComplexityRoot.Mutation.RevokeEntityShare == nil {
 			break
@@ -28446,6 +28462,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RetentionPolicyPage.TotalCount(childComplexity), true
+
+	case "RevealChatConnectionApiKeyPayload.apiKey":
+		if e.ComplexityRoot.RevealChatConnectionApiKeyPayload.APIKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RevealChatConnectionApiKeyPayload.APIKey(childComplexity), true
 
 	case "RevokedLoginSessionsPayload.revokedSessions":
 		if e.ComplexityRoot.RevokedLoginSessionsPayload.RevokedSessions == nil {
@@ -39540,6 +39563,16 @@ input CreateMyChatConnectionInput {
   model: String = null @goTag(key: "validate", value: "omitnil,max=256")
 }
 
+"""
+Added in 27.01.0. The stored API key of a chat connection.
+"""
+type RevealChatConnectionApiKeyPayload {
+  """
+  The API key. ` + "`" + `null` + "`" + ` when none is stored.
+  """
+  apiKey: String
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get a chat connection of the caller by its UUID. A missing id and the connection of another user answer alike: not found for a superadmin, invalid input for any other user.
@@ -39556,6 +39589,10 @@ extend type Mutation {
   Added in 27.01.0. Save a chat connection of the caller. A name the caller has used is a conflict.
   """
   createMyChatConnection(input: CreateMyChatConnectionInput!): ChatConnection!
+  """
+  Added in 27.01.0. Get the API key of a chat connection of the caller. Only the owner, authenticated by a login session and not acting as another user, gets it; a token is forbidden. A missing id and the connection of another user are forbidden alike. Each call leaves an audit log.
+  """
+  revealChatConnectionApiKey(id: UUID!): RevealChatConnectionApiKeyPayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/client-ip-masking-policy.graphqls", Input: `"""
@@ -81001,6 +81038,14 @@ func (ec *executionContext) childFields_RetentionPolicyPage(ctx context.Context,
 		return ec.fieldContext_RetentionPolicyPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RetentionPolicyPage", field.Name)
+}
+
+func (ec *executionContext) childFields_RevealChatConnectionApiKeyPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "apiKey":
+		return ec.fieldContext_RevealChatConnectionApiKeyPayload_apiKey(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RevealChatConnectionApiKeyPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_RevokedLoginSessionsPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

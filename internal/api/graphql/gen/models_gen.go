@@ -14572,6 +14572,12 @@ type RetentionPolicyPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
+// Added in 27.01.0. The stored API key of a chat connection.
+type RevealChatConnectionAPIKeyPayload struct {
+	// The API key. `null` when none is stored.
+	APIKey *string `json:"apiKey,omitempty"`
+}
+
 // Added in 27.01.0. Result of revoking every login session of a user.
 type RevokedLoginSessionsPayload struct {
 	// The sessions this request revoked.

@@ -110,6 +110,21 @@ type OwnActor interface {
 	OwnActor()
 }
 
+// LoginSessionOnly is implemented by a Writer that only a request authenticated by a login
+// session may run. A request of any other method, the unknown one included, is refused in the
+// gate step, after OwnActor, with a Forbidden error and the audit entry of a refusal.
+type LoginSessionOnly interface {
+	LoginSessionOnly()
+}
+
+// OwnRowsOnly is implemented by a Writer of a rbac.FieldOwnerRequirement whose rows only their
+// owner reaches, whatever the role of the user. An owner other than the acting user, a row that
+// does not exist and a refusal of the bit are the same Forbidden error, with the audit entry of a
+// refusal.
+type OwnRowsOnly interface {
+	OwnRowsOnly()
+}
+
 // FieldOwnerResolver is implemented by a Writer or Reader of a rbac.FieldOwnerRequirement.
 type FieldOwnerResolver interface {
 	// FieldOwners returns the entity that owns each field row the request names, in the

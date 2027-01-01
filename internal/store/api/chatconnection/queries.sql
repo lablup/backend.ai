@@ -23,3 +23,8 @@ SELECT state
 FROM users
 WHERE id = @id
 FOR SHARE;
+
+-- name: GetChatConnectionAPIKey :one
+SELECT api_key
+FROM chat_connections
+WHERE id = @id AND user_id = @user_id;
