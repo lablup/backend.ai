@@ -378,7 +378,7 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
-The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it. The VictoriaLogs plugin that answers it is `internal/datasourceplugin/victorialogs`, in the box of the implementations to move; it matches the contained text of a query with a substring filter.
 
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 

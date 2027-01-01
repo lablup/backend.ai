@@ -34,9 +34,8 @@ const (
 
 // Authorizer decides a query of session logs. The store of the log queries implements it.
 type Authorizer interface {
-	// AuthorizeSessionLogs decides the query for the acting user and reads in the transaction of
-	// the decision every log data source the query reads, those of the links of the agents
-	// included.
+	// AuthorizeSessionLogs decides the query for the acting user and returns, read in the
+	// transaction of the decision, every registered log data source.
 	AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error)
 }
 

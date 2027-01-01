@@ -13,3 +13,6 @@
 | data source 는 순서대로 조회하고 시간 한도 하나를 함께 쓴다. 저장소 하나라도 실패하거나 사용할 수 없으면 일부 결과 없이 조회가 실패한다 | `internal/service/logquery/sessions.go` |
 | session 조회에 입력의 끝 시각이 없으면 세션이 끝난 시각에 `EndGrace` 를 더한 시각까지 읽어, 종료 중에 쓴 줄을 포함한다. 수집 지연 상한은 항상 적용한다 | `internal/service/logquery/sessions.go` |
 | 판정 결과의 data source 는 등록된 로그 data source 전부다. 세션이 실행될 때의 노드의 data source 는 저장하지 않는다 | `internal/store/api/logquery` |
+| 포함 문자열은 줄 본문의 어디에서든, 단어 중간에서도 대소문자를 구분해 일치한다. 단어 단위 일치는 `error` 에서 `rro` 를 찾지 못한다 | `internal/domain/logquery/query.go` |
+| 줄의 id 를 글에서 만드는 일과 위치의 오류는 `logquery` 에 두어, plugin 이 `domain/entity` 를 import 하지 않는다 | `internal/domain/logquery/plugin.go` |
+| 형식이 맞는 주소가 지금 `query_urls` 에 없는 위치는 조회 인스턴스가 바뀐 것이라 `InstanceChanged`(409)이고, 형식이 틀린 위치는 잘못된 입력(400)이다 | `internal/datasourceplugin/victorialogs/position.go` |

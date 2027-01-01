@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
+	datasourcevictorialogs "github.com/lablup/backend.ai/internal/datasourceplugin/victorialogs"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 )
@@ -50,6 +51,13 @@ func dataSourceRegistry() (*datasourceplugin.Registry, error) {
 		return nil, err
 	}
 	if err := datasourceplugin.Register(registry, prometheus); err != nil {
+		return nil, err
+	}
+	victorialogs, err := datasourcevictorialogs.NewProvider(datasourcevictorialogs.Options{})
+	if err != nil {
+		return nil, err
+	}
+	if err := datasourceplugin.Register(registry, victorialogs); err != nil {
 		return nil, err
 	}
 	return registry, nil
