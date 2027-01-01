@@ -13558,7 +13558,7 @@ type ReplaceStorageGroupAssignmentsInput struct {
 	Items []*StorageGroupAssignmentInput `json:"items" validate:"max=100,unique=StorageGroupID,dive"`
 }
 
-// Added in 27.01.0. One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+// Added in 27.01.0. One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
 type Replica struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -13570,7 +13570,7 @@ type Replica struct {
 	ReplicaGroupID uuid.UUID `json:"replicaGroupId"`
 	// UUID of the revision. `null` after the revision is removed.
 	RevisionID *uuid.UUID `json:"revisionId,omitempty"`
-	// UUID of the session.
+	// UUID of the session. `null` for a replica that runs without a session.
 	SessionID *uuid.UUID `json:"sessionId,omitempty"`
 	// UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
 	AgentID *uuid.UUID `json:"agentId,omitempty"`

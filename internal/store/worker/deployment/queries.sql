@@ -723,6 +723,7 @@ SELECT g.id
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
+    AND g.session_group_id IS NOT NULL
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
         ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>

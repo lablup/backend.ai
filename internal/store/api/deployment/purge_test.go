@@ -71,6 +71,25 @@ func TestPurgeADeployment(t *testing.T) {
 	wantKind(t, err, errcode.NotFound)
 }
 
+func TestPurgeADeploymentOfAReplicaGroupWithoutASessionGroup(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	other := e.insert(t, fixture{name: "api"})
+	e.provision(t, id.Runtime())
+	group := e.replicaGroup(t, id, e.revision(t, id, 1))
+	kept := e.replicaGroup(t, other, e.revision(t, other, 1))
+	e.exec(t, `UPDATE replica_groups SET session_group_id = NULL WHERE id = $1`, group)
+	e.terminateNow(t, id)
+
+	if _, err := e.store.Purge(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, id)
+	if n := e.count(t, `SELECT count(*) FROM session_groups s JOIN replica_groups g ON g.session_group_id = s.id WHERE g.id = $1`, kept); n != 1 {
+		t.Fatalf("%d session groups of the other deployment, want 1", n)
+	}
+}
+
 func TestPurgeADeploymentOfADeploymentGroup(t *testing.T) {
 	e := newEnv(t)
 	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil)), nil)

@@ -2119,7 +2119,7 @@ components:
         - recipe_id
       type: object
     Replica:
-      description: One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+      description: One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
       properties:
         agent_id:
           description: UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
@@ -2156,7 +2156,7 @@ components:
           nullable: true
           type: string
         session_id:
-          description: UUID of the session.
+          description: UUID of the session. `null` for a replica that runs without a session.
           format: uuid
           nullable: true
           type: string

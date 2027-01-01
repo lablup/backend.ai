@@ -1827,7 +1827,7 @@ type RecipeStartInput struct {
 	RevisionId *openapi_types.UUID `json:"revision_id,omitempty"`
 }
 
-// Replica One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+// Replica One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
 type Replica struct {
 	// AgentId UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
 	AgentId *openapi_types.UUID `json:"agent_id"`
@@ -1853,7 +1853,7 @@ type Replica struct {
 	// RevisionId UUID of the revision. `null` after the revision is removed.
 	RevisionId *openapi_types.UUID `json:"revision_id"`
 
-	// SessionId UUID of the session.
+	// SessionId UUID of the session. `null` for a replica that runs without a session.
 	SessionId *openapi_types.UUID `json:"session_id"`
 
 	// StartedAt Time the replica started running. `null` before that and for a replica that runs as a session.

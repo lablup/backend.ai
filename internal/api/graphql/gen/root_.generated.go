@@ -58759,7 +58759,7 @@ input ReplicaTrafficEnumFilter {
 }
 
 """
-Added in 27.01.0. One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+Added in 27.01.0. One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
 """
 type Replica implements Node {
   """
@@ -58783,7 +58783,7 @@ type Replica implements Node {
   """
   revisionId: UUID
   """
-  UUID of the session.
+  UUID of the session. ` + "`" + `null` + "`" + ` for a replica that runs without a session.
   """
   sessionId: UUID
   """
