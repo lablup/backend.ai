@@ -45,6 +45,16 @@ func owner(key string) (string, bool) {
 	return dir, ok
 }
 
+// borrowed reports whether key is a package recompiled for the test of another one, `z
+// [y.test]`: it is a part of the dependencies of y, not of z.
+func borrowed(key string) bool {
+	path, variant, ok := strings.Cut(key, " ")
+	if !ok {
+		return false
+	}
+	return strings.TrimSuffix(path, "_test") != strings.TrimSuffix(strings.Trim(variant, "[]"), ".test")
+}
+
 // path is the shortest import path from key to the migrations that enters no package of
 // blocked, or nil.
 func (g graph) path(key string, blocked map[string]bool) []string {
@@ -85,7 +95,7 @@ func dependencies(g graph, blocked map[string]bool) map[string]dependency {
 	found := map[string]dependency{}
 	for _, key := range slices.Sorted(maps.Keys(g)) {
 		dir, ok := owner(key)
-		if !ok || dir == migrationsDir || g.path(key, nil) == nil {
+		if !ok || dir == migrationsDir || borrowed(key) || g.path(key, nil) == nil {
 			continue
 		}
 		d := found[dir]

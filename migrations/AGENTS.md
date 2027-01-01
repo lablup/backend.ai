@@ -86,7 +86,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 ## Tests
 
-- `internal/dbtest` builds its template database from the same files as production, then keeps the rows of `internal/dbtest/seed/minimum` only.
+- `tools/dbtemplate`, which `internal/dbtest` runs, builds the template database from the same files as production, then keeps the rows of `internal/dbtest/seed/minimum` only.
 - A migration that deletes or changes one of those rows changes `internal/dbtest/seed/minimum` in the same PR.
 - A migration test that needs the schema before a file starts from `migrationtest.NewFrom` and applies through the file it checks.
 - With `migrationtest.NewSeeded`, `through` is the migration before the area when the test applies the rest itself, and the last migration of the area when the test only reads the result.

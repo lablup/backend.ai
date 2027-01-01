@@ -40,8 +40,15 @@ const (
 type Template struct {
 	Name string
 	// Ensure builds the template when it does not exist. It is called with the lock of Name held,
-	// on a connection to the server of TEST_DATABASE_URL.
+	// on a connection to the server of TEST_DATABASE_URL. It is nil for a template that exists.
 	Ensure func(ctx context.Context, admin *pgx.Conn) error
+}
+
+func (t Template) ensure(ctx context.Context, admin *pgx.Conn) error {
+	if t.Ensure == nil {
+		return nil
+	}
+	return t.Ensure(ctx, admin)
 }
 
 // New returns a pool on a new database copied from tmpl. The test is skipped under `-short` or
@@ -160,7 +167,7 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 	}
 	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if tmpl.Name != "" {
-		if err := tmpl.Ensure(ctx, admin); err != nil {
+		if err := tmpl.ensure(ctx, admin); err != nil {
 			return "", err
 		}
 		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize()
@@ -202,7 +209,7 @@ func EnsureReadOnly(ctx context.Context, adminURL string, tmpl Template) (string
 	if err != nil || ready {
 		return name, err
 	}
-	if err := tmpl.Ensure(ctx, admin); err != nil {
+	if err := tmpl.ensure(ctx, admin); err != nil {
 		return "", err
 	}
 	quoted := pgx.Identifier{name}.Sanitize()

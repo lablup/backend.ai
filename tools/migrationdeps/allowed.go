@@ -4,8 +4,8 @@ package main
 func allowed() []entry {
 	return []entry{
 		{
-			pkg:     "internal/dbtest",
-			reason:  "temporary: it builds the template database of the query tests from the migrations; delete the entry when it no longer does",
+			pkg:     "internal/dbtest/allmigrations",
+			reason:  "temporary: the store packages whose registered tables do not decide alone when their tests run again; delete it when all do",
 			direct:  true,
 			through: true,
 		},
@@ -16,7 +16,8 @@ func allowed() []entry {
 		{pkg: "cmd/manager", reason: "the Manager binary, through internal/manager/app"},
 
 		// Tools that read the files.
-		{pkg: "tools/dbschema", reason: "generates the schema code from the files", direct: true},
+		{pkg: "tools/dbschema", reason: "its test files import the migrations", direct: true},
+		{pkg: "tools/dbtemplate", reason: "builds the template database of the query tests", direct: true},
 		{pkg: "tools/v1db", reason: "compares the schema after the migrations with the two v1 databases", direct: true},
 
 		// Tests of the migrations, and tests that run the product on an installed database.

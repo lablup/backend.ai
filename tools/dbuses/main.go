@@ -7,7 +7,9 @@
 //
 //	go generate ./tools/dbuses
 //
-// It passes the hash of the whole schema when the tables cannot be decided (`scan.go`).
+// It passes the hash of the whole schema when the tables cannot be decided (`scan.go`), and the
+// hash of what builds the template (`template.go`) to every package. A package of the store that registers tables also
+// passes every migration file (`allmigrations.Line()`), except those of `tablesOnly`.
 package main
 
 import (
@@ -49,6 +51,9 @@ func run(ctx context.Context) error {
 	}
 	s, err := newScanner(module, hashes)
 	if err != nil {
+		return err
+	}
+	if s.template, err = templateLine(ctx, root, module.path); err != nil {
 		return err
 	}
 	for _, path := range module.paths() {

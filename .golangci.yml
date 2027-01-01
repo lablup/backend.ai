@@ -173,11 +173,12 @@ linters:
         migrations:
           files:
             - $all
-            - "!${base-path}/internal/dbtest/*.go"
+            - "!${base-path}/internal/dbtest/allmigrations/*.go"
             - "!${base-path}/internal/dbtest/migrationtest/*.go"
             - "!${base-path}/internal/dbtest/templatedb/*.go"
             - "!${base-path}/internal/store/common/migrate/*.go"
             - "!${base-path}/tools/dbschema/*.go"
+            - "!${base-path}/tools/dbtemplate/*.go"
             - "!${base-path}/tools/v1db/*.go"
           deny:
             - pkg: github.com/lablup/backend.ai/migrations
