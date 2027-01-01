@@ -2,6 +2,16 @@
 
 The layout and the design background are in `KNOWLEDGE.md`. This document lists only the rules to keep and the tool that checks each one.
 
+> Layer figures: [implementation](../../docs/architecture/code/implementation.svg).
+
+## Layer rules
+
+| Package | Does | Does not | Defines |
+|---|---|---|---|
+| `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation | hold a business rule | none |
+| `store/worker/<entity>`, `lease`, `listen`, `history` | the store of the worker: implements the store interfaces of the worker | import `store/api` | none |
+| `store/common/...` | the store code both servers use | import `store/api` or `store/worker` | none |
+
 ## Documents
 
 | Rule | Check |

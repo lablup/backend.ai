@@ -359,7 +359,7 @@ Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고
 | 권한 | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | 권한 타입의 테스트(`internal/domain/permission`). 누가 무엇을 할 수 있는지는 리뷰에서 확인 |
 | 상태 전이와 worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.ko.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | 배포 | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | 없음. 리뷰에서 확인 |
-| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [internal](../../internal/AGENTS.md) 의 "Storage proxy" | `depguard` |
+| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | 앱 접근 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md) | 없음 | 없음. 리뷰에서 확인 |
 
 리뷰에서 지적하는 기준은 [REVIEW.md](../../REVIEW.md) 입니다.
