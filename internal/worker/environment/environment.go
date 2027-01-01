@@ -88,6 +88,24 @@ type AppAddressRuntime interface {
 	LabelReplica(ctx context.Context, replica appaddress.Replica) (appaddress.Reply, error)
 }
 
+// AddressRuntime is the runtime of the app addresses of one execution environment with the
+// endpoint and the route apart (BEP-1110). Every request is idempotent.
+type AddressRuntime interface {
+	// ApplyEndpoint makes the point that reaches a session or a replica group and sets its ports.
+	// Adding or removing a port does not change the connection of a port already open.
+	ApplyEndpoint(ctx context.Context, e appaddress.Endpoint) (appaddress.Reply, error)
+	// DeleteEndpoint deletes the endpoint of the target. An absent one is success.
+	DeleteEndpoint(ctx context.Context, t appaddress.EndpointTarget) error
+	// ApplyRoute sends one address to endpoints by their weights. It changes no endpoint, and
+	// returns an error when an endpoint does not have the port yet.
+	ApplyRoute(ctx context.Context, r appaddress.Route) (appaddress.Reply, error)
+	// DeleteRoute deletes the route of the key. An absent one is success.
+	DeleteRoute(ctx context.Context, route appaddress.RouteKey) error
+	// ObserveRoutes returns a report for each route of routes; one the environment does not know
+	// is absent. While the Watcher of the environment is not synced, it returns an error.
+	ObserveRoutes(ctx context.Context, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error)
+}
+
 // GatewayAuthRuntime is the runtime of the authentication of the Gateways of one execution
 // environment (BEP-1092). Every request is idempotent. It takes the component token in plain text,
 // and no result or error of it shows the token.
@@ -138,6 +156,8 @@ type Environment interface {
 	Networks() NetworkRuntime
 	// AppAddresses is the runtime of the app addresses.
 	AppAddresses() AppAddressRuntime
+	// Addresses is the runtime of the app addresses with the endpoint and the route apart.
+	Addresses() AddressRuntime
 	// GatewayAuths is the runtime of the authentication of its Gateways.
 	GatewayAuths() GatewayAuthRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of

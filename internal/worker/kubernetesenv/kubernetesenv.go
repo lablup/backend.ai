@@ -167,6 +167,8 @@ func (e *env) Capabilities() executionenvironment.Capabilities {
 
 func (e *env) AppAddresses() environment.AppAddressRuntime { return e.rt }
 
+func (e *env) Addresses() environment.AddressRuntime { return e.rt.Addresses() }
+
 func (e *env) GatewayAuths() environment.GatewayAuthRuntime { return e.rt }
 
 func (e *env) Nodes(ctx context.Context) ([]agent.Report, error) { return e.rt.Nodes(ctx) }

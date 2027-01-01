@@ -40,6 +40,12 @@ func routes() schema.GroupVersionResource {
 // kubernetesCluster is the Environment the factory builds, on fake clientsets.
 func kubernetesCluster(t *testing.T) cluster {
 	t.Helper()
+	return kubernetesClusterWith(t)
+}
+
+// kubernetesClusterWith is kubernetesCluster with changed Options.
+func kubernetesClusterWith(t *testing.T, mods ...func(*kubernetes.Options)) cluster {
+	t.Helper()
 	o, err := Factory{Agents: node{}}.options(baseRegistration())
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +54,9 @@ func kubernetesCluster(t *testing.T) cluster {
 	objects := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	o.Client, o.DynamicClient = client, objects
 	o.MetadataClient = metadatafake.NewSimpleMetadataClient(runtime.NewScheme())
+	for _, mod := range mods {
+		mod(&o)
+	}
 	rt, err := kubernetes.New(t.Context(), o)
 	if err != nil {
 		t.Fatalf("New: %v", err)
