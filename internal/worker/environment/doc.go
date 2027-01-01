@@ -8,6 +8,9 @@
 //     takes `session.KernelTarget` (the kernel name and its environment), which the store fills
 //     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
 //     name-based.
+//   - `Environment.ReplicaGroups` runs the replica groups of deployments and
+//     `Environment.Capabilities` says what the environment can do. No router or Machine calls
+//     them yet, and no environment runs a replica group.
 //   - An app address (BEP-1092) is written through `Environment.AppAddresses` of the environment
 //     of the deployment. `AppAddressRouter` takes that environment with each call.
 //   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`

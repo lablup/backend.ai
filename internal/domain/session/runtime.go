@@ -3,6 +3,7 @@ package session
 import (
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
@@ -45,29 +46,16 @@ type Reply struct {
 	Message  string
 }
 
-// KernelMount is a vfolder mount of a kernel. VolumeID and VolumePath name where the vfolder is:
-// the storage volume and the path relative to its root. VolumeID is nil for a vfolder that is
-// on no managed volume, and VolumePath is empty while the Storage Proxy has not reported the
-// relative path of the vfolder.
-type KernelMount struct {
-	VFolderID   entity.VFolderID
-	VolumeID    *entity.StorageVolumeID
-	VolumePath  string
-	Subpath     string
-	Destination string
-	Permission  string
-	Kind        MountKind
-}
+// KernelMount is a vfolder mount of a kernel.
+type KernelMount = container.Mount
 
 // MountKind is what a mount takes of its vfolder.
-type MountKind string
+type MountKind = container.MountKind
 
+// The kinds of a mount.
 const (
-	// MountVFolder is the root of the vfolder. An empty kind is the same.
-	MountVFolder MountKind = "vfolder"
-	// MountUserDirectory is the directory of the owner of the session in the vfolder
-	// (storageproxy.UserDirectoryPath of VolumePath and KernelRequest.OwnerID).
-	MountUserDirectory MountKind = "user-directory"
+	MountVFolder       = container.MountVFolder
+	MountUserDirectory = container.MountUserDirectory
 )
 
 // DefaultKernelUID is the uid of a kernel whose request names none: the default of the kernel
@@ -97,10 +85,7 @@ type KernelDeviceModel struct {
 }
 
 // DeviceModelName is the model name a driver reports for its devices.
-type DeviceModelName struct {
-	Driver string
-	Name   string
-}
+type DeviceModelName = container.DeviceModelName
 
 // KernelRequest is the spec of a kernel the runtime prepares (`PrepareKernel`) and creates
 // (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
@@ -194,18 +179,8 @@ func ImageCommand(entrypoint, cmd []string) []string {
 	return append(append([]string{}, entrypoint...), cmd...)
 }
 
-// HealthCheck is the HTTP check of the application a kernel serves. The times are seconds.
-type HealthCheck struct {
-	Port       int32
-	Path       string
-	Interval   float64
-	MaxRetries int32
-	// InitialDelay is how long a new replica may take to pass its first check. It does not
-	// delay that check.
-	InitialDelay       float64
-	MaxWaitTime        float64
-	ExpectedStatusCode int32
-}
+// HealthCheck is the HTTP check of the application a kernel serves.
+type HealthCheck = container.HealthCheck
 
 // KernelHealth is whether the application of a kernel passes its health check.
 type KernelHealth string
@@ -237,18 +212,10 @@ type KernelReport struct {
 }
 
 // KernelAllocation is the devices the runtime gave a kernel.
-type KernelAllocation struct {
-	Devices []AllocatedDevice
-}
+type KernelAllocation = container.Allocation
 
-// AllocatedDevice is a GPU a kernel got, named by its location.
-type AllocatedDevice struct {
-	Driver string
-	Pool   string
-	Name   string
-	// SharedMemory is the bytes of a memory share; nil is the memory of the device.
-	SharedMemory *int64
-}
+// AllocatedDevice is a GPU a kernel got.
+type AllocatedDevice = container.AllocatedDevice
 
 // KernelDeviceRecord is what tells whether the devices of a kernel are unknown.
 type KernelDeviceRecord struct {

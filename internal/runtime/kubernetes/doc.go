@@ -2,6 +2,9 @@
 // the kube API alone (BEP-1099). New builds a Runtime; its Kernels implement the Runtime of
 // the session Machine, and its Networks the Runtime of the network Machine.
 //
+// Runtime.ReplicaGroups does not run replica groups yet: it rejects an apply and a scale with
+// `replica_group_unsupported` and makes no object, and observes every group as absent.
+//
 // Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
 // request that finds its object with the same spec succeeds. An object that exists with another
 // spec is a rejection. A request fails with an error to retry on a connection failure, a 5xx, a

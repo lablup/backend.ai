@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
@@ -144,11 +145,7 @@ type Session struct {
 }
 
 // Slot is a quantity of one resource slot, by the name of the slot type.
-type Slot struct {
-	SlotTypeID entity.ResourceSlotTypeID
-	SlotName   string
-	Quantity   string
-}
+type Slot = container.Resource
 
 // KernelGroup is the execution setting of one role of a session.
 type KernelGroup struct {
