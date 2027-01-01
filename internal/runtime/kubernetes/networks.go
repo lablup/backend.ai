@@ -19,7 +19,8 @@ type Networks struct{ rt *Runtime }
 // Pods which name it as their subdomain, ready or not, and the NetworkPolicy `np-<network id>`
 // that lets the Pods of the network connect to each other (and, for the scope project, the
 // kernel Pods of its project). An object the cache holds as wanted costs no request. A runtime
-// with the network isolation off makes no policy.
+// with the network isolation off makes no policy. A Service of the name that Backend.AI did not
+// make is rejected.
 func (n *Networks) Apply(ctx context.Context, req network.Request) (network.Reply, error) {
 	r := n.rt
 	id := req.ID.String()
@@ -42,13 +43,26 @@ func (n *Networks) Apply(ctx context.Context, req network.Request) (network.Repl
 	return networkReply(r.convergePolicy(ctx, req))
 }
 
-// applyNetworkService makes the Service of a network what is wanted. One that has a cluster IP
-// is made again, because the field cannot be changed.
+// applyNetworkService makes the Service of a network what is wanted. A Service the cache holds
+// as wanted costs no request; any other is read from the kube API, and only the fields the
+// runtime sets are changed on it. One with neither the managed label nor the hash is not ours.
+// One that has a cluster IP is made again, because the field cannot be changed; the delete holds
+// the UID it compared, so a Service made since stays.
 func (r *Runtime) applyNetworkService(ctx context.Context, want *corev1.Service) error {
 	c := r.client.CoreV1().Services(r.opts.Namespace)
 	cur, ok, err := r.serviceOf(ctx, want.Name)
 	if err != nil {
 		return err
+	}
+	if ok {
+		if sameService(cur, want) {
+			return nil
+		}
+		// The cache keeps a part of the fields only, and may be behind.
+		cur, ok, err = find(ctx, r.limit, c, want.Name)
+		if err != nil {
+			return err
+		}
 	}
 	if !ok {
 		var created bool
@@ -58,17 +72,35 @@ func (r *Runtime) applyNetworkService(ctx context.Context, want *corev1.Service)
 		}
 	}
 	switch {
+	case cur.Labels[LabelManaged] != "true" && cur.Annotations[AnnotationHash] == "":
+		return foreignObject(want.Name)
 	case sameService(cur, want):
 		return nil
 	case cur.Spec.ClusterIP != corev1.ClusterIPNone:
-		if err := remove(ctx, r.limit, drop(c, want.Name)); err != nil {
+		uid := cur.UID
+		opts := metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}
+		if err := remove(ctx, r.limit, drop(c, want.Name).with(opts)); err != nil {
 			return err
 		}
 		_, _, err := obtain(ctx, r.limit, c, want)
 		return err
 	}
-	want.ResourceVersion = cur.ResourceVersion
-	return replace(ctx, r.limit, c, want)
+	// The fields the cluster filled and the labels and annotations of others are kept.
+	next := cur.DeepCopy()
+	next.Labels = merged(next.Labels, want.Labels)
+	next.Annotations = merged(next.Annotations, want.Annotations)
+	next.Spec.Selector = want.Spec.Selector
+	next.Spec.PublishNotReadyAddresses = want.Spec.PublishNotReadyAddresses
+	next.Spec.Ports = want.Spec.Ports
+	return replace(ctx, r.limit, c, next)
+}
+
+// merged is base with every entry of set.
+func merged(base, set map[string]string) map[string]string {
+	out := map[string]string{}
+	maps.Copy(out, base)
+	maps.Copy(out, set)
+	return out
 }
 
 // serviceOf reads the Service from the cache, or from the kube API before the cache has
