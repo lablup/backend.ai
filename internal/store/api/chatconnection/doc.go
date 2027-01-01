@@ -6,6 +6,6 @@
 //
 //   - Create is a pipeline.Writer that asks the update of the user (pipeline.OwnActor). The API
 //     key is encrypted with the id of its row, which the store makes before the insert.
-//   - Get and MySearch read after the read of the user. The API key column is not selected by
-//     any of them. The row of another user is answered as a row that does not exist.
+//   - Get, BulkGet and MySearch read after the read of the user. The API key column is not
+//     selected by any of them. The row of another user is answered as a row that does not exist.
 package chatconnectionstore

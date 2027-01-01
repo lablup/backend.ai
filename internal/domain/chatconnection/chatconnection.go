@@ -216,6 +216,11 @@ func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_chat_connection", errcode.Read)}
 }
 
+// BulkGetOperation is the read of connections by id: a read of the user of each.
+func BulkGetOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_chat_connections", errcode.Read)}
+}
+
 // SearchOperation is the search of the connections of the acting user: a read of the user.
 func SearchOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_chat_connections", errcode.Search)}

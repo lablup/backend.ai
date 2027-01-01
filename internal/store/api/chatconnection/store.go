@@ -184,6 +184,67 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (chatc
 	return connectionOf(row), nil
 }
 
+// BulkGet returns the connections of the acting user among ids, in the order of ids. The
+// connection of another user and an id of no row fail the same way: Forbidden, or NotFound for
+// a superadmin and a monitor.
+func (s *Store) BulkGet(ctx context.Context, ids []chatconnection.ID) (query.Partial[chatconnection.ID, chatconnection.ChatConnection], error) {
+	u, err := reader(ctx, errcode.Read)
+	if err != nil {
+		return query.Partial[chatconnection.ID, chatconnection.ChatConnection]{}, err
+	}
+	return pipeline.ReadBulk(ctx, s.env, &bulkGetRead{s: s, ids: ids, user: u})
+}
+
+type bulkGetRead struct {
+	s    *Store
+	ids  []chatconnection.ID
+	user entity.UserID
+	own  map[chatconnection.ID]chatconnection.ChatConnection
+}
+
+func (*bulkGetRead) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: chatconnection.BulkGetOperation(), Kind: rbac.BulkFieldOwners}
+}
+
+func (*bulkGetRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r *bulkGetRead) Items() []chatconnection.ID { return r.ids }
+
+// Targets is not called: the users are read by FieldOwners.
+func (*bulkGetRead) Targets(chatconnection.ID) []entity.RuntimeID { return nil }
+
+// FieldOwners reads the connections of the acting user among ids with one statement. The owner
+// of any other id is zero.
+func (r *bulkGetRead) FieldOwners(ctx context.Context, tx pgx.Tx, ids []chatconnection.ID) ([]entity.RuntimeID, error) {
+	raw := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		raw[i] = id.UUID()
+	}
+	rows, err := r.s.q.ListChatConnectionsOfUser(ctx, tx, sqlgen.ListChatConnectionsOfUserParams{Ids: raw, UserID: r.user})
+	if err != nil {
+		return nil, db.TranslateError(err, chatconnection.Type(), errcode.Read)
+	}
+	r.own = make(map[chatconnection.ID]chatconnection.ChatConnection, len(rows))
+	for _, row := range rows {
+		r.own[connectionID(row.ID)] = connectionOf(sqlgen.GetChatConnectionRow(row))
+	}
+	owners := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		if _, ok := r.own[id]; ok {
+			owners[i] = r.user.Runtime()
+		}
+	}
+	return owners, nil
+}
+
+func (r *bulkGetRead) Read(_ context.Context, _ pgx.Tx, id chatconnection.ID) (chatconnection.ChatConnection, error) {
+	c, ok := r.own[id]
+	if !ok {
+		return chatconnection.ChatConnection{}, errcode.NewEntity(chatconnection.Type(), errcode.Read, errcode.NotFound)
+	}
+	return c, nil
+}
+
 // MySearch reads one page of the connections of the acting user. The connections of another
 // user are in neither the items nor the count.
 func (s *Store) MySearch(ctx context.Context, in chatconnection.SearchInput) (query.Result[chatconnection.ChatConnection], error) {

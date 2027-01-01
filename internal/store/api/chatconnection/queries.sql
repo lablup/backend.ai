@@ -8,6 +8,11 @@ SELECT id, user_id, name, base_url, model, created_at, updated_at, (api_key IS N
 FROM chat_connections
 WHERE id = @id;
 
+-- name: ListChatConnectionsOfUser :many
+SELECT id, user_id, name, base_url, model, created_at, updated_at, (api_key IS NOT NULL)::boolean AS has_api_key
+FROM chat_connections
+WHERE id = ANY(@ids::uuid[]) AND user_id = @user_id;
+
 -- name: ListChatConnectionsWithKey :many
 SELECT id
 FROM chat_connections

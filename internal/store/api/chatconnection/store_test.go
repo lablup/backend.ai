@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -250,6 +251,64 @@ func TestNoOtherUserReachesAConnection(t *testing.T) {
 			t.Errorf("%v: MySearch = %+v, %v; want no connection of another user", c.role, res, err)
 		}
 	}
+}
+
+// BulkGet passes the ids that Get passes and fails the ids that Get fails, for each role.
+func TestBulkGetDecidesEachIDAsGetDoes(t *testing.T) {
+	e := newEnv(t)
+	u := owner(t, e.pool, "chat-bulk-owner")
+	other := owner(t, e.pool, "chat-bulk-other")
+	var own []chatconnection.ID
+	for _, name := range []string{"one", "two"} {
+		c, err := e.store.Create(actorCtx(u, rbac.User), create(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		own = append(own, c.ID)
+	}
+	theirs, err := e.store.Create(actorCtx(other, rbac.User), create("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
+	ids := []chatconnection.ID{own[1], theirs.ID, missing, own[0]}
+
+	for _, c := range []struct {
+		role   rbac.SystemRole
+		failed errcode.Kind
+	}{{rbac.User, errcode.Forbidden}, {rbac.Superadmin, errcode.NotFound}, {rbac.Monitor, errcode.NotFound}} {
+		ctx := actorCtx(u, c.role)
+		res, err := e.store.BulkGet(ctx, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var passed, failed []chatconnection.ID
+		for _, id := range ids {
+			if _, err := e.store.Get(ctx, id); err != nil {
+				failed = append(failed, id)
+			} else {
+				passed = append(passed, id)
+			}
+		}
+		var got, gotFailed []chatconnection.ID
+		for _, s := range res.Successes {
+			got = append(got, s.ID)
+			if !s.HasAPIKey || s.UserID != u {
+				t.Errorf("%v: BulkGet item = %+v, want a connection of the user with a key", c.role, s)
+			}
+		}
+		for _, f := range res.Failed {
+			gotFailed = append(gotFailed, f.ID)
+			wantKind(t, fmt.Sprintf("%v: BulkGet of an id it fails", c.role), f.Err, c.failed)
+		}
+		if !slices.Equal(got, passed) || !slices.Equal(gotFailed, failed) || !slices.Equal(got, []chatconnection.ID{own[1], own[0]}) {
+			t.Errorf("%v: BulkGet = %v failed %v, Get passes %v fails %v", c.role, got, gotFailed, passed, failed)
+		}
+	}
+
+	admin := insertUser(t, e.pool, "chat-bulk-admin")
+	_, err = e.store.BulkGet(actingCtx(requestctx.ActorUser{ID: admin, Role: rbac.Superadmin}, requestctx.ActorUser{ID: u, Role: rbac.User}), ids)
+	wantKind(t, "BulkGet as another user", err, errcode.Forbidden)
 }
 
 func TestARequestThatActsAsAnotherUserIsRefused(t *testing.T) {

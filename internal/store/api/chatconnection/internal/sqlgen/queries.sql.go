@@ -95,6 +95,57 @@ func (q *Queries) GetChatConnection(ctx context.Context, db DBTX, id uuid.UUID) 
 	return i, err
 }
 
+const listChatConnectionsOfUser = `-- name: ListChatConnectionsOfUser :many
+SELECT id, user_id, name, base_url, model, created_at, updated_at, (api_key IS NOT NULL)::boolean AS has_api_key
+FROM chat_connections
+WHERE id = ANY($1::uuid[]) AND user_id = $2
+`
+
+type ListChatConnectionsOfUserParams struct {
+	Ids    []uuid.UUID
+	UserID entity.UserID
+}
+
+type ListChatConnectionsOfUserRow struct {
+	ID        uuid.UUID
+	UserID    entity.UserID
+	Name      string
+	BaseUrl   string
+	Model     pgtype.Text
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	HasApiKey bool
+}
+
+func (q *Queries) ListChatConnectionsOfUser(ctx context.Context, db DBTX, arg ListChatConnectionsOfUserParams) ([]ListChatConnectionsOfUserRow, error) {
+	rows, err := db.Query(ctx, listChatConnectionsOfUser, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChatConnectionsOfUserRow{}
+	for rows.Next() {
+		var i ListChatConnectionsOfUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.BaseUrl,
+			&i.Model,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.HasApiKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChatConnectionsWithKey = `-- name: ListChatConnectionsWithKey :many
 SELECT id
 FROM chat_connections
