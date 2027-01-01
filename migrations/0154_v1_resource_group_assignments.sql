@@ -67,12 +67,26 @@ DO $$
 DECLARE
     projects bigint;
     domains bigint;
+    left_out bigint;
 BEGIN
     SELECT pg_catalog.count(*) FILTER (WHERE entity_type = 'project'), pg_catalog.count(*) FILTER (WHERE entity_type = 'domain')
     INTO projects, domains
     FROM pg_temp.added_resource_group_relations;
     IF projects + domains > 0 THEN
         RAISE NOTICE '% resource group relations of projects and % of domains were added', projects, domains;
+    END IF;
+    -- The domain relations of before the run are those step 2 did not add.
+    SELECT pg_catalog.count(*) INTO left_out
+    FROM public.projects p
+    WHERE (p.state <> 'ready' OR p.desired_state IS NOT NULL)
+        AND EXISTS (
+            SELECT 1 FROM public.domain_resource_group_relations d
+            WHERE d.domain_id = p.domain_id
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_temp.added_resource_group_relations a
+                    WHERE a.entity_type = 'domain' AND a.entity_id = d.domain_id AND a.resource_group_id = d.resource_group_id));
+    IF left_out > 0 THEN
+        RAISE NOTICE '% deleted or purge requested projects did not take the resource groups of their domain', left_out;
     END IF;
 END
 $$;

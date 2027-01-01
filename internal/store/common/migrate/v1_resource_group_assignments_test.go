@@ -18,12 +18,17 @@ const v1AssignmentsStep = "v1_resource_group_assignments"
 // v1Assignments is the ids of the rows of openV1Assignments, by name.
 type v1Assignments struct{ ids map[string]string }
 
-// openV1Assignments is a database before the step with the resource group relations 0037 leaves of
-// main. The user is a member of the projects a1 and a2. A resource group is named by what it was
-// assigned to.
+// openV1Assignments is a database before the step with the rows of insertV1Assignments.
 func openV1Assignments(t *testing.T) (*sql.DB, v1Assignments) {
 	t.Helper()
 	db := openBefore(t, v1AssignmentsStep)
+	return db, insertV1Assignments(t, db)
+}
+
+// insertV1Assignments adds the resource group relations 0037 leaves of main. The user is a member of
+// the projects a1 and a2. A resource group is named by what it was assigned to.
+func insertV1Assignments(t *testing.T, db *sql.DB) v1Assignments {
+	t.Helper()
 	v := v1Assignments{ids: map[string]string{}}
 	node := func(typ, id string) string {
 		return queryID(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, typ, id)
@@ -83,7 +88,7 @@ func openV1Assignments(t *testing.T) (*sql.DB, v1Assignments) {
 	for _, g := range []string{"keypair-only", "domain-only", "project-only"} {
 		mustExec(t, db, `INSERT INTO public.user_resource_group_relations (user_id, resource_group_id) VALUES ($1, $2)`, v.ids["u"], v.ids[g])
 	}
-	return db, v
+	return v
 }
 
 // assignedTo lists the domains and the projects a resource group is assigned to.
@@ -253,6 +258,25 @@ func TestMigration0154TheGuideListsWhatAKeypairAssignmentLoses(t *testing.T) {
 	}
 	if want := []string{"keypair-only a1", "keypair-only a2", "project-only a2"}; !slices.Equal(got, want) {
 		t.Errorf("guide lists %q, want %q", got, want)
+	}
+}
+
+// The run reports the relations it adds and the projects of a domain with resource groups that it
+// leaves out.
+func TestMigration0154NoticesTheAddedRelationsAndTheProjectsLeftOut(t *testing.T) {
+	db, notices := noticingBefore(t, v1AssignmentsStep)
+	insertV1Assignments(t, db)
+
+	mustUpThrough(t, db, v1AssignmentsStep)
+
+	logged := strings.Join(notices(), "\n")
+	for _, want := range []string{
+		"5 resource group relations of projects and 2 of domains were added",
+		"2 deleted or purge requested projects did not take the resource groups of their domain",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("no notice %q in %q", want, logged)
+		}
 	}
 }
 

@@ -315,9 +315,9 @@ A session of `v2` needs its resource group assigned to the project and to the do
 
 It leaves out a deleted project and one whose purge is requested, and keeps the assignments that exist. Step 1 uses the assignments of a domain that existed before the run, so a resource group of one project does not open to the other projects of its domain.
 
-- A domain that takes a resource group in step 2 reads it, and so does whoever reads the resource groups of the domain.
-- A project made after the upgrade, and a deleted project that is restored, has no resource group: an administrator assigns them.
-- An assignment to a keypair became one to its user, which no session of `v2` takes. To list what a user loses, run on the database of `v2` after the upgrade the query below. It lists each project of a user where the user had the resource group from a keypair and cannot use it now. Assign the resource group to the project and its domain where it is still needed, which opens it to every member of the project.
+- A domain that takes a resource group in step 2 reads it, and so does whoever reads the resource groups of the domain. The default role `domain_member` has `resource_group: [read]`, so with the default settings every member of the domain sees the name of a resource group that was assigned to one project.
+- A project made after the upgrade has no resource group: an administrator assigns them. A restored project keeps only the assignments it had and does not get those of `0154`. The run reports the number of deleted and purge requested projects left out in a `NOTICE`.
+- An assignment to a keypair became one to its user, which no session of `v2` takes. To list what a user loses, run on the database of `v2` after the upgrade the query below. It lists each project of a user where the user had the resource group from a keypair and cannot use it now. Assign the resource group to the project and its domain where it is still needed, which opens it to every member of the project. The query does not list an inactive resource group or a user or project that is not `ready`: run it again after you activate or restore one.
 
 ```sql
 SELECT u.id AS user_id, u.email, g.id AS resource_group_id, g.name AS resource_group, p.id AS project_id, p.name AS project
