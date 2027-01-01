@@ -6,8 +6,10 @@
 
 -- +goose Up
 
-CREATE TEMPORARY TABLE pg_temp.moved_categories ON COMMIT DROP AS
-SELECT c.id AS old_id, v.id AS new_id, c.name
+CREATE TEMPORARY TABLE pg_temp.moved_categories (old_id uuid NOT NULL, new_id uuid NOT NULL, name text NOT NULL) ON COMMIT DROP;
+
+INSERT INTO pg_temp.moved_categories (old_id, new_id, name)
+SELECT c.id, v.id, c.name
 FROM (VALUES
     ('9a8382a2-73df-458f-ad40-a0797a9b0909'::uuid, 'container'),
     ('8dd00ede-0381-45f5-87fd-5a28b1c3eb96'::uuid, 'vllm-inference')
@@ -34,3 +36,29 @@ WHERE id IN ('b50aa296-5077-475d-bedc-9a2933bd8678', '4c3d4ae5-ba55-4b4b-a2a8-3d
     AND category_id IS NULL
     AND updated_at = created_at
     AND EXISTS (SELECT 1 FROM public.metric_preset_categories c WHERE c.id = '9a8382a2-73df-458f-ad40-a0797a9b0909');
+
+-- +goose StatementBegin
+DO $$
+DECLARE
+    total bigint;
+BEGIN
+    SELECT pg_catalog.count(*) INTO total FROM pg_temp.moved_categories;
+    IF total > 0 THEN
+        RAISE NOTICE '% metric preset categories took the id of the seed files', total;
+    END IF;
+    SELECT pg_catalog.count(*) INTO total FROM public.metric_preset_categories
+    WHERE (name = 'container' AND id <> '9a8382a2-73df-458f-ad40-a0797a9b0909')
+        OR (name = 'vllm-inference' AND id <> '8dd00ede-0381-45f5-87fd-5a28b1c3eb96');
+    IF total > 0 THEN
+        RAISE NOTICE '% metric preset categories keep their id: another category has the id of the seed file', total;
+    END IF;
+    SELECT pg_catalog.count(*) INTO total FROM public.metric_presets
+    WHERE id IN ('b50aa296-5077-475d-bedc-9a2933bd8678', '4c3d4ae5-ba55-4b4b-a2a8-3dd6ddb397be', 'a970bd04-2d53-4ba0-8e9f-87ab163a4c94')
+        AND category_id IS NULL
+        AND updated_at <> created_at;
+    IF total > 0 THEN
+        RAISE NOTICE '% Deployment metric presets keep no category: they were changed since they were made', total;
+    END IF;
+END
+$$;
+-- +goose StatementEnd

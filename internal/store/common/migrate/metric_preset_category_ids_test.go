@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 )
 
@@ -94,8 +95,7 @@ func TestMigration0153MetricPresetCategoryIDsKeepsTheSeedIDsAndNoCategory(t *tes
 // A renamed category keeps its id, a name under another id stays when the id of the seed file is
 // taken, and a Deployment preset somebody changed keeps no category.
 func TestMigration0153MetricPresetCategoryIDsLeavesWhatAnAdministratorChanged(t *testing.T) {
-	t.Parallel()
-	db := openBefore(t, metricPresetsStep)
+	db, notices := noticingBefore(t, metricPresetsStep)
 	insertMainCategory(t, db, mainContainerCategory, "container")
 	insertMainCategory(t, db, mainVllmCategory, "renamed vllm")
 	insertMainCategory(t, db, seedVllmCategory, "renamed seed row")
@@ -108,4 +108,14 @@ func TestMigration0153MetricPresetCategoryIDsLeavesWhatAnAdministratorChanged(t 
 	wantText(t, db, seedContainerCategory+" container,"+seedVllmCategory+" renamed seed row,"+mainVllmCategory+" renamed vllm,"+adminCategory+" vllm-inference", categoryRows)
 	wantText(t, db, "", `SELECT category_id FROM public.metric_presets WHERE id = '`+deploymentCPUPreset+`'`)
 	wantText(t, db, "2", `SELECT count(*) FROM public.metric_presets WHERE id IN `+deploymentPresets+` AND category_id = '`+seedContainerCategory+`'`)
+	logged := strings.Join(notices(), "\n")
+	for _, want := range []string{
+		"1 metric preset categories took the id of the seed files",
+		"1 metric preset categories keep their id",
+		"1 Deployment metric presets keep no category",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("no notice %q in %q", want, logged)
+		}
+	}
 }
