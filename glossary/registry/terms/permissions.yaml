@@ -79,8 +79,8 @@ terms:
   - english: "client IP allowlist"
     korean: "클라이언트 IP 허용 목록"
     meaning:
-      en: "The client networks an ingress gateway group admits. A request to an app from another address is refused; an empty list admits every address."
-      ko: "ingress gateway group 이 받는 client 의 네트워크 목록입니다. 다른 주소에서 온 앱 요청은 거부하고, 빈 목록은 모든 주소를 받습니다."
+      en: "The list of client networks of an ingress gateway group that applies to the addresses of TCP apps. A TCP app cannot be given an address on a group with an empty list."
+      ko: "ingress gateway group 의 client 네트워크 목록으로, TCP 앱의 주소에 적용합니다. 빈 목록인 group 에는 TCP 앱의 주소를 만들 수 없습니다."
   - english: "client IP masking policy"
     korean: "클라이언트 IP 마스킹 정책"
     meaning:
