@@ -57,7 +57,7 @@ worker 는 `state` 를 `purging` 으로 전이한 후 끝나지 않은 하위를
 | 엔티티 | 정리 순서 |
 |---|---|
 | 사용자 | 배포, 세션, session group, 소유 vfolder, 개인 project, session template, keypair 와 error log, 연결 row, 자기 row |
-| project | 배포, 세션과 kernel, session group, project vfolder, model card 와 network, session template, 연결 row, 자기 row |
+| project | 배포 그룹, 배포, 세션과 kernel, session group, network, model card, project vfolder, session template, 연결 row, 자기 row |
 | domain | project, 사용자, 그 domain 을 참조하는 배포, 세션과 kernel, session group, session template, 연결 row, 자기 row |
 | vfolder | mount 가 끝날 때까지 대기한 후 storage 의 파일, 자기 row |
 
@@ -65,6 +65,8 @@ worker 는 `state` 를 `purging` 으로 전이한 후 끝나지 않은 하위를
 |---|---|
 | 하위의 실패 | 하위가 재시도하고 상위는 기다림 |
 | FK 가 없는 참조 | `vfolders`, `networks` 의 domain, project 참조와 `ON DELETE SET NULL` 인 세션, kernel 의 사용자 참조는 worker 가 직접 확인 |
+| model card 가 참조하는 project vfolder | card 가 참조하는 동안 purge 하지 않으므로 project 의 model card 를 먼저 삭제 |
+| `creating` 인 project vfolder | 생성이 성공하거나 실패한 후 purge 를 요청 |
 
 기각한 대안: 하위가 있으면 api 가 409 로 거부하는 방식. worker 도 다시 확인해야 하고 확인과 정리 사이에 하위가 생길 수 있습니다.
 
