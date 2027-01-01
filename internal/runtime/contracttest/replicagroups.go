@@ -1,0 +1,328 @@
+package contracttest
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/container"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/worker/environment"
+)
+
+// ReplicaGroupEnvironment is a ReplicaGroupRuntime and what the test needs to drive it.
+type ReplicaGroupEnvironment struct {
+	// Runtime has no group and has not received its state yet.
+	Runtime      environment.ReplicaGroupRuntime
+	Capabilities executionenvironment.Capabilities
+	// Sync makes the environment receive its state.
+	Sync func()
+	// Settle makes the environment reach the state of the requests. The environment changes no
+	// replica on its own outside it.
+	Settle func()
+	// HoldAutoScaling keeps the scaling of the environment of the group from being removed until
+	// release is called. Needed with Capabilities.AutoScale.
+	HoldAutoScaling func(group replicagroup.ReplicaGroupID) (release func())
+	// ResourceGroup, Container and Agent are values the environment can run with. Agent takes the
+	// slots when the environment does not choose the nodes.
+	ResourceGroup entity.ResourceGroupID
+	Container     container.ContainerSpec
+	Agent         entity.AgentID
+}
+
+// ReplicaGroups checks the rules of environment.ReplicaGroupRuntime. newEnvironment returns an
+// environment apart from the ones it returned before.
+func ReplicaGroups(t *testing.T, newEnvironment func(t *testing.T) ReplicaGroupEnvironment) {
+	t.Helper()
+	checks := []struct {
+		name string
+		run  func(*replicaGroupCheck)
+	}{
+		{"observe before the sync is an error", observeBeforeSync},
+		{"a group not applied is absent", observeAbsent},
+		{"delete of an absent group succeeds", deleteAbsent},
+		{"a first apply has no replica", firstApply},
+		{"the same apply again changes no replica", applyAgain},
+		{"a new target follows the placement", applyNewTarget},
+		{"scale sets a fixed number", scaleFixed},
+		{"a deleted group is absent", deleteApplied},
+		{"auto scaling follows the capability", scaleAuto},
+		{"auto to fixed fails while the scaling remains", autoToFixed},
+		{"replicas of several containers follow the capability", multiContainer},
+	}
+	for _, c := range checks {
+		t.Run(c.name, func(t *testing.T) {
+			check := &replicaGroupCheck{
+				t: t, env: newEnvironment(t), group: newID[replicagroup.ReplicaGroupKind](),
+				deployment: newID[entity.DeploymentKind](),
+				first:      newFieldID[deploymententity.RevisionKind](), second: newFieldID[deploymententity.RevisionKind](),
+			}
+			c.run(check)
+		})
+	}
+}
+
+type replicaGroupCheck struct {
+	t             *testing.T
+	env           ReplicaGroupEnvironment
+	group         replicagroup.ReplicaGroupID
+	deployment    entity.DeploymentID
+	first, second deploymententity.RevisionID
+}
+
+func newID[K entity.Kind]() entity.ID[K] { return entity.NewID[K](uuid.Must(uuid.NewV7())) }
+
+func newFieldID[F entity.FieldKind]() entity.FieldID[F] {
+	return entity.NewFieldID[F](uuid.Must(uuid.NewV7()))
+}
+
+// spec is the group with the revisions, the first of them the target.
+func (c *replicaGroupCheck) spec(revisions ...deploymententity.RevisionID) replicagroup.ReplicaGroupSpec {
+	spec := replicagroup.ReplicaGroupSpec{
+		Group: c.group, Deployment: c.deployment, Target: revisions[0],
+		ResourceGroup: c.env.ResourceGroup, MaxSurge: 1,
+	}
+	for _, r := range revisions {
+		spec.Revisions = append(spec.Revisions, replicagroup.RevisionSpec{
+			Revision: r, Container: c.env.Container, Cluster: replicagroup.ReplicaCluster{Size: 1},
+		})
+	}
+	return spec
+}
+
+func (c *replicaGroupCheck) apply(spec replicagroup.ReplicaGroupSpec) {
+	c.t.Helper()
+	reply, err := c.env.Runtime.Apply(c.t.Context(), spec)
+	if err != nil || reply.Rejected {
+		c.t.Fatalf("Apply = %+v, %v, want success", reply, err)
+	}
+}
+
+// fixed is a scale of n replicas of revision, with their slots when the environment does not
+// choose the nodes.
+func (c *replicaGroupCheck) fixed(n int32, revision deploymententity.RevisionID) replicagroup.Scale {
+	scale := &replicagroup.FixedScale{Replicas: n}
+	if !c.env.Capabilities.PlacesReplicas {
+		for i := range n {
+			scale.Slots = append(scale.Slots, replicagroup.ReplicaSlot{
+				ID: fmt.Sprintf("%s-%d", revision, i), Revision: revision, Agent: c.env.Agent,
+			})
+		}
+	}
+	return replicagroup.Scale{Fixed: scale}
+}
+
+func (c *replicaGroupCheck) scale(scale replicagroup.Scale) {
+	c.t.Helper()
+	reply, err := c.env.Runtime.Scale(c.t.Context(), c.group, scale)
+	if err != nil || reply.Rejected {
+		c.t.Fatalf("Scale = %+v, %v, want success", reply, err)
+	}
+}
+
+func (c *replicaGroupCheck) observe() replicagroup.ReplicaGroupReport {
+	c.t.Helper()
+	reports, err := c.env.Runtime.Observe(c.t.Context(), []replicagroup.ReplicaGroupID{c.group})
+	if err != nil || len(reports) != 1 || reports[0].Group != c.group {
+		c.t.Fatalf("Observe = %+v, %v, want one report of %s", reports, err, c.group)
+	}
+	return reports[0]
+}
+
+// running applies the first revision and runs n replicas of it.
+func (c *replicaGroupCheck) running(n int32) replicagroup.ReplicaGroupReport {
+	c.t.Helper()
+	c.env.Sync()
+	c.apply(c.spec(c.first))
+	c.scale(c.fixed(n, c.first))
+	c.env.Settle()
+	report := c.observe()
+	c.want(report, n, c.first)
+	return report
+}
+
+// want checks that report has n replicas, all of revision.
+func (c *replicaGroupCheck) want(report replicagroup.ReplicaGroupReport, n int32, revision deploymententity.RevisionID) {
+	c.t.Helper()
+	if report.Absent || report.Scale.Replicas != n || len(report.Replicas) != int(n) {
+		c.t.Fatalf("report = %+v, want %d replicas", report, n)
+	}
+	for _, r := range report.Replicas {
+		if r.Revision != revision {
+			c.t.Errorf("replica = %+v, want revision %s", r, revision)
+		}
+	}
+}
+
+// unchanged checks that the replicas and the scale of the group are those of before.
+func (c *replicaGroupCheck) unchanged(before replicagroup.ReplicaGroupReport) {
+	c.t.Helper()
+	now := c.observe()
+	if !reflect.DeepEqual(now.Replicas, before.Replicas) || now.Scale != before.Scale {
+		c.t.Errorf("report = %+v, want the replicas and the scale of %+v", now, before)
+	}
+}
+
+func observeBeforeSync(c *replicaGroupCheck) {
+	reports, err := c.env.Runtime.Observe(c.t.Context(), []replicagroup.ReplicaGroupID{c.group})
+	if err == nil {
+		c.t.Errorf("Observe before the sync = %+v, want an error", reports)
+	}
+}
+
+func observeAbsent(c *replicaGroupCheck) {
+	c.env.Sync()
+	if report := c.observe(); !report.Absent {
+		c.t.Errorf("report = %+v, want absent", report)
+	}
+}
+
+func deleteAbsent(c *replicaGroupCheck) {
+	c.env.Sync()
+	if err := c.env.Runtime.Delete(c.t.Context(), c.group); err != nil {
+		c.t.Errorf("Delete = %v", err)
+	}
+}
+
+func firstApply(c *replicaGroupCheck) {
+	c.env.Sync()
+	c.apply(c.spec(c.first))
+	c.env.Settle()
+	report := c.observe()
+	c.want(report, 0, c.first)
+	if report.Revision != c.first {
+		c.t.Errorf("revision = %s, want %s", report.Revision, c.first)
+	}
+}
+
+func applyAgain(c *replicaGroupCheck) {
+	before := c.running(2)
+	c.apply(c.spec(c.first))
+	c.unchanged(before)
+	c.env.Settle()
+	c.unchanged(before)
+}
+
+func applyNewTarget(c *replicaGroupCheck) {
+	before := c.running(2)
+	c.apply(c.spec(c.second, c.first))
+	applied := c.observe()
+	if applied.Revision != c.second || applied.Scale != before.Scale {
+		c.t.Errorf("report = %+v, want revision %s and the scale of %+v", applied, c.second, before)
+	}
+	if !c.env.Capabilities.PlacesReplicas {
+		c.unchanged(before)
+		c.env.Settle()
+		c.unchanged(before)
+		c.scale(c.fixed(2, c.second))
+		c.env.Settle()
+		c.want(c.observe(), 2, c.second)
+		return
+	}
+	var earlier int
+	for _, r := range applied.Replicas {
+		if r.Revision == c.first {
+			earlier++
+		}
+	}
+	if earlier == 0 {
+		c.t.Errorf("replicas = %+v, want those of the earlier revision too", applied.Replicas)
+	}
+	c.env.Settle()
+	replaced := c.observe()
+	c.want(replaced, 2, c.second)
+	if replaced.Ready != 2 {
+		c.t.Errorf("ready = %d, want 2", replaced.Ready)
+	}
+}
+
+func scaleFixed(c *replicaGroupCheck) {
+	c.running(2)
+	for _, n := range []int32{3, 1, 0} {
+		c.scale(c.fixed(n, c.first))
+		c.env.Settle()
+		report := c.observe()
+		c.want(report, n, c.first)
+		if report.Scale.Auto || report.Ready != n {
+			c.t.Errorf("report = %+v, want %d ready replicas of a fixed number", report, n)
+		}
+	}
+}
+
+func deleteApplied(c *replicaGroupCheck) {
+	c.running(1)
+	if err := c.env.Runtime.Delete(c.t.Context(), c.group); err != nil {
+		c.t.Fatalf("Delete = %v", err)
+	}
+	c.env.Settle()
+	if report := c.observe(); !report.Absent {
+		c.t.Errorf("report = %+v, want absent", report)
+	}
+}
+
+func autoScale() replicagroup.Scale {
+	return replicagroup.Scale{Auto: &replicagroup.AutoScale{
+		Min: 1, Max: 3, Rules: []deploymententity.AutoScalingRuleID{newFieldID[deploymententity.AutoScalingRuleKind]()},
+	}}
+}
+
+func scaleAuto(c *replicaGroupCheck) {
+	before := c.running(2)
+	if !c.env.Capabilities.AutoScale {
+		reply, err := c.env.Runtime.Scale(c.t.Context(), c.group, autoScale())
+		if err != nil || !reply.Rejected {
+			c.t.Errorf("Scale = %+v, %v, want a rejection", reply, err)
+		}
+		c.unchanged(before)
+		return
+	}
+	c.scale(autoScale())
+	c.env.Settle()
+	if s := c.observe().Scale; !s.Auto || s.Min != 1 || s.Max != 3 {
+		c.t.Errorf("scale = %+v, want auto from 1 to 3", s)
+	}
+}
+
+func autoToFixed(c *replicaGroupCheck) {
+	if !c.env.Capabilities.AutoScale {
+		c.t.Skip("the environment does not scale on its own")
+	}
+	c.running(2)
+	c.scale(autoScale())
+	c.env.Settle()
+	release := c.env.HoldAutoScaling(c.group)
+	reply, err := c.env.Runtime.Scale(c.t.Context(), c.group, c.fixed(1, c.first))
+	if err == nil {
+		c.t.Errorf("Scale while the scaling remains = %+v, want an error", reply)
+	}
+	release()
+	c.scale(c.fixed(1, c.first))
+	c.env.Settle()
+	report := c.observe()
+	c.want(report, 1, c.first)
+	if report.Scale.Auto {
+		c.t.Errorf("scale = %+v, want a fixed number", report.Scale)
+	}
+}
+
+func multiContainer(c *replicaGroupCheck) {
+	c.env.Sync()
+	spec := c.spec(c.first)
+	spec.Revisions[0].Cluster.Size = 2
+	if c.env.Capabilities.MultiContainerReplicas {
+		c.apply(spec)
+		return
+	}
+	reply, err := c.env.Runtime.Apply(c.t.Context(), spec)
+	if err != nil || !reply.Rejected {
+		c.t.Errorf("Apply = %+v, %v, want a rejection", reply, err)
+	}
+	if report := c.observe(); !report.Absent {
+		c.t.Errorf("report = %+v, want absent", report)
+	}
+}
