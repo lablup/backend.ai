@@ -17,7 +17,7 @@ Save the connection of an OpenAI-compatible endpoint a user chats with on the v2
 |---|---|---|---|
 | Saved connections | Done. Create, read, search, update and delete (`api/graphql/chat-connection.graphqls`) | Another browser reads, updates and deletes a saved connection | BAI-3851, BAI-3852 |
 | Encrypted API key | Done. A re-encryption target (`internal/store/api/secretreencrypt/targets.go`) | With encryption on, the DB holds ciphertext only, and re-encryption moves it to the new key | BAI-3851 |
-| Plaintext read by the owner | Not yet. No API returns a saved key (`api/graphql/`) | Only a login session of the owner gets the plaintext, and an audit log is left | BAI-3853 |
+| Plaintext read by the owner | Done. `revealChatConnectionApiKey` and a REST `POST` (`internal/store/api/chatconnection/reveal.go`) | Only a login session of the owner gets the plaintext, and an audit log is left | BAI-3853 |
 | Use by chat page and assistant | Not yet. The assistant saves only the address in `userConfig` (WebUI `webUIAssistantPrompt.ts`) | After a reload the user chats without typing the API key again | (WebUI Epic) |
 
 ## Non-goals
@@ -42,7 +42,7 @@ A connection is a field of the user, like an SSH key or a personal token, and on
 | `user_id` (`userId`) | Owner. Not changed after create. Deleted with the user on a user purge (FK `ON DELETE CASCADE`) |
 | `name` | Required, 1 to 64 characters, unique within the user. A duplicate is 409 |
 | `base_url` (`baseUrl`) | Required `http` or `https` address, up to 2048 characters. A trailing `/` is removed. User info, a query, a fragment, a space, an empty port or a port outside 1 to 65535 is 400 |
-| `api_key` (`apiKey`, `hasApiKey`) | Optional, up to 8192 bytes. A response has only `hasApiKey` |
+| `api_key` (`apiKey`, `hasApiKey`) | Optional, up to 8192 bytes. Reads and searches answer `hasApiKey` only; the plaintext comes from the plaintext read only |
 | `model` | Optional, up to 256 characters. When empty, the page picks from the model list of the endpoint |
 
 | Operation (GraphQL) | Rule |

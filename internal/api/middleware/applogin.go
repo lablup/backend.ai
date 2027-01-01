@@ -98,7 +98,9 @@ func (h *AppLogin) location(r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.issue(requestctx.WithActor(r.Context(), requestctx.UserActor(who.user, who.user)), codeRequest{who: who, check: check, stateHash: stateHash})
+	actor := requestctx.UserActor(who.user, who.user)
+	actor.Method = requestctx.AuthMethodLoginSession
+	return h.issue(requestctx.WithActor(r.Context(), actor), codeRequest{who: who, check: check, stateHash: stateHash})
 }
 
 // codeRequest is a login check of a logged-in browser.

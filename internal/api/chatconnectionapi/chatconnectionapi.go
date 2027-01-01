@@ -12,6 +12,8 @@ import (
 // Ops are the operations of the chat connections the API calls. Each reaches the connections of
 // the acting user only; the store methods document the permission and the failures of each.
 type Ops interface {
+	// Revealer returns the API key of a connection.
+	Revealer
 	// Create saves a connection of the acting user.
 	Create(ctx context.Context, in chatconnection.CreateInput) (chatconnection.ChatConnection, error)
 	// Update changes a connection of the acting user.

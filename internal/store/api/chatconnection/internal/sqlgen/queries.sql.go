@@ -95,6 +95,24 @@ func (q *Queries) GetChatConnection(ctx context.Context, db DBTX, id uuid.UUID) 
 	return i, err
 }
 
+const getChatConnectionAPIKey = `-- name: GetChatConnectionAPIKey :one
+SELECT api_key
+FROM chat_connections
+WHERE id = $1 AND user_id = $2
+`
+
+type GetChatConnectionAPIKeyParams struct {
+	ID     uuid.UUID
+	UserID entity.UserID
+}
+
+func (q *Queries) GetChatConnectionAPIKey(ctx context.Context, db DBTX, arg GetChatConnectionAPIKeyParams) (pgtype.Text, error) {
+	row := db.QueryRow(ctx, getChatConnectionAPIKey, arg.ID, arg.UserID)
+	var api_key pgtype.Text
+	err := row.Scan(&api_key)
+	return api_key, err
+}
+
 const listChatConnectionsOfUser = `-- name: ListChatConnectionsOfUser :many
 SELECT id, user_id, name, base_url, model, created_at, updated_at, (api_key IS NOT NULL)::boolean AS has_api_key
 FROM chat_connections

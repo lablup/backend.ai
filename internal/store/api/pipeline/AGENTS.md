@@ -9,6 +9,8 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | One of several requirements passes (the target READ or the global READ; one of the candidates) | `rbac.AnyOfRequirement{Op, Options}` |
 | Other entities the operation refers to need a bit too (the READ of the image, vfolder and network of a session) | `Referencer.References() []rbac.Requirement` on the `Writer` or `Reader` |
 | The user does the operation for itself, so a request that acts as another user is rejected (`denied` audit entry, Forbidden) | `OwnActor` on the `Writer` |
+| Only a request authenticated by a login session runs the operation; a token and an unknown method are rejected (`denied`, Forbidden) | `LoginSessionOnly` on the `Writer` |
+| Only the owner of the field row runs the operation, whatever the role; a missing row and another owner are the same rejection (`denied`, Forbidden) | `OwnRowsOnly` on a `Writer` of `rbac.FieldOwnerRequirement` |
 | One field of the input needs more (only a superadmin sets it) | `rbac.SuperadminRequirement` in `References()`, returned only when the input sets the field |
 | A request names a field row by id alone | `rbac.FieldOwnerRequirement` with `FieldOwnerResolver` on the `Writer` or `Reader` |
 | A request names a field row by id alone and the row has several candidate owners | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |
@@ -81,8 +83,9 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - `FieldOwners(ctx, tx)` runs in the transaction before the gate and returns the owner of each row. A row that does not exist is an `errcode.NotFound` error.
 - `Gate.Bulk` decides the bit on every owner.
 - A rejected owner and a missing row are the same `InvalidInput` for a caller that is not a superadmin; a superadmin gets the `NotFound`.
+- An `OwnRowsOnly` writer is the exception: a missing id, another owner and a rejected bit are the same `Forbidden` for every role.
 - With `Read` set to the read of the owner, a caller that holds it on every rejected owner gets `Forbidden`. Set it on a write whose rows the caller can find with a read.
-- The audit entry of a write records a rejected owner as a rejection and a missing row as a failure. A write names the owners as the targets of its entry.
+- The audit entry of a write records a rejected owner as a rejection and a missing row as a failure (`OwnRowsOnly`: a missing row as a rejection too). A write names the owners as the targets of its entry.
 - `Requirement()` returns the requirement without the owners: it is fixed before the read.
 - The entity's own function finds the owner (a column of the row); the `entity_fields` table is not read.
 

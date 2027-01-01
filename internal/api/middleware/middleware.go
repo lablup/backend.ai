@@ -128,6 +128,30 @@ type Authenticator interface {
 	Authenticate(r *http.Request) (requestctx.ActorUser, error)
 }
 
+// Identity is the caller of a request and how it was authenticated.
+type Identity struct {
+	User   requestctx.ActorUser
+	Method requestctx.AuthMethod
+}
+
+// MethodAuthenticator is an Authenticator that also names the method that identified the caller.
+// The caller of any other Authenticator has the unknown method, which an operation that asks for a
+// method refuses.
+type MethodAuthenticator interface {
+	Authenticator
+	// Identify is Authenticate with the method.
+	Identify(r *http.Request) (Identity, error)
+}
+
+// identify returns the caller of r and the method a names, if it names one.
+func identify(a Authenticator, r *http.Request) (Identity, error) {
+	if m, ok := a.(MethodAuthenticator); ok {
+		return m.Identify(r)
+	}
+	u, err := a.Authenticate(r)
+	return Identity{User: u}, err
+}
+
 // Authenticate puts the actor of the request in its context, or answers with the error of
 // the authenticator: an errcode.Error as it is, any other error as a 401. The authenticated
 // user is both the requester and the user the request runs as (an act-as header is not
@@ -135,7 +159,7 @@ type Authenticator interface {
 func Authenticate(a Authenticator) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			u, err := a.Authenticate(r)
+			who, err := identify(a, r)
 			if err != nil {
 				if _, ok := errcode.KindOf(err); !ok {
 					err = errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).Wrap(err)
@@ -143,7 +167,9 @@ func Authenticate(a Authenticator) Middleware {
 				problem.Write(w, r, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(requestctx.WithActor(r.Context(), requestctx.UserActor(u, u))))
+			actor := requestctx.UserActor(who.User, who.User)
+			actor.Method = who.Method
+			next.ServeHTTP(w, r.WithContext(requestctx.WithActor(r.Context(), actor)))
 		})
 	}
 }

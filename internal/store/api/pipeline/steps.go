@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -41,6 +42,8 @@ type call struct {
 	detail string
 	// owners resolves the owners of a rbac.FieldOwnerRequirement.
 	owners FieldOwnerResolver
+	// ownRows is OwnRowsOnly of the writer.
+	ownRows bool
 	// login is what the body of a login write said it changed, and loginStarted when it began.
 	login        LoginRecord
 	loginStarted time.Time
@@ -243,6 +246,8 @@ type gateStep struct {
 	refs []rbac.Requirement
 	// own refuses a request that runs as another user than its requester (OwnActor).
 	own bool
+	// session refuses a request not authenticated by a login session (LoginSessionOnly).
+	session bool
 }
 
 // checkGranted is what the gate grants a read under checktx: the scopes of the requirement.
@@ -271,6 +276,11 @@ func (s gateStep) around(ctx context.Context, c *call, next chain) error {
 	if s.own && actsAsAnother(ctx) {
 		c.result = audit.Refused
 		return forbidden(s.req.Operation())
+	}
+	if s.session && !byLoginSession(ctx) {
+		c.result = audit.Refused
+		op := s.req.Operation()
+		return errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Forbidden).WithMsg("only a login session may run this operation")
 	}
 	g, err := c.decide(ctx, s.req)
 	err = s.decideReferences(ctx, c, err)
@@ -313,6 +323,12 @@ func (s *readBody[T]) around(ctx context.Context, c *call, next chain) error {
 	}
 	s.value = v
 	return next.run(ctx, c)
+}
+
+// byLoginSession reports whether the request was authenticated by a login session.
+func byLoginSession(ctx context.Context) bool {
+	a, ok := requestctx.ActorFrom(ctx)
+	return ok && a.Method == requestctx.AuthMethodLoginSession
 }
 
 // actsAsAnother reports whether the request of a user runs as another user than its requester.

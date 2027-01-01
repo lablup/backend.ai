@@ -3684,7 +3684,7 @@ type ChatConnection struct {
 	Name string `json:"name"`
 	// The address of the endpoint, with no trailing `/`.
 	BaseURL string `json:"baseUrl"`
-	// Whether an API key is stored. The key is never returned.
+	// Whether an API key is stored. Reads and searches do not return the key; only `revealChatConnectionApiKey` returns it.
 	HasAPIKey bool `json:"hasApiKey"`
 	// The model to use. `null` when the connection names none.
 	Model *string `json:"model,omitempty"`
@@ -14570,6 +14570,12 @@ type RetentionPolicyPage struct {
 	Items []*RetentionPolicy `json:"items"`
 	// Number of retention policies that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The stored API key of a chat connection.
+type RevealChatConnectionAPIKeyPayload struct {
+	// The API key. `null` when none is stored.
+	APIKey *string `json:"apiKey,omitempty"`
 }
 
 // Added in 27.01.0. Result of revoking every login session of a user.

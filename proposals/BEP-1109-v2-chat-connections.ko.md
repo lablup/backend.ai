@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 연결 정보의 저장 | 있음. 생성, 조회, 검색, 수정, 삭제(`api/graphql/chat-connection.graphqls`) | 저장한 연결을 다른 브라우저에서 조회하고 수정, 삭제 | BAI-3851, BAI-3852 |
 | API key 의 암호화 | 있음. 재암호화 대상(`internal/store/api/secretreencrypt/targets.go`) | 암호화를 켠 DB 에 암호문만 남고 재암호화 뒤 새 key 를 사용 | BAI-3851 |
-| 본인용 원문 조회 | 아직 없음. 저장한 key 를 돌려주는 API 가 없음(`api/graphql/`) | 소유자의 로그인 세션만 원문을 받고 감사 기록이 남음 | BAI-3853 |
+| 본인용 원문 조회 | 있음. `revealChatConnectionApiKey` 와 REST `POST`(`internal/store/api/chatconnection/reveal.go`) | 소유자의 로그인 세션만 원문을 받고 감사 기록이 남음 | BAI-3853 |
 | 채팅 화면과 도우미의 사용 | 아직 없음. 도우미는 주소만 `userConfig` 에 저장함(WebUI `webUIAssistantPrompt.ts`) | 새로고침 뒤 API key 를 다시 입력하지 않고 채팅 | (WebUI Epic) |
 
 ## 목표가 아닌 것
@@ -33,7 +33,7 @@
 | `user_id`(`userId`) | 소유자. 만든 뒤 변경하지 않음. 사용자를 purge 하면 함께 삭제(FK `ON DELETE CASCADE`) |
 | `name` | 필수, 1~64자, 사용자 안에서 유일. 겹치면 409 |
 | `base_url`(`baseUrl`) | 필수, 2048자 이하의 `http`, `https` 주소. 끝의 `/` 는 제거. 사용자 정보, query, fragment, 공백이 있거나 port 가 비었거나 1~65535 밖이면 400 |
-| `api_key`(`apiKey`, `hasApiKey`) | 선택, 8192 byte 이하. 응답에는 `hasApiKey` 만 있음 |
+| `api_key`(`apiKey`, `hasApiKey`) | 선택, 8192 byte 이하. 조회와 검색 응답에는 `hasApiKey` 만 있고 원문은 원문 조회 동작으로만 받음 |
 | `model` | 선택, 256자 이하. 비우면 화면이 endpoint 의 모델 목록에서 선택 |
 
 | 동작(GraphQL) | 규칙 |

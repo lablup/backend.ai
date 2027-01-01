@@ -88,6 +88,15 @@ func (a *SessionAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUs
 	return got.user, err
 }
 
+// Identify returns the user of the session cookie of r, authenticated by a login session.
+func (a *SessionAuthenticator) Identify(r *http.Request) (Identity, error) {
+	got, err := a.signedIn(r)
+	if err != nil {
+		return Identity{}, err
+	}
+	return Identity{User: got.user, Method: requestctx.AuthMethodLoginSession}, nil
+}
+
 // signedIn returns the user and the login session of the session cookie of r.
 func (a *SessionAuthenticator) signedIn(r *http.Request) (signedIn, error) {
 	c, err := r.Cookie(a.cookieName)
@@ -124,10 +133,16 @@ type EitherAuthenticator struct {
 
 // Authenticate returns the user of r.
 func (e EitherAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
+	got, err := e.Identify(r)
+	return got.User, err
+}
+
+// Identify returns the user of r and the method of the authenticator it picks.
+func (e EitherAuthenticator) Identify(r *http.Request) (Identity, error) {
 	if r.Header.Get("Authorization") != "" {
-		return e.Bearer.Authenticate(r)
+		return identify(e.Bearer, r)
 	}
-	return e.Session.Authenticate(r)
+	return identify(e.Session, r)
 }
 
 // TrustedOrigins returns the cross-origin protection that also accepts the write requests of

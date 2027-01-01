@@ -263,6 +263,29 @@ func (ec *executionContext) fieldContext_ChatConnectionPage_totalCount(_ context
 	return graphql.NewScalarFieldContext("ChatConnectionPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _RevealChatConnectionApiKeyPayload_apiKey(ctx context.Context, field graphql.CollectedField, obj *RevealChatConnectionAPIKeyPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RevealChatConnectionApiKeyPayload_apiKey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.APIKey, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RevealChatConnectionApiKeyPayload_apiKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RevealChatConnectionApiKeyPayload", field, false, false, "String")
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -710,6 +733,39 @@ func (ec *executionContext) _ChatConnectionPage(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var revealChatConnectionApiKeyPayloadImplementors = []string{"RevealChatConnectionApiKeyPayload"}
+
+func (ec *executionContext) _RevealChatConnectionApiKeyPayload(ctx context.Context, sel ast.SelectionSet, obj *RevealChatConnectionAPIKeyPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, revealChatConnectionApiKeyPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RevealChatConnectionApiKeyPayload")
+		case "apiKey":
+			out.Values[i] = ec._RevealChatConnectionApiKeyPayload_apiKey(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
@@ -754,6 +810,14 @@ func (ec *executionContext) marshalNChatConnectionPage2ᚖgithubᚗcomᚋlablup�
 func (ec *executionContext) unmarshalNCreateMyChatConnectionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateMyChatConnectionInput(ctx context.Context, v any) (CreateMyChatConnectionInput, error) {
 	res, err := ec.unmarshalInputCreateMyChatConnectionInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRevealChatConnectionApiKeyPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRevealChatConnectionAPIKeyPayload(ctx context.Context, sel ast.SelectionSet, v *RevealChatConnectionAPIKeyPayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RevealChatConnectionApiKeyPayload!")
+		return graphql.Null
+	}
+	return ec._RevealChatConnectionApiKeyPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNScopedChatConnectionFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐScopedChatConnectionFilter(ctx context.Context, v any) (*ScopedChatConnectionFilter, error) {

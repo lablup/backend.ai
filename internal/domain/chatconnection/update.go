@@ -144,7 +144,7 @@ func PurgeOperation() rbac.SingleOp {
 	return ownerOperation("purge_chat_connection", errcode.Purge)
 }
 
-// ownerOperation is a write that only the user of the connection and a superadmin pass the gate
+// ownerOperation is a pipeline write that only the user of the connection and a superadmin pass the gate
 // of (rbac.Operation.SelfOnly).
 func ownerOperation(action string, code errcode.Operation) rbac.SingleOp {
 	op := operation(rbac.PermissionUpdate, action, code)

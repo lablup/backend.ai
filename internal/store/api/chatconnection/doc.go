@@ -10,4 +10,7 @@
 //     then the row. The address rule of an update is decided on the locked row.
 //   - Get, BulkGet and MySearch read after the read of the user. The API key column is not
 //     selected by any of them. The row of another user is answered as a row that does not exist.
+//   - RevealAPIKey is a pipeline.Writer, so each call is recorded. It returns the key to the owner
+//     signed in with a login session (pipeline.OwnActor, LoginSessionOnly, OwnRowsOnly). The row
+//     of another user and an id of no row are the same Forbidden.
 package chatconnectionstore
