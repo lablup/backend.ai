@@ -290,7 +290,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![기록과 설정](record.ko.svg)
 
-전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다.
+전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다. 로그인한 사용자가 조회하고 superadmin 이 수정합니다.
 
 ## 엔티티 사이에서 지키는 관계는 다섯 가지다
 

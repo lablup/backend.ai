@@ -177,7 +177,23 @@ type rowsOf struct {
 func (e *env) wholeRows(t *testing.T, of rowsOf) []any {
 	t.Helper()
 	skip := append([]string{"id", "created_at", "updated_at", of.owner}, of.ignored...)
-	rows, err := e.pool.Query(t.Context(), `SELECT to_jsonb(r) - $2::text[] FROM `+of.table+` r WHERE `+of.owner+` = $1`, of.id, skip)
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"agent_deployment_relations":         `SELECT to_jsonb(r) - $2::text[] FROM agent_deployment_relations r WHERE deployment_id = $1`,
+		"deployment_revision_mounts":         `SELECT to_jsonb(r) - $2::text[] FROM deployment_revision_mounts r WHERE deployment_revision_id = $1`,
+		"deployment_revision_ports":          `SELECT to_jsonb(r) - $2::text[] FROM deployment_revision_ports r WHERE deployment_revision_id = $1`,
+		"deployment_revision_resource_slots": `SELECT to_jsonb(r) - $2::text[] FROM deployment_revision_resource_slots r WHERE deployment_revision_id = $1`,
+		"deployment_revisions":               `SELECT to_jsonb(r) - $2::text[] FROM deployment_revisions r WHERE deployment_id = $1`,
+		"deployments":                        `SELECT to_jsonb(r) - $2::text[] FROM deployments r WHERE id = $1`,
+		"model_revision_mounts":              `SELECT to_jsonb(r) - $2::text[] FROM model_revision_mounts r WHERE model_revision_id = $1`,
+		"model_revision_preset_values":       `SELECT to_jsonb(r) - $2::text[] FROM model_revision_preset_values r WHERE model_revision_id = $1`,
+		"model_revision_resource_slots":      `SELECT to_jsonb(r) - $2::text[] FROM model_revision_resource_slots r WHERE model_revision_id = $1`,
+		"model_revisions":                    `SELECT to_jsonb(r) - $2::text[] FROM model_revisions r WHERE model_deployment_id = $1`,
+	}[of.table]
+	if !ok {
+		t.Fatalf("no query of the rows of %s", of.table)
+	}
+	rows, err := e.pool.Query(t.Context(), query, of.id, skip)
 	if err != nil {
 		t.Fatal(err)
 	}

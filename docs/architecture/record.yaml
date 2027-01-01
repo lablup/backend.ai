@@ -203,7 +203,7 @@ panels:
     boxes:
       - id: global_settings
         type: GlobalSettings
-        state: partial
+        state: exists
         label: {en: "Global settings", ko: "전역 값"}
-        note: {en: "Read only. No API updates a value yet", ko: "조회만 가능. 수정 API 는 아직 없음"}
+        note: {en: "Read by signed-in users. A superadmin updates them", ko: "로그인한 사용자가 조회. superadmin 이 수정"}
         tables: [global_settings]

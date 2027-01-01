@@ -73,7 +73,21 @@ func nodeOf(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID) uuid.UUID {
 
 func countOf(t *testing.T, pool *pgxpool.Pool, table string) int {
 	t.Helper()
-	return queryOne[int](t, pool, `SELECT count(*) FROM `+table)
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"entity_labels":            "SELECT count(*) FROM entity_labels",
+		"entity_membership_caps":   "SELECT count(*) FROM entity_membership_caps",
+		"entity_membership_fields": "SELECT count(*) FROM entity_membership_fields",
+		"entity_memberships":       "SELECT count(*) FROM entity_memberships",
+		"entity_shares":            "SELECT count(*) FROM entity_shares",
+		"roles":                    "SELECT count(*) FROM roles",
+		"scope_bindings":           "SELECT count(*) FROM scope_bindings",
+		"virtual_entities":         "SELECT count(*) FROM virtual_entities",
+	}[table]
+	if !ok {
+		t.Fatalf("no count of %s", table)
+	}
+	return queryOne[int](t, pool, query)
 }
 
 // membership returns the capped flag of the own edge scope -> member, and whether it exists.
