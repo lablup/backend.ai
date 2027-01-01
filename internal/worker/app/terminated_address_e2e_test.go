@@ -14,7 +14,6 @@ import (
 // A forced termination ends the deployment at once, and the job still deletes the routes and the
 // rows of its addresses.
 func TestTheAddressesOfAForcedTerminationAreClosedAfterTheDeploymentEnded(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	d, err := e.store.Create(e.admin, e.PlainComponent(t, "web", []int32{8000}).Create)
 	if err != nil {

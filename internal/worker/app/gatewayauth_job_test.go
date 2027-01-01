@@ -299,7 +299,6 @@ func (e *gatewayAuthEnv) age() {
 	e.exec(`UPDATE ingress_component_tokens SET created_at = now() - interval '8 days'`)
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.ingressGateway("authenticated", "apps")
@@ -332,7 +331,6 @@ func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAPublicIngressGatewayGetsNoSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.ingressGateway("public", "apps")
@@ -343,8 +341,6 @@ func TestAPublicIngressGatewayGetsNoSettings(t *testing.T) {
 }
 
 // Settings that are written and not accepted are neither written again nor given a new token.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestSettingsNotAcceptedAreLeftAlone(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.applied()
@@ -367,8 +363,6 @@ func TestSettingsNotAcceptedAreLeftAlone(t *testing.T) {
 }
 
 // A failed observation keeps the state that was saved, and issues and writes nothing.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAFailedObservationChangesNothing(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.applied()
@@ -388,8 +382,6 @@ func TestAFailedObservationChangesNothing(t *testing.T) {
 
 // Changed settings are lowered and written back: with the token in memory, or with a new one
 // after a restart. A restart alone keeps the token.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestChangedSettingsAreWrittenBack(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.applied()
@@ -431,7 +423,6 @@ func TestChangedSettingsAreWrittenBack(t *testing.T) {
 // clusterAddress is in the error of a failed write; the saved reason does not show it.
 const clusterAddress = "https://10.0.0.1:6443"
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.ingressGateway("authenticated", "apps")
@@ -460,7 +451,6 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e.wantState("apps", gatewayauth.StateApplied)
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestADeletedIngressGatewayAndAChangedGatewayLoseTheirSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
@@ -482,7 +472,6 @@ func TestADeletedIngressGatewayAndAChangedGatewayLoseTheirSettings(t *testing.T)
 	e.wantState("moved", "")
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
@@ -500,8 +489,6 @@ func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 
 // A public ingress gateway that uses the Gateway next keeps its own routes; they do not keep the
 // settings. A server without the lease deletes nothing.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAGatewayTakenByAPublicIngressGatewayLosesItsSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
@@ -526,8 +513,6 @@ func TestAGatewayTakenByAPublicIngressGatewayLosesItsSettings(t *testing.T) {
 // authenticated one fail and a frontend of it moves to the public group. Its route still has the
 // authenticated host on the Gateway the public group took, so the settings stay until the public
 // address is written over it.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestARouteOfTheAuthenticatedHostKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	authenticated := e.applied()
@@ -558,8 +543,6 @@ func TestARouteOfTheAuthenticatedHostKeepsTheSettingsOfAnUnusedGateway(t *testin
 }
 
 // The route of a public frontend is judged by its host name, whatever its previous address is.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestTheHostOfAPublicRouteDecidesTheSettingsOfAnUnusedGateway(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -595,7 +578,6 @@ func TestTheHostOfAPublicRouteDecidesTheSettingsOfAnUnusedGateway(t *testing.T) 
 	}
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.ingressGateway("authenticated", "apps")
@@ -616,7 +598,6 @@ func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.build(gatewayauthjob.API{})
@@ -630,7 +611,6 @@ func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.runtimes.notLoaded = true
@@ -644,8 +624,6 @@ func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
 
 // The runtime writes in the namespace of the environment: a Gateway of another one is not
 // observed, written or deleted.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
@@ -665,7 +643,6 @@ func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAnUnavailableEnvironmentKeepsTheAppliedState(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.applied()
@@ -680,8 +657,6 @@ func TestAnUnavailableEnvironmentKeepsTheAppliedState(t *testing.T) {
 
 // After a request times out, the other Gateways of that environment wait for the next pass, and
 // those of the other environments are kept.
-//
-//nolint:paralleltest // newGatewayAuthEnv replaces the default logger
 func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPass(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.timeout = time.Nanosecond

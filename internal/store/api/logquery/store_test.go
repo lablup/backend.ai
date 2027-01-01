@@ -367,3 +367,75 @@ func TestLogDataSources(t *testing.T) {
 		t.Fatalf("a secret that cannot be read: %+v, %v", got.Sources, err)
 	}
 }
+
+// The stored output of a kernel is read for the session of the kernel only, after the decision
+// allows it. With one, no log data source is read.
+func TestStoredOutputs(t *testing.T) {
+	e := newEnv(t)
+	done := e.session(e.owner, times{})
+	old := e.kernel(done, "main", 1, false)
+	worker := e.kernel(done, "worker", 0, true)
+	current := e.kernel(done, "main", 1, true)
+	other := e.session(e.owner, times{})
+	foreign := e.kernel(other, "main", 0, true)
+	bare := e.session(e.owner, times{})
+	e.kernel(bare, "main", 0, true)
+	for id, out := range map[entity.KernelID]string{old: "old\n", worker: "worker\n", current: "current\n", foreign: "foreign\n"} {
+		e.exec(`UPDATE kernels SET container_log = $2 WHERE id = $1`, id.UUID(), []byte(out))
+	}
+	e.share(e.member, done)
+	e.share(e.member, bare)
+	e.logSource("logs", "log")
+	read := func(user entity.UserID, session entity.SessionID, kernels ...entity.KernelID) (datasource.DecidedSources[sessionlog.Grant], error) {
+		e.sources.reads = nil
+		return e.authorize(as(user, rbac.User), sessionlog.Request{
+			Scope: sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: session.UUID()}, Kernels: kernels,
+		})
+	}
+	outputs := func(logs []sessionlog.StoredLog) []string {
+		var out []string
+		for _, l := range logs {
+			out = append(out, string(l.Content))
+		}
+		return out
+	}
+
+	for _, c := range []struct {
+		name    string
+		session entity.SessionID
+		kernels []entity.KernelID
+		want    []string
+	}{
+		{"the main kernels", done, nil, []string{"old\n", "current\n"}},
+		{"the kernels of the input", done, []entity.KernelID{worker, foreign}, []string{"worker\n"}},
+		{"a kernel of another session", done, []entity.KernelID{foreign}, nil},
+		{"no stored output", bare, nil, nil},
+	} {
+		got, err := read(e.member, c.session, c.kernels...)
+		if err != nil || !slices.Equal(outputs(got.Grant.Stored), c.want) {
+			t.Errorf("%s: got %q, %v, want %q", c.name, outputs(got.Grant.Stored), err, c.want)
+		}
+		if read := len(e.sources.reads) != 0; read != (c.want == nil) {
+			t.Errorf("%s: the data sources read is %v", c.name, read)
+		}
+	}
+
+	// The main kernels hold 12 bytes: over the limit two are refused and one is read.
+	limited := func(kernels ...entity.KernelID) (datasource.DecidedSources[sessionlog.Grant], error) {
+		return e.authorize(as(e.member, rbac.User), sessionlog.Request{
+			Scope: sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: done.UUID()}, Kernels: kernels, MaxStoredBytes: 3,
+		})
+	}
+	_, err := limited()
+	wantCode(t, err, "session-log_read_bad-request")
+	one, err := limited(current)
+	if err != nil || !slices.Equal(outputs(one.Grant.Stored), []string{"current\n"}) {
+		t.Errorf("one kernel over the limit: got %q, %v", outputs(one.Grant.Stored), err)
+	}
+
+	got, err := read(e.outsider, done)
+	wantCode(t, err, "session_read_forbidden")
+	if len(got.Grant.Stored) != 0 {
+		t.Errorf("a refused query read %q", outputs(got.Grant.Stored))
+	}
+}

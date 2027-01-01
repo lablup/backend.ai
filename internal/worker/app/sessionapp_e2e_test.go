@@ -140,7 +140,6 @@ func (e appEnv) finished(t *testing.T, r session.AppRequest, status session.AppR
 // A request recorded by the API server succeeds, and one the app answers with a failure fails
 // with its reason.
 func TestTheWorkerPassesTheAppRequestsToTheKernel(t *testing.T) {
-	t.Parallel()
 	e := newAppEnv(t)
 	e.start(t, "apps")
 	id := e.running(t, "apps")
@@ -166,7 +165,6 @@ func TestTheWorkerPassesTheAppRequestsToTheKernel(t *testing.T) {
 
 // The notification of the API store has the worker pass a request without waiting for its poll.
 func TestARecordedRequestWakesTheWorker(t *testing.T) {
-	t.Parallel()
 	e := newAppEnv(t)
 	wake, err := wakeup.New(e.Pool, wakeup.Options{})
 	if err != nil {
@@ -200,7 +198,6 @@ func TestARecordedRequestWakesTheWorker(t *testing.T) {
 // An app that does not answer keeps no kernel from being created, and a worker that restarts
 // during the call handles the request again.
 func TestAnAppThatDoesNotAnswer(t *testing.T) {
-	t.Parallel()
 	e := newAppEnv(t)
 	stop := e.start(t, "first")
 	id := e.running(t, "apps")

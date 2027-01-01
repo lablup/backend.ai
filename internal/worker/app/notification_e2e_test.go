@@ -52,7 +52,6 @@ func notificationJob(t *testing.T, pool *pgxpool.Pool, sender *recordingSender) 
 // delivery is recorded as succeeded. A new Job on the same database, as after a restart right
 // after the send, sends nothing.
 func TestSessionTerminatedIsSentOnceAcrossARestart(t *testing.T) {
-	t.Parallel()
 	pool := migrationtest.New(t)
 	channel, rule, session, history := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	execSQL(t, pool, `INSERT INTO notification_channels (id, name, type, settings, enabled) VALUES ($1, 'hook', 'webhook', '{"url":"http://example.com"}', true)`, channel)

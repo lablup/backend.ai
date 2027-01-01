@@ -47,7 +47,6 @@ func (h *harness) realSessions(revision uuid.UUID) {
 // session; a session that was made is a candidate of the schedule transition of the session
 // Machine.
 func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
-	t.Parallel()
 	refused := newHarnessWith(t, workersession.NewReplicaSessions())
 	refused.retry = true
 	d := refused.newDeployed(deployment.StrategyRolling, `{}`, 0)
@@ -105,7 +104,6 @@ func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
 
 // The replica session of a revision of devices asks for them.
 func TestReplicaSessionsAskForTheDevicesOfTheRevision(t *testing.T) {
-	t.Parallel()
 	h := newHarnessWith(t, workersession.NewReplicaSessions())
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	h.realSessions(d.current)

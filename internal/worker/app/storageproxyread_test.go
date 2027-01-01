@@ -26,7 +26,6 @@ func (noWorkerKeys) WorkerKeys(context.Context, uuid.UUID) ([]storageproxy.Key, 
 
 // ReadFile against the Storage Proxy api: each answer is told apart.
 func TestReadFile(t *testing.T) {
-	t.Parallel()
 	const token = "component-token-0123456789"
 	root := t.TempDir()
 	if err := volume.InitManagement(root, -1); err != nil {
