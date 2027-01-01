@@ -248,7 +248,7 @@ func usable(sources []datasource.Source) ([]datasource.Connection, error) {
 
 // filter is the filter the log stores get. Its Until is the earliest of the end of the input, the
 // limit of the ingest delay and upperBound, that of the cursor. The query of one session takes
-// its main kernels and its start and end for what the input leaves out.
+// its main kernels, its creation and its end for what the input leaves out.
 func (s *Sessions) filter(in sessionlog.Input, defaults *sessionlog.SessionDefaults, upperBound *time.Time) logquery.Filter {
 	f := in.Filter
 	until := s.options.Clock.Now().Add(-s.options.IngestDelay)
@@ -264,7 +264,7 @@ func (s *Sessions) filter(in sessionlog.Input, defaults *sessionlog.SessionDefau
 			f.Kernels = defaults.MainKernels
 		}
 		if f.Since == nil {
-			f.Since = defaults.StartedAt
+			f.Since = &defaults.CreatedAt
 		}
 		if f.Until == nil && defaults.EndedAt != nil {
 			end := defaults.EndedAt.Add(s.options.EndGrace)

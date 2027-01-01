@@ -59,10 +59,10 @@ func (f *fakeLogs) Query(ctx context.Context, conn datasource.Connection, q logq
 	}
 	var matched []logquery.Line
 	for _, line := range f.lines[conn.ID] {
-		if q.Filter.Since != nil && line.Time.Before(*q.Filter.Since) {
+		if line.Time != nil && q.Filter.Since != nil && line.Time.Before(*q.Filter.Since) {
 			continue
 		}
-		if q.Filter.Until != nil && line.Time.After(*q.Filter.Until) {
+		if line.Time != nil && q.Filter.Until != nil && line.Time.After(*q.Filter.Until) {
 			continue
 		}
 		matched = append(matched, line)
@@ -224,23 +224,23 @@ func TestNoLineWithinTheIngestDelay(t *testing.T) {
 func TestSessionDefaults(t *testing.T) {
 	f := newFixture()
 	main := entity.NewFieldID[entity.KernelKind](uuid.MustParse("0192a000-0000-7000-8000-000000000003"))
-	started, ended := start().Add(2*time.Second), start().Add(4*time.Second)
+	created, ended := start(), start().Add(4*time.Second)
 	f.authorizer.decided.Grant.Defaults = &sessionlog.SessionDefaults{
-		MainKernels: []entity.KernelID{main}, StartedAt: &started, EndedAt: &ended,
+		MainKernels: []entity.KernelID{main}, CreatedAt: created, EndedAt: &ended,
 	}
 	s := f.service(t, logqueryservice.Options{EndGrace: 2 * time.Second})
 	page, err := s.ScopedQuery(userContext(), sessionScope(), sessionlog.Input{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"a2", "a3", "b1", "b2", "b3", "a4", "a5", "b4", "b5"}; !slices.Equal(bodies(page.Lines), want) {
+	if want := merged()[:10]; !slices.Equal(bodies(page.Lines), want) {
 		t.Errorf("got %v, want %v", bodies(page.Lines), want)
 	}
 	if got := f.logs.queries[0].Filter.Kernels; !slices.Equal(got, []entity.KernelID{main}) {
 		t.Errorf("kernels %v, want the main kernel", got)
 	}
 
-	since, kernel := start(), entity.NewFieldID[entity.KernelKind](uuid.MustParse("0192a000-0000-7000-8000-000000000004"))
+	since, kernel := start().Add(time.Second), entity.NewFieldID[entity.KernelKind](uuid.MustParse("0192a000-0000-7000-8000-000000000004"))
 	in := sessionlog.Input{Filter: logquery.Filter{Since: &since, Kernels: []entity.KernelID{kernel}}}
 	f.logs.queries = nil
 	if _, err := s.ScopedQuery(userContext(), sessionScope(), in); err != nil {
@@ -248,6 +248,56 @@ func TestSessionDefaults(t *testing.T) {
 	}
 	if got := f.logs.queries[0].Filter; !got.Since.Equal(since) || !slices.Equal(got.Kernels, in.Filter.Kernels) {
 		t.Errorf("filter %+v, want the input", got)
+	}
+}
+
+// The end of a session changes between pages: it is set when the session ends and cleared when
+// it restarts. The start, the creation, does not.
+func TestPagesWhileTheSessionEndsAndRestarts(t *testing.T) {
+	newest := merged()
+	slices.Reverse(newest)
+	ended := start().Add(7 * time.Second)
+	for _, order := range []logquery.Order{logquery.OldestFirst, logquery.NewestFirst} {
+		for _, first := range []*time.Time{nil, &ended} {
+			f := newFixture()
+			defaults := &sessionlog.SessionDefaults{CreatedAt: start(), EndedAt: first}
+			f.authorizer.decided.Grant.Defaults = defaults
+			limit := 2
+			got := readAll(t, f.service(t, logqueryservice.Options{}), sessionlog.Input{Order: order, Limit: &limit}, func() {
+				if defaults.EndedAt == nil {
+					defaults.EndedAt = &ended
+				} else {
+					defaults.EndedAt = nil
+				}
+			})
+			want := merged()
+			if order == logquery.NewestFirst {
+				want = newest
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s, ended at first %v: got %v, want %v", order, first != nil, got, want)
+			}
+		}
+	}
+}
+
+func TestLinesWithNoTime(t *testing.T) {
+	unknown := logquery.Line{Body: "a2", Position: logquery.Position("a2")}
+	for order, want := range map[logquery.Order][]string{
+		logquery.OldestFirst: {"a1", "a2", "b1", "a3"},
+		logquery.NewestFirst: {"a3", "a2", "b1", "a1"},
+	} {
+		for limit := 1; limit <= len(want); limit++ {
+			f := newFixture()
+			f.logs.lines = map[datasourceentity.DataSourceID][]logquery.Line{
+				f.a: {line("a1", 1), unknown, line("a3", 3)},
+				f.b: {line("b1", 2)},
+			}
+			got := readAll(t, f.service(t, logqueryservice.Options{}), sessionlog.Input{Order: order, Limit: &limit}, func() {})
+			if !slices.Equal(got, want) {
+				t.Errorf("%s, limit %d: got %v, want %v", order, limit, got, want)
+			}
+		}
 	}
 }
 
