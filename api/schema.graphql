@@ -12745,6 +12745,20 @@ input GetAppConfigsInput {
 }
 
 """
+Added in 27.01.0. The values of the whole installation. It is not a node.
+"""
+type GlobalSettings {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int!
+  """
+  When a value was last changed.
+  """
+  updatedAt: DateTime!
+}
+
+"""
 Added in 27.01.0. The permissions the caller holds on one entity type of one scope.
 """
 type HeldPermission {
@@ -37881,6 +37895,13 @@ extend type Query {
   Added in 27.01.0. Search the user fair shares the named resource groups reaches, combined with OR. Every scope is authorized before the read runs. With no `limit` the page has 10 user fair shares.
   """
   scopedUserFairShares(scope: UserFairShareScope!, filter: ScopedUserFairShareFilter = null, orderBy: [UserFairShareOrderBy!] = null, limit: Int = null, offset: Int = null): UserFairSharePage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the global values. Every logged-in user may read them.
+  """
+  globalSettings: GlobalSettings!
 }
 
 extend type Query {

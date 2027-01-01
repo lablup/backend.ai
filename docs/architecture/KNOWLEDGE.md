@@ -319,6 +319,8 @@ A session can use only the volumes and ingress gateways tied to the cluster of i
 
 ![Records and settings](record.svg)
 
+The global settings (`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.md)) are one for the installation and have no permission type.
+
 ## Five relations hold between the entities
 
 Agree in a BEP before a PR breaks one of these.

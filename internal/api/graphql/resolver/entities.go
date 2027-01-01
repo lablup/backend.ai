@@ -35,6 +35,7 @@ type entityResolvers struct {
 	entityShareResolvers
 	errorLogResolvers
 	executionEnvironmentResolvers
+	globalSettingsResolvers
 	idleCheckerResolvers
 	imageResolvers
 	ingressAccessTokenResolvers
@@ -120,6 +121,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.entityShareResolvers.addNodeLoaders(r, opts, nodes)
 	e.errorLogResolvers.addNodeLoaders(r, opts, nodes)
 	e.executionEnvironmentResolvers.addNodeLoaders(r, opts, nodes)
+	e.globalSettingsResolvers.addNodeLoaders(r, opts, nodes)
 	e.idleCheckerResolvers.addNodeLoaders(r, opts, nodes)
 	e.imageResolvers.addNodeLoaders(r, opts, nodes)
 	e.ingressFrontendResolvers.addNodeLoaders(r, opts, nodes)

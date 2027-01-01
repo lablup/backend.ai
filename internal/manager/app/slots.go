@@ -153,6 +153,7 @@ func newSlots() []slot {
 		&errorLogSlot{},
 		&executionEnvironmentSlot{},
 		&extAuthzSlot{},
+		&globalSettingsSlot{},
 		&idleCheckerSlot{},
 		&imageSlot{},
 		&ingressAccessTokenSlot{},
