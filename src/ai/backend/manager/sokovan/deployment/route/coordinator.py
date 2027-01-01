@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from contextlib import AsyncExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from uuid import UUID
 
 from ai.backend.common.clients.http_client.client_pool import ClientPool
@@ -20,6 +21,7 @@ from ai.backend.common.service_discovery import ServiceDiscovery
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
 from ai.backend.manager.config.provider import ManagerConfigProvider
+from ai.backend.manager.data.deployment.route_error import ReplicaFailureData, RouteErrorData
 from ai.backend.manager.data.deployment.types import (
     RouteHealthStatus,
     RouteStatus,
@@ -64,6 +66,7 @@ from ai.backend.manager.sokovan.deployment.route.handlers.terminating import Ter
 from ai.backend.manager.sokovan.deployment.route.handlers.warming_up import WarmingUpRouteHandler
 from ai.backend.manager.sokovan.deployment.route.recorder.context import RouteRecorderContext
 from ai.backend.manager.sokovan.deployment.route.types import (
+    RouteExecutionError,
     RouteExecutionResult,
     RouteLifecycleType,
 )
@@ -393,15 +396,28 @@ class RouteCoordinator:
                 )
                 for e in result.errors
             ]
-            batch_updaters.append(
-                ReplicaBatchUpdater(
-                    replica_ids=route_ids,
-                    status=OptionalState.from_nullable(transitions.failure.status),
-                    health_status=OptionalState.from_nullable(transitions.failure.health_status),
-                    sub_status=TriState.from_nullable(transitions.failure.sub_status),
-                    traffic_status=OptionalState.from_nullable(transitions.failure.traffic_status),
-                )
+            failure_updater = ReplicaBatchUpdater(
+                replica_ids=route_ids,
+                status=OptionalState.from_nullable(transitions.failure.status),
+                health_status=OptionalState.from_nullable(transitions.failure.health_status),
+                sub_status=TriState.from_nullable(transitions.failure.sub_status),
+                traffic_status=OptionalState.from_nullable(transitions.failure.traffic_status),
             )
+            if transitions.failure.status is not None and transitions.failure.status.is_inactive():
+                # The replica stops: record why, one row per route.
+                occurred_at = await self._deployment_repository.get_db_now()
+                batch_updaters.extend(
+                    replace(
+                        failure_updater,
+                        replica_ids=[e.route_info.route_id],
+                        error_data=OptionalState.update(
+                            RouteErrorData(failure=_to_failure_data(e, handler_name, occurred_at))
+                        ),
+                    )
+                    for e in result.errors
+                )
+            else:
+                batch_updaters.append(failure_updater)
             all_history_specs.extend(failure_history_specs)
 
         # Handle stale transitions
@@ -581,3 +597,21 @@ class RouteCoordinator:
             specs.append(long_spec)
 
         return specs
+
+
+def _to_failure_data(
+    error: RouteExecutionError, phase: str, occurred_at: datetime
+) -> ReplicaFailureData:
+    """The failure a route records. Without hints, the error detail is the one hint."""
+    hints = error.hints
+    if hints is None and error.error_detail:
+        hints = {"detail": error.error_detail}
+    return ReplicaFailureData(
+        phase=phase,
+        message=error.reason,
+        occurred_at=occurred_at,
+        code=error.error_code,
+        fixable_by=error.fixable_by,
+        hints=hints,
+        log_tail=error.log_tail,
+    )

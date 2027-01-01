@@ -289,7 +289,9 @@ class V2ReadOps(V2GraphReadOpsBase):
         """Fetch one field row by its own id and return it as its ``data/`` type."""
         row_class = querier.row_class()
         result = await self._sess.execute(
-            sa.select(row_class).where(querier.target_id_column() == querier.target_id_value())
+            sa.select(row_class)
+            .where(querier.target_id_column() == querier.target_id_value())
+            .options(*querier.load_options())
         )
         row = result.scalar_one_or_none()
         if row is None:
@@ -310,7 +312,11 @@ class V2ReadOps(V2GraphReadOpsBase):
             return {}
         id_column = querier.target_id_column()
         rows = (
-            await self._sess.scalars(sa.select(querier.row_class()).where(id_column.in_(field_ids)))
+            await self._sess.scalars(
+                sa.select(querier.row_class())
+                .where(id_column.in_(field_ids))
+                .options(*querier.load_options())
+            )
         ).all()
         found = {getattr(row, id_column.key): querier.to_data(row) for row in rows}
         return {field_id: found[field_id] for field_id in field_ids if field_id in found}

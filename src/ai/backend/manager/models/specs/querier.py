@@ -4,12 +4,13 @@ field row's own id."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.sql.base import ExecutableOption
 
 from ai.backend.common.data.entity.types import EntityIdentifier, FieldData, FieldIdentifier
 from ai.backend.common.data.partial import PartialRecord
@@ -173,6 +174,10 @@ class FieldQuerier[TRow: Base, TData: FieldData](ABC):
         """Convert the fetched row into its ``data/`` type."""
         raise NotImplementedError
 
+    def load_options(self) -> Sequence[ExecutableOption]:
+        """Loader options for the read, such as ``with_expression`` for a ``query_expression``."""
+        return ()
+
 
 class BulkFieldQuerier[TRow: Base, TData: FieldData](ABC):
     """Reads the field rows the caller named, keyed by their own ids.
@@ -196,3 +201,7 @@ class BulkFieldQuerier[TRow: Base, TData: FieldData](ABC):
     def to_data(self, row: TRow) -> TData:
         """Convert one fetched row into its ``data/`` type."""
         raise NotImplementedError
+
+    def load_options(self) -> Sequence[ExecutableOption]:
+        """Loader options for the read, such as ``with_expression`` for a ``query_expression``."""
+        return ()

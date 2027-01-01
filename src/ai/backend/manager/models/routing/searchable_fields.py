@@ -24,6 +24,7 @@ from ai.backend.manager.models.deployment_revision.row import DeploymentRevision
 from ai.backend.manager.models.deployment_revision.searchable_fields import (
     ModelRevisionSearchableFields,
 )
+from ai.backend.manager.models.routing.error_data import read_route_error_data
 from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
 from ai.backend.manager.models.specs.conditions.enum import EnumConditions
@@ -153,6 +154,9 @@ class _ReplicaOwnFields(RowDataConverter[RoutingRow, ModelReplicaData]):
             health_status=health_status,
             detail=self.error_data.read(row) or {},
             created_at=self.created_at.read(row),
+            sub_status=self.sub_status.read(row),
+            last_transition_at=row.last_transition_at or self.created_at.read(row),
+            error=read_route_error_data(self.error_data.read(row)),
         )
 
     def to_route_info(self, row: RoutingRow) -> RouteInfo:
