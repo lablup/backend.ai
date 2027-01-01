@@ -47,8 +47,11 @@ type output struct {
 }
 
 func run(ctx context.Context, root string, args []string, out output) error {
+	if len(args) == 2 && args[0] == "inputs" {
+		return runInputs(ctx, root, args[1], out)
+	}
 	if len(args) != 1 {
-		return errors.New("usage: prtests <merge commit>")
+		return errors.New("usage: prtests [inputs] <merge commit>")
 	}
 	pkgs, err := listPackages(ctx, root)
 	if err != nil {
@@ -69,8 +72,24 @@ func run(ctx context.Context, root string, args []string, out output) error {
 			return err
 		}
 	}
-	for _, line := range p.runs {
-		if _, err := fmt.Fprintln(out.runs, strings.Join(line, " ")); err != nil {
+	return writeRuns(out.runs, p.runs)
+}
+
+// runInputs writes the runs of the tables of inputs.go: `prtests inputs <merge commit>`.
+func runInputs(ctx context.Context, root, commit string, out output) error {
+	changes, err := changedFiles(ctx, root, commit)
+	if err != nil {
+		if _, err := fmt.Fprintln(out.reasons, "prtests: every input: the base cannot be compared:", err); err != nil {
+			return err
+		}
+		changes = everyInput()
+	}
+	return writeRuns(out.runs, inputRuns(changes))
+}
+
+func writeRuns(w io.Writer, runs [][]string) error {
+	for _, line := range runs {
+		if _, err := fmt.Fprintln(w, strings.Join(line, " ")); err != nil {
 			return err
 		}
 	}
