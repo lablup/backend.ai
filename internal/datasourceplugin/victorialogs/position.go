@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/logquery"
@@ -43,7 +44,7 @@ func (s *source) resume(after logquery.Position) (page, error) {
 	if err := json.Unmarshal(after, &p); err != nil {
 		return none, logquery.InvalidPosition(err)
 	}
-	if p.Time.IsZero() || p.Skip < 1 || p.Skip > maxSkip {
+	if !isAddressID(p.Address) || p.Time.IsZero() || p.Skip < 1 || p.Skip > maxSkip {
 		return none, logquery.InvalidPosition(nil)
 	}
 	for _, address := range s.addresses {
@@ -51,5 +52,11 @@ func (s *source) resume(after logquery.Position) (page, error) {
 			return page{address: address, after: p}, nil
 		}
 	}
-	return none, logquery.InvalidPosition(nil)
+	return none, logquery.InstanceChanged(errors.New("the address of the position is not in query_urls"))
+}
+
+// isAddressID reports whether id has the form addressID gives.
+func isAddressID(id string) bool {
+	b, err := hex.DecodeString(id)
+	return err == nil && len(b) == addressIDBytes
 }

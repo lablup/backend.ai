@@ -33,3 +33,4 @@ The design of the query is in [BEP-1103](../../../proposals/BEP-1103-v2-logs.md)
 | The decision returns every registered log data source: the data source of a node at the time a session ran is not stored | `internal/store/api/logquery` |
 | The contained text matches anywhere in the body of a line, inside a word too, and case-sensitive. Word matching would not find `rro` in `error` | `internal/domain/logquery/query.go` |
 | `logquery` makes the ids of a line from their text and the errors of a position, so a plugin imports no `domain/entity` | `internal/domain/logquery/plugin.go` |
+| A position of a well-formed address that `query_urls` no longer holds is `InstanceChanged` (409), as the instance that answers changed; a malformed position is invalid input (400) | `internal/datasourceplugin/victorialogs/position.go` |

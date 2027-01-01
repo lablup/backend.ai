@@ -159,14 +159,14 @@ func TestQueryReadsOnFromTheAddressOfThePositionOnly(t *testing.T) {
 		t.Fatalf("got %v, want Conflict", err)
 	}
 	// An address the config no longer holds.
-	if _, err := configure(t, addresses[0]).Query(t.Context(), q); !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("got %v, want InvalidInput", err)
+	if _, err := configure(t, addresses[0]).Query(t.Context(), q); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("got %v, want Conflict", err)
 	}
 }
 
 func TestQueryRejectsAPositionTheClientBroke(t *testing.T) {
 	source := configure(t, "http://127.0.0.1:1")
-	for _, after := range []string{"x", "{}", `{"a":"0","t":"2027-01-01T10:00:00Z","n":1}`, strings.Repeat(" ", 300)} {
+	for _, after := range []string{"x", "{}", `{"a":"0","t":"2027-01-01T10:00:00Z","n":1}`, `{"a":"0011223344556677","t":"2027-01-01T10:00:00Z","n":0}`, strings.Repeat(" ", 300)} {
 		_, err := source.Query(t.Context(), logquery.Query{Limit: 1, After: logquery.Position(after)})
 		if !errors.Is(err, errcode.InvalidInput) {
 			t.Errorf("%q: got %v, want InvalidInput", after, err)
