@@ -484,3 +484,18 @@ class InvalidSocket(BackendAIError, web.HTTPInternalServerError):
             operation=ErrorOperation.GENERIC,
             error_detail=ErrorDetail.INTERNAL_ERROR,
         )
+
+
+class VFolderMountPinError(BackendAIError, web.HTTPInternalServerError):
+    """Raised when the agent cannot pin a vfolder subpath to mount."""
+
+    error_type = "https://api.backend.ai/probs/agent/vfolder-mount-pin-failed"
+    error_title = "Failed to pin a vfolder subpath for the kernel mount."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.AGENT,
+            operation=ErrorOperation.SETUP,
+            error_detail=ErrorDetail.INTERNAL_ERROR,
+        )
