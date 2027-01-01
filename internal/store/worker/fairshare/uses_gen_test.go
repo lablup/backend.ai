@@ -55,7 +55,7 @@ func TestMain(m *testing.M) {
 		"user_resource_policies 893e7f7e394aa2f1dd1baea3633bec3882d68c4474dd010c1d3f3901e6a25a1a",
 		"user_usage_bucket_slots 9a8cbc344622b713349a0405fc5a43ec137db62f765305f3f95103edd865c75c",
 		"user_usage_buckets bc8fbdbeb16f7096e93df2a8ae676d35980594f476078e830c9be1708cc19bd9",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
 		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
 		allmigrations.Line(),
