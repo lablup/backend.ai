@@ -271,18 +271,25 @@ func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev
 		grace := int64(terminationGrace / time.Second)
 		spec.TerminationGracePeriodSeconds = &grace
 	}
-	c := r.container(req, p)
 	spec.Volumes = r.volumes(req, p)
-	if o.EntrypointImage != "" {
-		spec.InitContainers = []corev1.Container{{
-			Name: initName, Image: o.EntrypointImage,
-			Command:      []string{"cp", "-r", "/entrypoint/.", o.EntrypointDir},
-			Resources:    *o.EntrypointResources.DeepCopy(),
-			VolumeMounts: []corev1.VolumeMount{{Name: entrypointVol, MountPath: o.EntrypointDir}},
-		}}
-	}
-	spec.Containers = []corev1.Container{c}
+	spec.InitContainers = r.entrypointInit()
+	spec.Containers = []corev1.Container{r.container(req, p)}
 	return spec
+}
+
+// entrypointInit is the initContainer that copies the kernel entrypoint, none without an
+// entrypoint image.
+func (r *Runtime) entrypointInit() []corev1.Container {
+	o := r.opts
+	if o.EntrypointImage == "" {
+		return nil
+	}
+	return []corev1.Container{{
+		Name: initName, Image: o.EntrypointImage,
+		Command:      []string{"cp", "-r", "/entrypoint/.", o.EntrypointDir},
+		Resources:    *o.EntrypointResources.DeepCopy(),
+		VolumeMounts: []corev1.VolumeMount{{Name: entrypointVol, MountPath: o.EntrypointDir}},
+	}}
 }
 
 // dataGID returns the group of the files of the vfolders of the kernel: the one of the request,
@@ -326,6 +333,20 @@ func (r *Runtime) affinity(ctx context.Context, req session.KernelRequest) (*cor
 }
 
 func (r *Runtime) volumes(req session.KernelRequest, p plan) []corev1.Volume {
+	out := dataVolumes(p)
+	if req.BootstrapScript != nil {
+		out = append(out, corev1.Volume{Name: bootstrapVol, VolumeSource: corev1.VolumeSource{
+			Secret: &corev1.SecretVolumeSource{
+				SecretName: environName(req.Kernel.String()),
+				Items:      []corev1.KeyToPath{{Key: bootstrapKey, Path: bootstrapKey}},
+			},
+		}})
+	}
+	return append(out, r.entrypointVolumes()...)
+}
+
+// dataVolumes are the volumes of the vfolders and of the shared memory of the plan.
+func dataVolumes(p plan) []corev1.Volume {
 	var out []corev1.Volume
 	for _, pvc := range p.pvcs() {
 		out = append(out, corev1.Volume{Name: pvc, VolumeSource: corev1.VolumeSource{
@@ -337,28 +358,59 @@ func (r *Runtime) volumes(req session.KernelRequest, p plan) []corev1.Volume {
 			EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory, SizeLimit: p.shmem},
 		}})
 	}
-	if req.BootstrapScript != nil {
-		out = append(out, corev1.Volume{Name: bootstrapVol, VolumeSource: corev1.VolumeSource{
-			Secret: &corev1.SecretVolumeSource{
-				SecretName: environName(req.Kernel.String()),
-				Items:      []corev1.KeyToPath{{Key: bootstrapKey, Path: bootstrapKey}},
-			},
-		}})
-	}
-	if r.opts.EntrypointImage != "" {
-		out = append(out, corev1.Volume{Name: entrypointVol, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}})
-	}
 	return out
 }
 
+// entrypointVolumes is the volume the entrypoint is copied to, none without an entrypoint image.
+func (r *Runtime) entrypointVolumes() []corev1.Volume {
+	if r.opts.EntrypointImage == "" {
+		return nil
+	}
+	return []corev1.Volume{{Name: entrypointVol, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}}
+}
+
+// containerContent is what the container of a kernel and the one of a replica differ in.
+type containerContent struct {
+	image string
+	env   []corev1.EnvVar
+	// mounts follow the ones of the vfolders and of the shared memory.
+	mounts []corev1.VolumeMount
+	ports  []corev1.ContainerPort
+	// args are the arguments of the entrypoint.
+	args []string
+	// writableEntrypoint is for the spec of an earlier version.
+	writableEntrypoint bool
+	health             *session.HealthCheck
+	delayedCheck       bool
+}
+
 func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container {
+	content := containerContent{
+		image: req.Image, env: r.env(req, p),
+		writableEntrypoint: p.previous, health: req.HealthCheck, delayedCheck: p.delayedCheck,
+	}
+	if req.BootstrapScript != nil {
+		content.mounts = []corev1.VolumeMount{{Name: bootstrapVol, MountPath: r.opts.BootstrapDir, ReadOnly: true}}
+	}
+	for _, port := range req.PreopenPorts {
+		content.ports = append(content.ports, corev1.ContainerPort{ContainerPort: port})
+	}
+	if !p.previous {
+		content.args = imageArgs(req)
+	}
+	return r.newContainer(p, content)
+}
+
+// newContainer is the main container with the resources and the mounts of the plan.
+func (r *Runtime) newContainer(p plan, content containerContent) corev1.Container {
 	o := r.opts
 	root := int64(0)
 	c := corev1.Container{
-		Name: containerName, Image: req.Image, ImagePullPolicy: corev1.PullIfNotPresent,
-		Env:                      r.env(req, p),
+		Name: containerName, Image: content.image, ImagePullPolicy: corev1.PullIfNotPresent,
+		Env:                      content.env,
 		SecurityContext:          &corev1.SecurityContext{RunAsUser: &root},
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
+		Ports:                    content.ports,
 	}
 	for _, m := range p.mounts {
 		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: m.pvc, MountPath: m.dest, SubPath: m.subPath, ReadOnly: m.readOnly})
@@ -366,12 +418,7 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	if p.shmem != nil {
 		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: shmVolume, MountPath: shmPath})
 	}
-	if req.BootstrapScript != nil {
-		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: bootstrapVol, MountPath: o.BootstrapDir, ReadOnly: true})
-	}
-	for _, port := range req.PreopenPorts {
-		c.Ports = append(c.Ports, corev1.ContainerPort{ContainerPort: port})
-	}
+	c.VolumeMounts = append(c.VolumeMounts, content.mounts...)
 	res := corev1.ResourceRequirements{}
 	if p.cpu != nil || p.mem != nil {
 		res.Limits = make(corev1.ResourceList)
@@ -389,15 +436,13 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	c.Resources = res
 	if o.EntrypointImage != "" {
 		c.Command = []string{o.EntrypointDir + "/" + entrypointFile}
-		if !p.previous {
-			c.Args = imageArgs(req)
-		}
+		c.Args = content.args
 		// The user runs as root may not change the binary the next start of it runs.
-		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir, ReadOnly: !p.previous})
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir, ReadOnly: !content.writableEntrypoint})
 		ready := &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
 			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(o.ReadinessPort)},
 		}}
-		if req.HealthCheck == nil {
+		if content.health == nil {
 			c.ReadinessProbe = ready
 		} else {
 			// A startup probe that fails ends the container: it never gives up, so that the
@@ -406,10 +451,10 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 			c.StartupProbe = ready
 		}
 	}
-	if req.HealthCheck != nil {
-		c.ReadinessProbe = appProbe(*req.HealthCheck)
-		if p.delayedCheck {
-			c.ReadinessProbe.InitialDelaySeconds = probeSeconds(req.HealthCheck.InitialDelay)
+	if content.health != nil {
+		c.ReadinessProbe = appProbe(*content.health)
+		if content.delayedCheck {
+			c.ReadinessProbe.InitialDelaySeconds = probeSeconds(content.health.InitialDelay)
 		}
 	}
 	return c
@@ -464,47 +509,81 @@ func (r *Runtime) env(req session.KernelRequest, p plan) []corev1.EnvVar {
 	if gid, ok := r.dataGID(req); ok {
 		dataGIDText = strconv.Itoa(int(gid))
 	}
-	plain := [][2]string{
-		{"BACKENDAI_KERNEL_ID", req.Kernel.String()},
-		{"BACKENDAI_SESSION_ID", req.SessionID.String()},
-		{"BACKENDAI_CLUSTER_SIZE", strconv.Itoa(int(req.ClusterSize))},
-		{"BACKENDAI_CLUSTER_ROLE", req.ClusterRole},
-		{"BACKENDAI_CLUSTER_IDX", strconv.Itoa(int(req.ClusterIdx))},
-		{"BACKENDAI_CLUSTER_LOCAL_RANK", strconv.Itoa(int(req.LocalRank))},
-		{"BACKENDAI_CLUSTER_HOST", req.ClusterHostname},
-		{kernelentrypoint.EnvUID, intText(req.UID)},
-		{kernelentrypoint.EnvGID, intText(req.MainGID)},
-		{kernelentrypoint.EnvDataGID, dataGIDText},
-		{kernelentrypoint.EnvAdditionalGIDs, joinInts(req.SupplementaryGID)},
-		{kernelentrypoint.EnvUseSudo, strconv.FormatBool(req.UseSudo)},
-		{kernelentrypoint.EnvPreopenPorts, joinInts(req.PreopenPorts)},
-	}
-	if req.StartupCommand != nil {
-		plain = append(plain, [2]string{kernelentrypoint.EnvStartupCommand, *req.StartupCommand})
-	}
+	out = append(out, r.contractEnv(contractValues{
+		kernel: req.Kernel.String(), session: req.SessionID.String(),
+		clusterSize: req.ClusterSize, role: req.ClusterRole, idx: req.ClusterIdx, rank: req.LocalRank, host: req.ClusterHostname,
+		uid: req.UID, gid: req.MainGID, dataGID: dataGIDText, groups: req.SupplementaryGID, sudo: req.UseSudo,
+		preopen: req.PreopenPorts, startup: req.StartupCommand,
+		sessionType: req.SessionType, runtimePath: req.RuntimePath, apps: req.Apps, mounts: p.mounts,
+	}, p.previous)...)
+	// The entrypoint refuses to start without the list, so it is set also when it is empty.
 	if !p.previous {
+		out = append(out, corev1.EnvVar{Name: kernelentrypoint.EnvUserEnvironNames, Value: strings.Join(userNames, ",")})
+	}
+	return out
+}
+
+// contractValues are the values of the variables the kernel entrypoint reads. An empty one is
+// not set.
+type contractValues struct {
+	kernel, session string
+	clusterSize     int32
+	role            string
+	idx, rank       int32
+	host            string
+	uid, gid        *int32
+	dataGID         string
+	groups          []int32
+	sudo            bool
+	preopen         []int32
+	startup         *string
+	sessionType     session.Kind
+	runtimePath     string
+	apps            []session.App
+	mounts          []mount
+}
+
+// contractEnv are the variables of the values. previous leaves out what the version before the
+// inputs of the kernel entrypoint did not set.
+func (r *Runtime) contractEnv(v contractValues, previous bool) []corev1.EnvVar {
+	plain := [][2]string{
+		{"BACKENDAI_KERNEL_ID", v.kernel},
+		{"BACKENDAI_SESSION_ID", v.session},
+		{"BACKENDAI_CLUSTER_SIZE", strconv.Itoa(int(v.clusterSize))},
+		{"BACKENDAI_CLUSTER_ROLE", v.role},
+		{"BACKENDAI_CLUSTER_IDX", strconv.Itoa(int(v.idx))},
+		{"BACKENDAI_CLUSTER_LOCAL_RANK", strconv.Itoa(int(v.rank))},
+		{"BACKENDAI_CLUSTER_HOST", v.host},
+		{kernelentrypoint.EnvUID, intText(v.uid)},
+		{kernelentrypoint.EnvGID, intText(v.gid)},
+		{kernelentrypoint.EnvDataGID, v.dataGID},
+		{kernelentrypoint.EnvAdditionalGIDs, joinInts(v.groups)},
+		{kernelentrypoint.EnvUseSudo, strconv.FormatBool(v.sudo)},
+		{kernelentrypoint.EnvPreopenPorts, joinInts(v.preopen)},
+	}
+	if v.startup != nil {
+		plain = append(plain, [2]string{kernelentrypoint.EnvStartupCommand, *v.startup})
+	}
+	if !previous {
 		plain = append(plain,
-			[2]string{kernelentrypoint.EnvSessionType, string(req.SessionType)},
-			[2]string{kernelentrypoint.EnvRuntimePath, req.RuntimePath},
-			[2]string{kernelentrypoint.EnvApps, appsText(req.Apps)},
-			[2]string{kernelentrypoint.EnvMounts, mountsText(p.mounts)},
+			[2]string{kernelentrypoint.EnvSessionType, string(v.sessionType)},
+			[2]string{kernelentrypoint.EnvRuntimePath, v.runtimePath},
+			[2]string{kernelentrypoint.EnvApps, appsText(v.apps)},
+			[2]string{kernelentrypoint.EnvMounts, mountsText(v.mounts)},
 			[2]string{kernelentrypoint.EnvReadinessPort, strconv.Itoa(int(r.opts.ReadinessPort))},
 			[2]string{kernelentrypoint.EnvBootstrapDir, r.opts.BootstrapDir},
 		)
 	}
+	var out []corev1.EnvVar
 	for _, kv := range plain {
 		if kv[1] == "" {
 			continue
 		}
 		value := kv[1]
-		if !p.previous {
+		if !previous {
 			value = literal(value)
 		}
 		out = append(out, corev1.EnvVar{Name: kv[0], Value: value})
-	}
-	// The entrypoint refuses to start without the list, so it is set also when it is empty.
-	if !p.previous {
-		out = append(out, corev1.EnvVar{Name: kernelentrypoint.EnvUserEnvironNames, Value: strings.Join(userNames, ",")})
 	}
 	return out
 }
