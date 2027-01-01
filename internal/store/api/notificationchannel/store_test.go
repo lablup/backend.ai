@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationchannelstore "github.com/lablup/backend.ai/internal/store/api/notificationchannel"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -147,14 +148,11 @@ func newEnv(t *testing.T) env {
 	sw := &switcher{enabled: map[entityext.Name]bool{}}
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := notificationchannelstore.New(notificationchannelstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Registry:  reg,
-		Secrets:   secrets,
-		Switcher:  sw,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Registry: reg,
+		Secrets:  secrets,
+		Switcher: sw,
 	})
 	if err != nil {
 		t.Fatal(err)

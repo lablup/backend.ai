@@ -23,11 +23,8 @@ type notificationRuleSlot struct {
 
 func (s *notificationRuleSlot) build(d storeDeps) error {
 	st, err := notificationrulestore.New(notificationrulestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

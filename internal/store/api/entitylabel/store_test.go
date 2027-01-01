@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -74,10 +75,7 @@ func newEnv(t *testing.T) *env {
 	}
 	grant := owners{}
 	store, err := entitylabelstore.New(entitylabelstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(grant, singletons),
-		Audit:     dropAudit{},
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grant, singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

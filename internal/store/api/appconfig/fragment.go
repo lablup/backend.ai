@@ -56,7 +56,7 @@ func NewFragment(d Deps) (*FragmentStore, error) {
 	s := &FragmentStore{
 		std:      d.standardEnv(),
 		graph:    d.Graph,
-		global:   d.Gate.GlobalID(),
+		global:   d.Pipeline.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, fragmentScanner{}),

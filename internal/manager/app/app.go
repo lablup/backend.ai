@@ -22,6 +22,7 @@ import (
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -397,15 +398,16 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the audit recorder: %w", err)
 	}
+	env := pipeline.Env{Pools: s.pools, Gate: s.gate, Audit: recorder, Positions: s.positions}
 	err = ensureMetricSource(ctx, metricSourceDeps{
-		store:     datasourcestore.Deps{Pools: s.pools, Gate: s.gate, Audit: recorder, Graph: graph.New(), Positions: s.positions, Secrets: s.secrets},
+		store:     datasourcestore.Deps{Pipeline: env, Graph: graph.New(), Secrets: s.secrets},
 		bootstrap: s.metricBootstrap,
 	})
 	if err != nil {
 		return fmt.Errorf("build the metric data source: %w", err)
 	}
 	s.stores, err = newStores(storeDeps{
-		pools: s.pools, gate: s.gate, positions: s.positions, audit: recorder, wake: s.wakeup,
+		env: env, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets:                        s.secrets,
 		storageProxies:                 s.storageProxies,

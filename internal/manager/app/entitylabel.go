@@ -18,10 +18,7 @@ type entityLabelSlot struct {
 
 func (s *entityLabelSlot) build(d storeDeps) error {
 	store, err := entitylabelstore.New(entitylabelstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err

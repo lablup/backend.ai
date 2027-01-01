@@ -50,7 +50,7 @@ func NewAllowList(d Deps) (*AllowListStore, error) {
 	s := &AllowListStore{
 		std:      d.standardEnv(),
 		graph:    d.Graph,
-		global:   d.Gate.GlobalID(),
+		global:   d.Pipeline.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, allowListScanner{}),

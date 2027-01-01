@@ -6,7 +6,9 @@ scope: internal/store
 keywords: [store/api, store/worker, store/common, capability, row, search, history, purge, row.Conflict, common/row]
 sources:
   - internal/store/api/audit
-  - internal/store/api/entityext
+  - internal/store/api/entityext/listener.go
+  - internal/store/api/entityext/notifier.go
+  - internal/store/api/entityext/store.go
   - internal/store/api/pipeline/operation.go
   - internal/store/api/pipeline/public.go
   - internal/store/api/pipeline/readable.go

@@ -25,13 +25,10 @@ func (s *idleCheckerSlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := idlecheckerstore.New(idlecheckerstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Registry:  reg,
-		Lister:    d.entityExt,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Registry: reg,
+		Lister:   d.entityExt,
 	})
 	if err != nil {
 		return err

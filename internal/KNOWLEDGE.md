@@ -16,7 +16,9 @@ sources:
   - internal/manager/app/seedcmd.go
   - internal/manager/roleseed
   - seeds/manager/role_preset
-  - internal/store/api/secretreencrypt
+  - internal/store/api/secretreencrypt/engine.go
+  - internal/store/api/secretreencrypt/runner.go
+  - internal/store/api/secretreencrypt/targets.go
   - migrations/0001_initial_schema.sql
   - migrations/0003_domain_drop_legacy_columns.sql
   - internal/domain/rbac

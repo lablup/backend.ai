@@ -32,6 +32,7 @@ import (
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -107,10 +108,12 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 		t.Fatal(err)
 	}
 	st, err := newStores(storeDeps{
-		pools:             db.NewPools(closed, nil, nil, ""),
-		gate:              rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		positions:         writepos.New(),
-		audit:             clientipmaskingstoretest.Recorder(t),
+		env: pipeline.Env{
+			Pools:     db.NewPools(closed, nil, nil, ""),
+			Gate:      rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+			Audit:     clientipmaskingstoretest.Recorder(t),
+			Positions: writepos.New(),
+		},
 		wake:              wk,
 		entityExtNotifier: ext,
 		registries:        regs.switchables(),

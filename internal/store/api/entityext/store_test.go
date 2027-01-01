@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -127,10 +128,7 @@ func (e *env) newReplica(t *testing.T) *replica {
 	}
 	reg := newRegistry(t)
 	store, err := entityextstore.New(entityextstore.Deps{
-		Pools:      db.NewPools(e.pool, nil, nil, ""),
-		Gate:       rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:      recorder{},
-		Positions:  writepos.New(),
+		Pipeline:   pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder{}, Positions: writepos.New()},
 		Registries: []entityext.Switchable{reg},
 		Notifier:   notifier,
 	})
@@ -565,10 +563,7 @@ func TestNewRejectsMissingDeps(t *testing.T) {
 		t.Error("a negative reload timeout is accepted")
 	}
 	two := entityextstore.Deps{
-		Pools:      db.NewPools(e.pool, nil, nil, ""),
-		Gate:       &rbacstore.Gate{},
-		Audit:      recorder{},
-		Positions:  writepos.New(),
+		Pipeline:   pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: &rbacstore.Gate{}, Audit: recorder{}, Positions: writepos.New()},
 		Registries: []entityext.Switchable{newRegistry(t), newRegistry(t)},
 		Notifier:   r.notifier,
 	}

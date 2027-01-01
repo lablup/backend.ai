@@ -10,19 +10,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/secretreencrypt"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
 	// Secrets decrypts the stored values and encrypts them through its write provider.
 	Secrets *secret.Pool
 }
@@ -36,13 +30,13 @@ type Store struct {
 // New returns the Store.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("secret store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("secret store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("secret store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("secret store: Positions is required")
 	case d.Secrets == nil:
 		return nil, errors.New("secret store: Secrets is required")
@@ -51,7 +45,7 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, e: e}
+	st := &Store{env: d.Pipeline, e: e}
 	// The compile-time check that the store is what the API calls.
 	var _ secretreencrypt.Secrets = st
 	return st, nil

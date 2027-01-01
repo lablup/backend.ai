@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -45,13 +46,10 @@ func New(t *testing.T, pool *pgxpool.Pool, kinds datasource.Kinds) *Env {
 		t.Fatal(err)
 	}
 	store, err := datasourcestore.New(datasourcestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Secrets:   Secrets(t),
-		Kinds:     kinds,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		Secrets:  Secrets(t),
+		Kinds:    kinds,
 	})
 	if err != nil {
 		t.Fatal(err)
