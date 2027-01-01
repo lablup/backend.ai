@@ -18,14 +18,14 @@ A superadmin changes values that apply to the whole installation through the API
 | Read and update global settings | Not present. No global settings table or API (`migrations/`, `api/graphql/`) | A superadmin updates them and a logged-in user reads them | BAI-3472 |
 | Apply without a restart | Not present. No server reads a global value from the DB (`internal/manager/app/app.go`) | Operations that start after an update use the new value on every server | BAI-3472 |
 | Longest expiry of access tokens | Partly. A constant of 365 days (`internal/domain/ingressfrontend/token.go`) | An issue with an expiry beyond the stored maximum is rejected | BAI-3472 |
-| Change record | Not present. No operation updates a global setting (`internal/store/api/`) | The audit log shows who updated which value | BAI-3472 |
+| Change record | Not present. No operation updates a global setting (`internal/store/api/`) | The audit log shows who made an update and what value was set | BAI-3472 |
 
 ## Non-goals
 
 - Values of the server configuration (flags, environment variables): they do not move to the DB.
 - Values that differ per domain or project: each entity handles them, as resource policies do.
 - The longest expiry of personal tokens: the 365 days of BEP-1093 stay.
-- Shortening or deleting issued tokens in bulk, and listing all tokens: not covered.
+- Shortening the expiry of issued tokens, deleting them in bulk, and listing all tokens: not covered.
 - The expiry limit of access tokens moved from v2 deployment tokens: the migration of BEP-1092 covers it.
 - Caching and change notification of values read per request: decided when such a value is added.
 - A history of the previous values: the audit log is used.
@@ -102,7 +102,7 @@ An issue uses the stored maximum instead of the server constant of 365 days. Low
 
 1. Storage and read (issue TBD): `global_settings` and the read API. A logged-in user reads it
 2. Update (after 1, issue TBD): update API, validation, audit record. Resolves the update and change record goals
-3. Access tokens (after 1, issue TBD): an issue uses the stored maximum. Resolves the token goal
+3. Access tokens (after 1, issue TBD): an issue uses the stored maximum. Resolves the token and no-restart goals
 4. WebUI (after 2 and 3, issue TBD): the settings screen and the upper bound of the expiry input
 
 ## References
