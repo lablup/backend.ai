@@ -26,6 +26,9 @@ from ai.backend.manager.api.adapters.bootstrap_script.adapter import BootstrapSc
 from ai.backend.manager.api.adapters.client_ip_masking.adapter import ClientIPMaskingAdapter
 from ai.backend.manager.api.adapters.container_registry.adapter import ContainerRegistryAdapter
 from ai.backend.manager.api.adapters.deployment.adapter import DeploymentAdapter
+from ai.backend.manager.api.adapters.deployment_memory_estimate.adapter import (
+    DeploymentMemoryEstimateAdapter,
+)
 from ai.backend.manager.api.adapters.deployment_revision_preset.adapter import (
     DeploymentRevisionPresetAdapter,
 )
@@ -122,6 +125,7 @@ class Adapters:
         entity_label: EntityLabelAdapter,
         container_registry: ContainerRegistryAdapter,
         deployment: DeploymentAdapter,
+        deployment_memory_estimate: DeploymentMemoryEstimateAdapter,
         domain: DomainAdapter,
         fair_share: FairShareAdapter,
         huggingface_registry: HuggingFaceRegistryAdapter,
@@ -184,6 +188,7 @@ class Adapters:
         self.entity_label = entity_label
         self.container_registry = container_registry
         self.deployment = deployment
+        self.deployment_memory_estimate = deployment_memory_estimate
         self.domain = domain
         self.fair_share = fair_share
         self.huggingface_registry = huggingface_registry
@@ -275,6 +280,7 @@ class Adapters:
                 processors.container_registry, processors.rbac
             ),
             deployment=DeploymentAdapter(processors.deployment, deployment_coordinator),
+            deployment_memory_estimate=DeploymentMemoryEstimateAdapter(processors.deployment),
             domain=DomainAdapter(processors.domain, processors.rbac),
             fair_share=FairShareAdapter(processors.fair_share, processors.resource_group),
             huggingface_registry=HuggingFaceRegistryAdapter(processors.artifact_registry),

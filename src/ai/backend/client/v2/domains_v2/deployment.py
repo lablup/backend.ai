@@ -71,6 +71,12 @@ from ai.backend.common.dto.manager.v2.deployment.response import (
     UpdateRouteTrafficStatusPayload,
     UpsertDeploymentPolicyPayload,
 )
+from ai.backend.common.dto.manager.v2.deployment_memory_estimate.request import (
+    EstimateDeploymentMemoryInput,
+)
+from ai.backend.common.dto.manager.v2.deployment_memory_estimate.response import (
+    DeploymentMemoryEstimateNode,
+)
 from ai.backend.common.dto.manager.v2.deployment_options import DeploymentOptionsInfo
 
 _PATH = "/v2/deployments"
@@ -93,6 +99,18 @@ class V2DeploymentClient(BaseDomainClient):
             _PATH + "/",
             request=body,
             response_model=CreateDeploymentPayload,
+        )
+
+    async def estimate_memory(
+        self,
+        body: EstimateDeploymentMemoryInput,
+    ) -> DeploymentMemoryEstimateNode:
+        """Estimate the memory a deployment revision needs, before it is created."""
+        return await self._client.typed_request(
+            "POST",
+            _PATH + "/estimate-memory",
+            request=body,
+            response_model=DeploymentMemoryEstimateNode,
         )
 
     async def admin_search(

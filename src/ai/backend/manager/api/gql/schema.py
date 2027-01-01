@@ -164,6 +164,9 @@ from ai.backend.manager.api.gql.deployment.resolver.route import (
     routes,
     update_route_traffic_status,
 )
+from ai.backend.manager.api.gql.deployment_memory_estimate.resolver import (
+    estimate_model_deployment_memory,
+)
 from ai.backend.manager.api.gql.domain_v2.resolver.mutation import (
     admin_create_domain_v2,
     admin_delete_domain_v2,
@@ -958,6 +961,7 @@ class Query:
     project_deployments = project_deployments
     scoped_deployments = scoped_deployments
     my_deployments = my_deployments
+    estimate_model_deployment_memory = estimate_model_deployment_memory
     resource_slot_type = resource_slot_type
     resource_slot_types = resource_slot_types
     admin_image_aliases = admin_image_aliases
