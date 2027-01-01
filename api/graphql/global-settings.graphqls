@@ -1,0 +1,20 @@
+"""
+Added in 27.01.0. The values of the whole installation. It is not a node.
+"""
+type GlobalSettings {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int!
+  """
+  When a value was last changed.
+  """
+  updatedAt: DateTime!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the global values. Every logged-in user may read them.
+  """
+  globalSettings: GlobalSettings!
+}

@@ -233,7 +233,7 @@ This structure is partly implemented. An ingress entity exists, and each ingress
 
 ### Permission type exceptions, and data kept after a purge
 
-A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source are no field of another entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A model deployment has no permission type either; the bits of `deployment` decide it. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The data kept after its entity is purged is:
+A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source are no field of another entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A model deployment has no permission type either; the bits of `deployment` decide it. The global settings (`GlobalSettings`) are neither an entity nor a field, but the figures draw them in the shape of an entity, and they have no permission type. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The data kept after its entity is purged is:
 
 | Data | Parent entity | Stored in | State |
 |---|---|---|---|
@@ -318,6 +318,8 @@ A session can use only the volumes and ingress gateways tied to the cluster of i
 ### Records and settings
 
 ![Records and settings](record.svg)
+
+The global settings (`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.md)) are one for the installation and have no permission type.
 
 ## Five relations hold between the entities
 

@@ -1577,6 +1577,11 @@ type ComplexityRoot struct {
 		Weight   func(childComplexity int) int
 	}
 
+	GlobalSettings struct {
+		MaxAccessTokenLifetimeDays func(childComplexity int) int
+		UpdatedAt                  func(childComplexity int) int
+	}
+
 	HeldPermission struct {
 		EntityType  func(childComplexity int) int
 		Permissions func(childComplexity int) int
@@ -3814,6 +3819,7 @@ type ComplexityRoot struct {
 		EntityTypes                              func(childComplexity int) int
 		ErrorLog                                 func(childComplexity int, id uuid.UUID) int
 		ExecutionEnvironment                     func(childComplexity int, id uuid.UUID) int
+		GlobalSettings                           func(childComplexity int) int
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
@@ -11564,6 +11570,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FairShareResourceWeight.Weight(childComplexity), true
+
+	case "GlobalSettings.maxAccessTokenLifetimeDays":
+		if e.ComplexityRoot.GlobalSettings.MaxAccessTokenLifetimeDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.MaxAccessTokenLifetimeDays(childComplexity), true
+	case "GlobalSettings.updatedAt":
+		if e.ComplexityRoot.GlobalSettings.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.UpdatedAt(childComplexity), true
 
 	case "HeldPermission.entityType":
 		if e.ComplexityRoot.HeldPermission.EntityType == nil {
@@ -24620,6 +24639,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ExecutionEnvironment(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.globalSettings":
+		if e.ComplexityRoot.Query.GlobalSettings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GlobalSettings(childComplexity), true
 	case "Query.idleChecker":
 		if e.ComplexityRoot.Query.IdleChecker == nil {
 			break
@@ -47313,6 +47338,27 @@ extend type Mutation {
   Added in 27.01.0. Set the weights of several users of one resource group. If one fails, none is set.
   """
   atomicBulkUpsertUserFairShareWeights(input: AtomicBulkUpsertUserFairShareWeightsInput!): [UserFairShare!]!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/global-settings.graphqls", Input: `"""
+Added in 27.01.0. The values of the whole installation. It is not a node.
+"""
+type GlobalSettings {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int!
+  """
+  When a value was last changed.
+  """
+  updatedAt: DateTime!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the global values. Every logged-in user may read them.
+  """
+  globalSettings: GlobalSettings!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/history.graphqls", Input: `"""
@@ -76328,6 +76374,16 @@ func (ec *executionContext) childFields_FairShareResourceWeight(ctx context.Cont
 		return ec.fieldContext_FairShareResourceWeight_weight(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type FairShareResourceWeight", field.Name)
+}
+
+func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "maxAccessTokenLifetimeDays":
+		return ec.fieldContext_GlobalSettings_maxAccessTokenLifetimeDays(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalSettings", field.Name)
 }
 
 func (ec *executionContext) childFields_HeldPermission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

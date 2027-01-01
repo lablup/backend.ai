@@ -203,7 +203,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 
 ### 권한 타입의 예외와 영구 삭제 뒤에 남는 데이터
 
-field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티의 field 가 아니어서 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 모델 배포도 권한 타입이 없고 `deployment` 의 비트로 판정합니다. 새 엔티티는 권한 타입을 가집니다. field 중 `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin 만 통과합니다. 엔티티를 영구 삭제한 뒤에도 남는 데이터는 다음과 같습니다.
+field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티의 field 가 아니어서 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 모델 배포도 권한 타입이 없고 `deployment` 의 비트로 판정합니다. 전역 값(`GlobalSettings`)은 entity 도 field 도 아니지만 그림에서는 엔티티 모양으로 그리며 권한 타입이 없습니다. 새 엔티티는 권한 타입을 가집니다. field 중 `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin 만 통과합니다. 엔티티를 영구 삭제한 뒤에도 남는 데이터는 다음과 같습니다.
 
 | 데이터 | 상위 엔티티 | 저장하는 곳 | 상태 |
 |---|---|---|---|
@@ -288,6 +288,8 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 ### 기록과 설정
 
 ![기록과 설정](record.ko.svg)
+
+전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다.
 
 ## 엔티티 사이에서 지키는 관계는 다섯 가지다
 

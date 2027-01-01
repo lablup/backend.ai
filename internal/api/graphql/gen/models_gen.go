@@ -7509,6 +7509,14 @@ type GetAppConfigsInput struct {
 	Names []string `json:"names" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. The values of the whole installation. It is not a node.
+type GlobalSettings struct {
+	// The maximum lifetime of an access token in days, from 1 to 3650.
+	MaxAccessTokenLifetimeDays int `json:"maxAccessTokenLifetimeDays"`
+	// When a value was last changed.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
 // Added in 27.01.0. The permissions the caller holds on one entity type of one scope.
 type HeldPermission struct {
 	// Type of the scope.
