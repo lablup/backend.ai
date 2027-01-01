@@ -41,7 +41,8 @@ WHERE u.id = @id;
 -- not NO KEY UPDATE: it also blocks the insert of another identity of the user (its foreign key
 -- check), so HasExternalIdentity reads what is committed.
 -- name: LockEmailAccount :one
-SELECT (lower(email) = lower(@email::text))::boolean AS email_matches, email_ownership_verified
+SELECT (lower(email) = lower(@email::text))::boolean AS email_matches, email_ownership_verified,
+       (password IS NOT NULL)::boolean AS has_password, (totp_key IS NOT NULL OR totp_activated)::boolean AS has_totp
 FROM users
 WHERE id = @id
 FOR UPDATE;
@@ -66,13 +67,14 @@ UPDATE user_tokens
 SET revoked_at = now()
 WHERE user_id = @user_id AND revoked_at IS NULL;
 
--- name: DeleteAccountAppAccessTokens :exec
+-- name: DeleteAccountAppAccessTokens :many
 DELETE FROM ingress_access_tokens
-WHERE user_id = @user_id;
+WHERE user_id = @user_id
+RETURNING id;
 
 -- A challenge of a login in progress would end in a session, or set a new password, after the
 -- sessions were revoked.
--- name: DeleteAccountLoginChallenges :exec
+-- name: DeleteAccountLoginChallenges :execrows
 DELETE FROM login_challenges
 WHERE user_id = @user_id;
 

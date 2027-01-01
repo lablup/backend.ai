@@ -1201,7 +1201,7 @@ func TestATrustedEmailTakesOverAnUnverifiedAccountWithNoIdentity(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'revoked_by_admin'`, u.UUID()); n != 1 {
 		t.Errorf("history rows = %d, want 1", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(removed the password%'`, u.UUID()); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()); n != 1 {
 		t.Errorf("audit entries = %d, want 1", n)
 	}
 }
@@ -1251,7 +1251,7 @@ func TestConcurrentTrustedLinksOfTwoInstancesTakeOverAnAccountOnce(t *testing.T)
 	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 2 {
 		t.Errorf("identities = %d, want 2", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(removed the password%'`, u.UUID()); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()); n != 1 {
 		t.Errorf("take overs = %d, want 1", n)
 	}
 }
@@ -1290,5 +1290,55 @@ func TestATrustedEmailLinkThatWaitsForAnEmailChangeIsDenied(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 0 {
 		t.Errorf("identities = %d, want 0", n)
+	}
+}
+
+// takeOverDetail is the detail of the audit entry of the take over of u, without the names of the
+// instance.
+func (e env) takeOverDetail(t *testing.T, u entity.UserID) string {
+	t.Helper()
+	var description string
+	if err := e.pool.QueryRow(t.Context(), `SELECT description FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()).Scan(&description); err != nil {
+		t.Fatal(err)
+	}
+	_, detail, found := strings.Cut(description, ": ")
+	if !found {
+		t.Fatalf("description = %q, want the list of what was done", description)
+	}
+	return strings.TrimSuffix(detail, ")")
+}
+
+func TestTheAuditOfATakeOverNamesWhatWasRemoved(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("wren" + suffix())
+	u := e.heldAccount(t, "wren-existing"+suffix(), id.Profile.Email)
+	var token uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM ingress_access_tokens WHERE user_id = $1`, u.UUID()).Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	want := "verified the ownership of the email, removed the password, removed the TOTP key, deleted SSH keys: 1, " +
+		"revoked login sessions: 1, revoked tokens: 2, deleted logins in progress: 1, deleted ingress access token " + token.String()
+	if got := e.takeOverDetail(t, u); got != want {
+		t.Errorf("detail = %q, want %q", got, want)
+	}
+}
+
+func TestTheAuditOfATakeOverOfABareAccountNamesNoRemoval(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("xena" + suffix())
+	u := e.existingUser(t, "xena-existing"+suffix(), id.Profile.Email, "user")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET email_ownership_verified = false WHERE id = $1`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := e.takeOverDetail(t, u), "verified the ownership of the email"; got != want {
+		t.Errorf("detail = %q, want %q", got, want)
 	}
 }

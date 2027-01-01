@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 const confirmEmailOwnership = `-- name: ConfirmEmailOwnership :execrows
@@ -34,26 +35,45 @@ func (q *Queries) ConfirmEmailOwnership(ctx context.Context, db DBTX, arg Confir
 	return result.RowsAffected(), nil
 }
 
-const deleteAccountAppAccessTokens = `-- name: DeleteAccountAppAccessTokens :exec
+const deleteAccountAppAccessTokens = `-- name: DeleteAccountAppAccessTokens :many
 DELETE FROM ingress_access_tokens
 WHERE user_id = $1
+RETURNING id
 `
 
-func (q *Queries) DeleteAccountAppAccessTokens(ctx context.Context, db DBTX, userID *entity.UserID) error {
-	_, err := db.Exec(ctx, deleteAccountAppAccessTokens, userID)
-	return err
+func (q *Queries) DeleteAccountAppAccessTokens(ctx context.Context, db DBTX, userID *entity.UserID) ([]ingressfrontend.AccessTokenID, error) {
+	rows, err := db.Query(ctx, deleteAccountAppAccessTokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressfrontend.AccessTokenID{}
+	for rows.Next() {
+		var id ingressfrontend.AccessTokenID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const deleteAccountLoginChallenges = `-- name: DeleteAccountLoginChallenges :exec
+const deleteAccountLoginChallenges = `-- name: DeleteAccountLoginChallenges :execrows
 DELETE FROM login_challenges
 WHERE user_id = $1
 `
 
 // A challenge of a login in progress would end in a session, or set a new password, after the
 // sessions were revoked.
-func (q *Queries) DeleteAccountLoginChallenges(ctx context.Context, db DBTX, userID *entity.UserID) error {
-	_, err := db.Exec(ctx, deleteAccountLoginChallenges, userID)
-	return err
+func (q *Queries) DeleteAccountLoginChallenges(ctx context.Context, db DBTX, userID *entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAccountLoginChallenges, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAccountSSHKeys = `-- name: DeleteAccountSSHKeys :execrows
@@ -312,7 +332,8 @@ func (q *Queries) ListSourceProjects(ctx context.Context, db DBTX, arg ListSourc
 }
 
 const lockEmailAccount = `-- name: LockEmailAccount :one
-SELECT (lower(email) = lower($1::text))::boolean AS email_matches, email_ownership_verified
+SELECT (lower(email) = lower($1::text))::boolean AS email_matches, email_ownership_verified,
+       (password IS NOT NULL)::boolean AS has_password, (totp_key IS NOT NULL OR totp_activated)::boolean AS has_totp
 FROM users
 WHERE id = $2
 FOR UPDATE
@@ -326,6 +347,8 @@ type LockEmailAccountParams struct {
 type LockEmailAccountRow struct {
 	EmailMatches           bool
 	EmailOwnershipVerified bool
+	HasPassword            bool
+	HasTotp                bool
 }
 
 // The row of the account of a link by email is locked before the decision reads it. FOR UPDATE,
@@ -334,7 +357,12 @@ type LockEmailAccountRow struct {
 func (q *Queries) LockEmailAccount(ctx context.Context, db DBTX, arg LockEmailAccountParams) (LockEmailAccountRow, error) {
 	row := db.QueryRow(ctx, lockEmailAccount, arg.Email, arg.ID)
 	var i LockEmailAccountRow
-	err := row.Scan(&i.EmailMatches, &i.EmailOwnershipVerified)
+	err := row.Scan(
+		&i.EmailMatches,
+		&i.EmailOwnershipVerified,
+		&i.HasPassword,
+		&i.HasTotp,
+	)
 	return i, err
 }
 
