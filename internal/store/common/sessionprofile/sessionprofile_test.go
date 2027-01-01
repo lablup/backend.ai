@@ -170,7 +170,8 @@ func TestReadReadsTheValuesOfAProfile(t *testing.T) {
 	w := newWorld(t)
 	profile := w.profile(t, groupUID)
 	w.exec(t, `UPDATE resource_groups SET session_profile_id = $2 WHERE id = $1`, w.targets.ResourceGroup.UUID(), profile)
-	w.exec(t, `UPDATE session_profiles SET kernel_environ = '{"B":"2","A":"1"}' WHERE id = $1`, profile)
+	w.exec(t, `UPDATE session_profiles SET kernel_environ = '{"B":"2","A":"1"}',
+		interpolation_delimiters = '[{"start":"<<","end":">>"}]', kernel_batch_timeout_seconds = 90 WHERE id = $1`, profile)
 	w.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count'), ('mem', 'bytes') ON CONFLICT (slot_name) DO NOTHING`)
 	w.exec(t, `INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity)
 		SELECT $1, id, CASE slot_name WHEN 'cpu' THEN 2 ELSE 1024 END FROM resource_slot_types WHERE slot_name IN ('cpu', 'mem')`, profile)
@@ -189,6 +190,13 @@ func TestReadReadsTheValuesOfAProfile(t *testing.T) {
 		t.Fatalf("%d profiles, want the personal values and the resource group", len(got))
 	}
 	p := got[1]
+	interpolation := &sessionvalues.Interpolation{Delimiters: []sessionvalues.Delimiter{{Start: "<<", End: ">>"}}}
+	if !reflect.DeepEqual(p.Interpolation, interpolation) {
+		t.Errorf("interpolation %+v, want %+v", p.Interpolation, interpolation)
+	}
+	if p.BatchTimeoutSec == nil || *p.BatchTimeoutSec != 90 {
+		t.Errorf("batch timeout %v, want 90", p.BatchTimeoutSec)
+	}
 	slots := []sessionvalues.SlotInput{{SlotName: "cpu", Quantity: "2.000000"}, {SlotName: "mem", Quantity: "1024.000000"}}
 	if !reflect.DeepEqual(p.Slots, slots) {
 		t.Errorf("slots %+v, want %+v", p.Slots, slots)

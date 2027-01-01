@@ -96,7 +96,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | A create of a domain or a project links the default authenticated ingress gateway group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
 | A write that moves the default mark of an ingress gateway group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |
 | `vfoldermount` reads what decides a mount of a vfolder and holds the one storage policy check of a volume (file tokens and mounts). The decision is `vfolder.CheckMount` of `domain/vfolder`; a store that mounts a vfolder calls both | review, tests |
-| `sessionprofile` reads the session profiles of a session and holds the one order their values are taken in, with the resource policies of the resource group assignments. It decides no permission and translates no database error | review, tests |
+| `sessionprofile` reads the session profiles in the order of the session create and the replica creation (`api/recipe` has a copy) and the policies of the group assignments. It decides no permission and translates no database error | review, tests |
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |

@@ -7,6 +7,7 @@ keywords: [session, session_apps, session_app_requests, cuda_devices, StartApp]
 sources:
   - internal/store/api/session/create.go
   - internal/store/api/session/context.go
+  - internal/store/common/sessionprofile
   - internal/store/api/session/ingress.go
   - internal/store/api/session/appingress.go
   - internal/store/api/session/apprequest.go
