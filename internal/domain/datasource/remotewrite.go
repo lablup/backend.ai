@@ -1,6 +1,7 @@
 package datasource
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 )
@@ -21,6 +22,9 @@ func (w RemoteWrite) GoString() string { return w.String() }
 
 // Format is String for every verb.
 func (w RemoteWrite) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(w.String())) }
+
+// MarshalJSON encodes String.
+func (w RemoteWrite) MarshalJSON() ([]byte, error) { return json.Marshal(w.String()) }
 
 // LogValue is String.
 func (w RemoteWrite) LogValue() slog.Value { return slog.StringValue(w.String()) }
@@ -51,6 +55,9 @@ func (f CollectorFile) GoString() string { return f.String() }
 
 // Format is String for every verb.
 func (f CollectorFile) Format(s fmt.State, _ rune) { _, _ = s.Write([]byte(f.String())) }
+
+// MarshalJSON encodes String.
+func (f CollectorFile) MarshalJSON() ([]byte, error) { return json.Marshal(f.String()) }
 
 // LogValue is String.
 func (f CollectorFile) LogValue() slog.Value { return slog.StringValue(f.String()) }
