@@ -1,10 +1,8 @@
 package metricquerystore
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +16,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/sessionpage"
 )
 
 // AuthorizeSessions decides the query of session metrics of req for the acting user and returns
@@ -26,8 +25,12 @@ func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request
 	switch req.Scope.Kind {
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment:
 		return pipeline.Authorize(ctx, s.env, entityRead{s: s, req: req})
-	case sessionmetric.ScopeUser, sessionmetric.ScopeProject, sessionmetric.ScopeDomain:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req})
+	case sessionmetric.ScopeUser:
+		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfUser})
+	case sessionmetric.ScopeProject:
+		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfProject})
+	case sessionmetric.ScopeDomain:
+		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
 	case sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
 		return pipeline.Authorize(ctx, s.env, globalRead{s: s, req: req})
 	}
@@ -88,8 +91,9 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (s
 // scopeRead is the decision of a user, project or domain scope: the READ of sessions in the
 // scope, else the sessions of the scope the acting user may read.
 type scopeRead struct {
-	s   *Store
-	req sessionmetric.Request
+	s    *Store
+	req  sessionmetric.Request
+	kind sessionpage.Kind
 }
 
 func (r scopeRead) Requirement() rbac.Requirement {
@@ -103,7 +107,7 @@ func (scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 func (r scopeRead) Candidates() pipeline.Candidates {
 	return pipeline.Candidates{
 		Op:       sessionReadOp(),
-		Pages:    &sessionPages{s: r.s, req: r.req, next: sessionCursor{at: r.req.To, id: uuid.Max}},
+		Pages:    r.s.sessions.Pages(sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: &r.req.From, Until: &r.req.To}),
 		PageSize: r.s.page, MaxAllowed: r.req.MaxSessions, MaxDecided: r.req.MaxScanned,
 		OverDecided: sessionmetric.Invalid(fmt.Sprintf(
 			"the scope has over %d sessions in the time of the query: query a shorter time or a smaller scope", r.req.MaxScanned)),
@@ -114,91 +118,15 @@ func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readab
 	// No readable session is not a refusal, so a scope that does not exist is not told from one
 	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
 	// decide, which is refused.
-	grant := sessionmetric.Grant{Partial: !readable.All}
-	for _, rt := range readable.IDs {
-		id, err := entity.As[entity.SessionKind](rt)
-		if err != nil {
-			return sessionDecision{}, err
-		}
-		grant.Sessions = append(grant.Sessions, id)
+	sessions, err := sessionpage.IDs(readable.IDs)
+	if err != nil {
+		return sessionDecision{}, err
 	}
-	// The order of the ids in the query does not depend on the pages.
-	slices.SortFunc(grant.Sessions, func(a, b entity.SessionID) int {
-		x, y := a.UUID(), b.UUID()
-		return bytes.Compare(x[:], y[:])
-	})
-	var err error
+	grant := sessionmetric.Grant{Partial: !readable.All, Sessions: sessions}
 	if grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource)); err != nil {
 		return sessionDecision{}, err
 	}
 	return r.s.sessionSource(ctx, tx, grant)
-}
-
-// sessionPages lists the sessions of a user, project or domain scope page by page.
-type sessionPages struct {
-	s    *Store
-	req  sessionmetric.Request
-	next sessionCursor
-}
-
-func (p *sessionPages) Next(ctx context.Context, tx pgx.Tx, limit int) ([]entity.RuntimeID, error) {
-	got, err := p.page(ctx, tx, limit)
-	if err != nil {
-		return nil, translate(err, entity.SessionKind{}.Type())
-	}
-	p.next = got.next
-	return got.ids, nil
-}
-
-// sessionCursor is the session a page starts below.
-type sessionCursor struct {
-	at time.Time
-	id uuid.UUID
-}
-
-// sessionPage are the sessions of one page and the cursor of the next one.
-type sessionPage struct {
-	ids  []entity.RuntimeID
-	next sessionCursor
-}
-
-// page reads the sessions of the scope below p.next.
-func (p *sessionPages) page(ctx context.Context, tx pgx.Tx, size int) (sessionPage, error) {
-	from := p.next
-	out := sessionPage{next: from}
-	add := func(id entity.SessionID, at time.Time) {
-		out.ids = append(out.ids, id.Runtime())
-		out.next = sessionCursor{at: at, id: id.UUID()}
-	}
-	switch p.req.Scope.Kind {
-	case sessionmetric.ScopeUser:
-		rows, err := p.s.q.SessionsOfUser(ctx, tx, sqlgen.SessionsOfUserParams{
-			UserID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
-		})
-		for _, row := range rows {
-			add(row.ID, row.CreatedAt.Time)
-		}
-		return out, err
-	case sessionmetric.ScopeProject:
-		rows, err := p.s.q.SessionsOfProject(ctx, tx, sqlgen.SessionsOfProjectParams{
-			ProjectID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
-		})
-		for _, row := range rows {
-			add(row.ID, row.CreatedAt.Time)
-		}
-		return out, err
-	case sessionmetric.ScopeDomain:
-		rows, err := p.s.q.SessionsOfDomain(ctx, tx, sqlgen.SessionsOfDomainParams{
-			DomainID: p.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(p.req.From), PageSize: int32(size),
-		})
-		for _, row := range rows {
-			add(row.ID, row.CreatedAt.Time)
-		}
-		return out, err
-	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment, sessionmetric.ScopeAgent,
-		sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
-	}
-	return out, nil
 }
 
 func sessionChoice(asked *datasourceentity.DataSourceID) choice {

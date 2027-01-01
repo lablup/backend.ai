@@ -30,5 +30,6 @@ The design of the query is in [BEP-1103](../../../proposals/BEP-1103-v2-logs.md)
 | The lines of the data sources are merged one by one. Lines of one time go by data source id, and newest first reverses it. A line with no time comes first in both orders. The order within a store is that of the store. The page ends when every line of a store that said it has more is taken | `internal/service/logquery/merge.go` |
 | The data sources are queried one after another under one time limit. One that fails or cannot be used fails the query with no partial result | `internal/service/logquery/sessions.go` |
 | A session query with no end time in the input reads to the end of the session plus `EndGrace`, for the lines written while it stops. The limit of the ingest delay always holds | `internal/service/logquery/sessions.go` |
+| The decision returns every registered log data source: the data source of a node at the time a session ran is not stored | `internal/store/api/logquery` |
 | The contained text matches anywhere in the body of a line, inside a word too, and case-sensitive. Word matching would not find `rro` in `error` | `internal/domain/logquery/query.go` |
 | `logquery` makes the ids of a line from their text and the errors of a position, so a plugin imports no `domain/entity` | `internal/domain/logquery/plugin.go` |

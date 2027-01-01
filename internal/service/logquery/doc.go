@@ -13,6 +13,4 @@
 // returned of each data source, and for newest first the upper time bound of the first page. The
 // limits of Options hold for one query; the queries of a user that run at once are counted per
 // Manager.
-//
-// Deny is the Authorizer that refuses every query.
 package logqueryservice

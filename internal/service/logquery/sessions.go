@@ -40,14 +40,6 @@ type Authorizer interface {
 	AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error)
 }
 
-// Deny is the Authorizer that refuses every query.
-type Deny struct{}
-
-// AuthorizeSessionLogs returns sessionlog.Forbidden.
-func (Deny) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
-	return datasource.DecidedSources[sessionlog.Grant]{}, sessionlog.Forbidden()
-}
-
 // LogStore queries the log store of a data source. A call holds no database connection.
 type LogStore interface {
 	Query(ctx context.Context, conn datasource.Connection, q logquery.Query) (logquery.Result, error)

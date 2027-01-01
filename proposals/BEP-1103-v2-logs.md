@@ -64,7 +64,7 @@ Rejected: a log-only permission type (`session_log` READ). There is no need to b
 
 ![Log data sources and the query path](BEP-1103/stores.svg)
 
-The log store is a BEP-1097 data source (signal `log`), a data source is selected per node, and a query merges in time order the results from the data sources of the nodes of the kernels in the scope. The first plugin is `victorialogs`, and other stores add a plugin with the same query contract. An install without a data source receives only the logs of running kernels through the kernel log request of BEP-1099.
+The log store is a BEP-1097 data source (signal `log`), a data source is selected per node, and a query reads every registered log data source and merges the results in time order, as the data source of a node at the time a session ran is not stored. The first plugin is `victorialogs`, and other stores add a plugin with the same query contract. An install without a data source receives only the logs of running kernels through the kernel log request of BEP-1099.
 
 | Item | Rule |
 |---|---|

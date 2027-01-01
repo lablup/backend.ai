@@ -55,7 +55,7 @@
 
 ![로그 data source 와 조회 경로](BEP-1103/stores.ko.svg)
 
-로그 저장소는 BEP-1097 의 data source(signal `log`)이고, 노드마다 data source 를 선택하며 조회는 scope 안 kernel 의 노드들의 data source 결과를 시각 순으로 합칩니다. 첫 plugin 은 `victorialogs` 이고, 다른 저장소는 같은 조회 계약의 plugin 을 추가합니다. data source 가 없는 설치는 BEP-1099 의 커널 로그 요청으로 실행 중 kernel 의 로그만 받습니다.
+로그 저장소는 BEP-1097 의 data source(signal `log`)이고, 노드마다 data source 를 선택하지만 세션이 실행될 때의 노드의 data source 는 저장하지 않으므로, 조회는 등록된 로그 data source 를 모두 조회해 결과를 시각 순으로 합칩니다. 첫 plugin 은 `victorialogs` 이고, 다른 저장소는 같은 조회 계약의 plugin 을 추가합니다. data source 가 없는 설치는 BEP-1099 의 커널 로그 요청으로 실행 중 kernel 의 로그만 받습니다.
 
 | 항목 | 규칙 |
 |---|---|

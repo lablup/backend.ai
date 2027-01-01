@@ -330,12 +330,10 @@ func TestRefusalsQueryNoStore(t *testing.T) {
 	}
 }
 
-func TestDenyAndNoUser(t *testing.T) {
+func TestRefusedAndNoUser(t *testing.T) {
 	f := newFixture()
-	s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: logqueryservice.Deny{}, Logs: f.logs}, logqueryservice.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.authorizer.err = sessionlog.Forbidden()
+	s := f.service(t, logqueryservice.Options{})
 	if _, err := s.AdminQuery(userContext(), sessionlog.Input{}); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("got %v, want Forbidden", err)
 	}
