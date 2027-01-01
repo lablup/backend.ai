@@ -5,7 +5,9 @@ description: "Owner session and allowed scope of a network, network isolation of
 scope: internal/store/api/network
 keywords: [networks, allowed_scope, network_isolation]
 sources:
-  - internal/store/api/network
+  - internal/store/api/network/specs.go
+  - internal/store/api/network/store.go
+  - internal/store/api/network/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

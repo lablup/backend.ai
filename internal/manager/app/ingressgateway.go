@@ -25,12 +25,9 @@ func (s *ingressGatewaySlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := ingressgatewaystore.New(ingressgatewaystore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Registry:  reg,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Registry: reg,
 	})
 	if err != nil {
 		return err

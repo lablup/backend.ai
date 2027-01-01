@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -79,7 +80,7 @@ func newEnv(t *testing.T) *env {
 	e.failed = e.frontend(frontendRow{backend: mine, group: e.private, subdomain: "b", port: 8443, state: "failed", reason: new("no ingress gateway in the cluster")})
 	e.other = e.frontend(frontendRow{backend: e.backend(e.theirs, 8000), group: e.public, subdomain: "c", port: 443, state: "pending"})
 	f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionRead)
-	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New(), Wakeup: &e.woken})
+	s, err := New(Deps{Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()}, Wakeup: &e.woken})
 	if err != nil {
 		t.Fatal(err)
 	}

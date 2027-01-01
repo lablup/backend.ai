@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sessiontemplatestore "github.com/lablup/backend.ai/internal/store/api/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -148,9 +149,10 @@ func newStoreDomainRace(t *testing.T) *storeDomainRace {
 	singletons, err := rbacstore.LoadSingletons(r.ctx, traced)
 	require.NoError(t, err)
 	templates, err := sessiontemplatestore.New(sessiontemplatestore.Deps{
-		Pools: db.NewPools(traced, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: storeDropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(),
-		Wakeup: storeNotifier(t, e.api.Pool),
+		Pipeline: pipeline.Env{Pools: db.NewPools(traced, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: storeDropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   storeNotifier(t, e.api.Pool),
 	})
 	require.NoError(t, err)
 	r.found, r.children, r.templates = found, children, templates

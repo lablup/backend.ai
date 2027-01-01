@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	networkstore "github.com/lablup/backend.ai/internal/store/api/network"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -62,8 +63,10 @@ func newStore(t *testing.T, pool *pgxpool.Pool, w *wake) *networkstore.Store {
 		t.Fatal(err)
 	}
 	s, err := networkstore.New(networkstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: w,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   w,
 	})
 	if err != nil {
 		t.Fatal(err)

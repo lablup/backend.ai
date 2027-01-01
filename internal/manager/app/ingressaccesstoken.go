@@ -19,10 +19,7 @@ type ingressAccessTokenSlot struct {
 
 func (s *ingressAccessTokenSlot) build(d storeDeps) error {
 	store, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
+		Pipeline: d.env,
 	}, ingressaccesstokenstore.Options{})
 	if err != nil {
 		return err

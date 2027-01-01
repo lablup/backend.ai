@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -89,8 +90,10 @@ func TestTheRevisionListReadsInAConstantNumberOfStatements(t *testing.T) {
 		t.Fatal(err)
 	}
 	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: noAudit{},
-		History: history.New(), Positions: writepos.New(), Wakeup: e.wake, Graph: graph.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: noAudit{}, Positions: writepos.New()},
+		History:  history.New(),
+		Wakeup:   e.wake,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -21,8 +22,8 @@ import (
 
 func TestFilterColumns(t *testing.T) {
 	s, err := New(Deps{
-		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Positions: writepos.New(), Wakeup: &wakeups{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: noAudit{}, Positions: writepos.New()},
+		Wakeup:   &wakeups{},
 	})
 	if err != nil {
 		t.Fatal(err)

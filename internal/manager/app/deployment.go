@@ -61,13 +61,10 @@ func (o deploymentOps) AddDeploymentGroupComponent(ctx context.Context, in deplo
 
 func (s *deploymentSlot) build(d storeDeps) error {
 	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
-		Graph:     graph.New(),
+		Pipeline: d.env,
+		History:  history.New(),
+		Wakeup:   d.wake,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

@@ -5,7 +5,24 @@ description: "Session create, apps and their requests, policy limits, reads and 
 scope: internal/store/api/session
 keywords: [session, session_apps, session_app_requests, cuda_devices, StartApp]
 sources:
-  - internal/store/api/session
+  - internal/store/api/session/create.go
+  - internal/store/api/session/context.go
+  - internal/store/api/session/ingress.go
+  - internal/store/api/session/appingress.go
+  - internal/store/api/session/apprequest.go
+  - internal/store/api/session/apprequest_read.go
+  - internal/store/api/session/compute.go
+  - internal/store/api/session/compute_gpu.go
+  - internal/store/api/session/read.go
+  - internal/store/api/session/field_read.go
+  - internal/store/api/session/search.go
+  - internal/store/api/session/kernelgroup_filter.go
+  - internal/store/api/session/store.go
+  - internal/store/api/session/queries.sql
+  - internal/store/api/session/sessionstoretest/world.go
+  - internal/store/api/agent/sessions.go
+  - internal/store/api/agent/kernels_filter.go
+  - internal/store/api/sessiongroup/sessions_filter.go
   - internal/domain/session/nested.go
   - internal/store/worker/sessionapp
   - internal/worker/periodic/sessionapp

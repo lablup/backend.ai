@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -63,8 +64,10 @@ func TestCreateRefusesAReferenceTheUserCannotRead(t *testing.T) {
 	grants := ownedGrants{governed: map[entity.RuntimeID]rbac.Permission{project.Runtime(): rbac.PermissionCreate}}
 	rec := &recordedAudit{}
 	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}),
-		Audit: rec, Graph: &graph.Writer{}, History: &history.Writer{}, Positions: writepos.New(), Wakeup: noWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}), Audit: rec, Positions: writepos.New()},
+		Graph:    &graph.Writer{},
+		History:  &history.Writer{},
+		Wakeup:   noWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

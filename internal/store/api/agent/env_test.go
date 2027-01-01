@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -60,13 +61,10 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singleton
 func buildStoreWithAudit(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons, recorder audit.Recorder) *agentstore.Store {
 	t.Helper()
 	store, err := agentstore.New(agentstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    dropWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

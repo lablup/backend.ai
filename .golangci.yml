@@ -102,16 +102,6 @@ linters:
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
       # The stores that still take db.Pools, grouped by entity. A pull request moves one or more
       # groups and removes their entries; do not add one.
-      # deployments
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(deployment|ingressaccesstoken|ingressfrontend|ingressgateway|ingressgatewaygroup|network)/
-      # sessions and agents
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(agent|bootstrapscript|kernelgroup|session|sessiongroup|sessionprofile|sessiontemplate|systemsessionenviron)/
       # metrics and notifications
       - linters:
           - forbidigo

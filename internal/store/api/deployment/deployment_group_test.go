@@ -27,6 +27,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -428,8 +429,10 @@ func (e *env) audited(t *testing.T) (*deploymentstore.Store, *recordedAudit) {
 	}
 	records := &recordedAudit{}
 	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: records,
-		History: history.New(), Positions: writepos.New(), Wakeup: e.wake, Graph: graph.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: records, Positions: writepos.New()},
+		History:  history.New(),
+		Wakeup:   e.wake,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

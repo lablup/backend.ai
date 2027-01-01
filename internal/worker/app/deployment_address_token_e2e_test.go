@@ -11,6 +11,7 @@ import (
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	ingressaccesstokenstore "github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -65,8 +66,7 @@ func TestAnExistingTokenOpensTheAppliedAddressOfAMovedFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	tokens, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{
-		Pools: db.NewPools(a.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: storeDropAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(a.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: storeDropAudit{}, Positions: writepos.New()},
 	}, ingressaccesstokenstore.Options{})
 	if err != nil {
 		t.Fatal(err)

@@ -5,7 +5,9 @@ description: "Lock order of an ingress gateway create and update"
 scope: internal/store/api/ingressgateway
 keywords: [ingressgateway, lock order, execution environment]
 sources:
-  - internal/store/api/ingressgateway
+  - internal/store/api/ingressgateway/ops.go
+  - internal/store/api/ingressgateway/specs.go
+  - internal/store/api/ingressgateway/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

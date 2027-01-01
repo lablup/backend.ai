@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -91,8 +92,10 @@ func newEnvWithDriver(t *testing.T, driver string) *env {
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	w := &waker{}
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: w,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   w,
 	})
 	if err != nil {
 		t.Fatal(err)

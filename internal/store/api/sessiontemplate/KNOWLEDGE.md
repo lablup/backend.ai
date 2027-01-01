@@ -5,7 +5,11 @@ description: "Immediate purge of a soft deleted session template and the update 
 scope: internal/store/api/sessiontemplate
 keywords: [sessiontemplate, PurgeNow, lifecycle.Conflicts]
 sources:
-  - internal/store/api/sessiontemplate
+  - internal/store/api/sessiontemplate/ops.go
+  - internal/store/api/sessiontemplate/rows.go
+  - internal/store/api/sessiontemplate/specs.go
+  - internal/store/api/sessiontemplate/store.go
+  - internal/store/api/sessiontemplate/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -120,8 +121,10 @@ func TestAppRequestsAreRefusedWithoutWritingOrShowingValues(t *testing.T) {
 	id := e.runningSession(t)
 	recorded := &keepAudit{}
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: sessionstoretest.NewFixture(t, e.Pool).Gate(), Audit: recorded, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: e.wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: sessionstoretest.NewFixture(t, e.Pool).Gate(), Audit: recorded, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   e.wake,
 	})
 	if err != nil {
 		t.Fatal(err)

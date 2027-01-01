@@ -125,9 +125,9 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	gate, pools := rbacstore.NewGate(rbacstore.NewReader(), singletons), db.NewPools(pool, nil, nil, "")
 	recipes, err := recipestore.New(recipestore.Deps{Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}, Graph: graph.New(), History: history.New(), Wakeup: wake})
 	require.NoError(t, err)
-	sessions, err := sessionstore.New(sessionstore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	sessions, err := sessionstore.New(sessionstore.Deps{Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}, Graph: graph.New(), History: history.New(), Wakeup: wake})
 	require.NoError(t, err)
-	deployments, err := deploymentstore.New(deploymentstore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	deployments, err := deploymentstore.New(deploymentstore.Deps{Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}, Graph: graph.New(), History: history.New(), Wakeup: wake})
 	require.NoError(t, err)
 
 	e.recipeStore, e.sessionStore, e.deploymentStore = recipes, sessions, deployments

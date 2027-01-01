@@ -6,8 +6,21 @@ scope: internal/domain/ingressfrontend
 keywords: [ingress, ingress frontend, ingress gateway group, ingress access token, ext_authz, ExchangeAppCode]
 sources:
   - internal/domain/ingressfrontend
-  - internal/store/api/ingressfrontend
-  - internal/store/api/ingressaccesstoken
+  - internal/store/api/ingressfrontend/read.go
+  - internal/store/api/ingressfrontend/ingress.go
+  - internal/store/api/ingressfrontend/ingresssearch.go
+  - internal/store/api/ingressfrontend/gatewayingresssearch.go
+  - internal/store/api/ingressfrontend/queries.sql
+  - internal/store/api/ingressgatewaygroup/relations.go
+  - internal/store/api/ingressgatewaygroup/search.go
+  - internal/store/api/ingressgatewaygroup/relation_search.go
+  - internal/store/api/ingressgatewaygroup/queries.sql
+  - internal/store/api/ingressaccesstoken/read.go
+  - internal/store/api/ingressaccesstoken/write.go
+  - internal/store/api/ingressaccesstoken/project.go
+  - internal/store/api/ingressaccesstoken/authorize.go
+  - internal/store/api/ingressaccesstoken/login.go
+  - internal/store/api/ingressaccesstoken/queries.sql
   - seeds/manager/role_preset
 generated:
   by: claude-code/sonnet-5.6

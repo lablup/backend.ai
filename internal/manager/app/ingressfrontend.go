@@ -18,11 +18,8 @@ type ingressFrontendSlot struct {
 
 func (s *ingressFrontendSlot) build(d storeDeps) error {
 	store, err := ingressfrontendstore.New(ingressfrontendstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

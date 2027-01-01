@@ -5,22 +5,15 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
 	// Now is the clock of the expiry. Nil is time.Now.
 	Now func() time.Time
 }
@@ -51,13 +44,13 @@ func New(d Deps, o Options) (*Store, error) {
 		o.Lifetime.Max = ingressfrontend.MaxTokenLifetime
 	}
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("ingress access token store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("ingress access token store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("ingress access token store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("ingress access token store: Positions is required")
 	case o.Lifetime.Default < 0 || o.Lifetime.Default > o.Lifetime.Max:
 		return nil, errors.New("ingress access token store: the default lifetime is not between 0 and the longest one")
@@ -73,7 +66,7 @@ func New(d Deps, o Options) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		env:      d.Pipeline,
 		now:      d.Now,
 		lifetime: o.Lifetime,
 		q:        sqlgen.New(),
