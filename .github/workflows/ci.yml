@@ -1,6 +1,7 @@
 name: ci
 
-# Temporary measurement of BAI-3846. Not for merge.
+# Temporary measurement of BAI-3846. Not for merge. The same full database test run of three
+# commits, three times each, side by side.
 
 on:
   pull_request:
@@ -18,45 +19,19 @@ env:
   GOFLAGS: -trimpath
 
 jobs:
-  measure-create:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-      - name: Turn off the disk synchronization of the test database
-        run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
-      - name: Set up Go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: test-db
-      - name: Measure
-        shell: bash
-        run: |
-          BAI3846_TEMPLATE=$(go run ./tools/dbtemplate)
-          export BAI3846_TEMPLATE
-          echo "BAI3846|host cpus=$(nproc)"
-          BAI3846_MEASURE=1 go test -count=1 -v -timeout 20m -run '^TestMeasureCreate$' ./tmpbai3846
-
-  measure-full:
+  compare:
+    name: compare (${{ matrix.condition.name }}, ${{ matrix.rep }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        rep: [1, 2, 3]
+        condition:
+          - { name: base, ref: 0d4b4619bb0d7196220d4844b23458cf89af05de }
+          - { name: nolock, ref: 6b70249133bf838e2706d6dfb05649f15116ffff }
+          - { name: filecopy, ref: 3dad70ff53a71f2db95cdeb67f76cef712f37903 }
     services:
       postgres:
         image: postgres:16
@@ -76,22 +51,29 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+          ref: ${{ matrix.condition.ref }}
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       - name: Set up Go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-db
-      # The packages of the push run of `test-db`, without the stored test results.
+      # The time of the compilation is not part of the measured run.
+      - name: Compile the tests
+        run: go test -run '^$' ./...
       - name: Test every package
         shell: bash
+        env:
+          CONDITION: ${{ matrix.condition.name }}
+          REP: ${{ matrix.rep }}
         run: |
           start=$(date +%s)
           read -r -a before < /proc/stat
           status=0
           go list ./... | grep -v '/internal/store/common/sql$' |
-            TESTDB_METRICS="$RUNNER_TEMP/testdb.jsonl" xargs go test -count=1 || status=$?
+            xargs go test -count=1 2>&1 | tee "$RUNNER_TEMP/test.log" || status=$?
           read -r -a after < /proc/stat
+          wall=$(($(date +%s) - start))
           busy=0
           total=0
           for i in 1 2 3 4 5 6 7 8; do
@@ -99,8 +81,7 @@ jobs:
             total=$((total + d))
             if [ "$i" != 4 ] && [ "$i" != 5 ]; then busy=$((busy + d)); fi
           done
-          echo "BAI3846|full wall_s=$(($(date +%s) - start)) cpu_pct=$((100 * busy / total)) cpus=$(nproc) status=$status"
+          packages=$(awk '$1 == "ok" || $1 == "FAIL" { t = $3; if (sub(/s$/, "", t)) s += t } END { printf "%d", s }' "$RUNNER_TEMP/test.log")
+          accessed=$(grep -c 'being accessed by other users' "$RUNNER_TEMP/test.log" || true)
+          echo "BAI3846|cmp condition=$CONDITION rep=$REP wall_s=$wall package_sum_s=$packages cpu_pct=$((100 * busy / total)) accessed_errors=$accessed status=$status"
           exit "$status"
-      - name: Summarize
-        if: ${{ !cancelled() }}
-        run: BAI3846_SUMMARY="$RUNNER_TEMP/testdb.jsonl" go test -count=1 -v -run '^TestSummary$' ./tmpbai3846
