@@ -10,7 +10,7 @@ import (
 
 // ReplicaGroupReport is what an environment knows of a replica group.
 type ReplicaGroupReport struct {
-	Group  deploymententity.ReplicaGroupID
+	Group  ReplicaGroupID
 	Absent bool
 	// Revision is the revision the environment confirmed the apply of.
 	Revision deploymententity.RevisionID

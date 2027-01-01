@@ -4,15 +4,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/deployment/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
 func TestAReplicaGroupApplyAndScaleAreRejectedAndMakeNoObject(t *testing.T) {
 	e := newEnv(t, nil)
 	groups := e.rt.ReplicaGroups()
-	id := newID[deployment.ReplicaGroupKind]()
+	id := newID[replicagroup.ReplicaGroupKind]()
 	spec := replicagroup.ReplicaGroupSpec{Group: id}
 	applied, err := groups.Apply(t.Context(), spec)
 	if err != nil || !applied.Rejected || applied.Code != "replica_group_unsupported" {
@@ -29,14 +28,14 @@ func TestAReplicaGroupApplyAndScaleAreRejectedAndMakeNoObject(t *testing.T) {
 
 func TestDeletingAnAbsentReplicaGroupSucceeds(t *testing.T) {
 	e := newEnv(t, nil)
-	if err := e.rt.ReplicaGroups().Delete(t.Context(), newID[deployment.ReplicaGroupKind]()); err != nil {
+	if err := e.rt.ReplicaGroups().Delete(t.Context(), newID[replicagroup.ReplicaGroupKind]()); err != nil {
 		t.Errorf("Delete = %v", err)
 	}
 }
 
 func TestReplicaGroupsAreObservedAbsentOnceTheCacheIsSynchronized(t *testing.T) {
 	e := newEnv(t, nil)
-	ids := []deployment.ReplicaGroupID{newID[deployment.ReplicaGroupKind](), newID[deployment.ReplicaGroupKind]()}
+	ids := []replicagroup.ReplicaGroupID{newID[replicagroup.ReplicaGroupKind](), newID[replicagroup.ReplicaGroupKind]()}
 	if _, err := e.rt.ReplicaGroups().Observe(t.Context(), ids); !errors.Is(err, kubernetes.ErrNotSynced) {
 		t.Errorf("Observe before the sync = %v, want ErrNotSynced", err)
 	}

@@ -10,7 +10,7 @@ import (
 
 // ReplicaGroupSpec is the content a replica group is applied with.
 type ReplicaGroupSpec struct {
-	Group      deploymententity.ReplicaGroupID
+	Group      ReplicaGroupID
 	Deployment entity.DeploymentID
 	Target     deploymententity.RevisionID
 	// Revisions are Target and the earlier revisions that still have replicas.

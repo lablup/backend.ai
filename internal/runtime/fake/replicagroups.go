@@ -3,8 +3,7 @@ package fake
 import (
 	"context"
 
-	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/deployment/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
 // ReplicaGroups is the fake runtime of the replica groups. It runs none: it rejects an apply and
@@ -20,15 +19,15 @@ func (*ReplicaGroups) Apply(context.Context, replicagroup.ReplicaGroupSpec) (rep
 }
 
 // Scale rejects the scale.
-func (*ReplicaGroups) Scale(context.Context, deployment.ReplicaGroupID, replicagroup.Scale) (replicagroup.Reply, error) {
+func (*ReplicaGroups) Scale(context.Context, replicagroup.ReplicaGroupID, replicagroup.Scale) (replicagroup.Reply, error) {
 	return unsupportedReplicaGroup(), nil
 }
 
 // Delete succeeds: no group exists.
-func (*ReplicaGroups) Delete(context.Context, deployment.ReplicaGroupID) error { return nil }
+func (*ReplicaGroups) Delete(context.Context, replicagroup.ReplicaGroupID) error { return nil }
 
 // Observe reports each group as absent.
-func (*ReplicaGroups) Observe(_ context.Context, groups []deployment.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+func (*ReplicaGroups) Observe(_ context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
 	out := make([]replicagroup.ReplicaGroupReport, 0, len(groups))
 	for _, id := range groups {
 		out = append(out, replicagroup.ReplicaGroupReport{Group: id, Absent: true})

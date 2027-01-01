@@ -13,13 +13,12 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/deployment/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
 )
@@ -116,13 +115,13 @@ type ReplicaGroupRuntime interface {
 	// Scale sets the number directly, or gives a range and rules and leaves it to the
 	// environment. It returns an error when Auto is changed to Fixed while the scaling of the
 	// environment remains.
-	Scale(ctx context.Context, group deployment.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
+	Scale(ctx context.Context, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
 	// Delete ends the replicas gracefully and removes the group. An absent group is success.
-	Delete(ctx context.Context, group deployment.ReplicaGroupID) error
+	Delete(ctx context.Context, group replicagroup.ReplicaGroupID) error
 	// Observe returns a report for each group of groups; one the environment does not know has
 	// Absent set. While the Watcher of the environment is not synced, it returns an error and
 	// never answers absent.
-	Observe(ctx context.Context, groups []deployment.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
+	Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
 }
 
 // Environment is the runtime of one execution environment: the runtimes of its kernels, of its

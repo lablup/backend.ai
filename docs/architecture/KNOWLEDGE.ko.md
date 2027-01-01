@@ -350,7 +350,7 @@ kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernel
 
 로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다. 그 조회에 답하는 VictoriaLogs plugin 은 `internal/datasourceplugin/victorialogs` 이고, 이동할 종류별 구현 box 에 속하며, 조회의 포함 문자열을 substring filter 로 일치시킵니다.
 
-세션과 배포가 함께 쓰는 컨테이너 하나의 내용은 공용 domain 상자의 `internal/domain/container` 에 있다. 실행 환경이 받고 답하는 replica group 의 값은 엔티티 domain 상자의 `internal/domain/deployment/replicagroup` 에 있다.
+세션과 배포가 함께 쓰는 컨테이너 하나의 내용은 공용 domain 상자의 `internal/domain/container` 에 있다. 실행 환경이 받고 답하는 replica group 의 값은 공용 domain 상자의 `internal/domain/replicagroup` 에 있다.
 
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 

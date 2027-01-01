@@ -3,8 +3,7 @@ package kubernetes
 import (
 	"context"
 
-	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/deployment/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
 // ReplicaGroups is the runtime of the replica groups. Get it from Runtime.ReplicaGroups. The
@@ -20,16 +19,16 @@ func (*ReplicaGroups) Apply(context.Context, replicagroup.ReplicaGroupSpec) (rep
 }
 
 // Scale rejects the scale.
-func (*ReplicaGroups) Scale(context.Context, deployment.ReplicaGroupID, replicagroup.Scale) (replicagroup.Reply, error) {
+func (*ReplicaGroups) Scale(context.Context, replicagroup.ReplicaGroupID, replicagroup.Scale) (replicagroup.Reply, error) {
 	return unsupportedReplicaGroup(), nil
 }
 
 // Delete succeeds: no group exists.
-func (*ReplicaGroups) Delete(context.Context, deployment.ReplicaGroupID) error { return nil }
+func (*ReplicaGroups) Delete(context.Context, replicagroup.ReplicaGroupID) error { return nil }
 
 // Observe reports each group as absent. It fails with ErrNotSynced until the cache is
 // synchronized.
-func (g *ReplicaGroups) Observe(_ context.Context, groups []deployment.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+func (g *ReplicaGroups) Observe(_ context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
 	if _, err := g.rt.cache.view(); err != nil {
 		return nil, err
 	}
