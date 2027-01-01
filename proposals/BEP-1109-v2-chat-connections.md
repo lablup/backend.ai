@@ -81,7 +81,7 @@ Rejected: the plaintext as a field of the query API. A read leaves no audit log,
 
 ![Where the WebUI saves](BEP-1109/webui.svg)
 
-The WebUI reads the plaintext when a connection is chosen, keeps it in memory only as now, and calls the endpoint from the browser. The choice of the assistant is not merged into the app config, and `webuiAssistant` of `userConfig` refers to a connection id. The access token of a deployment is not saved, and a personal token of BEP-1092 that expires in one day is issued on every connect.
+The WebUI reads the plaintext when a connection is chosen, keeps it in memory only as now, and calls the endpoint from the browser. The choice of the assistant is not merged into the app config, and `webuiAssistant` of `userConfig` refers to a connection id. The access token of a deployment is not saved: a one-day personal token of BEP-1092 stays in browser memory, one per ingress is reused, a new one is issued from 5 minutes before the expiry or after a 401 of the app, and the previous one is purged on replacement and on logout.
 
 | Chat target | Saved value | API key |
 |---|---|---|
@@ -98,7 +98,7 @@ Rejected: the key in `userConfig` of the app config. No encryption or re-encrypt
 - Security: without encryption turned on, the key of an external service stays as plaintext in the DB.
 - Security: the plaintext read is in browser memory, where a script of the same origin can read it.
 - Compatibility: the user saves a typed address of the assistant once more to make it a connection.
-- Deployment chat: every connect makes a token, and it stays in the list after it expires.
+- Deployment chat: a token not purged (failed purge, reload, tab close) stays listed and is valid until it expires.
 
 ## Implementation Order
 
@@ -106,7 +106,6 @@ Rejected: the key in `userConfig` of the app config. No encryption or re-encrypt
 2. Plaintext read (after 1, issue TBD): only a login session of the owner, with an audit log
 3. WebUI chat page (after 2, WebUI Epic): chat on another browser with a saved connection
 4. WebUI assistant (after 3, WebUI Epic): no key typed again after a reload
-5. Personal token of a deployment (after the BEP-1092 issue is implemented, WebUI Epic): the token is not saved
 
 ## References
 
