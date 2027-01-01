@@ -64,6 +64,11 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
   - `cache-mode: read`: a chosen branch runs in the Actions cache scope of `main`, so no run saves a cache.
 - Its service, preparation steps and environment variables follow the `test-db` job of `ci.yml` on `v2`. Change them together.
 
+## v2 race check
+
+- `v2-test-race.yml` runs `go test -race -timeout 20m ./...` on the newest commit of `v2` every 3 hours, and skips a commit already checked (`scripts/plan-v2-race-check.sh`, which holds the rule). `workflow_dispatch` runs it in either case. It saves no cache.
+- The checked commit is in the job name `race v2@<sha>` and in the run summary. Its steps follow `test.yml` on `v2`. Change them together.
+
 ## Test durations
 
 - `test-record.yml` runs every `unit` and `component` test on each push to main (`plan-ci-targets.py --full-run`, then `ci-pytest.yml`), sums the testcase `time` of each file from the junit reports with `scripts/compute-test-durations.py`, and saves `test-durations.json` (`{"<suite>": {"<path>": <seconds>}}`) as `test-durations-main-<sha>`. The older `test-durations-main-*` entries are deleted. A failed test fails the run after the save.
