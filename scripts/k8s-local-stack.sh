@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts and stops the whole local v2 stack on the kind cluster of k8s-local.sh: the cluster and the
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
-# the Manager worker as background processes, and a user token. Sessions and vfolders are then
+# the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
+# and a user token. Sessions and vfolders are then
 # called with curl and the token on the REST API of the Manager (<api>/api/v2). The main CLI
 # (./bai) is not used.
 #
@@ -22,7 +23,7 @@
 #   smoke-address  run the public addresses of sessions alone
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
-#   logs <name>  print a log: manager, worker
+#   logs <name>  print a log: manager, worker, logs-forward
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
@@ -35,7 +36,8 @@
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
-#   6. the Manager, with the Storage Proxy and its file token key, and its token for `setup`
+#   6. `kubectl port-forward` to VictoriaLogs (`logs-forward`), then the Manager, with the Storage
+#      Proxy and its file token key, and its token for `setup`
 #   7. through the API as `setup`: the domain default, the policies named local (a migration makes
 #      the ones named default, and the slot types cpu and mem), the
 #      credential and the execution environment of the cluster, the resource groups default and
@@ -55,7 +57,8 @@
 #
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, openssl, psql and uuidgen. Two stacks
 # at once need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
-# BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT and BAI_LOCAL_GATEWAY_PORT. Run from any
+# BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_GATEWAY_PORT and
+# BAI_LOCAL_LOGS_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -65,6 +68,7 @@
 #   BAI_LOCAL_MANAGER_PORT   port of the Manager api on 127.0.0.1 (default 18091)
 #   BAI_LOCAL_GATEWAY_PORT   port on 127.0.0.1 that the smoke of the session addresses forwards to
 #                            the Gateway (default 18443)
+#   BAI_LOCAL_LOGS_PORT      port on 127.0.0.1 forwarded to VictoriaLogs (default 19428)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
 #                            cluster; the command of the image runs `httpd` and `sleep infinity`,
@@ -89,6 +93,7 @@ stack_dir=$state_dir/stack
 db_port=${BAI_LOCAL_DB_PORT:-18432}
 manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
+logs_port=${BAI_LOCAL_LOGS_PORT:-19428}
 db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 
@@ -133,7 +138,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-terminal|logs <manager|worker>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-terminal|logs <manager|worker|logs-forward>" >&2
 	exit 2
 }
 
@@ -158,17 +163,21 @@ validate() {
 	[[ $db_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_DB_PORT must be a number: $db_port"
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $gateway_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_PORT must be a number: $gateway_port"
+	[[ $logs_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_LOGS_PORT must be a number: $logs_port"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
 }
 
-# pid_running returns 0 when the pid file names a live process of the binary of this stack, so a
-# recycled pid is never signalled.
+# pid_running returns 0 when the pid file names a live process of this stack (its binary, or the
+# port-forward of its cluster), so a recycled pid is never signalled.
 pid_running() {
-	local pid
+	local pid mark=$bin_dir/$1
+	if [ "$1" = logs-forward ]; then
+		mark="--kubeconfig $kubeconfig port-forward -n bai-logs"
+	fi
 	[ -f "$stack_dir/$1.pid" ] || return 1
 	pid=$(cat "$stack_dir/$1.pid")
 	[[ $pid =~ ^[0-9]+$ ]] || return 1
-	ps -p "$pid" -o command= 2>/dev/null | grep -qF "$bin_dir/$1"
+	ps -p "$pid" -o command= 2>/dev/null | grep -qF -- "$mark"
 }
 
 stop_one() {
@@ -206,20 +215,34 @@ preflight() {
 	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
 	! cluster_exists || die "the cluster $cluster exists"
 	! db_exists || die "the container $db_name exists"
-	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port"; do
-		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT or BAI_STORAGE_PROXY_CLIENT_PORT"
+	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port"; do
+		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT or BAI_LOCAL_LOGS_PORT"
 	done
 }
 
-# start_one starts the binary in the background with its log and pid file. Job control gives it a
-# process group of its own, so a Ctrl-C of the script does not stop it.
-start_one() {
+# start_process starts a command in the background with the log and pid file of the name. Job
+# control gives it a process group of its own, so a Ctrl-C of the script does not stop it.
+start_process() {
 	local name=$1
 	shift
 	set -m
-	nohup "$bin_dir/$name" "$@" </dev/null >"$stack_dir/$name.log" 2>&1 &
+	nohup "$@" </dev/null >"$stack_dir/$name.log" 2>&1 &
 	echo $! >"$stack_dir/$name.pid"
 	set +m
+}
+
+# start_one starts the binary of the name with start_process.
+start_one() {
+	local name=$1
+	shift
+	start_process "$name" "$bin_dir/$name" "$@"
+}
+
+# start_logs_forward forwards logs_port of the host to VictoriaLogs and waits until it answers.
+start_logs_forward() {
+	start_process logs-forward kubectl --kubeconfig "$kubeconfig" port-forward -n bai-logs \
+		--address 127.0.0.1 service/victorialogs "$logs_port:9428"
+	wait_started logs-forward curl -fs "http://127.0.0.1:$logs_port/health"
 }
 
 wait_for() {
@@ -551,6 +574,7 @@ up() {
 	"$bin_dir/manager" seed apply "$repo_root/seeds/manager" >/dev/null
 	write_worker_files
 	write_manager_files
+	start_logs_forward
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
 	BACKEND_AI_STORAGE_PROXIES_FILE=$stack_dir/manager-storage-proxies.json \
@@ -566,6 +590,7 @@ up() {
 	echo "  api:   $api"
 	echo "  user:  $user_email"
 	echo "  token: $user_token"
+	echo "  logs:  http://127.0.0.1:$logs_port (VictoriaLogs)"
 	echo "  next:  $0 smoke   (or curl -H 'Authorization: Bearer <token>' $api/sessions)"
 }
 
@@ -575,6 +600,7 @@ down() {
 	[ -e "$stack_dir/up" ] || die "no stack of this script for the cluster $cluster ($stack_dir/up): nothing is removed"
 	stop_one manager
 	stop_one worker
+	stop_one logs-forward
 	if db_exists; then
 		docker rm -f -v "$db_name" >/dev/null
 	fi
@@ -596,7 +622,7 @@ down() {
 status() {
 	validate
 	local name
-	for name in manager worker; do
+	for name in manager worker logs-forward; do
 		if pid_running "$name"; then
 			echo "$name: running (pid $(cat "$stack_dir/$name.pid"))"
 		else
@@ -1883,7 +1909,7 @@ smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
 	case "$2" in
-	manager | worker) cat "$stack_dir/$2.log" ;;
+	manager | worker | logs-forward) cat "$stack_dir/$2.log" ;;
 	*) usage ;;
 	esac
 	;;
