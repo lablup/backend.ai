@@ -11,8 +11,16 @@ import (
 
 func (f *environmentFixture) count(t *testing.T, table string) int {
 	t.Helper()
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"agents":          "SELECT count(*) FROM agents",
+		"runtime_objects": "SELECT count(*) FROM runtime_objects",
+	}[table]
+	if !ok {
+		t.Fatalf("no count of %s", table)
+	}
 	var n int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+	if err := f.pool.QueryRow(t.Context(), query).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

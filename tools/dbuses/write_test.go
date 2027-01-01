@@ -168,6 +168,77 @@ func TestWriteTables(t *testing.T) {
 		{name: "format verb", body: `q(fmt.Sprintf("INSERT INTO %s VALUES (1)", name))`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "literal passed on", body: `b.WriteString("DELETE FROM ")`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "identifier function outside the frame", body: `q("SELECT 1 FROM " + tableIdent(name))`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element of a map literal", body: `table := map[int]string{1: "users", 2: "agents"}[n]
+	q("SELECT 1 FROM " + table)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "element of an element of a map literal", body: `table := map[int][2]string{1: {"users", "id"}, 2: {"agents", "name"}}[n]
+	q("INSERT INTO " + table[0] + " (" + table[1] + ") VALUES (1)")`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "element of a map literal in place", body: `q("UPDATE " + map[int]string{1: "users", 2: "agents"}[n] + " SET a = 1")`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over a slice literal", body: `for _, table := range []string{"users", "agents"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over a variable of a slice literal", body: `tables := []string{"users", "agents"}
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}
+	_ = len(tables)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over the keys of a map", body: `cases := map[string]int{"users": 1, "agents": 2}
+	for table := range cases {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over the values of a map", body: `for _, table := range map[int]string{1: "users", 2: "agents"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "field of a struct literal", body: `for _, c := range []struct{ table, column string }{{"users", "a"}, {table: "agents"}} {
+		q("SELECT 1 FROM " + c.table + " WHERE a = 1")
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "revoked role", body: `q("REVOKE pg_monitor FROM " + role)
+	q("SELECT 1 FROM users")`, want: []string{`"users u"`}},
+		{name: "slice with an element written", body: `tables := []string{"users"}
+	tables[0] = name
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice passed to a function", body: `tables := []string{"users"}
+	fill(tables)
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice under a second name", body: `tables := []string{"users"}
+	other := tables
+	other[0] = name
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice appended to", body: `tables := []string{"users"}
+	tables = append(tables, name)
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice with an element that is no literal", body: `for _, table := range []string{"users", name} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "range over a parameter", body: `f := func(tables []string) {
+		for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}
+	}
+	_ = f`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "range over a call", body: `for _, table := range list("users") {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "index of a range over a slice", body: `for table := range []string{"users"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "field of a struct literal written", body: `for _, c := range []struct{ table string }{{"users"}} {
+		c.table = name
+		q("SELECT 1 FROM " + c.table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "field of a named struct", body: `for _, c := range []row{{"users"}} {
+		q("SELECT 1 FROM " + c.table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element of a range extended", body: `for _, table := range []string{"users"} {
+		q("SELECT 1 FROM " + table + suffix)
+	}`, want: []string{`"schema all"`, "builds the name"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

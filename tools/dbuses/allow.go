@@ -37,52 +37,30 @@ const allowFile = "tools/dbuses/allow.go"
 func wholeSchemaPackages() map[string][]reason {
 	return map[string][]reason{
 		"internal/dbtest":                                      {outsideStore, readsCatalog, readsFile},
-		"internal/dbtest/migrationtest":                        {outsideStore, readsFile, buildsName},
+		"internal/dbtest/migrationtest":                        {outsideStore, readsFile},
 		"internal/dbtest/seed":                                 {outsideStore},
 		"internal/example":                                     {outsideStore},
-		"internal/store/api/agent":                             {buildsName},
 		"internal/store/api/authprovider":                      {readsFile},
 		"internal/store/api/containerregistrynamespace":        {readsFile},
 		"internal/store/api/credential":                        {readsFile},
 		"internal/store/api/datasource":                        {readsFile},
-		"internal/store/api/deployment":                        {buildsName},
 		"internal/store/api/devicemodel":                       {readsCatalog, buildsName},
 		"internal/store/api/entityshare":                       {readsFile},
-		"internal/store/api/idlechecker":                       {buildsName},
-		"internal/store/api/ingressaccesstoken":                {buildsName},
-		"internal/store/api/ingressfrontend":                   {buildsName},
-		"internal/store/api/kernel":                            {buildsName},
-		"internal/store/api/kernelgroup":                       {buildsName},
 		"internal/store/api/login":                             {readsFile},
 		"internal/store/api/notificationchannel":               {readsFile},
-		"internal/store/api/recipe":                            {buildsName},
-		"internal/store/api/resourceallocation":                {buildsName},
-		"internal/store/api/resourcegroup":                     {buildsName},
-		"internal/store/api/role":                              {buildsName},
-		"internal/store/api/rolepreset":                        {buildsName},
 		"internal/store/api/runtimevariant":                    {readsCatalog, buildsName},
-		"internal/store/api/secretreencrypt":                   {readsFile, buildsName},
-		"internal/store/api/session":                           {buildsName},
-		"internal/store/api/sessiontemplate":                   {buildsName},
-		"internal/store/api/storagevolume":                     {buildsName},
-		"internal/store/api/usagebucket":                       {buildsName},
-		"internal/store/api/user":                              {buildsName},
+		"internal/store/api/secretreencrypt":                   {readsFile},
 		"internal/store/api/useridentity":                      {readsFile},
-		"internal/store/api/vfolder":                           {buildsName},
-		"internal/store/common/db":                             {buildsName},
 		"internal/store/common/devicecount":                    {readsFile},
-		"internal/store/common/graph":                          {buildsName},
-		"internal/store/common/ingressclaim":                   {readsFile, buildsName},
-		"internal/store/common/row":                            {buildsName},
+		"internal/store/common/ingressclaim":                   {readsFile},
 		"internal/store/common/sql":                            {readsFile},
-		"internal/store/worker/agent":                          {buildsName},
 		"internal/store/worker/containerregistrynamespacescan": {readsFile},
 		"internal/store/worker/datasource":                     {readsFile},
 		"internal/store/worker/executionenvironment":           {readsFile},
 		"internal/store/worker/identityrecheck":                {readsFile},
 		"internal/store/worker/notification":                   {readsFile},
 		"internal/store/worker/registrycredential":             {readsFile},
-		"internal/store/worker/session":                        {readsFile, buildsName},
+		"internal/store/worker/session":                        {readsFile},
 		"internal/store/worker/storageproxy":                   {readsCatalog, readsFile},
 	}
 }
@@ -112,11 +90,16 @@ func (s *scanner) generate(allowed map[string][]reason) error {
 
 // differences compares the causes of a package with the reasons the list has for it.
 func (s *scanner) differences(dir string, got registration, listed []reason) []string {
+	// A package whose tests make no database has its directory as its call.
+	where := got.call + ": " + dir
+	if got.call == dir {
+		where = dir
+	}
 	if len(got.causes) == 0 {
 		if listed == nil {
 			return nil
 		}
-		return []string{fmt.Sprintf("%s: %s: in the list, and does not need the whole schema", got.call, dir)}
+		return []string{where + ": in the list, and does not need the whole schema"}
 	}
 	var out []string
 	for _, c := range got.causes {
@@ -127,15 +110,15 @@ func (s *scanner) differences(dir string, got registration, listed []reason) []s
 		if listed == nil {
 			state = "not in the list"
 		}
-		at := got.call
+		at := where
 		if c.at.IsValid() {
-			at = s.location(c.at)
+			at = s.location(c.at) + ": " + dir
 		}
-		out = append(out, fmt.Sprintf("%s: %s: %s: %s", at, dir, state, c.text))
+		out = append(out, fmt.Sprintf("%s: %s: %s", at, state, c.text))
 	}
 	for _, old := range listed {
 		if !slices.ContainsFunc(got.causes, func(c cause) bool { return c.reason == old }) {
-			out = append(out, fmt.Sprintf("%s: %s: the list has a reason that no longer holds: %s", got.call, dir, old))
+			out = append(out, fmt.Sprintf("%s: the list has a reason that no longer holds: %s", where, old))
 		}
 	}
 	return out

@@ -64,8 +64,9 @@ func newPatterns() patterns {
 		},
 		catalog: regexp.MustCompile(`(?i)\b(information_schema|pg_catalog|regclass|to_regclass|pg_get_\w+def|` +
 			`pg_(class|attribute|attrdef|constraint|index|indexes|tables|type|enum|proc|trigger|namespace|views|matviews|depend|inherits|sequences?))\b`),
-		// The words of a row lock and of ON CONFLICT, which no name follows.
-		lock: regexp.MustCompile(`\b(FOR( NO KEY)?|DO)\s+UPDATE\b`),
+		// The words of a row lock, of ON CONFLICT and of the revocation of a role, which no name
+		// of a relation follows.
+		lock: regexp.MustCompile(`\b((FOR( NO KEY)?|DO)\s+UPDATE|REVOKE\s+[A-Za-z0-9_]+\s+FROM)\b`),
 		// A literal that ends where the name of a relation, or the rest of it, is appended.
 		cut: regexp.MustCompile(before + `([a-z0-9]+_)*$`),
 		// A format verb in the place of the name of a relation.
@@ -140,7 +141,7 @@ func (r *reader) read(path string) (source, error) {
 		if decl, ok := decl.(*ast.GenDecl); ok && decl.Tok == token.IMPORT {
 			continue
 		}
-		names.assigned = assignments(decl)
+		names.assigned, names.escaped = assignments(decl), escapes(decl)
 		ast.Inspect(decl, func(n ast.Node) bool {
 			r.node(&s, names, n)
 			return true
@@ -159,6 +160,7 @@ type fileImports struct {
 	// schema.Table, which the compiler checks.
 	frame    bool
 	assigned map[string][]ast.Expr  // of the declaration that is read
+	escaped  map[string]bool        // of the declaration that is read
 	verified map[*ast.BasicLit]bool // literals cut before a name, followed by one that is spelled
 	inner    map[ast.Expr]bool      // sums that are a part of a longer chain
 }
@@ -169,8 +171,9 @@ func (r *reader) frame(path string) bool {
 }
 
 // assignments returns the expressions assigned to each variable name of the declaration. A
-// name that also takes a value no expression spells is not in it: a parameter, a range
-// variable, one of several results and one whose address is taken.
+// name that also takes a value no expression spells is not in it: a parameter, one of several
+// results, one whose address is taken and one a part of which is written. A range variable
+// takes the elements or the keys of what it ranges over.
 func assignments(decl ast.Decl) map[string][]ast.Expr {
 	c := assigned{values: map[string][]ast.Expr{}, unknown: map[string]bool{}}
 	ast.Inspect(decl, func(n ast.Node) bool {
@@ -186,11 +189,10 @@ func assignments(decl ast.Decl) map[string][]ast.Expr {
 				}
 			}
 		case *ast.RangeStmt:
-			c.lose(n.Key)
-			c.lose(n.Value)
+			c.ranged(n)
 		case *ast.UnaryExpr:
 			if n.Op == token.AND {
-				c.lose(n.X)
+				c.lose(root(n.X))
 			}
 		}
 		return true
@@ -209,6 +211,17 @@ type assigned struct {
 func (c assigned) lose(expr ast.Expr) {
 	if id, ok := expr.(*ast.Ident); ok {
 		c.unknown[id.Name] = true
+	}
+}
+
+// ranged records the key of a range statement as a key of the map it ranges over, and the
+// value as an element. The key of a slice, and what is not a composite literal, cannot be read.
+func (c assigned) ranged(stmt *ast.RangeStmt) {
+	if id, ok := stmt.Key.(*ast.Ident); ok {
+		c.values[id.Name] = append(c.values[id.Name], mapKey{stmt.X})
+	}
+	if id, ok := stmt.Value.(*ast.Ident); ok {
+		c.values[id.Name] = append(c.values[id.Name], &ast.IndexExpr{X: stmt.X})
 	}
 }
 
@@ -237,6 +250,7 @@ func (c assigned) assign(stmt *ast.AssignStmt) {
 		id, ok := left.(*ast.Ident)
 		switch {
 		case !ok:
+			c.lose(root(left))
 		case len(stmt.Lhs) != len(stmt.Rhs):
 			c.lose(id)
 		default:
@@ -399,7 +413,7 @@ const (
 )
 
 // kind returns the kind of the name of expr: a literal, a schema constant, a table of the
-// search frame, or a variable that holds only these.
+// search frame, or a variable, an element or a field that holds only these.
 func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
 	switch e := expr.(type) {
 	case *ast.BasicLit:
@@ -419,8 +433,9 @@ func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) na
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == names.schema {
 			return openName
 		}
-	case *ast.Ident:
-		return r.variableKind(e.Name, names, seen)
+		return r.valuesKind(e, names, seen)
+	case *ast.Ident, *ast.IndexExpr:
+		return r.valuesKind(e, names, seen)
 	case *ast.CallExpr:
 		return r.callKind(e, names, seen)
 	}
@@ -434,14 +449,14 @@ func (r *reader) textKind(value string) nameKind {
 	return openName
 }
 
-// variableKind is the weakest kind of the values of the variable.
-func (r *reader) variableKind(name string, names fileImports, seen map[string]bool) nameKind {
-	if seen[name] {
-		return closedName
+// valuesKind is the weakest kind of the values of expr.
+func (r *reader) valuesKind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
+	values, ok := r.values(expr, names, map[string]bool{})
+	if !ok {
+		return unknownName
 	}
-	seen[name] = true
 	out := unknownName
-	for i, value := range names.assigned[name] {
+	for i, value := range values {
 		if k := r.kind(value, names, seen); i == 0 || k < out {
 			out = k
 		}
