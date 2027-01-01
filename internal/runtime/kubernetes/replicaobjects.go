@@ -2,74 +2,96 @@ package kubernetes
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	networkingv1 "k8s.io/api/networking/v1"
 	resourcev1 "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
-// groupObjects are the Pod template of the Target and the objects the replicas of a group need.
-// The Deployment owns all but the pull Secret. The objects of a revision that left the spec stay
-// until the group is deleted.
+// groupObjects are the Pod template of the Target and the objects the replicas of the revisions
+// of the spec need. The Deployment owns all but the pull Secrets.
 type groupObjects struct {
 	template corev1.PodTemplateSpec
-	// pull is nil for a registry with no credential.
-	pull *corev1.Secret
-	// policy is nil with the network isolation off.
-	policy *networkingv1.NetworkPolicy
-	// claim is nil for a replica with no GPU.
-	claim *resourcev1.ResourceClaimTemplate
-	// secrets are those of the revisions with secrets: SecretEnv applies from the next
-	// container, also one of an earlier revision.
+	// pulls are those of the registries with a credential.
+	pulls []*corev1.Secret
+	// claims are those of the revisions with a GPU.
+	claims []*resourcev1.ResourceClaimTemplate
+	// secrets has one for each revision, also with no data: SecretEnv applies from the next
+	// container, also when every value was taken out of it.
 	secrets []*corev1.Secret
 }
 
-// groupObjects builds the objects of the spec, where rev is its Target. It writes nothing.
-func (r *Runtime) groupObjects(ctx context.Context, spec replicagroup.ReplicaGroupSpec, rev replicagroup.RevisionSpec) (groupObjects, error) {
+// groupObjects builds the objects of the spec, where target is the revision of its Target. It
+// writes nothing.
+func (r *Runtime) groupObjects(ctx context.Context, spec replicagroup.ReplicaGroupSpec, target replicagroup.RevisionSpec) (groupObjects, error) {
 	var none, out groupObjects
-	p, err := r.replicaPlan(rev.Container)
-	if err != nil {
-		return none, err
-	}
-	auth, hasPull, err := r.registryAuth(ctx, rev.Container.Image.Registry)
-	if err != nil {
-		return none, err
-	}
-	if hasPull {
-		if out.pull, err = pullSecretObject(r.opts.Namespace, rev.Container.Image.Registry.String(), auth); err != nil {
+	for _, rev := range spec.Revisions {
+		p, err := r.replicaPlan(rev.Container)
+		if err != nil {
 			return none, err
 		}
-	}
-	if out.template, err = r.replicaTemplate(spec, templateContent{revision: rev, plan: p, hasPull: hasPull}); err != nil {
-		return none, err
-	}
-	if !r.opts.DisableNetworkIsolation {
-		if out.policy, err = r.replicaPolicy(spec.Group.String()); err != nil {
+		registry := rev.Container.Image.Registry
+		auth, hasPull, err := r.registryAuth(ctx, registry)
+		if err != nil {
 			return none, err
 		}
-	}
-	if len(p.devices) > 0 {
-		if out.claim, err = r.claimTemplate(spec, rev, p); err != nil {
-			return none, err
+		if hasPull {
+			pull, err := pullSecretObject(r.opts.Namespace, registry.String(), auth)
+			if err != nil {
+				return none, err
+			}
+			out.pulls = append(out.pulls, pull)
 		}
-	}
-	for _, s := range spec.Revisions {
-		if len(s.Container.SecretEnv) == 0 && s.Container.Start.Bootstrap == "" {
-			continue
+		if len(p.devices) > 0 {
+			claim, err := r.claimTemplate(spec, rev, p)
+			if err != nil {
+				return none, err
+			}
+			out.claims = append(out.claims, claim)
 		}
-		secret, err := r.replicaSecret(spec, s)
+		secret, err := r.replicaSecret(spec, rev)
 		if err != nil {
 			return none, err
 		}
 		out.secrets = append(out.secrets, secret)
+		if rev.Revision == target.Revision {
+			if out.template, err = r.replicaTemplate(spec, templateContent{revision: rev, plan: p}); err != nil {
+				return none, err
+			}
+		}
 	}
 	return out, nil
+}
+
+// checkSecretNames rejects a name of SecretEnv that the template of the applied revision does not
+// refer to: its containers would never get it. The reason has the names and no value.
+func checkSecretNames(template corev1.PodSpec, secretEnv map[string]string) error {
+	referred := map[string]bool{}
+	for _, c := range template.Containers {
+		for _, v := range c.Env {
+			if v.ValueFrom != nil && v.ValueFrom.SecretKeyRef != nil {
+				referred[v.Name] = true
+			}
+		}
+	}
+	var added []string
+	for _, k := range slices.Sorted(maps.Keys(secretEnv)) {
+		if !referred[k] && !slices.Contains(kernelentrypoint.EnvNames(), k) {
+			added = append(added, k)
+		}
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	return rejected(CodeSpecConflict, "a new name in SecretEnv needs a new revision: "+strings.Join(added, ", "))
 }
 
 // revisionLabels are the labels of an object of one revision of a group.
@@ -129,30 +151,39 @@ func (r *Runtime) claimTemplate(spec replicagroup.ReplicaGroupSpec, rev replicag
 func (r *Runtime) ensureGroupObjects(ctx context.Context, owner *appsv1.Deployment, o groupObjects) error {
 	ns := r.opts.Namespace
 	owners := []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: owner.Name, UID: owner.UID}}
-	// The owner is set after the hash and is not in it.
-	if o.policy != nil {
-		o.policy.OwnerReferences = owners
-		if err := converge(ctx, r.limit, r.client.NetworkingV1().NetworkPolicies(ns), o.policy); err != nil {
-			return policyForbidden(err)
-		}
-	}
 	secrets := r.client.CoreV1().Secrets(ns)
-	if o.pull != nil {
-		if err := converge(ctx, r.limit, secrets, o.pull); err != nil {
-			return err
-		}
-	}
-	for _, s := range o.secrets {
-		s.OwnerReferences = owners
+	for _, s := range o.pulls {
 		if err := converge(ctx, r.limit, secrets, s); err != nil {
 			return err
 		}
 	}
-	if o.claim == nil {
-		return nil
+	// The owner is set after the hash and is not in it.
+	for _, s := range o.secrets {
+		s.OwnerReferences = owners
+		if err := r.ensureReplicaSecret(ctx, s); err != nil {
+			return err
+		}
 	}
-	o.claim.OwnerReferences = owners
-	return r.ensureClaimTemplate(ctx, o.claim)
+	for _, claim := range o.claims {
+		claim.OwnerReferences = owners
+		if err := r.ensureClaimTemplate(ctx, claim); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureReplicaSecret is converge, but a Secret with no data is not created: one that exists
+// is emptied.
+func (r *Runtime) ensureReplicaSecret(ctx context.Context, want *corev1.Secret) error {
+	c := r.client.CoreV1().Secrets(r.opts.Namespace)
+	if len(want.Data) == 0 {
+		_, ok, err := find[*corev1.Secret](ctx, r.limit, c, want.Name)
+		if err != nil || !ok {
+			return err
+		}
+	}
+	return converge(ctx, r.limit, c, want)
 }
 
 // ensureClaimTemplate creates the template. The spec of a template cannot be changed, so one of
@@ -198,4 +229,83 @@ func sameOwners(cur, want metav1.Object) bool {
 	return slices.EqualFunc(cur.GetOwnerReferences(), want.GetOwnerReferences(), func(a, b metav1.OwnerReference) bool {
 		return equality.Semantic.DeepEqual(a, b)
 	})
+}
+
+// dropUnusedRevisions deletes the Secrets and ResourceClaimTemplates of the revisions that are
+// not in the spec, have no Pod and have no ReplicaSet that wants one. It reads the kube API, not
+// the cache. The others are left for a later apply or for the deletion of the group.
+func (r *Runtime) dropUnusedRevisions(ctx context.Context, spec replicagroup.ReplicaGroupSpec) error {
+	ns := r.opts.Namespace
+	group := managedSelector + "," + LabelReplicaGroup + "=" + spec.Group.String()
+	secretClient := r.opts.MetadataClient.Resource(secretsResource()).Namespace(ns)
+	secrets, err := list[*metav1.PartialObjectMetadataList](ctx, r.limit, secretClient, group+","+LabelKind+"="+KindReplicaSecret)
+	if err != nil {
+		return err
+	}
+	claimClient := r.client.ResourceV1().ResourceClaimTemplates(ns)
+	claims, err := list[*resourcev1.ResourceClaimTemplateList](ctx, r.limit, claimClient, group+","+LabelKind+"="+KindClaimTemplate)
+	if err != nil {
+		return err
+	}
+	kept := map[string]bool{}
+	for _, rev := range spec.Revisions {
+		kept[rev.Revision.String()] = true
+	}
+	var staleSecrets, staleClaims []metav1.Object
+	for i := range secrets.Items {
+		if !kept[secrets.Items[i].Labels[LabelRevision]] {
+			staleSecrets = append(staleSecrets, &secrets.Items[i])
+		}
+	}
+	for i := range claims.Items {
+		if !kept[claims.Items[i].Labels[LabelRevision]] {
+			staleClaims = append(staleClaims, &claims.Items[i])
+		}
+	}
+	if len(staleSecrets) == 0 && len(staleClaims) == 0 {
+		return nil
+	}
+	used, err := r.usedRevisions(ctx, group)
+	if err != nil {
+		return err
+	}
+	for _, s := range staleSecrets {
+		if !used[s.GetLabels()[LabelRevision]] {
+			if err := remove(ctx, r.limit, drop(r.client.CoreV1().Secrets(ns), s.GetName())); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range staleClaims {
+		if !used[c.GetLabels()[LabelRevision]] {
+			if err := remove(ctx, r.limit, drop(claimClient, c.GetName())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// usedRevisions are the revisions of the group that have a Pod or a ReplicaSet that wants one.
+func (r *Runtime) usedRevisions(ctx context.Context, group string) (map[string]bool, error) {
+	ns := r.opts.Namespace
+	sets, err := list[*appsv1.ReplicaSetList](ctx, r.limit, r.client.AppsV1().ReplicaSets(ns), group)
+	if err != nil {
+		return nil, err
+	}
+	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), group)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, s := range sets.Items {
+		// An absent number is 1.
+		if s.Spec.Replicas == nil || *s.Spec.Replicas > 0 {
+			used[s.Labels[LabelRevision]] = true
+		}
+	}
+	for _, p := range pods.Items {
+		used[p.Labels[LabelRevision]] = true
+	}
+	return used, nil
 }

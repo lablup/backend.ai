@@ -107,7 +107,7 @@ func (r *Runtime) replicaClaimSpec(req *container.DeviceRequest, p plan) (resour
 func (r *Runtime) modelCondition(m container.DeviceModel) (string, error) {
 	var models []session.DeviceModelName
 	for _, n := range m.Names {
-		models = append(models, session.DeviceModelName{Driver: n.Driver, Name: n.Name})
+		models = append(models, session.DeviceModelName(n))
 	}
 	named, ok := r.namedCondition(models)
 	switch {
@@ -125,7 +125,6 @@ func (r *Runtime) modelCondition(m container.DeviceModel) (string, error) {
 type templateContent struct {
 	revision replicagroup.RevisionSpec
 	plan     plan
-	hasPull  bool
 }
 
 // replicaTemplate is the Pod template of the revision of the group.
@@ -172,7 +171,8 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t template
 		pod.SecurityContext.SupplementalGroups = []int64{int64(o.DataGID)}
 	}
 	secret := replicaSecretName(spec.Group.String(), rev.Revision.String())
-	if t.hasPull {
+	// Also with no credential yet: the Pods made after one is registered pull with it.
+	if c.Image.Registry != nil {
 		pod.ImagePullSecrets = []corev1.LocalObjectReference{{Name: pullName(c.Image.Registry.String())}}
 	}
 	if len(p.devices) > 0 {

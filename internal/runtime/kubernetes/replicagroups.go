@@ -43,9 +43,9 @@ func (g *ReplicaGroups) Scale(ctx context.Context, group replicagroup.ReplicaGro
 
 // Delete deletes the Deployment of the group. An absent group is success, and a Deployment of
 // another maker is left. By their ownerReference the cluster deletes with it the ReplicaSets, the
-// Pods (and with them their ResourceClaims), the Secrets, the ResourceClaimTemplates and the
-// NetworkPolicy. No object is deleted directly, and the pull Secret of a registry stays, as
-// sessions share it.
+// Pods (and with them their ResourceClaims), the Secrets and the ResourceClaimTemplates. No
+// object is deleted directly. The pull Secret of a registry stays, as sessions share it, and so
+// does the NetworkPolicy of the replicas of the namespace.
 func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGroupID) error {
 	r := g.rt
 	c := r.client.AppsV1().Deployments(r.opts.Namespace)
@@ -139,10 +139,22 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 	if ok && cur.DeletionTimestamp != nil {
 		return fmt.Errorf("the Deployment %s is being deleted", name)
 	}
+	applied := ok && cur.Spec.Template.Labels[LabelRevision] == spec.Target.String()
+	if applied {
+		if err := checkSecretNames(cur.Spec.Template.Spec, rev.Container.SecretEnv); err != nil {
+			return err
+		}
+	}
 	// Every rejection comes before the first write.
 	objects, err := r.groupObjects(ctx, spec, rev)
 	if err != nil {
 		return err
+	}
+	// A replica Pod never runs before its policy holds.
+	if !r.opts.DisableNetworkIsolation {
+		if err := r.ensureBasePolicies(ctx); err != nil {
+			return err
+		}
 	}
 	if !ok {
 		// With no replica, no Pod runs before the objects are there.
@@ -160,7 +172,7 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 	if strategy := rollingUpdate(spec); !sameStrategy(cur.Spec.Strategy, strategy) {
 		patch.strategy = &strategy
 	}
-	if cur.Spec.Template.Labels[LabelRevision] != spec.Target.String() {
+	if !applied {
 		patch.template = &objects.template
 		for k, v := range replicaLabels(spec, rev.Container.Owner, KindDeployment) {
 			if cur.Labels[k] != v {
@@ -168,10 +180,12 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 			}
 		}
 	}
-	if patch.strategy == nil && patch.template == nil {
-		return nil
+	if patch.strategy != nil || patch.template != nil {
+		if err := r.patchGroup(ctx, name, patch); err != nil {
+			return err
+		}
 	}
-	return r.patchGroup(ctx, name, patch)
+	return r.dropUnusedRevisions(ctx, spec)
 }
 
 // createGroup creates the Deployment with no replica and returns it.
