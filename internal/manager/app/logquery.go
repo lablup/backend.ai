@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	sessionlogsrest "github.com/lablup/backend.ai/internal/api/rest/sessionlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	logqueryservice "github.com/lablup/backend.ai/internal/service/logquery"
 	logquerystore "github.com/lablup/backend.ai/internal/store/api/logquery"
 )
@@ -26,10 +27,19 @@ func (s *logQuerySlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	registry, err := dataSourceRegistry()
+	if err != nil {
+		return err
+	}
+	logs, err := datasourceplugin.NewLogs(registry)
+	if err != nil {
+		return err
+	}
 	deps := logqueryservice.Deps{
 		Authorizer: store,
+		Logs:       logs,
 	}
-	s.sessions, err = logqueryservice.NewSessions(deps, logqueryservice.Options{})
+	s.sessions, err = logqueryservice.NewSessions(deps, logqueryservice.Options{IngestDelay: d.logIngestDelay})
 	return err
 }
 
