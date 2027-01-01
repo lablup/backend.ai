@@ -47,7 +47,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - A push to `v2` runs every package but `internal/store/common/sql`.
   - A pull request runs what `go run ./tools/prtests HEAD` prints: one line per `go test` run, with the same flags and environment as the push so the saved results are used.
   - It leaves out `internal/worker/app`, `internal/manager/app` and `tools/v1db` unless the pull request changes a test file of the package. Their failures show on the push to `v2`.
-  - `internal/store/common/migrate` runs only when the pull request changes a migration, its tests or the code and seeds they run with, and then with `-run` when the migrations are all new.
+  - `internal/store/common/migrate` runs only when the pull request changes a migration, its tests or what they run with, and then with `-run` when the migrations are all new.
+    - What they run with is also what they read: `seeds/manager/`, `migrations/docs/upgrade.md`, the metric preset testdata and `internal/domain/recipe` (`aroundTheTests` of `tools/prtests`).
   - A changed, renamed or deleted migration, and a base that cannot be compared, run everything a push runs.
   - A new migration without a test `TestMigration<number>...` fails `test-db`, and so `ci-gate`.
 - The race run of the database tests (the `test` job) runs on a push to `v2` and on a release; it does not run on a pull request or block it.

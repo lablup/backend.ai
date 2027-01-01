@@ -136,6 +136,8 @@ func TestDecide(t *testing.T) {
 		{"test database code", []change{{"M", "internal/dbtest/templatedb/templatedb.go"}}, []string{all}},
 		{"seed", []change{{"M", "seeds/manager/role_preset/a.yaml"}}, []string{all}},
 		{"module", []change{{"M", "go.mod"}}, []string{all}},
+		{"upgrade guide", []change{{"M", "migrations/docs/upgrade.md"}}, []string{all}},
+		{"constants the tests read", []change{{"M", "internal/domain/recipe/recipe.go"}}, []string{all}},
 		{
 			"test file of a slow package",
 			[]change{{"M", "internal/manager/app/a_test.go"}, {"M", "internal/worker/app/a.go"}},

@@ -51,6 +51,10 @@ func isMigration(file string) bool {
 // aroundTheTests reports whether file is code or data the tests of the migrations run with,
 // whichever migration they check.
 func aroundTheTests(file string) bool {
+	// The tests run the queries of the upgrade guide.
+	if file == migrationsDir+"/docs/upgrade.md" {
+		return true
+	}
 	if strings.HasSuffix(file, ".md") {
 		return false
 	}
@@ -65,6 +69,8 @@ func aroundTheTests(file string) bool {
 		return !strings.HasSuffix(file, "_test.go")
 	}
 	dirs := []string{
+		// The tests read the constants of the recipes from their source.
+		"internal/domain/recipe",
 		migrationsDir, "internal/dbtest", migrationTestDir, "internal/dbtest/templatedb",
 		"internal/dbtest/testdb", "internal/dbtest/ruletest",
 	}
