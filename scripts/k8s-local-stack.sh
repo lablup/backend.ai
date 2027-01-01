@@ -31,7 +31,8 @@
 #                grace time
 #   smoke-metrics  run the session metrics alone (a stack with metrics): CPU, memory, network and
 #                disk of sessions through GraphQL, the project, resource group and agent scopes, no
-#                series of a Pod Backend.AI did not make, and no connection from a kernel to VictoriaMetrics;
+#                series of a Pod Backend.AI did not make, no connection from a kernel to VictoriaMetrics, and
+#                metrics sent over OTLP from a kernel stored with the ids of its Pod;
 #                on a stack with node metrics, also the CPU and memory of every node through GraphQL,
 #                the resource group scopes and no connection from a kernel to node-exporter
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
@@ -1839,6 +1840,45 @@ wait_node_agents() {
 	smoke_fail "the agents of $1 of the scope '${3:-all}' are '$read_agents', want '$2'"
 }
 
+# otlp_metric is the metric smoke_otlp_metrics sends; the store keeps its name after the run.
+otlp_metric=bai_smoke_otlp
+
+# smoke_otlp_metrics sends metrics over OTLP/HTTP from the kernel of the Pod ($1) that claim to be
+# of another session ($2), and checks that they are stored with the ids of the Pod. Args also: the
+# agent id of the node of the Pod and the suffix of the run.
+smoke_otlp_metrics() {
+	local pod=$1 other=$2 agent=$3 run=$4 service body labels match want got policy
+	policy=$(kc get service otel-collector-otlp -n bai-logs -o jsonpath='{.spec.internalTrafficPolicy}') || smoke_fail "read the Service otel-collector-otlp"
+	[ "$policy" = Local ] || smoke_fail "the Service otel-collector-otlp has the internalTrafficPolicy '$policy', want Local"
+	service=$(kc get service otel-collector-otlp -n bai-logs -o jsonpath='{.spec.clusterIP}')
+	body=$(jq -nc --arg s "$other" --arg m "$otlp_metric" --arg r "$run" --arg t "$(date +%s)000000000" '
+		def attrs: to_entries | map({key: .key, value: {stringValue: .value}});
+		{"backendai_session_id": $s, "backendai.session.id": $s, "backendai-session-id": $s} as $claims |
+		{resourceMetrics: [{resource: {attributes: ($claims | attrs)}, scopeMetrics: [{metrics: [
+			($m, "backendai_container_utilization") | {name: ., gauge: {dataPoints: [
+				{timeUnixNano: $t, asDouble: 1, attributes: ($claims + {run: $r} | attrs)}]}}]}]}]}')
+	# shellcheck disable=SC2016 # $1 and $2 are those of the shell in the kernel
+	kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- \
+		sh -c 'wget -q -T 5 -O /dev/null --header "Content-Type: application/json" --post-data "$1" "$2"' sh "$body" "http://$service:4318/v1/metrics" ||
+		smoke_fail "send metrics over OTLP from the kernel of $pod"
+	labels=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.metadata.labels}') || smoke_fail "read the labels of $pod"
+	want=$(jq -cS --arg m "$otlp_metric" --arg r "$run" --arg a "$agent" '[{__name__: $m, run: $r, backendai_agent_id: $a,
+		backendai_domain_id: .["backend.ai/domain-id"], backendai_project_id: .["backend.ai/project-id"],
+		backendai_user_id: .["backend.ai/user-id"], backendai_resource_group_id: .["backend.ai/resource-group-id"],
+		backendai_deployment_id: (.["backend.ai/deployment-id"] // "undefined"),
+		backendai_session_id: .["backend.ai/session-id"], backendai_kernel_id: .["backend.ai/kernel-id"]}]' <<<"$labels")
+	# Every series of the run: the one of the reserved name would be among them.
+	match="match[]={run=\"$run\"}"
+	got='[]'
+	for _ in $(seq 1 60); do
+		got=$(curl -fsS --max-time 30 "http://127.0.0.1:$metrics_port/api/v1/series" --data-urlencode "$match" | jq -cS .data) || smoke_fail "read the series of VictoriaMetrics"
+		[ "$got" = '[]' ] || break
+		sleep 1
+	done
+	[ "$got" = "$want" ] || smoke_fail "the metrics sent over OTLP are stored as $got, want $want"
+	echo "  stored with the ids of the sender, no backendai_ metric of the kernel"
+}
+
 # smoke_node_metrics checks the metrics of nodes with the sessions of smoke_session_metrics. Args:
 # the kernel Pods of the sessions of the two nodes, then the agent ids of those nodes.
 smoke_node_metrics() {
@@ -1952,6 +1992,8 @@ smoke_session_metrics() {
 	got=$(curl -fsS --max-time 30 "$url/series" --data-urlencode "match[]={backendai_session_id=\"$stray_id\"}" | jq -c .data) || smoke_fail "read the series of VictoriaMetrics"
 	[ "$got" = '[]' ] || smoke_fail "VictoriaMetrics holds series of the unmanaged Pod: $got"
 	got=$(curl -fsS --max-time 30 "$url/label/__name__/values" | jq -c .data) || smoke_fail "read the names of VictoriaMetrics"
+	# The metric of smoke_otlp_metrics of a run before.
+	got=$(jq -c --arg m "$otlp_metric" '[.[] | select(. != $m)]' <<<"$got")
 	# The series of node-exporter are stored as they are.
 	if node_metrics_on; then
 		got=$(jq -c '[.[] | select(startswith("node_") | not)]' <<<"$got")
@@ -1979,6 +2021,9 @@ smoke_session_metrics() {
 		[ "$answer" = refused ] || smoke_fail "the kernel of $a to VictoriaMetrics at $got: $answer, want refused"
 	done
 	echo "  refused at $vm_pod and $vm_service, answered by CoreDNS"
+
+	echo "6. metrics a kernel sends over OTLP"
+	smoke_otlp_metrics "$pod" "$c" "$agent_a" "$sfx"
 
 	if node_metrics_on; then
 		smoke_node_metrics "$pod" "$(kernel_pod "$b")" "$agent_a" "$agent_b"

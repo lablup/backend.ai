@@ -22,7 +22,9 @@
 # kernels (BEP-1097):
 # VictoriaMetrics in the namespace bai-metrics (deploy/k8s/local/victoriametrics.yaml), which the
 # Collector alone reaches, and the metrics config of the Collector
-# (deploy/k8s/local/otel-collector-metrics.yaml); query it from the host with
+# (deploy/k8s/local/otel-collector-metrics.yaml). A kernel also sends its own metrics over OTLP/HTTP
+# to http://otel-collector-otlp.bai-logs.svc:4318; they get the ids of the Pod that connected. Query
+# VictoriaMetrics from the host with
 #   kubectl port-forward -n bai-metrics service/victoriametrics 8428:8428
 # With BAI_K8S_NODE_METRICS=1 as well it collects the metrics of nodes: node-exporter on every node
 # (deploy/k8s/local/node-exporter.yaml), which the Collector alone reaches, and
