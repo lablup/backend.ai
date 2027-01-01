@@ -68,16 +68,17 @@ func (w createWrite) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: session.CreateOperation(), Scopes: scopes}
 }
 
-// References are the READ of the entities the request names. The pipeline decides them before
-// the write, and a refusal is audited as a refusal.
+// References are the READ of the entities the request names, and the UPDATE of each vfolder it
+// mounts read write. The pipeline decides them before the write, and a refusal is audited as a
+// refusal.
 func (w createWrite) References() []rbac.Requirement {
 	refs := namedReferences(w.in)
 	if st := w.in.Started; st != nil {
-		refs = append(refs, st.RecipeID.Runtime())
+		refs = append(refs, reference{id: st.RecipeID.Runtime()})
 	}
 	out := make([]rbac.Requirement, len(refs))
 	for i, ref := range refs {
-		out[i] = rbac.SingleRequirement{Op: session.ReferenceReadOperation(ref.Type), ID: ref}
+		out[i] = rbac.SingleRequirement{Op: ref.operation(), ID: ref.id}
 	}
 	if w.in.OpensIngress() {
 		out = append(out, rbac.ScopeRequirement{Op: session.CreateIngressOperation(), Scopes: []entity.RuntimeID{w.in.ProjectID.Runtime()}})

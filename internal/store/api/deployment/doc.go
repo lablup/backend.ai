@@ -47,6 +47,11 @@
 //     other than the served (current) one. A GPU of 0 that a converted request writes counts as
 //     cuda.mem 0 (deployment.RequestedGPU).
 //     The replica sessions of a revision that is deployed are not checked for it.
+//   - A revision needs the READ of each folder it mounts, the model folder included, and the
+//     UPDATE of one it mounts read write. The acting user may then mount it with that permission
+//     (vfolder.CheckMount, values of store/common/vfoldermount), else Forbidden; no mount is
+//     lowered to read only. This holds on every path that creates a revision, a component of a
+//     deployment group included.
 //   - A revision may name a device model, stored on both revision tables. It needs a GPU slot
 //     above 0 or a device after the preset filled the slots, and the model exists, else InvalidInput. The
 //     revision that becomes the target (the first one, an activation, an add with activate, a

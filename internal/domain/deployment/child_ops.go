@@ -146,6 +146,11 @@ func ReadVFolderOperation(op errcode.Operation) rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{EntityType: entity.VFolderKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_vfolder_of_deployment_revision", CodeOperation: op}}
 }
 
+// UpdateVFolderOperation is the UPDATE of a folder a revision mounts read write, beside its READ.
+func UpdateVFolderOperation(op errcode.Operation) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{EntityType: entity.VFolderKind{}.Type(), Permission: rbac.PermissionUpdate, ActionName: "update_vfolder_of_deployment_revision", CodeOperation: op}}
+}
+
 // ReadRecipeOperation is the READ of the recipe a create or a revision starts from.
 func ReadRecipeOperation(op errcode.Operation) rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{EntityType: recipeentity.Kind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_recipe_of_deployment_revision", CodeOperation: op}}

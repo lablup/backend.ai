@@ -16,10 +16,13 @@ import (
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // revisionValues are the values of a new revision after the preset and the defaults filled
@@ -101,7 +104,8 @@ func (r presetImagesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public
 }
 
 // revisionReferences are the READ of the image and of each folder a revision request names,
-// or of the image of its preset when it names no image.
+// or of the image of its preset when it names no image, and the UPDATE of each folder it mounts
+// read write.
 func revisionReferences(op errcode.Operation, in deployment.RevisionInput, images presetImages) []rbac.Requirement {
 	var refs []rbac.Requirement
 	image := in.ImageID
@@ -113,24 +117,37 @@ func revisionReferences(op errcode.Operation, in deployment.RevisionInput, image
 	if image != nil {
 		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadImageOperation(op), ID: image.Runtime()})
 	}
-	seen := map[entity.VFolderID]bool{}
-	for _, id := range folderIDs(in) {
-		if !seen[id] {
-			seen[id] = true
-			refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadVFolderOperation(op), ID: id.Runtime()})
+	read, update := map[entity.VFolderID]bool{}, map[entity.VFolderID]bool{}
+	for _, m := range folderMounts(in) {
+		if !read[m.id] {
+			read[m.id] = true
+			refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadVFolderOperation(op), ID: m.id.Runtime()})
+		}
+		if m.permission == vfolder.MountReadWrite && !update[m.id] {
+			update[m.id] = true
+			refs = append(refs, rbac.SingleRequirement{Op: deployment.UpdateVFolderOperation(op), ID: m.id.Runtime()})
 		}
 	}
 	return refs
 }
 
-// folderIDs are the model folder and the mounted folders of a request.
-func folderIDs(in deployment.RevisionInput) []entity.VFolderID {
-	out := make([]entity.VFolderID, 0, len(in.Mounts)+1)
+// folderMount is a folder a revision request mounts, with the permission it asks.
+type folderMount struct {
+	id         entity.VFolderID
+	permission vfolder.MountPermission
+}
+
+// folderMounts are the model folder and the mounted folders of a request.
+func folderMounts(in deployment.RevisionInput) []folderMount {
+	out := make([]folderMount, 0, len(in.Mounts)+1)
+	add := func(id entity.VFolderID, permission *string) {
+		out = append(out, folderMount{id: id, permission: vfolder.MountPermission(mountPermission(permission))})
+	}
 	if in.ModelMount != nil {
-		out = append(out, in.ModelMount.VFolderID)
+		add(in.ModelMount.VFolderID, in.ModelMount.Permission)
 	}
 	for _, m := range in.Mounts {
-		out = append(out, m.VFolderID)
+		add(m.VFolderID, m.Permission)
 	}
 	return out
 }
@@ -559,15 +576,19 @@ func mountPermission(p *string) string {
 	return deployment.MountReadOnly
 }
 
-// checkFolders checks that each folder the request mounts exists and is ready.
+// checkFolders checks that each folder the request mounts exists and is ready, and that the
+// acting user may mount it with the permission it asks (vfolder.CheckMount). The gate has
+// decided the READ of each folder before.
 func (s *Store) checkFolders(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) error {
+	mounts := folderMounts(in)
 	want := map[entity.VFolderID]bool{}
-	for _, id := range folderIDs(in) {
-		want[id] = true
+	for _, m := range mounts {
+		want[m.id] = true
 	}
 	ids := make([]uuid.UUID, 0, len(want))
+	folders := make([]entity.VFolderID, 0, len(want))
 	for id := range want {
-		ids = append(ids, id.UUID())
+		ids, folders = append(ids, id.UUID()), append(folders, id)
 	}
 	got, err := s.q.VFoldersExist(ctx, tx, ids)
 	if err != nil {
@@ -576,7 +597,35 @@ func (s *Store) checkFolders(ctx context.Context, tx pgx.Tx, op errcode.Operatio
 	if len(got) != len(ids) {
 		return errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("a folder of the revision does not exist or is not ready")
 	}
+	if len(mounts) == 0 {
+		return nil
+	}
+	user, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return errcode.NewEntity(deployment.Type(), op, errcode.Unauthorized).WithMsg("no acting user")
+	}
+	rows, err := s.mounts.Access(ctx, tx, user.ID, folders)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), op)
+	}
+	for _, m := range mounts {
+		if err := vfolder.CheckMount(op, m.id, m.permission, mountAccess(rows[m.id])); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// mountAccess is the access of a user whose READ of the vfolder the gate has passed.
+func mountAccess(a vfoldermount.Access) vfolder.MountAccess {
+	out := vfolder.MountAccess{
+		Readable: true, PersonalOwner: a.PersonalOwner, Default: vfolder.MountPermission(a.DefaultPermission), StorageAllowed: a.StorageAllowed,
+	}
+	if a.Policy != nil {
+		policy := vfolder.MountPermission(*a.Policy)
+		out.Policy = &policy
+	}
+	return out
 }
 
 func text(p *string) pgtype.Text {

@@ -3,7 +3,6 @@ package vfolderstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -13,8 +12,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/vfolder/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // FileTarget decides the grant of a file token for the acting user and returns the volume the
@@ -69,13 +68,10 @@ func (r fileTargetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if !ok {
 		return vfolder.FileTarget{}, errcode.NewEntity(vfolder.Type(), code, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	params := sqlgen.FileVolumeAllowsParams{ActorID: actor.ID, DomainID: got.DomainID}
-	if got.StorageGroupID != nil {
-		params.GroupID = uuid.NullUUID{UUID: got.StorageGroupID.UUID(), Valid: true}
-	}
 	for _, p := range r.grant.StoragePermissions() {
-		params.Permission = p
-		allowed, err := r.s.q.FileVolumeAllows(ctx, tx, params)
+		allowed, err := r.s.mounts.VolumeAllows(ctx, tx, vfoldermount.VolumeRequest{
+			ActorID: actor.ID, DomainID: got.DomainID, StorageGroupID: got.StorageGroupID, Permission: p,
+		})
 		if err != nil {
 			return vfolder.FileTarget{}, db.TranslateError(err, vfolder.Type(), code)
 		}

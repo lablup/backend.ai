@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -33,12 +34,14 @@ type Deps struct {
 
 // Store runs the operations of the session entity. Build it with New.
 type Store struct {
-	std      standard.Env
-	gate     *rbacstore.Gate
-	rows     sessionRows
-	graph    *graph.Writer
-	history  *history.Writer
-	objects  *runtimeobject.Writer
+	std     standard.Env
+	gate    *rbacstore.Gate
+	rows    sessionRows
+	graph   *graph.Writer
+	history *history.Writer
+	objects *runtimeobject.Writer
+	// mounts reads what decides how a user mounts a vfolder.
+	mounts   *vfoldermount.Reader
 	claim    *ingressclaim.Writer
 	devices  *devicecount.Store
 	q        *sqlgen.Queries
@@ -105,6 +108,7 @@ func New(d Deps) (*Store, error) {
 		claim:              claim,
 		devices:            devicecount.New(),
 		q:                  sqlgen.New(),
+		mounts:             vfoldermount.New(),
 		spec:               spec,
 		searcher:           search.New(spec, sessionScanner{}),
 		appRequestSpec:     appRequestSpec,

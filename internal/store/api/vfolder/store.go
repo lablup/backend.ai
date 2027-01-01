@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -28,13 +29,15 @@ type Deps struct {
 
 // Store runs the operations of the vfolder entity. Build it with New.
 type Store struct {
-	std      standard.Env
-	rows     vfolderRows
-	reader   *rbacstore.Reader
-	gate     *rbacstore.Gate
-	graph    *graph.Writer
-	history  *history.Writer
-	q        *sqlgen.Queries
+	std     standard.Env
+	rows    vfolderRows
+	reader  *rbacstore.Reader
+	gate    *rbacstore.Gate
+	graph   *graph.Writer
+	history *history.Writer
+	q       *sqlgen.Queries
+	// mounts reads what decides how a user mounts a vfolder.
+	mounts   *vfoldermount.Reader
 	spec     *search.Spec
 	searcher *search.Searcher[vfolder.VFolder]
 	orders   search.OrderMap[vfolder.OrderField]
@@ -92,6 +95,7 @@ func New(d Deps) (*Store, error) {
 		graph:           d.Graph,
 		history:         d.History,
 		q:               sqlgen.New(),
+		mounts:          vfoldermount.New(),
 		spec:            spec,
 		searcher:        search.New(spec, vfolderScanner{}),
 		orders: search.OrderMap[vfolder.OrderField]{

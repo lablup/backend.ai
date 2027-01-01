@@ -17,6 +17,7 @@ sources:
   - internal/store/api/deployment/terminate.go
   - internal/store/api/deployment/purge.go
   - internal/store/api/deployment/queries.sql
+  - internal/store/common/vfoldermount
   - internal/store/worker/deployment
   - internal/store/worker/deploymentgroup
   - internal/store/worker/revisionports
@@ -40,6 +41,10 @@ The stores of a deployment and of a deployment group, on the API server and the 
 - A model operation names the `deployment` type and the id of the deployment. Its audit records, labels and shares are those of the deployment. Its id type is `entity.DeploymentID` and its errors are of the `deployment` type.
 - A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision.
 - `0114_model_deployments_as_deployments.sql` moved the nodes, shares, labels, fields, audit records and permission bits of the type `model_deployment` to `deployment`. It takes the graph edges of the `model_deployment` node, which decided, and removes those only the `deployment` node held. The test is `store/common/migrate/model_deployments_as_deployments_test.go`.
+
+## A revision's mounts are decided in `checkFolders`
+
+- A mount needs the READ of the folder, and a read write mount its UPDATE too, both asked by the gate. `checkFolders`, which every path that creates a revision goes through, then decides the mount cap and the storage policy of the acting user with `vfolder.CheckMount` on the values `store/common/vfoldermount` reads. A mount is never lowered to read only, and no role is exempt.
 
 ## Rows of a deployment group
 
