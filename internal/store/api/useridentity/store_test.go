@@ -1342,3 +1342,57 @@ func TestTheAuditOfATakeOverOfABareAccountNamesNoRemoval(t *testing.T) {
 		t.Errorf("detail = %q, want %q", got, want)
 	}
 }
+
+// An account an administrator made reaches the take over of a trusted email link: a
+// superadmin that states the ownership unverified leaves the account with no identity, and the
+// first login of the owner of the email takes it.
+func TestAnAccountAnAdministratorMadeUnverifiedIsTakenOverByTheFirstTrustedLogin(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("nora" + suffix())
+	password := "set-by-the-administrator"
+	made, err := e.users.Create(e.admin, user.CreateInput{
+		DomainID: e.domain, Email: id.Profile.Email, Username: "nora-existing" + suffix(), Password: &password, EmailOwnershipVerified: ptr(false),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.held(t, made.ID); got.verified || !got.password {
+		t.Fatalf("held = %+v, want an unverified account with a password", got)
+	}
+	res, err := e.resolve(p, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != useridentity.KindLinked || res.UserID != made.ID {
+		t.Fatalf("res = %+v, want linked to %v", res, made.ID)
+	}
+	if got, want := e.held(t, made.ID), (held{verified: true}); got != want {
+		t.Errorf("held = %+v, want %+v", got, want)
+	}
+	// A second IdP of the same email no longer meets an unverified account.
+	other := assertion("nora-other" + suffix())
+	other.Profile.Email = id.Profile.Email
+	if _, err := e.resolve(e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}}), other); err != nil {
+		t.Fatalf("second link: %v", err)
+	}
+}
+
+// An account a superadmin made with the default ownership keeps its password when its owner
+// logs in by email.
+func TestAnAccountASuperadminMadeVerifiedKeepsItsPasswordAtTheFirstTrustedLogin(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("olga" + suffix())
+	password := "set-by-the-superadmin"
+	made, err := e.users.Create(e.admin, user.CreateInput{DomainID: e.domain, Email: id.Profile.Email, Username: "olga-existing" + suffix(), Password: &password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := e.held(t, made.ID), (held{password: true, verified: true}); got != want {
+		t.Errorf("held = %+v, want %+v", got, want)
+	}
+}

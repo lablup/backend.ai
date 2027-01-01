@@ -30,6 +30,9 @@ User:
     email:
       description: "Email address, unique across the system."
       type: string
+    email_ownership_verified:
+      description: "Whether the owner of the email address is known. A superadmin that creates the user or changes the address sets it to true; any other administrator leaves it false. A share offered to the address is answered only by a user with it true."
+      type: boolean
     email_verified:
       description: "Whether the email address is verified."
       type: boolean
@@ -107,6 +110,7 @@ User:
   - storage_policy_id
   - is_active
   - email_verified
+  - email_ownership_verified
   - totp
   - container
   - state

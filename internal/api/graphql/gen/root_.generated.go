@@ -5464,6 +5464,7 @@ type ComplexityRoot struct {
 		Domain                   func(childComplexity int) int
 		DomainID                 func(childComplexity int) int
 		Email                    func(childComplexity int) int
+		EmailOwnershipVerified   func(childComplexity int) int
 		EmailVerified            func(childComplexity int) int
 		EntityID                 func(childComplexity int) int
 		EntityLabels             func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
@@ -32299,6 +32300,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.User.Email(childComplexity), true
+	case "User.emailOwnershipVerified":
+		if e.ComplexityRoot.User.EmailOwnershipVerified == nil {
+			break
+		}
+
+		return e.ComplexityRoot.User.EmailOwnershipVerified(childComplexity), true
 	case "User.emailVerified":
 		if e.ComplexityRoot.User.EmailVerified == nil {
 			break
@@ -72034,6 +72041,12 @@ type User implements Node {
   """
   emailVerified: Boolean!
   """
+  Whether the owner of the email address is known. A superadmin that creates the user or
+  changes the address sets it to ` + "`" + `true` + "`" + `; any other administrator leaves it ` + "`" + `false` + "`" + `. A share
+  offered to the address is answered only by a user with it ` + "`" + `true` + "`" + `.
+  """
+  emailOwnershipVerified: Boolean!
+  """
   The password state. ` + "`" + `null` + "`" + ` for a user with no password.
   """
   password: UserPassword
@@ -72362,6 +72375,12 @@ input CreateUserInput {
   """
   emailVerified: Boolean = true
   """
+  Whether the owner of the email address is known. Only a superadmin sets it; any other user
+  gets 403. Left out, it is ` + "`" + `true` + "`" + ` when a superadmin creates the user and ` + "`" + `false` + "`" + ` when any
+  other administrator does.
+  """
+  emailOwnershipVerified: Boolean = null
+  """
   Whether the user has to change the password at the next login. Defaults to ` + "`" + `false` + "`" + `; ` + "`" + `true` + "`" + ` with no password is rejected.
   """
   needPasswordChange: Boolean = false
@@ -72443,6 +72462,13 @@ input UpdateUserInput {
   Whether the email address is verified.
   """
   emailVerified: Boolean = null
+  """
+  Whether the owner of the email address is known. Only a superadmin sets it; any other user
+  gets 403. Left out, a change of the address sets it to ` + "`" + `true` + "`" + ` when a superadmin changes it
+  and to ` + "`" + `false` + "`" + ` when any other administrator does. A change of the letter case only keeps the
+  value.
+  """
+  emailOwnershipVerified: Boolean = null
   """
   Whether the user has to change the password at the next login.
   """
@@ -83053,6 +83079,8 @@ func (ec *executionContext) childFields_User(ctx context.Context, field graphql.
 		return ec.fieldContext_User_isActive(ctx, field)
 	case "emailVerified":
 		return ec.fieldContext_User_emailVerified(ctx, field)
+	case "emailOwnershipVerified":
+		return ec.fieldContext_User_emailOwnershipVerified(ctx, field)
 	case "password":
 		return ec.fieldContext_User_password(ctx, field)
 	case "allowedClientIps":

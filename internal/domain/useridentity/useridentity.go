@@ -160,8 +160,9 @@ var (
 	ErrOwnershipUnverified = fmt.Errorf("%w: the ownership of the email of the account is not verified and the account has an external identity", ErrDenied)
 )
 
-// UserError is ErrInactive or ErrApprovalPending of a known user: UserID is the user the login
-// history records. It matches its Err with errors.Is.
+// UserError is ErrInactive, ErrApprovalPending or ErrOwnershipUnverified of a known user: UserID
+// is the user the login history records. ErrOwnershipUnverified is the 401 of the policy
+// (`failed_rejected_by_policy`), the same answer as ErrDenied. It matches its Err with errors.Is.
 type UserError struct {
 	Err    error
 	UserID entity.UserID
@@ -414,7 +415,9 @@ type Resolver interface {
 	// trusted_email_link links, create creates the user, deny rejects. A login of a linked
 	// user replaces its stored refresh token. A rejection is ErrInvalidIdentity, ErrDenied,
 	// ErrConflict, ErrApprovalPending (a created user stays inactive; a later login of it is
-	// ErrApprovalPending too) or ErrInactive. The last two are a UserError.
+	// ErrApprovalPending too), ErrInactive or ErrOwnershipUnverified (trusted_email_link to an
+	// account with an external identity and no verified ownership of its email; 401,
+	// `failed_rejected_by_policy`). The last three are a UserError.
 	Resolve(ctx context.Context, in ResolveInput) (Result, error)
 	// Link links the identity to the user after the login step reauth_link asked for. It
 	// rejects with ErrDenied when the instance does not have the policy reauth_link, the user

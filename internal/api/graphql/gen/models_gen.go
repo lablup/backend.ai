@@ -5294,6 +5294,10 @@ type CreateUserInput struct {
 	IsActive *bool `json:"isActive,omitempty"`
 	// Whether the email address is verified. Defaults to `true`.
 	EmailVerified *bool `json:"emailVerified,omitempty"`
+	// Whether the owner of the email address is known. Only a superadmin sets it; any other user
+	// gets 403. Left out, it is `true` when a superadmin creates the user and `false` when any
+	// other administrator does.
+	EmailOwnershipVerified *bool `json:"emailOwnershipVerified,omitempty"`
 	// Whether the user has to change the password at the next login. Defaults to `false`; `true` with no password is rejected.
 	NeedPasswordChange *bool `json:"needPasswordChange,omitempty"`
 	// Full name, at most 64 characters.
@@ -19616,6 +19620,11 @@ type UpdateUserInput struct {
 	IsActive *bool `json:"isActive,omitempty"`
 	// Whether the email address is verified.
 	EmailVerified *bool `json:"emailVerified,omitempty"`
+	// Whether the owner of the email address is known. Only a superadmin sets it; any other user
+	// gets 403. Left out, a change of the address sets it to `true` when a superadmin changes it
+	// and to `false` when any other administrator does. A change of the letter case only keeps the
+	// value.
+	EmailOwnershipVerified *bool `json:"emailOwnershipVerified,omitempty"`
 	// Whether the user has to change the password at the next login.
 	NeedPasswordChange *bool `json:"needPasswordChange,omitempty"`
 	// Full name, at most 64 characters.
@@ -19730,6 +19739,10 @@ type User struct {
 	IsActive bool `json:"isActive"`
 	// Whether the email address is verified.
 	EmailVerified bool `json:"emailVerified"`
+	// Whether the owner of the email address is known. A superadmin that creates the user or
+	// changes the address sets it to `true`; any other administrator leaves it `false`. A share
+	// offered to the address is answered only by a user with it `true`.
+	EmailOwnershipVerified bool `json:"emailOwnershipVerified"`
 	// The password state. `null` for a user with no password.
 	Password *UserPassword `json:"password,omitempty"`
 	// The client IP ranges the user may log in from. `null` is no limit.

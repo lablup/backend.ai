@@ -38,8 +38,9 @@ type CreateInput struct {
 	Role          *Role
 	IsActive      *bool
 	EmailVerified *bool
-	// EmailOwnershipVerified is nil for true: the administrator that creates a user states its
-	// address. No API sets it; a first external login takes what the IdP said.
+	// EmailOwnershipVerified is nil for the default of the creator: true for a superadmin, false
+	// for any other administrator (Create decides before WithDefaults). Only a superadmin sets
+	// it. A first external login sets what the IdP said.
 	EmailOwnershipVerified *bool
 	NeedPasswordChg        *bool
 	FullName               *string
@@ -60,7 +61,7 @@ const (
 	DefaultRole               = RoleUser
 	DefaultIsActive           = true
 	DefaultEmailVerified      = true
-	DefaultEmailOwnership     = true
+	DefaultEmailOwnership     = false
 	DefaultNeedPasswordChange = false
 )
 
@@ -123,30 +124,34 @@ func (in CreateInput) Validate() error {
 // UpdateInput is the input of an update. A field left out stays; a field set to null is
 // cleared where the field allows it.
 type UpdateInput struct {
-	Email            patch.Value[string]
-	Username         patch.Value[string]
-	Password         patch.Value[string]
-	Role             patch.Value[Role]
-	IsActive         patch.Value[bool]
-	EmailVerified    patch.Value[bool]
-	NeedPasswordChg  patch.Value[bool]
-	FullName         patch.Value[string]
-	Description      patch.Value[string]
-	IntegrationName  patch.Value[string]
-	AllowedClientIPs patch.Value[[]netip.Prefix]
-	DomainID         patch.Value[entity.DomainID]
-	ResourcePolicyID patch.Value[entity.ResourcePolicyID]
-	StoragePolicyID  patch.Value[entity.StoragePolicyID]
-	StorageProfileID patch.Value[entity.StorageProfileID]
-	SessionProfileID patch.Value[entity.SessionProfileID]
-	ContainerUID     patch.Value[int32]
-	ContainerMainGID patch.Value[int32]
+	Email         patch.Value[string]
+	Username      patch.Value[string]
+	Password      patch.Value[string]
+	Role          patch.Value[Role]
+	IsActive      patch.Value[bool]
+	EmailVerified patch.Value[bool]
+	// EmailOwnershipVerified is set by a superadmin only. Left out, a change of the address,
+	// the letter case aside, sets it to true for a superadmin and to false for any other
+	// administrator (EmailOwnershipAfter).
+	EmailOwnershipVerified patch.Value[bool]
+	NeedPasswordChg        patch.Value[bool]
+	FullName               patch.Value[string]
+	Description            patch.Value[string]
+	IntegrationName        patch.Value[string]
+	AllowedClientIPs       patch.Value[[]netip.Prefix]
+	DomainID               patch.Value[entity.DomainID]
+	ResourcePolicyID       patch.Value[entity.ResourcePolicyID]
+	StoragePolicyID        patch.Value[entity.StoragePolicyID]
+	StorageProfileID       patch.Value[entity.StorageProfileID]
+	SessionProfileID       patch.Value[entity.SessionProfileID]
+	ContainerUID           patch.Value[int32]
+	ContainerMainGID       patch.Value[int32]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.Email.IsOmitted() && in.Username.IsOmitted() && in.Password.IsOmitted() && in.Role.IsOmitted() &&
-		in.IsActive.IsOmitted() && in.EmailVerified.IsOmitted() && in.NeedPasswordChg.IsOmitted() &&
+		in.IsActive.IsOmitted() && in.EmailVerified.IsOmitted() && in.EmailOwnershipVerified.IsOmitted() && in.NeedPasswordChg.IsOmitted() &&
 		in.FullName.IsOmitted() && in.Description.IsOmitted() && in.IntegrationName.IsOmitted() &&
 		in.AllowedClientIPs.IsOmitted() && in.DomainID.IsOmitted() && in.ResourcePolicyID.IsOmitted() &&
 		in.StoragePolicyID.IsOmitted() && in.StorageProfileID.IsOmitted() && in.SessionProfileID.IsOmitted() &&
@@ -166,7 +171,7 @@ func (in UpdateInput) Validate() error {
 	}
 	for name, null := range map[string]bool{
 		"email": in.Email.IsNull(), "username": in.Username.IsNull(), "password": in.Password.IsNull(), "role": in.Role.IsNull(),
-		"isActive": in.IsActive.IsNull(), "emailVerified": in.EmailVerified.IsNull(),
+		"isActive": in.IsActive.IsNull(), "emailVerified": in.EmailVerified.IsNull(), "emailOwnershipVerified": in.EmailOwnershipVerified.IsNull(),
 		"needPasswordChange": in.NeedPasswordChg.IsNull(), "domainId": in.DomainID.IsNull(),
 		"resourcePolicyId": in.ResourcePolicyID.IsNull(), "storagePolicyId": in.StoragePolicyID.IsNull(),
 	} {
@@ -333,6 +338,36 @@ func CheckPolicyAccess(op errcode.Operation, role rbac.SystemRole, sets bool) er
 			WithMsg("only a superadmin sets the policies, the profiles and the container account")
 	}
 	return nil
+}
+
+// CheckOwnershipAccess rejects the input that sets emailOwnershipVerified by a user who is not a
+// superadmin. sets is true when the input sets it.
+func CheckOwnershipAccess(op errcode.Operation, role rbac.SystemRole, sets bool) error {
+	if sets && role != rbac.Superadmin {
+		return errcode.NewEntity(Type(), op, errcode.Forbidden).
+			WithMsg("only a superadmin sets emailOwnershipVerified")
+	}
+	return nil
+}
+
+// EmailOwnershipOnCreate returns the value of a create whose input leaves it out: the address
+// is verified when a superadmin states it.
+func EmailOwnershipOnCreate(role rbac.SystemRole) bool { return role == rbac.Superadmin }
+
+// EmailOwnershipAfter returns the value an update stores, or nil to keep it. A value the input
+// sets wins. Else a change of the address, the letter case aside, is stated by the acting
+// user: verified for a superadmin, not verified for any other administrator. A change of the
+// letter case only keeps the value.
+func EmailOwnershipAfter(role rbac.SystemRole, cur User, in UpdateInput) *bool {
+	if v, ok := in.EmailOwnershipVerified.Get(); ok {
+		return &v
+	}
+	email, ok := in.Email.Get()
+	if !ok || strings.EqualFold(email, cur.Email) {
+		return nil
+	}
+	v := role == rbac.Superadmin
+	return &v
 }
 
 // CheckNotSelf rejects the update of the acting user by itself unless it is a superadmin.

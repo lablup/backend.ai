@@ -22,7 +22,9 @@ import (
 // afterCreate. The gate is the CREATE of the user type in the domain. A password is hashed
 // with the Hasher; a create with no password stores NULL. A policy, a profile or the
 // container account is set by a superadmin only, and so is a role superadmin or monitor; a
-// policy left out is the default policy of its kind.
+// policy left out is the default policy of its kind. The email ownership is verified when a
+// superadmin creates the user and not verified when any other administrator does; only a
+// superadmin sets it (`emailOwnershipVerified`), any other user gets 403.
 func (s *Store) Create(ctx context.Context, in user.CreateInput) (user.User, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
@@ -58,13 +60,20 @@ func (w createWrite) Requirement() rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (user.User, error) {
-	w.in = w.in.WithDefaults()
-	if err := w.in.Validate(); err != nil {
-		return user.User{}, err
-	}
 	acting, ok := requestctx.ActingUser(ctx)
 	if !ok {
 		return user.User{}, errcode.NewEntity(user.Type(), errcode.Create, errcode.Unauthorized)
+	}
+	if err := user.CheckOwnershipAccess(errcode.Create, acting.Role, w.in.EmailOwnershipVerified != nil); err != nil {
+		return user.User{}, err
+	}
+	if w.in.EmailOwnershipVerified == nil {
+		v := user.EmailOwnershipOnCreate(acting.Role)
+		w.in.EmailOwnershipVerified = &v
+	}
+	w.in = w.in.WithDefaults()
+	if err := w.in.Validate(); err != nil {
+		return user.User{}, err
 	}
 	if err := user.CheckPolicyAccess(errcode.Create, acting.Role, w.in.SetsPolicy()); err != nil {
 		return user.User{}, err

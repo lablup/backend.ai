@@ -158,6 +158,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: "min=1,max=64"
+        email_ownership_verified:
+          description: "Whether the owner of the email address is known. Only a superadmin sets it; any other user gets 403. Left out, it is true when a superadmin creates the user and false when any other administrator does."
+          type: boolean
         email_verified:
           default: true
           description: "Whether the email address is verified. Defaults to true."
@@ -554,6 +557,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: "omitnil,min=1,max=64"
+        email_ownership_verified:
+          description: "Whether the owner of the email address is known. Only a superadmin sets it; any other user gets 403. Left out, a change of the address sets it to true when a superadmin changes it and to false when any other administrator does. A change of the letter case only keeps the value."
+          type: boolean
         email_verified:
           description: "Whether the email address is verified."
           type: boolean

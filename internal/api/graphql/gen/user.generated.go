@@ -873,6 +873,29 @@ func (ec *executionContext) fieldContext_User_emailVerified(_ context.Context, f
 	return graphql.NewScalarFieldContext("User", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _User_emailOwnershipVerified(ctx context.Context, field graphql.CollectedField, obj *User) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_User_emailOwnershipVerified(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmailOwnershipVerified, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_User_emailOwnershipVerified(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("User", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _User_password(ctx context.Context, field graphql.CollectedField, obj *User) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2549,7 +2572,7 @@ func (ec *executionContext) unmarshalInputCreateUserInput(ctx context.Context, o
 		asMap["projectIds"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"domainId", "email", "username", "password", "role", "isActive", "emailVerified", "needPasswordChange", "fullName", "description", "integrationName", "allowedClientIps", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId", "containerUid", "containerMainGid", "projectIds"}
+	fieldsInOrder := [...]string{"domainId", "email", "username", "password", "role", "isActive", "emailVerified", "emailOwnershipVerified", "needPasswordChange", "fullName", "description", "integrationName", "allowedClientIps", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId", "containerUid", "containerMainGid", "projectIds"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2605,6 +2628,13 @@ func (ec *executionContext) unmarshalInputCreateUserInput(ctx context.Context, o
 				return it, err
 			}
 			it.EmailVerified = data
+		case "emailOwnershipVerified":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("emailOwnershipVerified"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EmailOwnershipVerified = data
 		case "needPasswordChange":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("needPasswordChange"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -3281,7 +3311,7 @@ func (ec *executionContext) unmarshalInputUpdateUserInput(ctx context.Context, o
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"domainId", "email", "username", "password", "role", "isActive", "emailVerified", "needPasswordChange", "fullName", "description", "integrationName", "allowedClientIps", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId", "containerUid", "containerMainGid"}
+	fieldsInOrder := [...]string{"domainId", "email", "username", "password", "role", "isActive", "emailVerified", "emailOwnershipVerified", "needPasswordChange", "fullName", "description", "integrationName", "allowedClientIps", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId", "containerUid", "containerMainGid"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3337,6 +3367,13 @@ func (ec *executionContext) unmarshalInputUpdateUserInput(ctx context.Context, o
 				return it, err
 			}
 			it.EmailVerified = data
+		case "emailOwnershipVerified":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("emailOwnershipVerified"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EmailOwnershipVerified = data
 		case "needPasswordChange":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("needPasswordChange"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -4345,6 +4382,11 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 			}
 		case "emailVerified":
 			out.Values[i] = ec._User_emailVerified(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "emailOwnershipVerified":
+			out.Values[i] = ec._User_emailOwnershipVerified(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

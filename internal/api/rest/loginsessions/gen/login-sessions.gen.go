@@ -467,6 +467,9 @@ type User struct {
 	// Email Email address, unique across the system.
 	Email string `json:"email"`
 
+	// EmailOwnershipVerified Whether the owner of the email address is known. A superadmin that creates the user or changes the address sets it to true; any other administrator leaves it false. A share offered to the address is answered only by a user with it true.
+	EmailOwnershipVerified bool `json:"email_ownership_verified"`
+
 	// EmailVerified Whether the email address is verified.
 	EmailVerified bool `json:"email_verified"`
 

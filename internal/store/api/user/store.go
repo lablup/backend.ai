@@ -113,23 +113,24 @@ func New(d Deps) (*Store, error) {
 // toUser converts a row of a query. The row types of the queries have the same fields.
 func toUser(r sqlgen.GetUserRow) user.User {
 	u := user.User{
-		ID:               r.ID,
-		Username:         r.Username,
-		Email:            r.Email,
-		Role:             user.Role(r.Role),
-		DomainID:         r.DomainID,
-		ResourcePolicyID: r.ResourcePolicyID,
-		StoragePolicyID:  r.StoragePolicyID,
-		StorageProfileID: r.StorageProfileID,
-		SessionProfileID: r.SessionProfileID,
-		IsActive:         r.IsActive,
-		EmailVerified:    r.EmailVerified,
-		AllowedClientIPs: r.AllowedClientIps,
-		TOTP:             user.TOTP{Activated: r.TotpActivated},
-		DesiredState:     lifecycle.DesiredState(r.DesiredState.String),
-		State:            lifecycle.State(r.State),
-		CreatedAt:        r.CreatedAt.Time,
-		UpdatedAt:        r.UpdatedAt.Time,
+		ID:                     r.ID,
+		Username:               r.Username,
+		Email:                  r.Email,
+		Role:                   user.Role(r.Role),
+		DomainID:               r.DomainID,
+		ResourcePolicyID:       r.ResourcePolicyID,
+		StoragePolicyID:        r.StoragePolicyID,
+		StorageProfileID:       r.StorageProfileID,
+		SessionProfileID:       r.SessionProfileID,
+		IsActive:               r.IsActive,
+		EmailVerified:          r.EmailVerified,
+		EmailOwnershipVerified: r.EmailOwnershipVerified,
+		AllowedClientIPs:       r.AllowedClientIps,
+		TOTP:                   user.TOTP{Activated: r.TotpActivated},
+		DesiredState:           lifecycle.DesiredState(r.DesiredState.String),
+		State:                  lifecycle.State(r.State),
+		CreatedAt:              r.CreatedAt.Time,
+		UpdatedAt:              r.UpdatedAt.Time,
 	}
 	if r.Password.Valid {
 		u.Password = &user.Password{ChangeRequired: r.NeedPasswordChange, ChangedAt: r.PasswordChangedAt.Time}
@@ -165,7 +166,7 @@ func searchColumns() []schema.AnyCol {
 		schema.UsersID, schema.UsersUsername, schema.UsersEmail, schema.UsersPassword, schema.UsersNeedPasswordChange,
 		schema.UsersPasswordChangedAt, schema.UsersFullName, schema.UsersDescription, schema.UsersIntegrationName,
 		schema.UsersRole, schema.UsersDomainID, schema.UsersResourcePolicyID, schema.UsersStoragePolicyID,
-		schema.UsersStorageProfileID, schema.UsersSessionProfileID, schema.UsersIsActive, schema.UsersEmailVerified,
+		schema.UsersStorageProfileID, schema.UsersSessionProfileID, schema.UsersIsActive, schema.UsersEmailVerified, schema.UsersEmailOwnershipVerified,
 		schema.UsersAllowedClientIps, schema.UsersTotpActivated, schema.UsersTotpActivatedAt,
 		schema.UsersContainerUid, schema.UsersContainerMainGid,
 		schema.UsersDesiredState, schema.UsersState, schema.UsersCreatedAt, schema.UsersUpdatedAt,
@@ -184,7 +185,7 @@ func (userScanner) Scan(r search.Row) (user.User, error) {
 	var role, state string
 	if err := r.Scan(&u.ID, &u.Username, &u.Email, &password, &needChange, &changedAt, &u.FullName, &u.Description,
 		&u.IntegrationName, &role, &u.DomainID, &u.ResourcePolicyID, &u.StoragePolicyID, &u.StorageProfileID,
-		&u.SessionProfileID, &u.IsActive, &u.EmailVerified, &u.AllowedClientIPs, &u.TOTP.Activated, &u.TOTP.ActivatedAt,
+		&u.SessionProfileID, &u.IsActive, &u.EmailVerified, &u.EmailOwnershipVerified, &u.AllowedClientIPs, &u.TOTP.Activated, &u.TOTP.ActivatedAt,
 		&u.ContainerUID, &u.ContainerMainGID, &desired, &state, &u.CreatedAt, &u.UpdatedAt); err != nil {
 		return user.User{}, err
 	}
