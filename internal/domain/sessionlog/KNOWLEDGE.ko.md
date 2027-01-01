@@ -6,5 +6,6 @@
 |---|---|
 | 커서는 data source 마다의 위치와 scope, 기간, kernel, stream, 포함 문자열, 순서의 해시를 담는다. 줄 수는 담지 않아 페이지마다 다를 수 있다 | `internal/domain/sessionlog/cursor.go` |
 | 커서는 최신 순 조회의 첫 페이지에서 정한 조회 상한 시각도 담고, 이 시각은 해시에 넣지 않는다. 오래된 순 조회는 실행 중인 세션을 이어 읽으므로 상한을 두지 않는다 | `internal/domain/sessionlog/cursor.go` |
+| global scope 에는 session id label 이 비어 있지 않다는 조건을 붙여, 같은 저장소의 노드 로그를 읽지 않는다. 값도 `Present` 도 없는 `Condition` 은 plugin 을 호출하기 전에 거부한다 | `internal/domain/sessionlog/sessionlog.go`, `internal/datasourceplugin/logs.go` |
 | 커서는 서명하지 않는다. 해시는 다른 조건의 조회에 잘못 사용한 요청을 거부할 뿐 권한을 주지 않는다. scope 조건은 요청마다 권한 판정에서 나온다. 조회 service 는 상한 시각, 입력의 `Until`, 수집 지연 상한 중 가장 이른 값을 사용한다. plugin 은 자기 위치를 client 의 입력으로 검사한다 | `internal/domain/sessionlog/cursor.go`, `internal/domain/logquery/query.go` |
 | session scope 의 기본값(main kernel, 세션의 시작과 끝)은 판정 결과에 담긴다. 판정 transaction 에서 읽어 service 가 DB 를 한 번만 읽는다 | `internal/domain/sessionlog/sessionlog.go` |

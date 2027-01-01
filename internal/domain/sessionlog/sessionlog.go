@@ -160,9 +160,13 @@ type Grant struct {
 	Defaults *SessionDefaults
 }
 
-// Conditions are the conditions the server adds to a query of the scope.
+// Conditions are the conditions the server adds to a query of the scope. The global scope reads
+// only the lines of a session, as a store can hold the logs of nodes too.
 func Conditions(s Scope, g Grant) []logquery.Condition {
 	var out []logquery.Condition
+	if s.Kind == ScopeGlobal {
+		out = append(out, logquery.Condition{Label: logquery.LabelSession, Present: true})
+	}
 	if label := s.label(); label != "" {
 		out = append(out, logquery.Condition{Label: label, Values: []string{s.ID.String()}})
 	}

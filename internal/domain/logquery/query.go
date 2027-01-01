@@ -25,12 +25,14 @@ const (
 	NewestFirst Order = "newest_first"
 )
 
-// Condition limits one label of the lines a query reads: the label equals one of Values. It holds
-// no text of the query language of a store.
+// Condition limits one label of the lines a query reads: the label equals one of Values, or with
+// Present it is not empty. It holds no text of the query language of a store.
 type Condition struct {
 	Label string
-	// Values has one value or more.
+	// Values has one value or more, unless Present.
 	Values []string
+	// Present reads only the lines whose label is not empty. Values is not read.
+	Present bool
 }
 
 // Filter is what a user limits the lines of a query with. A field not set limits nothing.
@@ -63,6 +65,17 @@ type Query struct {
 	Timeout time.Duration
 	// MaxResponseBytes limits the answer of the store.
 	MaxResponseBytes int64
+}
+
+// Validate rejects a Condition with no Values and no Present, which would widen the scope. It
+// is a fault of the server, not of the input of a client.
+func (q Query) Validate() error {
+	for _, c := range q.Conditions {
+		if !c.Present && len(c.Values) == 0 {
+			return invalidCondition(c.Label)
+		}
+	}
+	return nil
 }
 
 // Line is one line of a log.

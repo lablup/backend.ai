@@ -1,6 +1,8 @@
 package logquery
 
 import (
+	"fmt"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -33,6 +35,11 @@ func Refused(msg string, cause error) error {
 // that was read is not the one that answers now (409).
 func InstanceChanged(cause error) error {
 	return storeError(errcode.Conflict).WithMsg("the log store changed: query again without the cursor").Wrap(cause)
+}
+
+// invalidCondition is the error of a Query the server built wrong (500).
+func invalidCondition(label string) error {
+	return storeError(errcode.Internal).Wrap(fmt.Errorf("the condition on %q has no value", label))
 }
 
 const field = "log"

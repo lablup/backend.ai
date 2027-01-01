@@ -85,6 +85,14 @@ func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 	}
 }
 
+func TestConditionsOfTheGlobalScopeReadOnlySessionLines(t *testing.T) {
+	got := sessionlog.Conditions(sessionlog.Scope{Kind: sessionlog.ScopeGlobal}, sessionlog.Grant{})
+	want := []logquery.Condition{{Label: logquery.LabelSession, Present: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func TestConditionsOfAUserThatReadsNoSession(t *testing.T) {
 	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
 	got := sessionlog.Conditions(scope, sessionlog.Grant{Partial: true})

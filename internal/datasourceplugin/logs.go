@@ -31,8 +31,12 @@ func NewLogs(registry *Registry) (*Logs, error) {
 	return &Logs{registry: registry}, nil
 }
 
-// Query runs q on the data source of conn. One no plugin can query answers logquery.NoStore.
+// Query runs q on the data source of conn. One no plugin can query answers logquery.NoStore. A q
+// that does not pass its Validate reaches no plugin.
 func (l *Logs) Query(ctx context.Context, conn datasource.Connection, q logquery.Query) (logquery.Result, error) {
+	if err := q.Validate(); err != nil {
+		return logquery.Result{}, err
+	}
 	source, err := l.source(conn)
 	if err != nil {
 		return logquery.Result{}, err
