@@ -199,7 +199,7 @@ func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
 }
 
 func TestNodeScopesLeaveOutNodeSeries(t *testing.T) {
-	want := `backendai_session_id!=""`
+	want := `backendai_project_id!=""`
 	for _, kind := range []sessionmetric.ScopeKind{sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal} {
 		m := &fakeMetrics{}
 		s := newService(t, sessionmetric.Grant{}, m, metricqueryservice.Options{})
@@ -307,7 +307,7 @@ func TestSessionLabelBesideTheCondition(t *testing.T) {
 	if _, err := s.AdminQuery(userContext(), in); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.queries[0].Expr; got != `up{backendai_session_id!="",backendai_session_id="x"}` && got != `up{backendai_session_id="x",backendai_session_id!=""}` {
+	if got := m.queries[0].Expr; got != `up{backendai_project_id!="",backendai_session_id="x"}` && got != `up{backendai_session_id="x",backendai_project_id!=""}` {
 		t.Fatalf("query = %s", got)
 	}
 	_, err := s.ScopedQuery(userContext(), sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: uuid.MustParse(projectID)}, in)
