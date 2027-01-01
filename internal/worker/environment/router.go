@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -125,11 +124,11 @@ func (n *NetworkRouter) Loaded() bool { return n.reg.Loaded() }
 // timeout when the worker stays so.
 var ErrNoEnvironment = errors.New("no execution environment is built in this worker and there is no default runtime, so the network waits and fails with the create timeout")
 
-// CreateNetwork creates the network in every environment, in parallel and within the call limit
-// of each. An environment that fails is logged and the others are still asked; the call fails
-// when one did, and the next call asks every environment again. A rejection of one environment
-// is the reply.
-func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+// Apply applies a network that is not ready yet to every environment, in parallel and within the
+// call limit of each. An environment that fails is logged and the others are still asked; the
+// call fails when one did, and the next call asks every environment again. A rejection of one
+// environment is the reply.
+func (n *NetworkRouter) Apply(ctx context.Context, r network.Request) (network.Reply, error) {
 	if !n.reg.loaded.Load() {
 		return network.Reply{}, ErrNotLoaded
 	}
@@ -144,7 +143,7 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 		var reply network.Reply
 		err := e.do(ctx, func() error {
 			var callErr error
-			reply, callErr = e.env.Networks().CreateNetwork(ctx, r)
+			reply, callErr = e.env.Networks().Apply(ctx, r)
 			return callErr
 		})
 		return reply, true, err
@@ -161,10 +160,10 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// RepairNetwork asks each environment, in parallel, to create the network when it is absent and
-// to make its objects what the request says otherwise. An environment that cannot answer is left
-// alone. A rejection of one environment is the reply.
-func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+// Reapply applies a ready network again to each environment that can answer, in parallel. An
+// environment that cannot answer is left alone, and a worker with none to ask succeeds. A
+// rejection of one environment is the reply.
+func (n *NetworkRouter) Reapply(ctx context.Context, r network.Request) (network.Reply, error) {
 	if !n.reg.loaded.Load() {
 		return network.Reply{}, ErrNotLoaded
 	}
@@ -175,7 +174,7 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (n
 		var reply network.Reply
 		err := e.do(ctx, func() error {
 			var err error
-			reply, err = e.env.Networks().RepairNetwork(ctx, r)
+			reply, err = e.env.Networks().Apply(ctx, r)
 			return err
 		})
 		return reply, true, err
@@ -192,10 +191,10 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// PurgeNetwork deletes the network in every environment. A registered environment that is not
+// Delete deletes the network in every environment. A registered environment that is not
 // built (unavailable or failed to build) fails the call, so the purge waits for it: the operator
 // fixes or removes the environment.
-func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) error {
+func (n *NetworkRouter) Delete(ctx context.Context, t network.Target) error {
 	if !n.reg.loaded.Load() {
 		return ErrNotLoaded
 	}
@@ -203,7 +202,7 @@ func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) erro
 		if !e.built() {
 			return struct{}{}, false, fmt.Errorf("the environment is not built (%s), so the purge waits", e.unbuilt)
 		}
-		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, t.Name) })
+		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().Delete(ctx, t.Name) })
 	})
 	var errs []error
 	for _, c := range calls {
@@ -457,75 +456,79 @@ type AppAddressRouter struct {
 // NewAppAddressRouter returns the router on reg.
 func NewAppAddressRouter(reg *Registry) *AppAddressRouter { return &AppAddressRouter{reg: reg} }
 
-func (a *AppAddressRouter) on(ctx context.Context, env *entity.ExecutionEnvironmentID, call func(AppAddressRuntime) error) error {
+func (a *AppAddressRouter) on(ctx context.Context, env *entity.ExecutionEnvironmentID, call func(Environment) error) error {
 	e, err := a.reg.target(env)
 	if err != nil {
 		return err
 	}
-	return e.do(ctx, func() error { return call(e.env.AppAddresses()) })
+	return e.do(ctx, func() error { return call(e.env) })
 }
 
-// ApplyAppAddress writes the address in the environment env.
-func (a *AppAddressRouter) ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+// Synced reports whether the routes of the environment env can be observed. It is true for one
+// that cannot be asked at all, whose calls give the error.
+func (a *AppAddressRouter) Synced(env *entity.ExecutionEnvironmentID) bool {
+	e, err := a.reg.target(env)
+	return err != nil || synced(e.env)
+}
+
+// ApplyEndpoint applies the endpoint in the environment env.
+func (a *AppAddressRouter) ApplyEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, endpoint appaddress.Endpoint) (appaddress.Reply, error) {
 	var reply appaddress.Reply
-	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+	err := a.on(ctx, env, func(e Environment) error {
 		var callErr error
-		reply, callErr = r.ApplyAppAddress(ctx, address)
+		reply, callErr = e.Addresses().ApplyEndpoint(ctx, endpoint)
 		return callErr
 	})
 	return reply, err
 }
 
-// ObserveAppAddress returns the status of the route of the frontend in the environment env.
-func (a *AppAddressRouter) ObserveAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
-	var status appaddress.Status
-	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+// ApplyRoute applies the route in the environment env.
+func (a *AppAddressRouter) ApplyRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, route appaddress.Route) (appaddress.Reply, error) {
+	var reply appaddress.Reply
+	err := a.on(ctx, env, func(e Environment) error {
 		var callErr error
-		status, callErr = r.ObserveAppAddress(ctx, frontend)
+		reply, callErr = e.Addresses().ApplyRoute(ctx, route)
 		return callErr
 	})
-	return status, err
+	return reply, err
+}
+
+// ObserveRoutes returns the reports of the routes in the environment env.
+func (a *AppAddressRouter) ObserveRoutes(ctx context.Context, env *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
+	var reports []appaddress.RouteReport
+	err := a.on(ctx, env, func(e Environment) error {
+		var callErr error
+		reports, callErr = e.Addresses().ObserveRoutes(ctx, routes)
+		return callErr
+	})
+	return reports, err
 }
 
 // LabelReplica labels the replica in the environment env.
 func (a *AppAddressRouter) LabelReplica(ctx context.Context, env *entity.ExecutionEnvironmentID, replica appaddress.Replica) (appaddress.Reply, error) {
 	var reply appaddress.Reply
-	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+	err := a.on(ctx, env, func(e Environment) error {
 		var callErr error
-		reply, callErr = r.LabelReplica(ctx, replica)
+		reply, callErr = e.AppAddresses().LabelReplica(ctx, replica)
 		return callErr
 	})
 	return reply, err
 }
 
-// DeleteAppRoute deletes the route of the frontend in the environment env. A nil env in a worker
-// with no default runtime has no route, so there is nothing to delete.
-func (a *AppAddressRouter) DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+// DeleteRoute deletes the route of the key in the environment env. A nil env in a worker with no
+// default runtime has no route, so there is nothing to delete.
+func (a *AppAddressRouter) DeleteRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
 	if env == nil && a.reg.Loaded() && a.reg.def == nil {
 		return nil
 	}
-	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppRoute(ctx, frontend) })
+	return a.on(ctx, env, func(e Environment) error { return e.Addresses().DeleteRoute(ctx, route) })
 }
 
-// DeleteAppPreviousRoute deletes the route of the previous address in the environment env.
-func (a *AppAddressRouter) DeleteAppPreviousRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
-	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppPreviousRoute(ctx, frontend) })
-}
-
-// DeleteAppServices deletes the Services of the replica groups in the environment env. A nil env
-// in a worker with no default runtime has none, as with DeleteAppRoute.
-func (a *AppAddressRouter) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+// DeleteEndpoint deletes the endpoint of the target in the environment env. A nil env in a worker
+// with no default runtime has none, as with DeleteRoute.
+func (a *AppAddressRouter) DeleteEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error {
 	if env == nil && a.reg.Loaded() && a.reg.def == nil {
 		return nil
 	}
-	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppServices(ctx, groups) })
-}
-
-// DeleteSessionAppService deletes the Service of the apps of the session in the environment env.
-// A nil env in a worker with no default runtime has none, as with DeleteAppRoute.
-func (a *AppAddressRouter) DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error {
-	if env == nil && a.reg.Loaded() && a.reg.def == nil {
-		return nil
-	}
-	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteSessionAppService(ctx, session) })
+	return a.on(ctx, env, func(e Environment) error { return e.Addresses().DeleteEndpoint(ctx, target) })
 }

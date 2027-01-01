@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 		"permissions acc98f4fd9e6b631582ff7d3b4a7a3b7dea9dd111ed0c2114b5559798a7a9330",
 		"project_container_registry_relations f3be10aa1d9d757d42768a39e5e695f439ba266f4aa5603f4f6a3357979ae743",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
+		"replicas 5fa860de4a64eb9dbd2c0e58fdec5a7415885a0b77615d0483a049d12c6ac8f6",
 		"resource_slot_types b4421ffb01338fc5297b8a9336f8ec2a0cf909b01999334b73eab900663cd9e1",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
 		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",

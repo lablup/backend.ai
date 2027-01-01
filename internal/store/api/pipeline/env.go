@@ -165,6 +165,8 @@ type PublicReader[T any] interface {
 	// public scope only: its conditions come from public.Scope and from nothing the caller sent.
 	// A read of the server reads by the keys it is given; its rows are not the answer of the
 	// request and it reads the primary (db.ReadPrimary).
+	// The exception is the metric targets a collector reads after proving itself with its
+	// component token: they answer agents and kernels outside the public scope.
 	Read(ctx context.Context, tx pgx.Tx, public Public) (T, error)
 }
 

@@ -196,6 +196,9 @@ type Write struct {
 	// Unreached is a cluster that could not be asked: the write is tried again after the
 	// backoff.
 	Unreached bool
+	// Deferred is a write whose result cannot be read yet, as the environment is not synced:
+	// nothing is recorded of it, and the frontend is written again.
+	Deferred bool
 }
 
 // Record is what is recorded of a Write on its frontend.
@@ -221,3 +224,7 @@ func (w Write) Record(now Plan) Record {
 // ReasonUnreached is the reason of a frontend whose cluster could not be asked. The backoff of
 // its deployment decides when it is written again, not the recheck time.
 const ReasonUnreached = "the request to the cluster failed"
+
+// ReasonNoRouteStatus is the reason of a frontend whose route Envoy Gateway has written no status
+// of for its Gateway: the cluster has no controller of it, or it has not answered yet.
+const ReasonNoRouteStatus = "no status of Envoy Gateway for the Gateway yet"

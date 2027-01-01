@@ -78,7 +78,7 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 	}
 	// The update of the columns of the report holds the row lock of the agent until the commit, so
 	// this statement sees every assignment committed before it and none is added after it.
-	busy, err := s.q.AgentRunsUnfinishedSession(ctx, tx, &cur.ID)
+	busy, err := s.q.AgentRunsUnfinishedWork(ctx, tx, &cur.ID)
 	if err != nil {
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}

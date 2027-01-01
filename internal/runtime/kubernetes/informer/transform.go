@@ -10,10 +10,12 @@ import (
 )
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
-// fields of every object, the spec of everything but the node and the HTTP readiness probes of a Pod, the spec of a NetworkPolicy (its hash annotation is what the runtime reads), the fields of the
-// devices of a ResourceSlice but the name, the capacity, the attributes and whether several claims
-// can share it, the images of a Node, and the spec and status of a ResourceClaim but the devices
-// of its allocation.
+// fields of every object, the spec of a Pod but the node and the HTTP readiness probes, the spec
+// of a Service but the fields the runtime sets on the one of a network (the spec of a
+// NetworkPolicy stays, to compare it with the wanted one), the fields of the devices of a
+// ResourceSlice but the name, the capacity, the attributes and whether several claims can share
+// it, the images of a Node, and the spec and status of a ResourceClaim but the devices of its
+// allocation.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
@@ -21,9 +23,11 @@ func Transform(obj any) (any, error) {
 	case *metav1.PartialObjectMetadata:
 		return &metav1.PartialObjectMetadata{TypeMeta: o.TypeMeta, ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *networkingv1.NetworkPolicy:
-		return &networkingv1.NetworkPolicy{ObjectMeta: slim(o.ObjectMeta)}, nil
+		return &networkingv1.NetworkPolicy{ObjectMeta: slim(o.ObjectMeta), Spec: o.Spec}, nil
 	case *corev1.Service:
-		return &corev1.Service{ObjectMeta: slim(o.ObjectMeta)}, nil
+		return &corev1.Service{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.ServiceSpec{
+			ClusterIP: o.Spec.ClusterIP, PublishNotReadyAddresses: o.Spec.PublishNotReadyAddresses, Selector: o.Spec.Selector, Ports: o.Spec.Ports,
+		}}, nil
 	case *corev1.PersistentVolumeClaim:
 		return &corev1.PersistentVolumeClaim{ObjectMeta: slim(o.ObjectMeta), Status: corev1.PersistentVolumeClaimStatus{Phase: o.Status.Phase}}, nil
 	case *corev1.Node:

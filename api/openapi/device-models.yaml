@@ -304,7 +304,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A kernel waits for the allocation of a GPU of one of the device models.
+          description: A kernel or a replica that runs without a session waits for the allocation of a GPU of one of the device models.
       summary: Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target and the source is purged. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays.
       tags:
       - device-models

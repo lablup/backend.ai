@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,7 +50,8 @@ const dockerHost = "host.docker.internal"
 // reads what the store holds. A second Collector is that of a Node with no agent id label. The
 // configs are those of deploy/k8s/local; the test changes the ports of the kubelet and of
 // node-exporter alone. The certificate, the token and the addresses of the kube API and of the
-// store are those a Pod of the cluster has.
+// store are those a Pod of the cluster has. Containers of the network then send metrics over OTLP,
+// their addresses being the Pod IPs: a kernel Pod, a Pod Backend.AI did not make and no Pod.
 func TestCollectorMetrics(t *testing.T) {
 	var daemonSet appsv1.DaemonSet
 	var logs, metrics, nodeMetrics corev1.ConfigMap
@@ -67,10 +69,17 @@ func TestCollectorMetrics(t *testing.T) {
 	exporterPort, exporterScrapes := newFakeExporter(t, string(input))
 	barePort, bareScrapes := newFakeExporter(t, "node_load5 2\n")
 
+	network := "bai-metrics-test-" + uuid.Must(uuid.NewV7()).String()
+	docker(t, "network", "create", network)
+	t.Cleanup(func() { docker(t, "network", "rm", network) })
+	kernel, unmanaged, unknown := newOTLPSender(t, network), newOTLPSender(t, network), newOTLPSender(t, network)
+
 	// The node: its kubelet and the kube API, one TLS server.
 	a, b := kernelPod("kernel-a", ""), kernelPod("kernel-b", uuid.Must(uuid.NewV7()).String())
 	stray := kernelPod("stray", "")
 	delete(stray.Labels, kubernetes.LabelManaged)
+	// The address of b is one no container here has.
+	a.Status.PodIP, b.Status.PodIP, stray.Status.PodIP = kernel.address, "192.0.2.2", unmanaged.address
 	agent := uuid.Must(uuid.NewV7()).String()
 	group := uuid.Must(uuid.NewV7()).String()
 	node := newFakeNode(t, []corev1.Pod{a, b, stray}, map[string]map[string]string{
@@ -119,9 +128,6 @@ func TestCollectorMetrics(t *testing.T) {
 		}
 	}
 
-	network := "bai-metrics-test-" + uuid.Must(uuid.NewV7()).String()
-	docker(t, "network", "create", network)
-	t.Cleanup(func() { docker(t, "network", "rm", network) })
 	vm := store.Spec.Template.Spec.Containers[0]
 	storeArgs := append([]string{"run", "-d", "--network", network,
 		"--network-alias", "victoriametrics.bai-metrics.svc", "-p", "127.0.0.1::8428", vm.Image}, vm.Args...)
@@ -143,7 +149,7 @@ func TestCollectorMetrics(t *testing.T) {
 		{"node", dockerHost, "node.yaml"},
 		{"bare", "127.0.0.1", "bare.yaml"},
 	} {
-		args := []string{"run", "-d", "--network", network, "--add-host", dockerHost + ":host-gateway",
+		args := []string{"run", "-d", "--network", network, "--network-alias", "collector-" + c.node, "--add-host", dockerHost + ":host-gateway",
 			"--add-host", exporterAddress + ":host-gateway",
 			"--user", "0", "--tmpfs", "/var/lib/otelcol",
 			"-v", dir + ":/etc/otelcol:ro", "-v", podLogs + ":/var/log/pods:ro",
@@ -163,6 +169,29 @@ func TestCollectorMetrics(t *testing.T) {
 		})
 	}
 
+	// What every sender claims: to be the Pod claimed, in the names the store would keep as ids.
+	claims := func(claimed corev1.Pod) map[string]string {
+		out := map[string]string{
+			"k8s.pod.uid": string(claimed.UID), "k8s.pod.ip": claimed.Status.PodIP, "k8s.pod.name": claimed.Name,
+			"k8s.namespace.name": claimed.Namespace, "bai_managed": "true",
+		}
+		for name, key := range map[string]string{
+			"backendai_session_id": kubernetes.LabelSession, "backendai.kernel.id": kubernetes.LabelKernel,
+			"backendai-user-id": kubernetes.LabelUser, "backendai..domain..id": kubernetes.LabelDomain,
+			"exported_backendai_project_id": kubernetes.LabelProject,
+		} {
+			out[name] = claimed.Labels[key]
+		}
+		out["backendai.session.id"] = claimed.Labels[kubernetes.LabelSession]
+		out["backendai_deployment_id"] = claimed.Labels[kubernetes.LabelDeployment]
+		return out
+	}
+	// The kernel sends last: the exporter keeps the order, so the series of the others would be
+	// stored by the time its series is.
+	unmanaged.send(t, "unmanaged", claims(a), a.Status.PodIP)
+	unknown.send(t, "unknown", claims(a), a.Status.PodIP)
+	kernel.send(t, "kernel", claims(b), b.Status.PodIP)
+
 	// Two scrapes give the rate; the third gets the samples of the second again, and is stored by
 	// the time of the fourth.
 	waitUntil(t, "four scrapes", 2*time.Minute, func() bool { return node.scrapeCount() >= 4 })
@@ -170,7 +199,7 @@ func TestCollectorMetrics(t *testing.T) {
 	waitUntil(t, "three scrapes of node-exporter", 2*time.Minute, func() bool {
 		return exporterScrapes.Load() >= 3 && bareScrapes.Load() >= 3
 	})
-	const want = 16 + 6
+	const want = 16 + 6 + 1
 	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= want })
 
 	type sample struct {
@@ -182,7 +211,12 @@ func TestCollectorMetrics(t *testing.T) {
 	got := map[string][]sample{}
 	// The other series, those of nodes, by their labels.
 	gotNode := map[string]float64{}
+	var gotOTLP []map[string]string
 	for _, s := range exportSeries(t, address) {
+		if s.Metric["__name__"] == otlpMetric {
+			gotOTLP = append(gotOTLP, s.Metric)
+			continue
+		}
 		if s.Metric["__name__"] != "backendai_container_utilization" {
 			if low, high := slices.Min(s.Values), slices.Max(s.Values); low != high {
 				t.Errorf("%v: the values differ: %v", s.Metric, s.Values)
@@ -259,6 +293,21 @@ func TestCollectorMetrics(t *testing.T) {
 		t.Errorf("series:\n got %v\nwant %v", got, expected)
 	}
 
+	// The one series of OTLP is that of the kernel, with the ids of its Pod: none of what it claimed.
+	wantOTLP := map[string]string{
+		"__name__": otlpMetric, "sender": "kernel", "backendai_agent_id": agent, "backendai_deployment_id": "undefined",
+	}
+	for label, key := range map[string]string{
+		"backendai_domain_id": kubernetes.LabelDomain, "backendai_project_id": kubernetes.LabelProject,
+		"backendai_user_id": kubernetes.LabelUser, "backendai_resource_group_id": kubernetes.LabelResourceGroup,
+		"backendai_session_id": kubernetes.LabelSession, "backendai_kernel_id": kubernetes.LabelKernel,
+	} {
+		wantOTLP[label] = a.Labels[key]
+	}
+	if len(gotOTLP) != 1 || !maps.Equal(gotOTLP[0], wantOTLP) {
+		t.Errorf("series of OTLP:\n got %v\nwant %v", gotOTLP, wantOTLP)
+	}
+
 	// The names and the labels of node-exporter with the ids of the Node: no label of the target of
 	// the backendai_ prefix, nothing of the exporter process or of the scrape, and nothing of the
 	// Node with no agent id label. The counters keep their values.
@@ -282,6 +331,70 @@ func TestCollectorMetrics(t *testing.T) {
 	if !maps.Equal(gotNode, expectedNode) {
 		t.Errorf("series of nodes:\n got %v\nwant %v", gotNode, expectedNode)
 	}
+}
+
+// otlpMetric is the one name of the senders that the store keeps.
+const otlpMetric = "app_requests"
+
+// otlpSender is a container of the network that sends metrics over OTLP.
+type otlpSender struct {
+	id, address string
+}
+
+func newOTLPSender(t *testing.T, network string) otlpSender {
+	t.Helper()
+	id := strings.TrimSpace(docker(t, "run", "-d", "--network", network, "busybox:1.37", "sleep", "600"))
+	t.Cleanup(func() { docker(t, "rm", "-f", id) })
+	address := docker(t, "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id)
+	return otlpSender{id: id, address: strings.TrimSpace(address)}
+}
+
+// send sends to the Collector of the Node a gauge of otlpMetric and metrics of reserved names, with
+// claims as the attributes of the resource, the scope and the data points, the label sender and
+// forwarded as the address the request says it comes from.
+func (s otlpSender) send(t *testing.T, sender string, claims map[string]string, forwarded string) {
+	t.Helper()
+	type object = map[string]any
+	attributes := func(values map[string]string) []object {
+		var out []object
+		for _, key := range slices.Sorted(maps.Keys(values)) {
+			out = append(out, object{"key": key, "value": object{"stringValue": values[key]}})
+		}
+		return out
+	}
+	labels := maps.Clone(claims)
+	labels["sender"] = sender
+	labels["__name__"] = "backendai_container_utilization"
+	now := strconv.FormatInt(time.Now().UnixNano(), 10)
+	var metrics []object
+	for _, name := range []string{
+		otlpMetric, "backendai_container_utilization", "backendai.container.utilization",
+		"..backendai-container-utilization", "exported_backendai_container_utilization",
+	} {
+		metrics = append(metrics, object{"name": name, "gauge": object{"dataPoints": []object{
+			{"timeUnixNano": now, "asDouble": 1, "attributes": attributes(labels)},
+		}}})
+	}
+	// Stored as backendai_sum, backendai_count and backendai_bucket.
+	metrics = append(metrics, object{"name": "backendai", "histogram": object{"aggregationTemporality": 2, "dataPoints": []object{
+		{"timeUnixNano": now, "count": "1", "sum": 1, "bucketCounts": []string{"1", "0"}, "explicitBounds": []float64{1}, "attributes": attributes(labels)},
+	}}})
+	resource := maps.Clone(claims)
+	resource["service.name"] = sender
+	resource["service.instance.id"] = sender
+	body, err := json.Marshal(object{"resourceMetrics": []object{{
+		"resource":     object{"attributes": attributes(resource)},
+		"scopeMetrics": []object{{"scope": object{"name": sender, "attributes": attributes(claims)}, "metrics": metrics}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Collector listens once it has read the Pods.
+	waitUntil(t, "the OTLP receiver", time.Minute, func() bool {
+		return exec.Command("docker", "exec", s.id, "nc", "-z", "collector-node", "4318").Run() == nil
+	})
+	docker(t, "exec", s.id, "wget", "-q", "-O", "-", "--header", "Content-Type: application/json",
+		"--header", "X-Forwarded-For: "+forwarded, "--post-data", string(body), "http://collector-node:4318/v1/metrics")
 }
 
 // newFakeExporter serves body as the metrics of a node-exporter on every address of the host, and

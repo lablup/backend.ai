@@ -377,7 +377,7 @@ type ResourceAllocationAggregateScope struct {
 
 // ResourceAllocationAggregateValues The values of the resource allocations of the whole result.
 type ResourceAllocationAggregateValues struct {
-	// Count Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+	// Count Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the `totalCount` of the search with the same filter.
 	Count int `json:"count"`
 
 	// Requested The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.

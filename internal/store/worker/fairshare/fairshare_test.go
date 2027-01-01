@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -252,5 +253,117 @@ func TestCalculateLeavesAMissingResourceGroup(t *testing.T) {
 	missing := entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))
 	if err := w.store.Calculate(t.Context(), missing, w.now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// replica is a replica holding 2 cpu that started at started, of a deployment of the user in
+// the project. runtimeID is nil for a replica that runs as a session.
+func (w world) replica(t *testing.T, runtimeID *string, started time.Time) uuid.UUID {
+	t.Helper()
+	deployment, id := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			// The rows name no revision or replica group.
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
+				VALUES ($1, 'd-'||$1::uuid::text, $2, $3, $4, $5, 'ready', 'ready', now(), now(), 1)`, []any{deployment, w.user, w.project, w.domain, w.group.UUID()}},
+			{`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id, started_at)
+				VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), 'running', now(), 'active', $3, $4)`, []any{id, deployment, runtimeID, started}},
+			{`INSERT INTO resource_allocations (replica_id, requested, used, used_at, resource_slot_type_id) VALUES ($1, 2, 2, now(), $2)`, []any{id, w.slot}},
+		} {
+			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// replicaUsage is the usage the records of the replica hold.
+func (w world) replicaUsage(t *testing.T, id uuid.UUID) float64 {
+	t.Helper()
+	return scan[float64](t, w.pool, `SELECT COALESCE(sum(s.resource_usage), 0)::float8 FROM kernel_usage_records r
+		JOIN kernel_usage_record_slots s ON s.kernel_usage_record_id = r.id WHERE r.replica_id = $1`, id)
+}
+
+func (w world) projectUsage(t *testing.T) float64 {
+	t.Helper()
+	return scan[float64](t, w.pool, `SELECT COALESCE(sum(s.resource_usage), 0)::float8 FROM project_usage_buckets b
+		JOIN project_usage_bucket_slots s ON s.usage_bucket_id = b.id WHERE b.project_id = $1`, w.project)
+}
+
+func TestObserveOfAnEndedReplicaRecordsItsRunOnce(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	pod := "pod-" + tail()
+	id := w.replica(t, &pod, w.now.Add(-time.Hour))
+	exec(t, w.pool, `UPDATE replicas SET state = 'terminated', traffic = 'inactive', terminated_at = $2 WHERE id = $1`, id, w.now.Add(-30*time.Minute))
+
+	for range 2 {
+		if _, err := w.store.Observe(t.Context(), w.now, 100); err != nil {
+			t.Fatal(err)
+		}
+		want := 2 * (30 * time.Minute).Seconds()
+		if got, project := w.replicaUsage(t, id), w.projectUsage(t); got != want || project != want {
+			t.Fatalf("usage of the records = %v, of the project = %v, want %v", got, project, want)
+		}
+	}
+}
+
+func TestObserveOfAReplicaThatEndedAfterAnObservationAddsTheRestOnce(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	pod := "pod-" + tail()
+	started := w.now.Add(-time.Hour)
+	id := w.replica(t, &pod, started)
+	if _, err := w.store.Observe(t.Context(), w.now, 100); err != nil {
+		t.Fatal(err)
+	}
+	ended := w.now.Add(10 * time.Minute)
+	exec(t, w.pool, `UPDATE replicas SET state = 'terminated', traffic = 'inactive', terminated_at = $2 WHERE id = $1`, id, ended)
+
+	for range 2 {
+		if _, err := w.store.Observe(t.Context(), ended.Add(time.Hour), 100); err != nil {
+			t.Fatal(err)
+		}
+		want := 2 * ended.Sub(started).Seconds()
+		if got, project := w.replicaUsage(t, id), w.projectUsage(t); got != want || project != want {
+			t.Fatalf("usage of the records = %v, of the project = %v, want %v", got, project, want)
+		}
+	}
+}
+
+func TestObserveOfARunningReplicaStopsAtTheLastBoundary(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	pod := "pod-" + tail()
+	started := w.now.Add(-time.Hour)
+	id := w.replica(t, &pod, started)
+	// A replica that runs as a session is recorded by its kernels.
+	ofSession := w.replica(t, nil, started)
+
+	res, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kernels != 1 {
+		t.Fatalf("observation = %+v, want the replica without a session", res)
+	}
+	boundary := w.now.Truncate(5 * time.Minute)
+	if got := scan[time.Time](t, w.pool, `SELECT last_observed_at FROM replicas WHERE id = $1`, id); !got.Equal(boundary) {
+		t.Fatalf("last observation = %v, want %v", got, boundary)
+	}
+	if got, want := w.replicaUsage(t, id), 2*boundary.Sub(started).Seconds(); got != want {
+		t.Fatalf("usage = %v, want %v", got, want)
+	}
+	if got := w.replicaUsage(t, ofSession); got != 0 {
+		t.Fatalf("usage of the replica of a session = %v, want none", got)
 	}
 }

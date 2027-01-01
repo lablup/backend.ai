@@ -19,10 +19,21 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/runtime/fake"
 	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 )
+
+// writeAddress applies the endpoints of the address and then its route, as the worker does.
+func writeAddress(ctx context.Context, apps *fake.AppAddresses, address appaddress.Address) (appaddress.Reply, error) {
+	for _, endpoint := range address.Endpoints() {
+		if reply, err := apps.ApplyEndpoint(ctx, endpoint); err != nil || reply.Rejected {
+			return reply, err
+		}
+	}
+	return apps.ApplyRoute(ctx, address.Route())
+}
 
 // workerContext is the context of a job of the worker, which names its actor.
 func workerContext(t *testing.T) context.Context {
@@ -60,11 +71,11 @@ func newReleasedEnv(t *testing.T) *releasedEnv {
 	return e
 }
 
-func (e *releasedEnv) DeleteAppRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, id ingressid.FrontendID) error {
-	if id == e.refused {
+func (e *releasedEnv) DeleteRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
+	if route.Frontend == e.refused {
 		return errors.New("no answer")
 	}
-	return e.cluster.AppAddress.DeleteAppRoute(ctx, id)
+	return e.cluster.AppAddress.DeleteRoute(ctx, route)
 }
 
 func (e *releasedEnv) Loaded() bool { return true }
@@ -93,8 +104,8 @@ func (e *releasedEnv) RecordGroup(ctx context.Context, group ingressfrontend.End
 	return e.store.RecordGroup(ctx, group, deleted)
 }
 
-func (e *releasedEnv) DeleteAppServices(ctx context.Context, _ *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
-	return e.cluster.AppAddress.DeleteAppServices(ctx, groups)
+func (e *releasedEnv) DeleteEndpoint(ctx context.Context, _ *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error {
+	return e.cluster.AppAddress.DeleteEndpoint(ctx, target)
 }
 
 func (e *releasedEnv) DueSessions(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedSession, error) {
@@ -103,10 +114,6 @@ func (e *releasedEnv) DueSessions(ctx context.Context, grace time.Duration, limi
 
 func (e *releasedEnv) RecordSession(ctx context.Context, session ingressfrontend.EndedSession, deleted bool) error {
 	return e.store.RecordSession(ctx, session, deleted)
-}
-
-func (e *releasedEnv) DeleteSessionAppService(ctx context.Context, _ *entity.ExecutionEnvironmentID, session entity.SessionID) error {
-	return e.cluster.AppAddress.DeleteSessionAppService(ctx, session)
 }
 
 func (e *releasedEnv) job() *releasedfrontendjob.Job {
@@ -187,8 +194,9 @@ func (e *releasedEnv) frontend(backend uuid.UUID, purpose, state string) ingress
 	frontend := entity.NewFieldID[ingressid.Kind](id)
 	route := entity.NewFieldID[ingressid.BackendKind](backend)
 	for _, previous := range []bool{false, true} {
-		reply, err := e.cluster.AppAddress.ApplyAppAddress(e.t.Context(), appaddress.Address{
-			Frontend: frontend, Previous: previous, Hostname: "app.example.com", Backend: route,
+		reply, err := writeAddress(e.t.Context(), e.cluster.AppAddress, appaddress.Address{
+			Frontend: frontend, Previous: previous, Gateway: appaddress.Gateway{Name: "apps", Port: 443},
+			Hostname: "app.example.com", Backend: route,
 			Backends: []appaddress.Backend{{ID: route}}, Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
 		})
 		if err != nil || reply.Rejected {
@@ -364,20 +372,16 @@ func TestTwoPassesAtOnceRemoveTheSameFrontends(t *testing.T) {
 // releasedRoutes records where the routes of each released frontend are deleted.
 type releasedRoutes map[uuid.UUID]uuid.UUID
 
-func (r releasedRoutes) DeleteAppRoute(_ context.Context, env *entity.ExecutionEnvironmentID, id ingressid.FrontendID) error {
+func (r releasedRoutes) DeleteRoute(_ context.Context, env *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
 	var at uuid.UUID
 	if env != nil {
 		at = env.UUID()
 	}
-	r[id.UUID()] = at
+	r[route.Frontend.UUID()] = at
 	return nil
 }
 
-func (releasedRoutes) DeleteAppServices(context.Context, *entity.ExecutionEnvironmentID, []appaddress.Group) error {
-	return nil
-}
-
-func (releasedRoutes) DeleteSessionAppService(context.Context, *entity.ExecutionEnvironmentID, entity.SessionID) error {
+func (releasedRoutes) DeleteEndpoint(context.Context, *entity.ExecutionEnvironmentID, appaddress.EndpointTarget) error {
 	return nil
 }
 
@@ -523,19 +527,6 @@ func (p *releasedPass) RecordSession(_ context.Context, session ingressfrontend.
 	return nil
 }
 
-// DeleteSessionAppService is DeleteAppRoute for the Service of a session, and fails the refused one.
-func (p *releasedPass) DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error {
-	p.serviceAsked = append(p.serviceAsked, session.UUID())
-	if session == p.refusedSession {
-		return errors.New("refused")
-	}
-	if *env != p.silent {
-		return nil
-	}
-	<-ctx.Done()
-	return ctx.Err()
-}
-
 func (p *releasedPass) DueGroups(context.Context, time.Duration, int) ([]ingressfrontend.EndedGroup, error) {
 	return p.groups, nil
 }
@@ -548,9 +539,16 @@ func (p *releasedPass) RecordGroup(_ context.Context, group ingressfrontend.Ende
 	return nil
 }
 
-// DeleteAppServices is DeleteAppRoute for Services.
-func (p *releasedPass) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
-	p.serviceAsked = append(p.serviceAsked, groups[0].ID)
+// DeleteEndpoint is DeleteRoute for Services, and fails the one of the refused session.
+func (p *releasedPass) DeleteEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error {
+	if s := target.Session; s != nil {
+		p.serviceAsked = append(p.serviceAsked, s.Session.UUID())
+		if s.Session == p.refusedSession {
+			return errors.New("refused")
+		}
+	} else {
+		p.serviceAsked = append(p.serviceAsked, target.Group.UUID())
+	}
 	if *env != p.silent {
 		return nil
 	}
@@ -572,9 +570,12 @@ func (p *releasedPass) Defer(_ context.Context, id ingressid.FrontendID) error {
 	return nil
 }
 
-// DeleteAppRoute returns when the time of the request ran out for the silent environment.
-func (p *releasedPass) DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, id ingressid.FrontendID) error {
-	p.asked = append(p.asked, id)
+// DeleteRoute returns when the time of the request ran out for the silent environment. A frontend
+// is asked at the route of its previous address, which is deleted first.
+func (p *releasedPass) DeleteRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
+	if route.Previous {
+		p.asked = append(p.asked, route.Frontend)
+	}
 	if *env != p.silent {
 		return nil
 	}

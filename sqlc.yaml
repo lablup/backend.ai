@@ -699,6 +699,13 @@ sql:
         out: internal/store/common/devicecount/internal/sqlgen
 
   - <<: *store
+    queries: internal/store/common/replicaallocation/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/replicaallocation/internal/sqlgen
+
+  - <<: *store
     queries: internal/store/common/ingressaddress/queries.sql
     gen:
       go:
@@ -849,6 +856,8 @@ sql:
   - {<<: *store, queries: internal/store/common/sessionpage/queries.sql, gen: {go: {<<: *go, out: internal/store/common/sessionpage/internal/sqlgen}}}
   # metricquery
   - {<<: *store, queries: internal/store/api/metricquery/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricquery/internal/sqlgen}}}
+  # metrictarget
+  - {<<: *store, queries: internal/store/api/metrictarget/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metrictarget/internal/sqlgen}}}
   # sessionprofile
   - {<<: *store, queries: internal/store/api/sessionprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessionprofile/internal/sqlgen}}}
   # session

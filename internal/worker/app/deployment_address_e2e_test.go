@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -40,6 +41,9 @@ type addressed struct {
 	during func()
 	// accept makes the fake cluster serve every address it is written.
 	accept bool
+	// silent makes the fake cluster write no status of a route it is written, as one with no
+	// controller of the Gateway does.
+	silent bool
 	// answerAt, when set, makes the cluster serve a route from that read of it on.
 	answerAt int
 	// reads counts the reads of each route.
@@ -85,7 +89,24 @@ func (a *addressed) read(frontend uuid.UUID) bool {
 	return a.answerAt > 0 && a.reads[frontend] >= a.answerAt
 }
 
-func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+func (a *addressed) ApplyEndpoint(ctx context.Context, _ *entity.ExecutionEnvironmentID, endpoint appaddress.Endpoint) (appaddress.Reply, error) {
+	return a.router.ApplyEndpoint(ctx, nil, endpoint)
+}
+
+func (a *addressed) Synced(*entity.ExecutionEnvironmentID) bool { return a.router.Synced(nil) }
+
+// addressOf is what the checks read of a route: its frontend, host name, Gateway and origins.
+func addressOf(route appaddress.Route) appaddress.Address {
+	namespace, name, _ := strings.Cut(string(route.Gateway), "/")
+	return appaddress.Address{
+		Frontend: route.Key.Frontend, Previous: route.Key.Previous, Hostname: route.Hostname,
+		Gateway:        appaddress.Gateway{Namespace: namespace, Name: name, Port: route.ListenerPort},
+		AllowedOrigins: route.AllowedOrigins,
+	}
+}
+
+func (a *addressed) ApplyRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.Route) (appaddress.Reply, error) {
+	address := addressOf(route)
 	a.count(address.Frontend.UUID())
 	a.ask(address)
 	if f := a.during; f != nil {
@@ -95,28 +116,34 @@ func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvi
 	if a.reject != nil && a.reject(address) {
 		return appaddress.Reply{Rejected: true, Code: "invalid"}, nil
 	}
-	reply, err := a.router.ApplyAppAddress(ctx, nil, address)
+	reply, err := a.router.ApplyRoute(ctx, nil, route)
 	if err == nil && a.accept && !address.Previous {
 		err = a.env.AppAddress.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
+	}
+	if err == nil && a.silent && !address.Previous {
+		err = a.env.AppAddress.SetStatus(address.Frontend,
+			appaddress.Status{State: appaddress.StatePending, Reason: appaddress.ReasonNoRouteStatus})
 	}
 	return reply, err
 }
 
-func (a *addressed) ObserveAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
-	if a.read(frontend.UUID()) {
-		if err := a.env.AppAddress.SetStatus(frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
-			return appaddress.Status{}, err
+func (a *addressed) ObserveRoutes(ctx context.Context, _ *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
+	for _, key := range routes {
+		if a.read(key.Frontend.UUID()) {
+			if err := a.env.AppAddress.SetStatus(key.Frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
+				return nil, err
+			}
 		}
 	}
-	return a.router.ObserveAppAddress(ctx, nil, frontend)
+	return a.router.ObserveRoutes(ctx, nil, routes)
 }
 
-func (a *addressed) DeleteAppPreviousRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+func (a *addressed) DeleteRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
 	if err := a.failDelete; err != nil {
 		a.failDelete = nil
 		return err
 	}
-	return a.router.DeleteAppPreviousRoute(ctx, nil, frontend)
+	return a.router.DeleteRoute(ctx, nil, route)
 }
 
 // newAddressed makes a ready deployment of two serving replicas whose resource group is of a
@@ -361,7 +388,12 @@ func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
 		t.Fatalf("target = %v, %v", ok, err)
 	}
 	plan := target.Plan()
-	if _, err := a.ApplyAppAddress(a.ctx, plan.EnvironmentID, plan.Address); err != nil {
+	for _, endpoint := range plan.Address.Endpoints() {
+		if _, err := a.ApplyEndpoint(a.ctx, plan.EnvironmentID, endpoint); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.ApplyRoute(a.ctx, plan.EnvironmentID, plan.Address.Route()); err != nil {
 		t.Fatal(err)
 	}
 	a.wantAddress(frontend, "pending", "", "")

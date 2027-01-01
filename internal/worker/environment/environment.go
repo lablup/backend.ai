@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/network"
@@ -48,40 +47,19 @@ type KernelRuntime interface {
 
 // NetworkRuntime is the runtime of the networks of one execution environment.
 type NetworkRuntime interface {
-	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, name string) error
-	// RepairNetwork creates the network when the runtime does not know it, and otherwise makes the
-	// objects that follow its settings (the allowed scope) what the request says.
-	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	// Apply creates the network that is absent and makes the objects of one that exists what the
+	// request says. Applying the same request again changes nothing.
+	Apply(ctx context.Context, r network.Request) (network.Reply, error)
+	// Delete deletes the network of the name. An absent one is success.
+	Delete(ctx context.Context, name string) error
 	// Observe returns the report of each network of names; a network the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]network.Report, error)
 }
 
-// AppAddressRuntime is the runtime of the addresses of the apps of one execution environment
-// (BEP-1092). Every request is idempotent. A component token never passes through it.
+// AppAddressRuntime is the runtime of the labels the app addresses select replicas by (BEP-1092).
+// Every request is idempotent. The addresses are written through AddressRuntime.
 type AppAddressRuntime interface {
-	// ApplyAppAddress writes the Services of the replica groups, or the one of the session, and the
-	// route of the frontend. Address.Backends are all backends of the deployment or session. To
-	// leave a backend out, delete the routes of its frontends first, then write the address of
-	// every other frontend of the deployment or session. AllowedOrigins of a frontend of a public
-	// group is empty. With Address.Session, every backend of the session is given on each write and
-	// names its port; DeleteSessionAppService deletes the Service of the session.
-	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
-	// DeleteAppRoute deletes the routes of the frontend, the one of its previous address too. An
-	// absent one is success.
-	DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
-	// DeleteAppPreviousRoute deletes the route of the previous address of the frontend. An absent
-	// one is success.
-	DeleteAppPreviousRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
-	// DeleteAppServices deletes the Services of the replica groups. Call it only for a group no
-	// route sends to. An absent one is success.
-	DeleteAppServices(ctx context.Context, groups []appaddress.Group) error
-	// DeleteSessionAppService deletes the Service of the apps of the session. Call it only for a
-	// finished session with no route left. An absent one is success.
-	DeleteSessionAppService(ctx context.Context, session entity.SessionID) error
-	// ObserveAppAddress returns how far the route of the frontend is applied and why it is not.
-	ObserveAppAddress(ctx context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
 	// LabelReplica sets the replica group of a replica and whether it receives requests. An
 	// absent kernel is success for a replica that does not receive, and an error to retry for
 	// one that does.
@@ -154,7 +132,7 @@ type Environment interface {
 	ReplicaGroups() ReplicaGroupRuntime
 	// Networks is the runtime of the networks.
 	Networks() NetworkRuntime
-	// AppAddresses is the runtime of the app addresses.
+	// AppAddresses is the runtime of the labels of the replicas.
 	AppAddresses() AppAddressRuntime
 	// Addresses is the runtime of the app addresses with the endpoint and the route apart.
 	Addresses() AddressRuntime

@@ -13,6 +13,35 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const awaitedSessions = `-- name: AwaitedSessions :many
+SELECT DISTINCT d.depends_on
+FROM session_dependencies d
+JOIN sessions w ON w.id = d.session_id
+WHERE d.depends_on = ANY($1::uuid[]) AND w.state IN ('pending', 'stopped')
+`
+
+// The sessions of ids that a pending or stopped session depends on. Run after the lock of ids: it
+// sees a dependency committed after the snapshot of the lock, and the lock holds back a new one.
+func (q *Queries) AwaitedSessions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, awaitedSessions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var depends_on entity.SessionID
+		if err := rows.Scan(&depends_on); err != nil {
+			return nil, err
+		}
+		items = append(items, depends_on)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countKernelsOfSessions = `-- name: CountKernelsOfSessions :many
 SELECT k.session_id, count(*)::int AS kernel_count
 FROM kernels k
@@ -191,6 +220,8 @@ SELECT EXISTS (
     AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
 )::boolean AS present
 `
 
@@ -251,6 +282,8 @@ WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELE
     AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
 ORDER BY s.terminated_at, s.id
 LIMIT $2
 FOR UPDATE OF s SKIP LOCKED
@@ -261,7 +294,9 @@ type LockFinishedSessionsParams struct {
 	Lim      int32
 }
 
-// A finished session is terminated or cancelled; its terminated_at is set.
+// A finished session is terminated or cancelled; its terminated_at is set. One that a pending or
+// stopped session depends on is kept: the dependency goes with the row, and the waiting session
+// would start.
 func (q *Queries) LockFinishedSessions(ctx context.Context, db DBTX, arg LockFinishedSessionsParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, lockFinishedSessions, arg.PolicyID, arg.Lim)
 	if err != nil {

@@ -15,7 +15,7 @@ import (
 // codeInvalid is the code of the Kubernetes runtime for a request it does not take.
 const codeInvalid = "invalid"
 
-// appRoute is what the runtime holds of one frontend.
+// appRoute is what the runtime holds of one route.
 type appRoute struct {
 	address appaddress.Address
 	status  appaddress.Status
@@ -25,12 +25,9 @@ type appRoute struct {
 type AppAddresses struct {
 	kernels *Kernels
 
-	mu     sync.Mutex
-	routes map[ingressfrontend.FrontendID]appRoute
-	// previous holds the route of the previous address of each frontend.
-	previous map[ingressfrontend.FrontendID]appaddress.Address
-	// previousStatus holds what SetRouteStatus said of a route of a previous address.
-	previousStatus map[ingressfrontend.FrontendID]appaddress.Status
+	mu sync.Mutex
+	// routes holds the routes of the current and the previous address of each frontend.
+	routes map[appaddress.RouteKey]appRoute
 	// services holds the backends of the Service of each replica group.
 	services map[string][]appaddress.Backend
 	// sessions holds the Service of the apps of each session.
@@ -48,118 +45,9 @@ type SessionService struct {
 // NewAppAddresses returns an empty runtime whose replicas are the kernels of kernels.
 func NewAppAddresses(kernels *Kernels) *AppAddresses {
 	return &AppAddresses{
-		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{},
-		previous: map[ingressfrontend.FrontendID]appaddress.Address{}, services: map[string][]appaddress.Backend{},
-		sessions: map[entity.SessionID]SessionService{}, previousStatus: map[ingressfrontend.FrontendID]appaddress.Status{},
+		kernels: kernels, routes: map[appaddress.RouteKey]appRoute{}, services: map[string][]appaddress.Backend{},
+		sessions: map[entity.SessionID]SessionService{},
 	}
-}
-
-// ApplyAppAddress records the Services of the groups or of the session and the route of the frontend. A route that
-// changes is pending again.
-func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Address) (appaddress.Reply, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return appaddress.Reply{}, err
-	}
-	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
-		return invalidApp("the address has no hostname, or not one of replica groups and a session"), nil
-	}
-	// A Pod of a session has no port by a name, so a backend with no port would reach nothing.
-	if address.Session != nil && slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.Port == nil }) {
-		return invalidApp("a backend of the session has no port"), nil
-	}
-	if address.Session != nil && address.Session.Kernel == "" {
-		return invalidApp("the session of the address has no main kernel"), nil
-	}
-	if !hasBackend(address.Backends, address.Backend) {
-		return invalidApp("the backend of the frontend is not one of the address"), nil
-	}
-	address = cloneAddress(address)
-	for _, g := range address.Groups {
-		a.services[g.ID.String()] = address.Backends
-	}
-	if s := address.Session; s != nil {
-		a.sessions[s.ID] = SessionService{Kernel: s.Kernel, Backends: address.Backends}
-	}
-	if address.Previous {
-		a.previous[address.Frontend] = address
-		return appaddress.Reply{}, nil
-	}
-	status := appaddress.Status{State: appaddress.StatePending, Reason: "not accepted yet"}
-	if cur, ok := a.routes[address.Frontend]; ok && sameRoute(cur.address, address) {
-		status = cur.status
-	}
-	a.routes[address.Frontend] = appRoute{address: address, status: status}
-	return appaddress.Reply{}, nil
-}
-
-// DeleteAppRoute forgets the routes of the frontend.
-func (a *AppAddresses) DeleteAppRoute(_ context.Context, frontend ingressfrontend.FrontendID) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return err
-	}
-	delete(a.routes, frontend)
-	delete(a.previous, frontend)
-	delete(a.previousStatus, frontend)
-	return nil
-}
-
-// DeleteAppPreviousRoute forgets the route of the previous address of the frontend.
-func (a *AppAddresses) DeleteAppPreviousRoute(_ context.Context, frontend ingressfrontend.FrontendID) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return err
-	}
-	delete(a.previous, frontend)
-	delete(a.previousStatus, frontend)
-	return nil
-}
-
-// DeleteAppServices forgets the Services of the groups.
-func (a *AppAddresses) DeleteAppServices(_ context.Context, groups []appaddress.Group) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return err
-	}
-	for _, g := range groups {
-		delete(a.services, g.ID.String())
-	}
-	return nil
-}
-
-// DeleteSessionAppService forgets the Service of the session.
-func (a *AppAddresses) DeleteSessionAppService(_ context.Context, session entity.SessionID) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return err
-	}
-	delete(a.sessions, session)
-	return nil
-}
-
-// ObserveAppAddress returns the status of the route of the frontend: pending until SetStatus
-// gives another, and pending for an absent one. An applied route whose Service lost the backend is
-// refused, as Envoy Gateway answers for a Service or a port that is not there.
-func (a *AppAddresses) ObserveAppAddress(_ context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.takeFailure(); err != nil {
-		return appaddress.Status{}, err
-	}
-	cur, ok := a.routes[frontend]
-	if !ok {
-		return appaddress.Status{State: appaddress.StatePending, Reason: "HTTPRoute is absent"}, nil
-	}
-	if cur.status.State == appaddress.StateApplied && !a.served(cur.address) {
-		return appaddress.Status{State: appaddress.StateRefused, Reason: "a Service has no port of the backend"}, nil
-	}
-	return cur.status, nil
 }
 
 // served reports whether every Service the address sends to has its backend.
@@ -197,22 +85,14 @@ func (a *AppAddresses) LabelReplica(_ context.Context, replica appaddress.Replic
 
 // SetStatus sets what the cluster says about the route of the frontend.
 func (a *AppAddresses) SetStatus(frontend ingressfrontend.FrontendID, status appaddress.Status) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	cur, ok := a.routes[frontend]
-	if !ok {
-		return fmt.Errorf("fake runtime: no route of the frontend %s", frontend)
-	}
-	cur.status = status
-	a.routes[frontend] = cur
-	return nil
+	return a.SetRouteStatus(appaddress.RouteKey{Frontend: frontend}, status)
 }
 
 // Address returns the address written for the frontend, false when it has no route.
 func (a *AppAddresses) Address(frontend ingressfrontend.FrontendID) (appaddress.Address, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	cur, ok := a.routes[frontend]
+	cur, ok := a.routes[appaddress.RouteKey{Frontend: frontend}]
 	return cloneAddress(cur.address), ok
 }
 
@@ -221,8 +101,8 @@ func (a *AppAddresses) Address(frontend ingressfrontend.FrontendID) (appaddress.
 func (a *AppAddresses) PreviousAddress(frontend ingressfrontend.FrontendID) (appaddress.Address, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	cur, ok := a.previous[frontend]
-	return cloneAddress(cur), ok
+	cur, ok := a.routes[appaddress.RouteKey{Frontend: frontend, Previous: true}]
+	return cloneAddress(cur.address), ok
 }
 
 // Service returns the backends of the Service of the replica group, false when it has none.

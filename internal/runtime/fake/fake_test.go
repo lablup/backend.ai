@@ -105,14 +105,14 @@ func TestANetworkIsCreatedAndDeleted(t *testing.T) {
 	n := fake.NewNetworks()
 	id := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
 	name := id.UUID().String()
-	if _, err := n.CreateNetwork(t.Context(), network.Request{ID: id, Name: "n1"}); err != nil {
+	if _, err := n.Apply(t.Context(), network.Request{ID: id, Name: "n1"}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := n.Observe(t.Context(), []string{name})
 	if got[0].State != network.ObservedCreated {
 		t.Fatalf("state = %s, want created", got[0].State)
 	}
-	if err := n.PurgeNetwork(t.Context(), name); err != nil {
+	if err := n.Delete(t.Context(), name); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = n.Observe(t.Context(), []string{name})

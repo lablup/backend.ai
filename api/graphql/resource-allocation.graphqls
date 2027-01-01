@@ -211,7 +211,7 @@ Added in 27.01.0. The values of the resource allocations of the whole result.
 """
 type ResourceAllocationAggregateValues {
   """
-  Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+  Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the `totalCount` of the search with the same filter.
   """
   count: Int!
   requested: AggregateDecimal!
@@ -455,7 +455,7 @@ extend type Query {
   """
   scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
-  Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`. The aggregate includes the allocations of replicas that run without a session and `adminResourceAllocations` does not, so `total.count` can be larger than its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
   adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceAllocationAggregate!
   """

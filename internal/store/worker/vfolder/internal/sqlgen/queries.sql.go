@@ -113,10 +113,18 @@ WHERE v.id = ANY($1::uuid[])
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
             WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
+        OR (v.force_requested_at IS NULL AND EXISTS (
+            SELECT 1 FROM deployment_revision_mounts m
+            JOIN replicas r ON r.revision_id = m.deployment_revision_id
+            WHERE m.vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
+        OR (v.force_requested_at IS NULL AND EXISTS (
+            SELECT 1 FROM model_revisions mr
+            JOIN replicas r ON r.revision_id = mr.deployment_revision_id
+            WHERE mr.model_vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
     )
 `
 
-// The locked vfolders that wait: a clone in progress copies one, a user directory operation is unfinished, a kernel mounts one (unless the purge is forced), or the delete operation has not succeeded.
+// The locked vfolders that wait: a clone in progress copies one, a user directory operation is unfinished, a kernel or a replica without a session mounts one (unless the purge is forced), or the delete operation has not succeeded.
 func (q *Queries) Blocked(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, blocked, ids)
 	if err != nil {
@@ -937,6 +945,14 @@ WHERE v.desired_state = 'purged' AND v.state = 'purging'
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
             WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM deployment_revision_mounts m
+            JOIN replicas r ON r.revision_id = m.deployment_revision_id
+            WHERE m.vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM model_revisions mr
+            JOIN replicas r ON r.revision_id = mr.deployment_revision_id
+            WHERE mr.model_vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -961,7 +977,7 @@ type PurgeCandidatesParams struct {
 	Lim         int32
 }
 
-// A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies, that has no unfinished user directory operation and that no kernel mounts unless the purge is forced.
+// A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies, that has no unfinished user directory operation and that no kernel or replica without a session mounts unless the purge is forced.
 func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandidatesParams) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, purgeCandidates,
 		arg.BaseSeconds,
@@ -998,6 +1014,14 @@ WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
             WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM deployment_revision_mounts m
+            JOIN replicas r ON r.revision_id = m.deployment_revision_id
+            WHERE m.vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM model_revisions mr
+            JOIN replicas r ON r.revision_id = mr.deployment_revision_id
+            WHERE mr.model_vfolder_id = v.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1022,7 +1046,7 @@ type PurgeFolderCandidatesParams struct {
 	Lim         int32
 }
 
-// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies, no user directory in creation is made in, and that no kernel mounts unless the purge is forced.
+// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies, no user directory in creation is made in, and that no kernel or replica without a session mounts unless the purge is forced.
 func (q *Queries) PurgeFolderCandidates(ctx context.Context, db DBTX, arg PurgeFolderCandidatesParams) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, purgeFolderCandidates,
 		arg.BaseSeconds,

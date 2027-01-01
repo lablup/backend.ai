@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	networkingv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -373,16 +374,34 @@ func (r *Runtime) dropPolicies(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// convergePolicy makes the NetworkPolicy of the network. A runtime with the isolation off makes none.
+// convergePolicy makes the NetworkPolicy of the network, also one whose spec or labels were
+// changed in the cluster. A runtime with the isolation off makes none.
 func (r *Runtime) convergePolicy(ctx context.Context, req network.Request) error {
 	if r.opts.DisableNetworkIsolation {
 		return nil
 	}
-	policy, err := r.networkPolicy(req)
+	want, err := r.networkPolicy(req)
 	if err != nil {
 		return err
 	}
-	return r.ensurePolicy(ctx, policy)
+	c := r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace)
+	cur, ok, err := r.policyOf(ctx, want.Name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		var created bool
+		cur, created, err = obtain(ctx, r.limit, c, want)
+		if err != nil || created {
+			return policyForbidden(err)
+		}
+	}
+	if hasLabels(cur.Labels, want.Labels) && cur.Annotations[AnnotationHash] == want.Annotations[AnnotationHash] &&
+		equality.Semantic.DeepEqual(cur.Spec, want.Spec) {
+		return nil
+	}
+	want.ResourceVersion = cur.ResourceVersion
+	return policyForbidden(replace(ctx, r.limit, c, want))
 }
 
 // ensureSessionPolicy makes the NetworkPolicy of a session of several kernels, which the kernels

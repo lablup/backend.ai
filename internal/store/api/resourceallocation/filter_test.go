@@ -35,7 +35,7 @@ func TestFilterConditions(t *testing.T) {
 	one := query.Decimal("1")
 	idEq := func(id uuid.UUID) search.Cond { return search.Eq(schema.ResourceAllocationsID, id) }
 	kernelEq := func(id uuid.UUID) search.Cond {
-		return search.Eq(kernelIDCol, entity.NewFieldID[entity.KernelKind](id))
+		return search.And(search.Not(search.IsNull(kernelIDCol)), search.Eq(kernelIDCol, entity.NewFieldID[entity.KernelKind](id)))
 	}
 	type filter = resourceallocation.Filter
 	ids := func(f query.UUIDFilter) filter { return filter{ID: &f} }
@@ -74,7 +74,7 @@ func TestFilterConditions(t *testing.T) {
 	}
 	for name, c := range cases {
 		// No case reads the database, so there is no transaction.
-		cond, err := s.cond(t.Context(), nil, c.filter)
+		cond, err := s.cond(t.Context(), nil, c.filter, true)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

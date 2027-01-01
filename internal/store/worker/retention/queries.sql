@@ -39,7 +39,9 @@ DELETE FROM session_app_requests
 WHERE id IN (SELECT r.id FROM session_app_requests r WHERE r.status IN ('succeeded', 'failed', 'superseded') AND r.updated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id) ORDER BY r.updated_at, r.id LIMIT @lim);
 
 -- name: LockFinishedSessions :many
--- A finished session is terminated or cancelled; its terminated_at is set.
+-- A finished session is terminated or cancelled; its terminated_at is set. One that a pending or
+-- stopped session depends on is kept: the dependency goes with the row, and the waiting session
+-- would start.
 SELECT s.id
 FROM sessions s
 WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id)
@@ -48,9 +50,19 @@ WHERE s.state IN ('terminated', 'cancelled') AND s.terminated_at < now() - (SELE
     AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
 ORDER BY s.terminated_at, s.id
 LIMIT @lim
 FOR UPDATE OF s SKIP LOCKED;
+
+-- name: AwaitedSessions :many
+-- The sessions of ids that a pending or stopped session depends on. Run after the lock of ids: it
+-- sees a dependency committed after the snapshot of the lock, and the lock holds back a new one.
+SELECT DISTINCT d.depends_on
+FROM session_dependencies d
+JOIN sessions w ON w.id = d.session_id
+WHERE d.depends_on = ANY(@ids::uuid[]) AND w.state IN ('pending', 'stopped');
 
 -- name: HasFinishedSessions :one
 SELECT EXISTS (
@@ -61,6 +73,8 @@ SELECT EXISTS (
     AND NOT EXISTS (SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'session' AND b.entity_id = s.id AND f.state = 'releasing')
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
 )::boolean AS present;
 
 -- name: CountKernelsOfSessions :many

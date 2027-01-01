@@ -135,7 +135,7 @@ Rejected: telling HTTP apps apart by port alone, without a name. Cookies ignore 
 | rolling | Replicas are replaced inside one replica group. The ratio stays and only the endpoints change |
 | blue-green | The new replica group (bai) is written with ratio 0, and the switch exchanges 0 and 100 in one change of the HTTPRoute (k8s) |
 | canary | Each step changes the ratio of the two replica groups. The time to the next step counts from when the change is applied |
-| Waiting for the change | While an ingress frontend is waiting to apply, the ratio does not move on and the old replicas are not stopped. The termination grace period counts after all are applied. A failed one is not waited for |
+| Waiting for the change | While an ingress frontend is waiting to apply, the ratio does not move on and the old replicas are not stopped. The termination grace period counts after all are applied. A failed one is not waited for, and neither is a pending one that was never applied and that, written again after the recheck time, still has no ext_authz settings or no status of Envoy Gateway |
 | Rollback | The ratio of the old replica group is written as 100, and the new replicas stop after the same wait |
 | Replica group with no replica to receive requests | Written with ratio 0 when another replica group has one. When no replica group has one, the ratios stay and the answer is 503 |
 

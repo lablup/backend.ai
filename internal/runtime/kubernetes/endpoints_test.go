@@ -7,43 +7,13 @@ import (
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
-
-// apart is the address as its endpoints and its route.
-func apart(a appaddress.Address) ([]appaddress.Endpoint, appaddress.Route) {
-	ports := map[ingressfrontend.BackendID]*int32{}
-	for _, b := range a.Backends {
-		ports[b.ID] = b.Port
-	}
-	var destinations []appaddress.Destination
-	if s := a.Session; s != nil {
-		run := &appaddress.SessionRun{Session: s.ID, MainKernel: entity.NewFieldID[entity.KernelKind](uuid.MustParse(s.Kernel))}
-		destinations = []appaddress.Destination{{Target: appaddress.EndpointTarget{Session: run}, Weight: 1}}
-	}
-	for _, g := range a.Groups {
-		target := appaddress.EndpointTarget{Group: entity.NewID[replicagroup.ReplicaGroupKind](g.ID)}
-		destinations = append(destinations, appaddress.Destination{Target: target, Weight: g.Weight})
-	}
-	endpoints := make([]appaddress.Endpoint, 0, len(destinations))
-	for _, d := range destinations {
-		endpoints = append(endpoints, appaddress.Endpoint{Target: d.Target, Ports: ports})
-	}
-	return endpoints, appaddress.Route{
-		Key:     appaddress.RouteKey{Frontend: a.Frontend, Previous: a.Previous},
-		Gateway: appaddress.GatewayRef(a.Gateway.Namespace + "/" + a.Gateway.Name), ListenerPort: a.Gateway.Port,
-		Protocol: appaddress.ProtocolHTTP, Hostname: a.Hostname, Backend: a.Backend,
-		Destinations: destinations, AllowedOrigins: a.AllowedOrigins,
-	}
-}
 
 func (e addressEnv) applyEndpoint(t *testing.T, endpoint appaddress.Endpoint) {
 	t.Helper()
@@ -59,74 +29,13 @@ func (e addressEnv) applyRoute(t *testing.T, route appaddress.Route) {
 	}
 }
 
-func (e addressEnv) applyApart(t *testing.T, address appaddress.Address) {
-	t.Helper()
-	endpoints, route := apart(address)
-	for _, endpoint := range endpoints {
-		e.applyEndpoint(t, endpoint)
-	}
-	e.applyRoute(t, route)
-}
-
-// objectsOf returns every Service of the cluster and the HTTPRoute of the address.
-func (e addressEnv) objectsOf(t *testing.T, address appaddress.Address) ([]corev1.Service, *unstructured.Unstructured) {
-	t.Helper()
-	services, err := e.client.CoreV1().Services(testNamespace).List(t.Context(), metav1.ListOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := "app-" + address.Frontend.String()
-	if address.Previous {
-		name += "-previous"
-	}
-	route, err := e.objects.Resource(routeResource()).Namespace(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get the HTTPRoute: %v", err)
-	}
-	// The times of the field managers differ between two clusters.
-	for i := range services.Items {
-		services.Items[i].ManagedFields = nil
-	}
-	route.SetManagedFields(nil)
-	return services.Items, route
-}
-
-func TestTheEndpointAndTheRouteAreTheObjectsOfTheAppAddress(t *testing.T) {
-	session := testAddress()
-	session.Groups, session.AllowedOrigins = nil, nil
-	session.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: uuid.Must(uuid.NewV7()).String()}
-	session.Backends[0].Port = new(int32(8000))
-	previous := testAddress()
-	previous.Previous, previous.Gateway.Namespace = true, "gateways"
-	noCORS := testAddress()
-	noCORS.AllowedOrigins = nil
-	for name, address := range map[string]appaddress.Address{
-		"a session": session, "the ratio of groups with CORS": testAddress(), "a previous address": previous, "no CORS": noCORS,
-	} {
-		t.Run(name, func(t *testing.T) {
-			together, separate := newAddressEnv(t), newAddressEnv(t)
-			together.apply(t, address)
-			separate.applyApart(t, address)
-			wantServices, wantRoute := together.objectsOf(t, address)
-			gotServices, gotRoute := separate.objectsOf(t, address)
-			if len(wantServices) == 0 || !equality.Semantic.DeepEqual(gotServices, wantServices) {
-				t.Errorf("Services = %+v, want %+v", gotServices, wantServices)
-			}
-			if !equality.Semantic.DeepEqual(gotRoute, wantRoute) {
-				t.Errorf("HTTPRoute = %+v, want %+v", gotRoute, wantRoute)
-			}
-		})
-	}
-}
-
 func TestARouteWithOnlyTheRatioChangedWritesNoService(t *testing.T) {
 	e := newAddressEnv(t)
 	address := testAddress()
-	e.applyApart(t, address)
+	e.apply(t, address)
 	e.clear()
 	address.Groups[0].Weight, address.Groups[1].Weight = 0, 100
-	_, route := apart(address)
-	e.applyRoute(t, route)
+	e.applyRoute(t, address.Route())
 	if got := e.writes(); !slices.Equal(got, []string{"update httproutes"}) {
 		t.Errorf("writes = %v", got)
 	}
@@ -135,7 +44,7 @@ func TestARouteWithOnlyTheRatioChangedWritesNoService(t *testing.T) {
 func TestTheOpenPortsOfAnEndpointStay(t *testing.T) {
 	e := newAddressEnv(t)
 	address := testAddress()
-	endpoints, _ := apart(address)
+	endpoints := address.Endpoints()
 	apply := func(ports map[ingressfrontend.BackendID]*int32) []corev1.ServicePort {
 		t.Helper()
 		e.applyEndpoint(t, appaddress.Endpoint{Target: endpoints[0].Target, Ports: ports})
@@ -155,17 +64,97 @@ func TestTheOpenPortsOfAnEndpointStay(t *testing.T) {
 	}
 }
 
-func TestApplyEndpointRejectsTwoBackendsOfOneNumber(t *testing.T) {
-	e := newAddressEnv(t)
-	endpoints, _ := apart(testAddress())
-	ports := map[ingressfrontend.BackendID]*int32{}
-	for range 2 {
-		id := uuid.Must(uuid.NewV7())
-		id[14], id[15] = 0xff, 0xff
-		ports[entity.NewFieldID[ingressfrontend.BackendKind](id)] = nil
+// colliding returns a backend whose id gives the same number as that of every one it returns.
+func colliding(port int32) appaddress.Backend {
+	id := uuid.Must(uuid.NewV7())
+	id[14], id[15] = 0xff, 0xff
+	return appaddress.Backend{ID: entity.NewFieldID[ingressfrontend.BackendKind](id), Port: &port}
+}
+
+// ports returns the Service port of each target port of the Service of the group.
+func (e addressEnv) ports(t *testing.T, group appaddress.Group) map[int32]int32 {
+	t.Helper()
+	out := map[int32]int32{}
+	for _, p := range e.service(t, group).Spec.Ports {
+		out[p.TargetPort.IntVal] = p.Port
 	}
-	reply, err := e.rt.Addresses().ApplyEndpoint(t.Context(), appaddress.Endpoint{Target: endpoints[0].Target, Ports: ports})
-	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeInvalid || len(e.writes()) != 0 {
-		t.Errorf("ApplyEndpoint = %+v, %v, writes %v, want a rejection with no write", reply, err, e.writes())
+	return out
+}
+
+// The second of two backends of one number keeps its own when the first is left out, and a
+// backend that is not of the endpoint does not reach the app that has its number.
+func TestTheNumberGivenToABackendStays(t *testing.T) {
+	e := newAddressEnv(t)
+	first, second, outside := colliding(8000), colliding(9000), colliding(7000)
+	address := testAddress()
+	address.Backends, address.Backend = []appaddress.Backend{first, second}, second.ID
+	e.apply(t, address)
+	group := address.Groups[0]
+	open := e.ports(t, group)
+	if open[8000] == open[9000] || e.routePort(t, address) != open[9000] {
+		t.Fatalf("ports = %v, the route refers to %d", open, e.routePort(t, address))
+	}
+	address.Backends = []appaddress.Backend{second}
+	e.apply(t, address)
+	if got := e.ports(t, group); len(got) != 1 || got[9000] != open[9000] {
+		t.Errorf("ports after the first is left out = %v, want %d for 9000", got, open[9000])
+	}
+
+	route := address.Route()
+	route.Backend = outside.ID
+	e.clear()
+	if reply, err := e.rt.Addresses().ApplyRoute(t.Context(), route); err == nil || reply.Rejected || len(e.writes()) != 0 {
+		t.Errorf("ApplyRoute of an absent backend = %+v, %v, writes %v, want an error to retry", reply, err, e.writes())
+	}
+}
+
+// A Service with no record keeps its ports and gets the record.
+func TestAServiceWithNoRecordKeepsItsPorts(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	address.Backends = []appaddress.Backend{colliding(8000), colliding(9000)}
+	address.Backend = address.Backends[1].ID
+	e.apply(t, address)
+	group := address.Groups[0]
+	svc := e.service(t, group)
+	open, record := svc.Spec.Ports, svc.Annotations[kubernetes.AnnotationAppPorts]
+	svc.Annotations = map[string]string{"example.com/other": "kept"}
+	if _, err := e.client.CoreV1().Services(testNamespace).Update(t.Context(), svc, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := e.rt.Addresses().ApplyRoute(t.Context(), address.Route()); err == nil || reply.Rejected {
+		t.Errorf("ApplyRoute with no record = %+v, %v, want an error to retry", reply, err)
+	}
+	e.apply(t, address)
+	svc = e.service(t, group)
+	if !slices.Equal(svc.Spec.Ports, open) || svc.Annotations[kubernetes.AnnotationAppPorts] != record ||
+		svc.Annotations["example.com/other"] != "kept" {
+		t.Errorf("Service = %+v %v, want the ports %+v and the record %s", svc.Spec.Ports, svc.Annotations, open, record)
+	}
+}
+
+func TestAServiceThatIsNotOursIsRefusedAndLeft(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	endpoint := address.Endpoints()[0]
+	name := "rg-" + address.Groups[0].ID.String()
+	other := &corev1.Service{ObjectMeta: objectMeta(name, nil), Spec: corev1.ServiceSpec{Selector: map[string]string{"app": "other"}}}
+	if _, err := e.client.CoreV1().Services(testNamespace).Create(t.Context(), other, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	e.clear()
+	reply, err := e.rt.Addresses().ApplyEndpoint(t.Context(), endpoint)
+	if err != nil || reply.Code != kubernetes.CodeSpecConflict {
+		t.Errorf("ApplyEndpoint = %+v, %v, want a conflict", reply, err)
+	}
+	reply, err = e.rt.Addresses().ApplyRoute(t.Context(), address.Route())
+	if err != nil || reply.Code != kubernetes.CodeSpecConflict {
+		t.Errorf("ApplyRoute = %+v, %v, want a conflict", reply, err)
+	}
+	if err := e.rt.Addresses().DeleteEndpoint(t.Context(), endpoint.Target); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.writes(); len(got) != 0 {
+		t.Errorf("writes = %v, want none", got)
 	}
 }
