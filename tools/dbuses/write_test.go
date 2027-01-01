@@ -24,6 +24,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, dir: t.TempDir(), module: module{path: testModule, packages: map[string]goPackage{}, tests: map[string][]string{}}}
+	f.module.root = f.dir
 	f.file("internal/store/common/schema", "tables.go", `package schema
 type Table string
 const Users Table = "users"
@@ -56,6 +57,17 @@ func (f *fixture) depend(pkg, dep string) {
 
 // generate writes the file of the package and returns it, "" when there is none.
 func (f *fixture) generate(pkg string) (string, error) {
+	if _, err := f.scanner().write(testModule + "/" + pkg); err != nil {
+		return "", err
+	}
+	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(out), err
+}
+
+func (f *fixture) scanner() *scanner {
 	s, err := newScanner(f.module, &migration.Hashes{
 		Schema: "all",
 		Tables: map[string]string{"users": "u", "agents": "a", "domains": "d", "kernels": "k"},
@@ -69,14 +81,7 @@ func (f *fixture) generate(pkg string) (string, error) {
 		f.t.Fatal(err)
 	}
 	s.template = testTemplate
-	if err := s.write(testModule + "/" + pkg); err != nil {
-		return "", err
-	}
-	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
-	if os.IsNotExist(err) {
-		return "", nil
-	}
-	return string(out), err
+	return s
 }
 
 const storePackage = "internal/store/api/x"

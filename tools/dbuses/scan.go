@@ -16,16 +16,29 @@ import (
 
 // source is what a Go file says about the database.
 type source struct {
-	calls    bool     // calls dbtest.New or dbtest.ReadOnly
-	words    []string // the words of its string literals
-	tables   []string // the tables of the schema constants it names
-	catalog  bool     // reads the catalog
-	dynamic  bool     // builds the name of a relation
-	reads    bool     // reads files or names a file of SQL
-	testMain bool     // declares TestMain
-	useCall  bool     // calls useTables
-	tagged   bool     // has the integration build tag
-	name     string   // package name
+	calls    token.Position // the first call of dbtest.New or dbtest.ReadOnly
+	words    []word         // the words of its string literals
+	tables   []string       // the tables of the schema constants it names
+	catalog  token.Position // where it first reads the catalog
+	dynamic  token.Position // where it first builds the name of a relation
+	reads    token.Position // where it first reads files or names a file of SQL
+	testMain bool           // declares TestMain
+	useCall  bool           // calls useTables
+	tagged   bool           // has the integration build tag
+	name     string         // package name
+}
+
+// word is a word of a string literal.
+type word struct {
+	text string
+	at   token.Position
+}
+
+// mark keeps the first position.
+func mark(first *token.Position, at token.Position) {
+	if !first.IsValid() {
+		*first = at
+	}
 }
 
 // patterns are the regular expressions of the SQL in a string literal.
@@ -106,12 +119,14 @@ func (r *reader) read(path string) (source, error) {
 	if s, ok := r.files[path]; ok {
 		return s, nil
 	}
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
 	if err != nil {
 		return source{}, err
 	}
 	s := source{name: file.Name.Name, tagged: integrationTagged(file)}
 	names := fileImports{
+		fset:   fset,
 		dbtest: "-", schema: "-", frame: r.frame(path), paths: map[string]string{},
 		verified: map[*ast.BasicLit]bool{}, inner: map[ast.Expr]bool{},
 	}
@@ -137,6 +152,7 @@ func (r *reader) read(path string) (source, error) {
 
 // fileImports is what the names of a file stand for.
 type fileImports struct {
+	fset           *token.FileSet
 	dbtest, schema string
 	paths          map[string]string // name -> import path
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
@@ -255,11 +271,18 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 	switch n := n.(type) {
 	case *ast.BasicLit:
 		if value, ok := literal(n); ok {
-			s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(value), -1)...)
-			s.catalog = s.catalog || r.patterns.catalog.MatchString(value)
-			s.reads = s.reads || r.patterns.sqlFile.MatchString(value)
+			at := names.fset.Position(n.Pos())
+			r.addWords(s, value, at)
+			if r.patterns.catalog.MatchString(value) {
+				mark(&s.catalog, at)
+			}
+			if r.patterns.sqlFile.MatchString(value) {
+				mark(&s.reads, at)
+			}
 			sql := r.patterns.lock.ReplaceAllString(value, "")
-			s.dynamic = s.dynamic || r.patterns.verb.MatchString(sql) || !names.verified[n] && r.patterns.cut.MatchString(sql)
+			if r.patterns.verb.MatchString(sql) || !names.verified[n] && r.patterns.cut.MatchString(sql) {
+				mark(&s.dynamic, at)
+			}
 		}
 	case *ast.SelectorExpr:
 		x, ok := n.X.(*ast.Ident)
@@ -267,9 +290,11 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 			return
 		}
 		if x.Name == names.dbtest && (n.Sel.Name == "New" || n.Sel.Name == "ReadOnly") {
-			s.calls = true
+			mark(&s.calls, names.fset.Position(n.Pos()))
 		}
-		s.reads = s.reads || slices.Contains(r.patterns.readers[names.paths[x.Name]], n.Sel.Name)
+		if slices.Contains(r.patterns.readers[names.paths[x.Name]], n.Sel.Name) {
+			mark(&s.reads, names.fset.Position(n.Pos()))
+		}
 		if table, ok := r.constants[n.Sel.Name]; ok && x.Name == names.schema {
 			s.tables = append(s.tables, table)
 		}
@@ -293,7 +318,7 @@ func (r *reader) concatenation(s *source, names fileImports, n *ast.BinaryExpr) 
 	}
 	parts := terms(n)
 	if whole, ok := joined(parts); ok {
-		s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(whole), -1)...)
+		r.addWords(s, whole, names.fset.Position(n.Pos()))
 	}
 	for i, part := range parts[:len(parts)-1] {
 		lit, ok := part.(*ast.BasicLit)
@@ -304,6 +329,12 @@ func (r *reader) concatenation(s *source, names fileImports, n *ast.BinaryExpr) 
 		if ok && r.patterns.cut.MatchString(r.patterns.lock.ReplaceAllString(value, "")) && r.spelledName(parts[i+1:], names) {
 			names.verified[lit] = true
 		}
+	}
+}
+
+func (r *reader) addWords(s *source, text string, at token.Position) {
+	for _, found := range r.patterns.word.FindAllString(strings.ToLower(text), -1) {
+		s.words = append(s.words, word{text: found, at: at})
 	}
 }
 
@@ -493,13 +524,14 @@ type binary struct {
 	source
 	testName string // package of TestMain, "" when there is none
 	untagged bool
+	own      bool // is the tests of dbtest itself
 }
 
 func (b *binary) add(s source) {
-	b.calls = b.calls || s.calls
-	b.catalog = b.catalog || s.catalog
-	b.dynamic = b.dynamic || s.dynamic
-	b.reads = b.reads || s.reads
+	mark(&b.calls, s.calls)
+	mark(&b.catalog, s.catalog)
+	mark(&b.dynamic, s.dynamic)
+	mark(&b.reads, s.reads)
 	b.words = append(b.words, s.words...)
 	b.tables = append(b.tables, s.tables...)
 }
@@ -540,36 +572,43 @@ func (s *scanner) scan(path string) (binary, error) {
 		}
 	}
 	// The tests of dbtest itself call New without the package name.
-	out.calls = out.calls || path == s.module.path+"/internal/dbtest"
+	out.own = path == s.module.path+"/internal/dbtest"
 	return out, nil
 }
 
-// lines returns the lines of `dbtest.Uses` for the test binary of the package, and why they are
-// the whole schema, "" when they are tables.
-func (s *scanner) lines(path string, b binary) ([]string, string) {
-	whole := []string{"schema " + s.hashes.Schema}
-	switch {
-	case !strings.HasPrefix(path, s.module.path+"/internal/store/"):
-		return whole, "the package is outside internal/store"
-	case b.catalog:
-		return whole, "the code reads the catalog"
-	case b.reads:
-		return whole, "the code reads a file, which may hold SQL"
-	case b.dynamic:
-		return whole, "the code builds the name of a relation"
+// lines returns the lines of `dbtest.Uses` for the test binary of the package, and every cause
+// that makes them the whole schema, none when they are tables.
+func (s *scanner) lines(path string, b binary) ([]string, []cause) {
+	var causes []cause
+	add := func(c cause) {
+		if !slices.ContainsFunc(causes, func(old cause) bool { return old.reason == c.reason }) {
+			causes = append(causes, c)
+		}
+	}
+	if !strings.HasPrefix(path, s.module.path+"/internal/store/") {
+		add(cause{reason: outsideStore, text: string(outsideStore), at: b.calls})
+	}
+	for _, found := range []cause{
+		{reason: readsCatalog, text: string(readsCatalog), at: b.catalog},
+		{reason: readsFile, text: string(readsFile), at: b.reads},
+		{reason: buildsName, text: string(buildsName), at: b.dynamic},
+	} {
+		if found.at.IsValid() {
+			add(found)
+		}
 	}
 	tables := map[string]bool{}
 	for _, table := range b.tables {
 		tables[table] = true
 	}
-	for _, word := range b.words {
-		if slices.Contains(s.hashes.Others, word) {
-			return whole, "the relation " + word + " has no hash of its own"
+	for _, w := range b.words {
+		if slices.Contains(s.hashes.Others, w.text) {
+			add(cause{reason: relationWithoutHash, text: "the relation " + w.text + " has no hash of its own", at: w.at})
 		}
-		tables[word] = true
-		if function, ok := s.hashes.Functions[word]; ok {
+		tables[w.text] = true
+		if function, ok := s.hashes.Functions[w.text]; ok {
 			if function.All {
-				return whole, "the DB function " + word + " reads tables that cannot be decided"
+				add(cause{reason: undecidedFunction, text: "the DB function " + w.text + " reads tables that cannot be decided", at: w.at})
 			}
 			for _, table := range function.Tables {
 				tables[table] = true
@@ -583,8 +622,11 @@ func (s *scanner) lines(path string, b binary) ([]string, string) {
 		}
 	}
 	if len(out) == 0 {
-		return whole, "no table was found"
+		add(cause{reason: noTable, text: string(noTable), at: b.calls})
+	}
+	if len(causes) > 0 {
+		return []string{"schema " + s.hashes.Schema}, causes
 	}
 	slices.Sort(out)
-	return out, ""
+	return out, nil
 }
