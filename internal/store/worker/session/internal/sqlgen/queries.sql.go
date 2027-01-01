@@ -1041,6 +1041,39 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 	return items, nil
 }
 
+const dependenciesSucceeded = `-- name: DependenciesSucceeded :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY($1::uuid[])
+    AND NOT EXISTS (
+        SELECT 1
+        FROM session_dependencies dep
+        JOIN sessions ds ON ds.id = dep.depends_on
+        WHERE dep.session_id = s.id AND (ds.state <> 'terminated' OR ds.result <> 'success')
+    )
+`
+
+// The sessions of ids whose dependencies have all terminated in success, one with none included.
+func (q *Queries) DependenciesSucceeded(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, dependenciesSucceeded, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const domainExceeds = `-- name: DomainExceeds :one
 WITH asg AS (
     SELECT unnest($5::uuid[]) AS kernel_id
@@ -4097,6 +4130,12 @@ FROM sessions s
 JOIN projects sp ON sp.id = s.project_id
 WHERE s.state = $1 AND s.desired_state = $2
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND NOT EXISTS (
+        SELECT 1
+        FROM session_dependencies dep
+        JOIN sessions ds ON ds.id = dep.depends_on
+        WHERE dep.session_id = s.id AND (ds.state <> 'terminated' OR ds.result <> 'success')
+    )
     AND (
         $3::uuid IS NULL
         OR s.tier < $4::integer
@@ -4208,7 +4247,8 @@ type ScheduleCandidatesRow struct {
 // The sessions that can be placed now, apart from their GPU: a session whose owner, project or
 // domain is at its limit of concurrent sessions, or whose resource group has no alive agent that can
 // take it, waits and is left out. The cuda.mem of whole devices follows the device the placement
-// chooses; the store leaves out the sessions whose GPU no agent has room for. A page follows the
+// chooses; the store leaves out the sessions whose GPU no agent has room for. A session with a
+// dependency that has not terminated in success waits and is left out. A page follows the
 // session of after_id, all from the first with NULL. The count of the sessions that hold resources
 // is read once for every scope.
 func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleCandidatesParams) ([]ScheduleCandidatesRow, error) {

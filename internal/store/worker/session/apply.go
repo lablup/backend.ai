@@ -141,7 +141,8 @@ func (a *applying) run(ctx context.Context, ids []entity.SessionID) (session.Out
 }
 
 // satisfied returns the locked sessions that meet the condition of the transition, which reads
-// the kernels, the observations and the idle checks, in statements after the lock.
+// the dependencies, the kernels, the observations and the idle checks, in statements after the
+// lock.
 func (a *applying) satisfied(ctx context.Context, locked []sqlgen.LockSessionsRow) ([]sqlgen.LockSessionsRow, error) {
 	ids := make([]uuid.UUID, 0, len(locked))
 	for _, r := range locked {
@@ -150,6 +151,8 @@ func (a *applying) satisfied(ctx context.Context, locked []sqlgen.LockSessionsRo
 	var met []entity.SessionID
 	var err error
 	switch a.t.Phase {
+	case session.PhaseSchedule:
+		met, err = a.s.q.DependenciesSucceeded(ctx, a.tx, ids)
 	case session.PhaseCreate:
 		met, err = a.s.q.AllKernelsHold(ctx, a.tx, sqlgen.AllKernelsHoldParams{Ids: ids, KernelState: string(session.KernelPrepared), WithoutFailed: true})
 	case session.PhaseRun:
