@@ -479,11 +479,11 @@ func newScanner(m module, hashes *migration.Hashes) (*scanner, error) {
 }
 
 // infrastructure reports whether the package makes the databases of tests: its SQL is not
-// what a test reads. The rows of dbtest/seed/minimum are part of the `template` line.
+// what a test reads.
 func (s *scanner) infrastructure(path string) bool {
 	return slices.Contains([]string{
 		"/internal/dbtest", "/internal/dbtest/templatedb", "/internal/dbtest/testdb",
-		"/internal/dbtest/migrationtest", "/internal/dbtest/seed/minimum", "/internal/store/common/migrate",
+		"/internal/dbtest/migrationtest", "/internal/store/common/migrate",
 		"/internal/store/common/schema",
 	}, strings.TrimPrefix(path, s.module.path))
 }

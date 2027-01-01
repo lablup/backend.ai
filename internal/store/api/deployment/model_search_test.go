@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -328,7 +329,7 @@ func TestSearchModelsReadsInAConstantNumberOfStatements(t *testing.T) {
 	ids, _ := e.models(t, "a", "b", "c")
 	traced := &statements{}
 	cfg := e.pool.Config()
-	cfg.ConnConfig.Tracer = traced
+	dbtest.Trace(cfg, traced)
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

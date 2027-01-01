@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/devicemodel"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -38,7 +39,7 @@ func TestBulkGetReadsDeviceModelsWithAFixedNumberOfStatements(t *testing.T) {
 	}
 	reads := &deviceModelReads{}
 	cfg := e.pool.Config()
-	cfg.ConnConfig.Tracer = reads
+	dbtest.Trace(cfg, reads)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/multitracer"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest/testdb"
@@ -61,8 +62,9 @@ func requireUses(t *testing.T) {
 //
 // In a package that registers tables, a test that passes fails on cleanup when it accessed a
 // table the package does not register (usage.unregistered says which tables are left out). The
-// statements of the pool, and of a pool or connection made from its Config, are seen by name;
-// a connection a test opens by URL is seen by the statistics of the database only.
+// statements of the pool, and of a pool or connection made from its Config, are seen by name
+// (a test adds a tracer of its own with Trace); a connection a test opens by URL is seen by
+// the statistics of the database only.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	requireUses(t)
@@ -74,6 +76,16 @@ func New(t *testing.T) *pgxpool.Pool {
 	u := watch(t, pool, sql)
 	t.Cleanup(func() { u.check(t) })
 	return pool
+}
+
+// Trace adds tracer to the configuration, after the one it has. A test that traces a pool it
+// makes from the Config of a pool of New calls it, so New still sees the statements.
+func Trace(cfg *pgxpool.Config, tracer pgx.QueryTracer) {
+	if cfg.ConnConfig.Tracer == nil {
+		cfg.ConnConfig.Tracer = tracer
+		return
+	}
+	cfg.ConnConfig.Tracer = multitracer.New(cfg.ConnConfig.Tracer, tracer)
 }
 
 // InTx runs fn in a transaction on pool. It commits when fn returns nil and rolls back

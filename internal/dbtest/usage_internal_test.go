@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,8 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/testdb"
 )
 
-// linkedSchema is a registered table `reg` with its neighbors by foreign key, tables no foreign
-// key links to it and a table of the rows of minimum.
+// linkedSchema is a registered table `reg` with its neighbors by foreign key and tables no
+// foreign key links to it. global_entities has the name of a table of the rows of minimum.
 const linkedSchema = `
 CREATE TABLE above (id int PRIMARY KEY);
 CREATE TABLE parent (id int PRIMARY KEY, above_id int REFERENCES above);
@@ -120,7 +121,8 @@ func TestUnregisteredTables(t *testing.T) {
 			name: "a table the test makes", registered: []string{"reg"},
 			pool: "CREATE TABLE made (id int); INSERT INTO made VALUES (1); SELECT id FROM made",
 		},
-		{name: "a table of the rows of minimum", registered: []string{"reg"}, pool: "SELECT id FROM global_entities"},
+		{name: "a table of the rows of minimum", registered: []string{"reg"}, pool: "SELECT id FROM global_entities", want: []string{"global_entities"}},
+		{name: "a table of the rows of minimum on a connection of its own", registered: []string{"reg"}, direct: "SELECT id FROM global_entities", want: []string{"global_entities"}},
 		{name: "a partition", registered: []string{"reg"}, pool: "INSERT INTO apart VALUES (1)", want: []string{"apart"}},
 		{name: "the partition of a registered table", registered: []string{"apart"}, pool: "INSERT INTO apart VALUES (1); SELECT id FROM apart_1"},
 	} {
@@ -143,14 +145,67 @@ func TestUnregisteredTables(t *testing.T) {
 	}
 }
 
+func sendBatch(t *testing.T, pool *pgxpool.Pool, batch *pgx.Batch) {
+	t.Helper()
+	results := pool.SendBatch(t.Context(), batch)
+	defer func() {
+		if err := results.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+}
+
+// ownTracer is a tracer a test adds, which counts its statements.
+type ownTracer struct{ n atomic.Int64 }
+
+func (o *ownTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	o.n.Add(1)
+	return ctx
+}
+
+func (*ownTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A tracer added with Trace leaves the statements of the pool seen by name, a batch included.
+func TestUnregisteredTablesWithATracerOfTheTest(t *testing.T) {
+	pool, u := linked(t, "reg")
+	own := &ownTracer{}
+	cfg := pool.Config()
+	Trace(cfg, own)
+	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	run(t, traced, "SELECT 1 FROM other WHERE false")
+	batch := &pgx.Batch{}
+	batch.Queue("SELECT 1 FROM above WHERE false")
+	sendBatch(t, traced, batch)
+	got, err := u.unregistered(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"above", "other"}; !slices.Equal(got, want) || own.n.Load() == 0 {
+		t.Errorf("unregistered = %v, want %v; the tracer of the test saw %d statements", got, want, own.n.Load())
+	}
+}
+
+// The rows a database starts with are in no statistics, so a test that reads nothing passes.
+func TestUnregisteredTablesOfAnUnusedDatabase(t *testing.T) {
+	t.Setenv(usesEnv, "transition_history x")
+	sql := newStatements()
+	pool := testdb.New(t, template(t), func(c *pgxpool.Config) { c.ConnConfig.Tracer = sql })
+	got, err := watch(t, pool, sql).unregistered(t.Context())
+	if err != nil || len(got) != 0 {
+		t.Errorf("unregistered = %v, %v; want none", got, err)
+	}
+}
+
 // A batch and a connection made from the configuration of the pool are seen by name.
 func TestUnregisteredTablesOfABatchAndACopiedConfiguration(t *testing.T) {
 	pool, u := linked(t, "reg")
 	batch := &pgx.Batch{}
 	batch.Queue("SELECT 1 FROM other WHERE false")
-	if err := pool.SendBatch(t.Context(), batch).Close(); err != nil {
-		t.Fatal(err)
-	}
+	sendBatch(t, pool, batch)
 	onOwnConnection(t, pool.Config().ConnConfig, "SELECT 1 FROM above WHERE false")
 	got, err := u.unregistered(t.Context())
 	if err != nil {

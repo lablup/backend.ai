@@ -14,8 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/lablup/backend.ai/internal/dbtest/seed/minimum"
 )
 
 const (
@@ -153,11 +151,11 @@ func (u *usage) check(t *testing.T) {
 
 // unregistered returns, in order, the tables the test accessed that its stored result does not
 // depend on: those the statistics of the database count and those the SQL of the pool names.
-// Left out are the registered tables, the ones the test made and the ones of the rows of
-// dbtest/seed/minimum, which the `template` line of Uses stands for. Of the tables the
-// statistics count, also the ones a foreign key links to a registered table are left out
-// (linkedTables): PostgreSQL accesses them itself. A table the SQL names is not. A connection
-// a test opens itself is seen by the statistics only.
+// Left out are the registered tables and the ones the test made. Of the tables the statistics
+// count, also the ones a foreign key links to a registered table are left out (linkedTables):
+// PostgreSQL accesses them itself. A table the SQL names is not. The rows of the template are
+// not counted, as a database starts with no statistics. A connection a test opens itself is
+// seen by the statistics only.
 // It closes the pool: a session stores its statistics when it ends.
 func (u *usage) unregistered(ctx context.Context) ([]string, error) {
 	u.endSessions()
@@ -187,13 +185,11 @@ func (u *usage) unregistered(ctx context.Context) ([]string, error) {
 }
 
 // missing returns the tables among names, a partition taken as its table, that the test did not
-// make and that are neither registered nor of the rows of dbtest/seed/minimum. A name that is
-// no table is left out.
+// make and that are not registered. A name that is no table is left out.
 func (u *usage) missing(names []string) []string {
-	known := minimumTables()
 	var out []string
 	for _, name := range names {
-		if root, ok := u.roots[name]; ok && !u.registered[root] && !known[root] {
+		if root, ok := u.roots[name]; ok && !u.registered[root] {
 			out = append(out, root)
 		}
 	}
@@ -234,15 +230,6 @@ func accessedTables(ctx context.Context, conn *pgx.Conn) ([]string, error) {
 		return nil, fmt.Errorf("read the statistics: %w", err)
 	}
 	return out, nil
-}
-
-// minimumTables returns the tables dbtest/seed/minimum inserts into.
-func minimumTables() map[string]bool {
-	out := map[string]bool{}
-	for _, m := range regexp.MustCompile(`INSERT INTO (\w+)`).FindAllStringSubmatch(minimum.SQL(), -1) {
-		out[m[1]] = true
-	}
-	return out
 }
 
 // foreignKey is a foreign key from child to parent. cascade is set when a delete of a row of

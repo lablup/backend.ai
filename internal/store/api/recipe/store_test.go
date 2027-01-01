@@ -98,7 +98,7 @@ func newEnvWith(t *testing.T, options recipestore.Options) *env {
 	t.Helper()
 	e := &env{statements: &statements{}}
 	config := dbtest.New(t).Config()
-	config.ConnConfig.Tracer = e.statements
+	dbtest.Trace(config, e.statements)
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)

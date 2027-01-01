@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -76,7 +77,7 @@ func (f *fixture) countedStore(t *testing.T) (*entitysharestore.Store, *statemen
 	t.Helper()
 	count := &statements{}
 	config := f.pool.Config()
-	config.ConnConfig.Tracer = count
+	dbtest.Trace(config, count)
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
