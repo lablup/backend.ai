@@ -16,7 +16,7 @@
 //  4. Start listens. Server.Handler returns nil before Start.
 //
 // Every other entity has a slot in its own file (<entity>.go, listed once in slots.go): the
-// slot builds the store from storeDeps (the pools, the gate, the secret pool), mounts the REST
+// slot builds the store from storeDeps (the pipeline environment, the secret pool), mounts the REST
 // tag and gives the resolver its Ops. Moving an entity changes its file and no central file.
 // A handler takes the finished store as an argument; do not build a handler before Start or
 // hand it a store later. A slot reads another slot's store with slotOf in its build (the other
