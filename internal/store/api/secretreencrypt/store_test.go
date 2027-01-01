@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/secretreencrypt"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	secretreencryptstore "github.com/lablup/backend.ai/internal/store/api/secretreencrypt"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -123,11 +124,8 @@ func (e *env) store(t *testing.T, p *secret.Pool) *secretreencryptstore.Store {
 		t.Fatal(err)
 	}
 	s, err := secretreencryptstore.New(secretreencryptstore.Deps{
-		Pools:     db.NewPools(e.pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder{},
-		Positions: writepos.New(),
-		Secrets:   p,
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder{}, Positions: writepos.New()},
+		Secrets:  p,
 	})
 	if err != nil {
 		t.Fatal(err)

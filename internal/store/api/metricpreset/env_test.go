@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -63,12 +64,9 @@ func newEnv(t *testing.T) *env {
 	}
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := metricpresetstore.New(metricpresetstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Queries:   queries{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Queries:  queries{},
 	})
 	if err != nil {
 		t.Fatal(err)

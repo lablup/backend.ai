@@ -14,12 +14,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -59,12 +57,9 @@ func (st stores) check() error {
 
 // storeDeps are the shared objects newStores builds the stores from.
 type storeDeps struct {
-	pools     *db.Pools
-	gate      *rbacstore.Gate
-	positions *writepos.Recorder
-	// audit records the operations of every store.
-	audit audit.Recorder
-	wake  *wakeup.Notifier
+	// env is what the operations of a store run with, built once by the caller of newStores.
+	env  pipeline.Env
+	wake *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
 	registries        []entityext.Switchable
 	entityExtNotifier *wakeup.Notifier
@@ -95,17 +90,12 @@ type storeDeps struct {
 	entityExt *entityextstore.Store
 	// slots is set by newStores; a slot reads another slot through slotOf.
 	slots *slotSet
-	// env is what the operations of a store run with, built once by newStores from pools, gate,
-	// audit and positions.
-	env pipeline.Env
 }
 
-// newStores builds the stores from the shared objects: the pools, the gate, the audit
-// recorder, the permission graph writer, the history writer, the write position recorder, the
-// wake-up notifier, the entity extension registries and the secret pool, then asks each slot to
-// build its store.
+// newStores builds the stores from the shared objects: the pipeline environment, the wake-up
+// notifier, the entity extension registries and the secret pool, then asks each slot to build its
+// store.
 func newStores(d storeDeps) (stores, error) {
-	d.env = pipeline.Env{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions}
 	domain, err := domainstore.New(domainstore.Deps{
 		Pipeline: d.env,
 		Graph:    graph.New(),
@@ -120,10 +110,7 @@ func newStores(d storeDeps) (stores, error) {
 		return stores{}, err
 	}
 	extStore, err := entityextstore.New(entityextstore.Deps{
-		Pools:      d.pools,
-		Gate:       d.gate,
-		Audit:      d.audit,
-		Positions:  d.positions,
+		Pipeline:   d.env,
 		Registries: d.registries,
 		Notifier:   d.entityExtNotifier,
 	})

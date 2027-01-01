@@ -5,7 +5,10 @@ description: "App config definition, allow list item and fragment: rejected inpu
 scope: internal/store/api/appconfig
 keywords: [appconfig, fragment, allow list, ReadMerged, ReadPublic]
 sources:
-  - internal/store/api/appconfig
+  - internal/store/api/appconfig/allowlist.go
+  - internal/store/api/appconfig/definition.go
+  - internal/store/api/appconfig/fragment.go
+  - internal/store/api/appconfig/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricchartstore "github.com/lablup/backend.ai/internal/store/api/metricchart"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -73,8 +74,8 @@ func newAuditedStore(t *testing.T, pool *pgxpool.Pool, limit int, recorder audit
 		t.Fatal(err)
 	}
 	s, err := metricchartstore.New(metricchartstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: recorder, Positions: writepos.New(), Queries: fakeQueries{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
+		Queries:  fakeQueries{},
 	}, metricchartstore.Options{MaxPerUser: limit})
 	if err != nil {
 		t.Fatal(err)

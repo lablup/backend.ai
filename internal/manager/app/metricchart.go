@@ -19,7 +19,8 @@ type metricChartSlot struct {
 
 func (s *metricChartSlot) build(d storeDeps) error {
 	store, err := metricchartstore.New(metricchartstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions, Queries: metricchartservice.Checker{},
+		Pipeline: d.env,
+		Queries:  metricchartservice.Checker{},
 	}, metricchartstore.Options{MaxPerUser: d.maxMetricCharts})
 	if err != nil {
 		return err

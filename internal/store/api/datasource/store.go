@@ -14,12 +14,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/secret"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/datasource/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -28,11 +25,8 @@ import (
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
 	// Secrets encrypts and decrypts the secret column.
 	Secrets *secret.Pool
 	// Kinds checks a write against the data source plugins.
@@ -54,15 +48,15 @@ type Store struct {
 // New returns the Store.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("data source store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("data source store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("data source store: Audit is required")
 	case d.Graph == nil:
 		return nil, errors.New("data source store: Graph is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("data source store: Positions is required")
 	case d.Secrets == nil:
 		return nil, errors.New("data source store: Secrets is required")
@@ -73,7 +67,7 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}
-	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	env := d.Pipeline
 	s := &Store{env: env, std: standard.Env{Pipeline: env, Graph: d.Graph}, q: sqlgen.New(), secret: col, kinds: d.Kinds}
 	if s.rows, err = newSourceRows(s); err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)

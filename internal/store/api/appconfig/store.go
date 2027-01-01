@@ -9,13 +9,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/api/appconfig/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -23,13 +19,10 @@ import (
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	History   *history.Writer
-	Positions *writepos.Recorder
-	Wakeup    standard.Waker
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
+	History  *history.Writer
+	Wakeup   standard.Waker
 }
 
 // DefinitionStore runs the operations of the app config definition. Build it with New.
@@ -61,7 +54,7 @@ func New(d Deps) (*DefinitionStore, error) {
 	s := &DefinitionStore{
 		std:      d.standardEnv(),
 		graph:    d.Graph,
-		global:   d.Gate.GlobalID(),
+		global:   d.Pipeline.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, definitionScanner{}),
@@ -76,17 +69,17 @@ func New(d Deps) (*DefinitionStore, error) {
 
 func (d Deps) check() error {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return errors.New("app config store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return errors.New("app config store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return errors.New("app config store: Audit is required")
 	case d.Graph == nil:
 		return errors.New("app config store: Graph is required")
 	case d.History == nil:
 		return errors.New("app config store: History is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return errors.New("app config store: Positions is required")
 	case d.Wakeup == nil:
 		return errors.New("app config store: Wakeup is required")
@@ -95,7 +88,7 @@ func (d Deps) check() error {
 }
 
 func (d Deps) standardEnv() standard.Env {
-	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	env := d.Pipeline
 	return standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph}
 }
 

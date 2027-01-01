@@ -5,7 +5,8 @@ description: "Owner of a label write read before the gate"
 scope: internal/store/api/entitylabel
 keywords: [entitylabel, label owner]
 sources:
-  - internal/store/api/entitylabel
+  - internal/store/api/entitylabel/queries.sql
+  - internal/store/api/entitylabel/write.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

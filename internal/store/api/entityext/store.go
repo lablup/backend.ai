@@ -11,22 +11,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/entityext/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	// Pools is the primary pool, which every write and the load of the states use.
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
 	// Registries are the registries of the entity kinds, one for each kind.
 	Registries []entityext.Switchable
 	// Notifier is told after the commit of a change of a state, so the other API servers
@@ -46,13 +40,13 @@ type Store struct {
 // New returns the Store. It fails when two registries have the same kind.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("entity extension store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("entity extension store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("entity extension store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("entity extension store: Positions is required")
 	case d.Notifier == nil:
 		return nil, errors.New("entity extension store: Notifier is required")
@@ -65,8 +59,8 @@ func New(d Deps) (*Store, error) {
 		regs[r.Kind()] = r
 	}
 	return &Store{
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
-		gate:     d.Gate,
+		env:      d.Pipeline,
+		gate:     d.Pipeline.Gate,
 		q:        sqlgen.New(),
 		regs:     regs,
 		notifier: d.Notifier,

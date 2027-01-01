@@ -23,22 +23,16 @@ type metricPresetSlot struct {
 
 func (s *metricPresetSlot) build(d storeDeps) error {
 	presets, err := metricpresetstore.New(metricpresetstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Queries:   metricpresetservice.Parser{},
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Queries:  metricpresetservice.Parser{},
 	})
 	if err != nil {
 		return err
 	}
 	categories, err := metricpresetcategorystore.New(metricpresetcategorystore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

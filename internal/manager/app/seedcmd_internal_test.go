@@ -25,6 +25,7 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -424,9 +425,9 @@ func assertPublicMemberReadsButCannotUpdate(t *testing.T, pool *pgxpool.Pool, id
 		t.Fatal(err)
 	}
 	store, err := metricpresetstore.New(metricpresetstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), Positions: writepos.New(),
-		Queries: metricpresetservice.Parser{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		Queries:  metricpresetservice.Parser{},
 	})
 	if err != nil {
 		t.Fatal(err)

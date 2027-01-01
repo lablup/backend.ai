@@ -5,7 +5,9 @@ description: "Target without a foreign key and the lock order of the users row a
 scope: internal/store/api/metricchart
 keywords: [metricchart, metric_charts, users row lock]
 sources:
-  - internal/store/api/metricchart
+  - internal/store/api/metricchart/queries.sql
+  - internal/store/api/metricchart/store.go
+  - internal/store/api/metricchart/write.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

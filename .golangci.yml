@@ -100,18 +100,6 @@ linters:
           - forbidigo
         text: holds no db.Pools
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
-      # The stores that still take db.Pools, grouped by entity. A pull request moves one or more
-      # groups and removes their entries; do not add one.
-      # metrics and notifications
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(datasource|metricchart|metricpreset|metricpresetcategory|notificationchannel|notificationrule)/
-      # system settings
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(appconfig|entityext|entitylabel|idlechecker|retentionpolicy|schedulingprofile|secretreencrypt)/
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive
