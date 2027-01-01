@@ -78,7 +78,9 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - The script rules above hold for `tools/gocache`. It prunes the `GOCACHE` its own `go run` writes to; the entries of that run are newer than the marker and stay.
   - golangci-lint result cache (`GOLANGCI_LINT_CACHE`): the `lint` job of `ci.yml` alone restores it, and saves it on a push to `v2`.
     - Key: `golangci-lint-<os>-<hash>-<commit>`, restore key `golangci-lint-<os>-<hash>-`.
-    - The hash covers `.golangci.yml`, `tools/lint/**`, `tools/internal/codemap/**`, `docs/architecture/code/**`, `go.mod` and `go.sum`.
+    - `<hash>` is two hashes: `.golangci.yml` without `linters.exclusions` (`go run ./tools/lintcachekey`), then the files
+      `tools/lint/**`, `tools/internal/codemap/**`, `docs/architecture/code/**`, `go.mod` and `go.sum`.
+    - golangci-lint (v2.15.0) saves the issues of a package before it applies `linters.exclusions`, so a change to them reuses the cache.
     - golangci-lint's own key (v2.15.0) has its version with the hash of the code structure data, `linters.settings`, the build tags, `go.mod` and the files of the package and its imports. It does not see the code of the analyzers.
     - A repository package that `tools/lint` newly imports goes in the hash.
     - The entries the run did not use are deleted before the save (`age-go-cache.sh`, `tools/gocache`).
