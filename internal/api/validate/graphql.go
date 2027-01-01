@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/go-playground/validator/v10"
@@ -80,6 +81,9 @@ func (v *Validator) argument(arg any) error {
 		rv = rv.Elem()
 	}
 	switch {
+	case rv.Kind() == reflect.Struct && rv.Type() == reflect.TypeFor[time.Time]():
+		// A DateTime argument is a scalar: Struct refuses a time.Time.
+		return nil
 	case rv.Kind() == reflect.Struct:
 		return v.Struct(arg)
 	case rv.Kind() == reflect.Slice && isStruct(rv.Type().Elem()):
