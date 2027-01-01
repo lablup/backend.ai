@@ -70,6 +70,8 @@ func (f *fakeLogs) Query(ctx context.Context, conn datasource.Connection, q logq
 	if q.Order == logquery.NewestFirst {
 		slices.Reverse(matched)
 	}
+	// A line with no time comes before the lines with a time in both orders.
+	slices.SortStableFunc(matched, func(a, b logquery.Line) int { return timed(a) - timed(b) })
 	if q.After != nil {
 		i := slices.IndexFunc(matched, func(l logquery.Line) bool { return l.Body == string(q.After) })
 		matched = matched[i+1:]
@@ -82,6 +84,13 @@ func (f *fakeLogs) Query(ctx context.Context, conn datasource.Connection, q logq
 		return logquery.Result{Lines: matched[:most], More: true}, nil
 	}
 	return logquery.Result{Lines: matched}, nil
+}
+
+func timed(l logquery.Line) int {
+	if l.Time == nil {
+		return 0
+	}
+	return 1
 }
 
 type fixedClock struct{ now time.Time }
@@ -239,6 +248,9 @@ func TestSessionDefaults(t *testing.T) {
 	if got := f.logs.queries[0].Filter.Kernels; !slices.Equal(got, []entity.KernelID{main}) {
 		t.Errorf("kernels %v, want the main kernel", got)
 	}
+	if got := f.logs.queries[0].Filter.Since; got == nil || !got.Equal(created) {
+		t.Errorf("since %v, want the creation %v", got, created)
+	}
 
 	since, kernel := start().Add(time.Second), entity.NewFieldID[entity.KernelKind](uuid.MustParse("0192a000-0000-7000-8000-000000000004"))
 	in := sessionlog.Input{Filter: logquery.Filter{Since: &since, Kernels: []entity.KernelID{kernel}}}
@@ -264,7 +276,9 @@ func TestPagesWhileTheSessionEndsAndRestarts(t *testing.T) {
 			defaults := &sessionlog.SessionDefaults{MainKernels: []entity.KernelID{main}, CreatedAt: start(), EndedAt: first}
 			f.authorizer.decided.Grant.Defaults = defaults
 			limit := 2
-			got := readAll(t, f.service(t, logqueryservice.Options{}), sessionlog.Input{Order: order, Limit: &limit}, func() {
+			// With a short grace the end of the session is the upper bound of a page once it ended.
+			o := logqueryservice.Options{EndGrace: time.Nanosecond}
+			got := readAll(t, f.service(t, o), sessionlog.Input{Order: order, Limit: &limit}, func() {
 				if defaults.EndedAt == nil {
 					defaults.EndedAt = &ended
 				} else {
@@ -285,8 +299,8 @@ func TestPagesWhileTheSessionEndsAndRestarts(t *testing.T) {
 func TestLinesWithNoTime(t *testing.T) {
 	unknown := logquery.Line{Body: "a2", Position: logquery.Position("a2")}
 	for order, want := range map[logquery.Order][]string{
-		logquery.OldestFirst: {"a1", "a2", "b1", "a3"},
-		logquery.NewestFirst: {"a3", "a2", "b1", "a1"},
+		logquery.OldestFirst: {"a2", "a1", "b1", "a3"},
+		logquery.NewestFirst: {"a2", "a3", "b1", "a1"},
 	} {
 		for limit := 1; limit <= len(want); limit++ {
 			f := newFixture()
