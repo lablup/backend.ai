@@ -54,7 +54,7 @@ state machine 은 아래 인터페이스만 호출하고 실행 환경의 종류
 
 ![배포를 실행하는 Kubernetes 객체](BEP-1110/group.ko.svg)
 
-Kubernetes 에서 replica group 하나는 Deployment 하나와 Service 하나이고, replica 는 세션이 아니라 Deployment 가 생성한 Pod 입니다. 이 절은 BEP-1087, BEP-1099 에서 replica 를 세션으로 다루는 부분을 대체합니다. [구조 가이드](../docs/architecture/KNOWLEDGE.md)의 작업 그림에서는 replica 의 세션 참조가 없어집니다.
+Kubernetes 에서 replica group 하나는 Deployment 하나와 Service 하나이고, replica 는 세션이 아니라 Deployment 가 생성한 Pod 입니다. 이 절은 BEP-1087, BEP-1099 에서 replica 를 세션으로 다루는 부분을 대체합니다. [구조 가이드](../docs/architecture/KNOWLEDGE.ko.md)의 작업 그림에서는 replica 의 세션 참조가 없어집니다.
 
 | 항목 | 규칙 |
 |---|---|

@@ -47,7 +47,7 @@ The state machine calls only the interfaces below and does not branch on the kin
 
 | Contract | Rule. One contract test checks every implementation |
 |---|---|
-| Apply | `Apply` passes the revision and the allowed surplus and shortage, not the replica count. Repeating gives the same result, and deleting a missing target succeeds |
+| Apply | `Apply` passes the revision and the allowed surplus and shortage, and does not change the replica count. Repeating gives the same result, and deleting a missing target succeeds |
 | Count | `Scale` passes only one of a fixed count, or a range and rules left to the environment |
 | Observation | An absent target and a not yet known one are distinct. No transition while unknown |
 | Failure | An error to retry and a rejection to give up on are distinct. A rejection has a reason |

@@ -258,7 +258,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![작업](work.ko.svg)
 
-[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md) 은 replica 의 세션을 Deployment 의 Pod 로 대체합니다. 그림은 구현과 함께 변경합니다.
+[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md) 은 replica 의 세션을 Deployment 의 Pod 로 대체합니다. [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) 의 replica 세션 규칙도 대체합니다. 그림은 구현과 함께 변경합니다.
 
 ### 카탈로그
 

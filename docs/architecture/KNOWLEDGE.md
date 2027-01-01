@@ -288,7 +288,7 @@ A permission every request is checked for that only such code checks is declared
 
 ![Workloads](work.svg)
 
-[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the session of a replica with a Pod of a Deployment. The figure changes with the implementation.
+[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the session of a replica with a Pod of a Deployment. It also replaces the replica session rules of [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md). The figure changes with the implementation.
 
 ### Catalog
 
