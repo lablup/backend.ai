@@ -373,3 +373,39 @@ func TestARevisionSecretThatWasNotCreatedIsCreatedByTheNextApply(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A first apply and one of a new revision that are rejected write nothing.
+func TestARejectedApplyWritesNothing(t *testing.T) {
+	type revision = replicagroup.RevisionSpec
+	for name, tc := range map[string]struct {
+		change func(*revision)
+		code   string
+	}{
+		"a device condition": {func(r *revision) { r.Container.Devices.Model = &container.DeviceModel{} }, kubernetes.CodeBadResource},
+		"a secret name": {func(r *revision) {
+			r.Container.SecretEnv = map[string]string{"NOT A NAME": secretValue}
+		}, kubernetes.CodeInvalid},
+		"a mount":    {func(r *revision) { r.Container.Mounts = []container.Mount{{}} }, kubernetes.CodeBadMount},
+		"a template": {func(r *revision) { r.Container.Start.ImageCommand = []string{} }, kubernetes.CodeNoImageCommand},
+	} {
+		for _, applied := range []bool{false, true} {
+			e := groupEnv(t, func(o *kubernetes.Options) { o.EntrypointImage = "cr.example/entrypoint:1" })
+			spec := newFullSpec()
+			if applied {
+				applyGroup(t, e, spec)
+				spec = retarget(spec)
+				devices := *spec.Revisions[0].Container.Devices
+				spec.Revisions[0].Container.Devices = &devices
+			}
+			tc.change(&spec.Revisions[0])
+			e.client.ClearActions()
+			reply, err := e.rt.ReplicaGroups().Apply(t.Context(), spec)
+			if err != nil || !reply.Rejected || reply.Code != tc.code {
+				t.Errorf("%s, applied %t: Apply = %+v, %v, want the rejection %s", name, applied, reply, err, tc.code)
+			}
+			if w := writeActions(e); len(w) != 0 {
+				t.Errorf("%s, applied %t: writes = %v, want none", name, applied, w)
+			}
+		}
+	}
+}
