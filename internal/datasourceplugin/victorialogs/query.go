@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 )
 
@@ -29,7 +28,7 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 func (s *source) Query(ctx context.Context, q logquery.Query) (logquery.Result, error) {
 	var none logquery.Result
 	if q.Limit < 1 {
-		return none, logquery.Invalid(entity.SessionKind{}.Type(), "the number of lines is 1 or more")
+		return none, logquery.InvalidLimit(q.Limit)
 	}
 	timeout := s.options.Timeout
 	if q.Timeout > 0 {
@@ -45,7 +44,7 @@ func (s *source) Query(ctx context.Context, q logquery.Query) (logquery.Result, 
 		return none, err
 	}
 	if outside(next.after.Time, q.Filter) {
-		return none, logquery.Invalid(entity.SessionKind{}.Type(), "the cursor is not valid")
+		return none, logquery.InvalidPosition(nil)
 	}
 	next.query = q
 	res, lost, err := s.read(ctx, next)
@@ -210,13 +209,7 @@ func (r record) line(at position) (logquery.Line, error) {
 		return logquery.Line{}, err
 	}
 	out := logquery.Line{Time: &r.Time, Body: r.Body, Position: encoded}
-	// A line with no id of a kind has the zero ID.
-	if id, err := entity.ParseID[entity.SessionKind](r.Session); err == nil {
-		out.SessionID = id
-	}
-	if id, err := entity.ParseFieldID[entity.KernelKind](r.Kernel); err == nil {
-		out.KernelID = id
-	}
+	out.SetIDs(r.Session, r.Kernel)
 	switch stream := logquery.Stream(r.Stream); stream {
 	case logquery.StreamStdout, logquery.StreamStderr:
 		out.Stream = stream
@@ -224,21 +217,34 @@ func (r record) line(at position) (logquery.Line, error) {
 	return out, nil
 }
 
-// lines reads the answer to p, one JSON object a line.
-func lines(p page, body []byte) (logquery.Result, error) {
-	var out logquery.Result
-	at := position{Address: addressID(p.address), Time: p.after.Time, Skip: p.after.Skip}
+// records reads an answer of the store, one JSON object a line, each with a time.
+func records(body []byte) ([]record, error) {
+	var out []record
 	for _, text := range bytes.Split(body, []byte("\n")) {
 		if len(text) == 0 {
 			continue
 		}
 		var r record
 		if err := json.Unmarshal(text, &r); err != nil {
-			return logquery.Result{}, logquery.Failed(err)
+			return nil, logquery.Failed(err)
 		}
 		if r.Time.IsZero() {
-			return logquery.Result{}, logquery.Failed(errors.New("a line of the answer has no time"))
+			return nil, logquery.Failed(errors.New("a line of the answer has no time"))
 		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// lines is the Result of the answer to p.
+func lines(p page, body []byte) (logquery.Result, error) {
+	var out logquery.Result
+	read, err := records(body)
+	if err != nil {
+		return out, err
+	}
+	at := position{Address: addressID(p.address), Time: p.after.Time, Skip: p.after.Skip}
+	for _, r := range read {
 		if len(out.Lines) == p.query.Limit {
 			out.More = true
 			break

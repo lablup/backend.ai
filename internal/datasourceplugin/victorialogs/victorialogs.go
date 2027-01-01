@@ -129,12 +129,17 @@ type source struct {
 	options   Options
 }
 
-// Check runs a constant query on every address.
+// Check runs a constant query on every address and reads the answer as that of a query, which
+// another service does not give.
 func (s *source) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, s.options.Timeout)
 	defer cancel()
 	for _, address := range s.addresses {
-		if _, _, err := s.post(ctx, request{address: address, form: url.Values{"query": {checkQuery}}, limit: s.options.MaxResponseBytes}); err != nil {
+		body, _, err := s.post(ctx, request{address: address, form: url.Values{"query": {checkQuery}}, limit: s.options.MaxResponseBytes})
+		if err != nil {
+			return err
+		}
+		if _, err := records(body); err != nil {
 			return err
 		}
 	}

@@ -199,6 +199,17 @@ func TestQueryLeavesTimeForTheAddressAfterOneThatDoesNotAnswer(t *testing.T) {
 	})
 }
 
+func TestCheckReadsTheAnswerAsThatOfAQuery(t *testing.T) {
+	for body, want := range map[string]bool{
+		"": true, twoLines: true, "<html></html>": false, `{"status":"ok"}`: false,
+	} {
+		err := configure(t, serve(t, &store{status: http.StatusOK, body: body})).Check(t.Context())
+		if want && err != nil || !want && !errors.Is(err, errcode.BadGateway) {
+			t.Errorf("%q: got %v", body, err)
+		}
+	}
+}
+
 func TestConfigureRejectsAnAddressWithAQueryString(t *testing.T) {
 	p, err := victorialogs.NewProvider(victorialogs.Options{})
 	if err != nil {

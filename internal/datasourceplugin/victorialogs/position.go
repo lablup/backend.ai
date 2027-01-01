@@ -4,10 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 )
 
@@ -39,20 +37,19 @@ func addressID(address string) string {
 func (s *source) resume(after logquery.Position) (page, error) {
 	var p position
 	var none page
-	invalid := logquery.Invalid(entity.SessionKind{}.Type(), "the cursor is not valid")
 	if len(after) > maxPositionBytes {
-		return none, invalid
+		return none, logquery.InvalidPosition(nil)
 	}
 	if err := json.Unmarshal(after, &p); err != nil {
-		return none, errors.Join(invalid, err)
+		return none, logquery.InvalidPosition(err)
 	}
 	if p.Time.IsZero() || p.Skip < 1 || p.Skip > maxSkip {
-		return none, invalid
+		return none, logquery.InvalidPosition(nil)
 	}
 	for _, address := range s.addresses {
 		if addressID(address) == p.Address {
 			return page{address: address, after: p}, nil
 		}
 	}
-	return none, invalid
+	return none, logquery.InvalidPosition(nil)
 }
