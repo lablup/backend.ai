@@ -44,6 +44,12 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - `test-db` is skipped on 'true' and runs otherwise. It always runs on a push to `v2`, which saves the cache.
   - `ci-gate` accepts a skipped `test-db` only when `docs-only` succeeded with 'true'. A failed or cancelled `docs-only` and any value but 'true' or 'false' fail it.
 - `test-db` runs the tests without `-short` and without `-race`.
+  - A push to `v2` runs every package but `internal/store/common/sql`.
+  - A pull request runs what `go run ./tools/prtests HEAD` prints: one line per `go test` run, with the same flags and environment as the push so the saved results are used.
+  - It leaves out `internal/worker/app`, `internal/manager/app` and `tools/v1db` unless the pull request changes a test file of the package. Their failures show on the push to `v2`.
+  - `internal/store/common/migrate` runs only when the pull request changes a migration, its tests or the code and seeds they run with, and then with `-run` when the migrations are all new.
+  - A changed, renamed or deleted migration, and a base that cannot be compared, run everything a push runs.
+  - A new migration without a test `TestMigration<number>...` fails `test-db`, and so `ci-gate`.
 - The race run of the database tests (the `test` job) runs on a push to `v2` and on a release; it does not run on a pull request or block it.
 - CI does not run `tests/integration/`: they run locally, against a server (`INTEGRATION_ENDPOINT`) or with the servers started in the test on a test database (`TEST_DATABASE_URL`).
 - `go generate ./...` also runs `tools/dbschema` and `go tool sqlc generate` (`internal/store/common/sql/AGENTS.md`, "Store generation").
@@ -73,7 +79,7 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - Build cache (`GOCACHE`): `actions/go-build-cache-save` deletes the entries the run did not use (`tools/gocache`) before the save, so the saved cache holds the entries of the last run only.
     - After a test step that did not succeed, `test-db` and `test` delete nothing when fewer than 30 percent of the action entries were used.
   - The Go test result cache is part of the build cache and is shared only between runs with the same flags (`-short`, `-race`).
-  - `test-db` runs the same command on a pull request and on a push to `v2`, so a pull request runs the packages its change affects and shows the others as `(cached)`.
+  - `test-db` runs `go test` with the same flags on a pull request and on a push to `v2`, so a pull request runs the packages its change affects and shows the others as `(cached)`.
   - A package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.
   - The script rules above hold for `tools/gocache`. It prunes the `GOCACHE` its own `go run` writes to; the entries of that run are newer than the marker and stay.
   - golangci-lint result cache (`GOLANGCI_LINT_CACHE`): the `lint` job of `ci.yml` alone restores it, and saves it on a push to `v2`.
