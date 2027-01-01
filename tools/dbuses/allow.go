@@ -41,6 +41,7 @@ func wholeSchemaPackages() map[string][]reason {
 		"internal/dbtest/seed":                                 {outsideStore},
 		"internal/example":                                     {outsideStore},
 		"internal/store/api/authprovider":                      {readsFile},
+		"internal/store/api/chatconnection":                    {readsFile},
 		"internal/store/api/containerregistrynamespace":        {readsFile},
 		"internal/store/api/credential":                        {readsFile},
 		"internal/store/api/datasource":                        {readsFile},

@@ -241,7 +241,8 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 | Transition history | Every entity with a state | Manager DB | Exists |
 | Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
 | Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, the collection on Kubernetes does not ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
-| Session log, node log | Session and deployment, agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Session log | Session and deployment | Log store | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Node log | Agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 
 - After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
 - The metrics of a purged session are also read in the scope of the user, project or domain it was created in, with the session READ of that scope.
@@ -300,6 +301,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 - A domain is outermost and has many projects and many users. A project and a user belong to one domain.
 - A user becomes a member of a project. A user can be a member of many projects and is not contained in one.
 - A role is created for one domain, project or user and applies only inside it. A public role applies to what is public.
+- A chat connection is a field of its user, who alone reads and creates it. A request that acts as another user is rejected.
 
 ### Resources and access
 

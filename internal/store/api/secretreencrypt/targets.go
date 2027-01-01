@@ -80,6 +80,10 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	chat, err := secretcol.NewRowBound(pool, schema.ChatConnectionsAPIKey)
+	if err != nil {
+		return nil, err
+	}
 	return []target{
 		credentialSecret{q: q, col: cred},
 		notificationChannelSecret{q: q, col: channel},
@@ -91,6 +95,7 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 		userTotpKey{q: q, col: totp},
 		dataSourceSecret{q: q, col: source},
 		deploymentGroupDependencyToken{q: q, col: dependency},
+		chatConnectionAPIKey{q: q, col: chat},
 	}, nil
 }
 
@@ -355,5 +360,32 @@ func (t deploymentGroupDependencyToken) list(ctx context.Context, db sqlgen.DBTX
 
 func (t deploymentGroupDependencyToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
 	n, err := t.q.ReplaceDeploymentGroupDependencyToken(ctx, db, sqlgen.ReplaceDeploymentGroupDependencyTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type chatConnectionAPIKey struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t chatConnectionAPIKey) column() *secretcol.Column { return t.col }
+func (t chatConnectionAPIKey) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t chatConnectionAPIKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListChatConnectionAPIKeys(ctx, db, sqlgen.ListChatConnectionAPIKeysParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t chatConnectionAPIKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceChatConnectionAPIKey(ctx, db, sqlgen.ReplaceChatConnectionAPIKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
 	return n > 0, err
 }

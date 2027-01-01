@@ -92,6 +92,7 @@ func (a *addressed) age(group uuid.UUID) {
 // The Service of a group goes once the group ends and every frontend of its deployment is applied
 // without it. A failed delete is tried again, and the Service of another group stays.
 func TestTheServiceOfAnEndedGroupGoesOnceItsFrontendsApply(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, gateway := a.publish("public", "apps.example.com")
 	a.ingressGateway(gateway)
@@ -193,6 +194,7 @@ func (a *addressed) wantNoRecord() {
 // A purge that comes before the job keeps where each Service is, and the record goes with the
 // Service.
 func TestTheServiceOfAPurgedDeploymentIsDeleted(t *testing.T) {
+	t.Parallel()
 	e := newEndedDeployment(t)
 	e.exec(`INSERT INTO execution_environments (id, name, kind) VALUES ($1, 'purged', 'fake')`, e.cluster)
 	cluster, run := e.serviceJob()
@@ -214,6 +216,7 @@ func TestTheServiceOfAPurgedDeploymentIsDeleted(t *testing.T) {
 
 // A purge that comes between the read of a group and the record of its delete leaves no record.
 func TestAPurgeDuringTheDeleteOfAServiceLeavesNoRecord(t *testing.T) {
+	t.Parallel()
 	e := newEndedDeployment(t)
 	cluster, run := e.serviceJob()
 	run()
@@ -227,6 +230,7 @@ func TestAPurgeDuringTheDeleteOfAServiceLeavesNoRecord(t *testing.T) {
 // The record of a purged group goes when its execution environment is deleted, and the cluster is
 // not asked.
 func TestTheRecordOfAServiceGoesWithItsDeletedEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEndedDeployment(t)
 	cluster, run := e.serviceJob()
 	run()

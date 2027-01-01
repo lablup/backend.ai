@@ -22,6 +22,7 @@ import (
 
 // The observation of a kernel finds the devices a node report recorded by their location.
 func TestAKernelGetsTheDevicesTheNodeReportRecorded(t *testing.T) {
+	t.Parallel()
 	e := sessiontest.New(t, migrationtest.New(t))
 	agents, err := workeragent.New(e.Pool)
 	if err != nil {

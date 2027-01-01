@@ -236,6 +236,7 @@ func (e *storeGroupEnv) race(t *testing.T, after string, first, second func() er
 
 // No agent stays in a resource group of a cluster that is not its own.
 func TestAFirstReportAndAClusterChangeAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ key, reportFirst bool }{
 		"label key, report first":    {key: true, reportFirst: true},
 		"label key, change first":    {key: true},
@@ -286,6 +287,7 @@ func TestAFirstReportAndAClusterChangeAtTheSameTime(t *testing.T) {
 // The test transaction runs the writes of the execution environment store on the cluster a group
 // leaves: it locks the environment and then writes the group. Neither side ends in a deadlock.
 func TestAWriteOfAClusterAndAnotherWriteOfItsGroup(t *testing.T) {
+	t.Parallel()
 	const (
 		values = `DELETE FROM resource_group_node_label_values WHERE execution_environment_id = @held`
 		leave  = `UPDATE resource_groups SET execution_environment_id = NULL WHERE execution_environment_id = @held`
@@ -353,6 +355,7 @@ func storeFirstReport(group string) agent.Report {
 }
 
 func TestARegistrationThatWaitsForAClusterChangeIsAConflict(t *testing.T) {
+	t.Parallel()
 	e := newStoreGroupEnv(t)
 	cluster := e.addCluster(t, "one")
 	rg := e.create(t, "gpu")
@@ -391,6 +394,7 @@ func TestARegistrationThatWaitsForAClusterChangeIsAConflict(t *testing.T) {
 
 // An uncommitted agent of the same name holds the registration after its check of the group.
 func TestAClusterChangeThatWaitsForARegistrationIsAConflict(t *testing.T) {
+	t.Parallel()
 	e := newStoreGroupEnv(t)
 	cluster := e.addCluster(t, "one")
 	rg := e.create(t, "gpu")

@@ -3674,6 +3674,49 @@ type BootstrapScriptScope struct {
 	UserIds []uuid.UUID `json:"userIds" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. The connection of the chat of a user to an OpenAI compatible endpoint, a field of the user. Only that user reaches it.
+type ChatConnection struct {
+	// UUID of the connection.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the user the connection belongs to.
+	UserID uuid.UUID `json:"userId"`
+	// The name, unique within the user.
+	Name string `json:"name"`
+	// The address of the endpoint, with no trailing `/`.
+	BaseURL string `json:"baseUrl"`
+	// Whether an API key is stored. The key is never returned.
+	HasAPIKey bool `json:"hasApiKey"`
+	// The model to use. `null` when the connection names none.
+	Model *string `json:"model,omitempty"`
+	// Time the connection was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the connection was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of a chat connection. The conditions that are set apply together.
+type ChatConnectionFilter struct {
+	FieldID   *UUIDFilter     `json:"fieldId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the chat connection search. Set exactly one field. In a list of these, the list order is the priority.
+type ChatConnectionOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of chat connections.
+type ChatConnectionPage struct {
+	// The chat connections of the page.
+	Items []*ChatConnection `json:"items"`
+	// Number of chat connections that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. Filter for `ClientIPMaskingMode`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
 type ClientIPMaskingModeEnumFilter struct {
 	Equals *ClientIPMaskingMode `json:"equals,omitempty"`
@@ -4687,6 +4730,18 @@ type CreateModelDeploymentInput struct {
 	InitialRevision *InitialModelRevisionInput `json:"initialRevision,omitempty" validate:"required_without=Recipe"`
 	// Added in 27.01.0. The recipe to start from, of a model deployment. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
+}
+
+// Added in 27.01.0. Input for saving a chat connection of the caller.
+type CreateMyChatConnectionInput struct {
+	// The name, 1 to 64 characters, unique within the caller.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
+	BaseURL string `json:"baseUrl" validate:"min=1,max=2048"`
+	// The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with `bai-enc:`.
+	APIKey *string `json:"apiKey,omitempty" validate:"omitnil,min=1,max=8192"`
+	// The model to use, at most 256 characters. An empty one is no model.
+	Model *string `json:"model,omitempty" validate:"omitnil,max=256"`
 }
 
 // Added in 27.01.0. Input for creating a metric chart of the caller.
@@ -15540,6 +15595,20 @@ type ScopedBootstrapScriptFilter struct {
 	Not []*ScopedBootstrapScriptFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the search of chat connections: the fields of `ChatConnectionFilter` and `AND`, `OR`, `NOT`.
+type ScopedChatConnectionFilter struct {
+	FieldID   *UUIDFilter     `json:"fieldId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedChatConnectionFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedChatConnectionFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedChatConnectionFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the scoped container registry namespace search: the fields of `ContainerRegistryNamespaceFilter`, `images`, `projects`, `labels`, and `AND`, `OR`, `NOT`.
 type ScopedContainerRegistryNamespaceFilter struct {
 	EntityID         *UUIDFilter                                       `json:"entityId,omitempty"`
@@ -16996,6 +17065,50 @@ type SessionIngressFrontendInput struct {
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
 	// `STRICT` when left out.
 	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+}
+
+// Added in 27.01.0. One line of session logs.
+type SessionLog struct {
+	// Time of the line, null when the log store does not know it.
+	Time *time.Time `json:"time,omitempty"`
+	// UUID of the session.
+	SessionID uuid.UUID `json:"sessionId"`
+	// UUID of the kernel.
+	KernelID uuid.UUID `json:"kernelId"`
+	// The output the line was written to, null when the log store does not know it.
+	Stream *SessionLogStream `json:"stream,omitempty"`
+	// The text of the line.
+	Body string `json:"body"`
+}
+
+// Added in 27.01.0. One page of the lines of session logs. The page has no total count.
+type SessionLogConnection struct {
+	// The lines of the page.
+	Edges []*SessionLogEdge `json:"edges"`
+	// Position of the page.
+	PageInfo *PageInfo `json:"pageInfo"`
+}
+
+// Added in 27.01.0. A line of session logs with the cursor of its position.
+type SessionLogEdge struct {
+	// The line.
+	Node *SessionLog `json:"node"`
+	// Position of the line. Send it as `after` to read the lines after it. Null when the lines cannot be read on from this one, as in an answer with no log data source.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// Added in 27.01.0. The scope a query of session logs reads. Set exactly one field: the id of the session, deployment, user, project or domain.
+type SessionLogScope struct {
+	// UUID of a session. A kernel is a field of the session: filter by `kernelIds`.
+	SessionID *uuid.UUID `json:"sessionId,omitempty" validate:"required_without_all=DeploymentID UserID ProjectID DomainID,excluded_with=DeploymentID UserID ProjectID DomainID"`
+	// UUID of a deployment.
+	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without_all=SessionID UserID ProjectID DomainID,excluded_with=SessionID UserID ProjectID DomainID"`
+	// UUID of a user.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=SessionID DeploymentID ProjectID DomainID,excluded_with=SessionID DeploymentID ProjectID DomainID"`
+	// UUID of a project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID DomainID,excluded_with=SessionID DeploymentID UserID DomainID"`
+	// UUID of a domain.
+	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID,excluded_with=SessionID DeploymentID UserID ProjectID"`
 }
 
 // Added in 27.01.0. A label of a series.
@@ -26145,6 +26258,118 @@ func (e *SessionGroupPlacementEnforcement) UnmarshalJSON(b []byte) error {
 }
 
 func (e SessionGroupPlacementEnforcement) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The order of the lines of session logs.
+type SessionLogOrder string
+
+const (
+	SessionLogOrderOldestFirst SessionLogOrder = "OLDEST_FIRST"
+	SessionLogOrderNewestFirst SessionLogOrder = "NEWEST_FIRST"
+)
+
+var AllSessionLogOrder = []SessionLogOrder{
+	SessionLogOrderOldestFirst,
+	SessionLogOrderNewestFirst,
+}
+
+func (e SessionLogOrder) IsValid() bool {
+	switch e {
+	case SessionLogOrderOldestFirst, SessionLogOrderNewestFirst:
+		return true
+	}
+	return false
+}
+
+func (e SessionLogOrder) String() string {
+	return string(e)
+}
+
+func (e *SessionLogOrder) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionLogOrder(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionLogOrder", str)
+	}
+	return nil
+}
+
+func (e SessionLogOrder) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionLogOrder) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionLogOrder) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The output of a kernel a line was written to.
+type SessionLogStream string
+
+const (
+	SessionLogStreamStdout SessionLogStream = "STDOUT"
+	SessionLogStreamStderr SessionLogStream = "STDERR"
+)
+
+var AllSessionLogStream = []SessionLogStream{
+	SessionLogStreamStdout,
+	SessionLogStreamStderr,
+}
+
+func (e SessionLogStream) IsValid() bool {
+	switch e {
+	case SessionLogStreamStdout, SessionLogStreamStderr:
+		return true
+	}
+	return false
+}
+
+func (e SessionLogStream) String() string {
+	return string(e)
+}
+
+func (e *SessionLogStream) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionLogStream(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionLogStream", str)
+	}
+	return nil
+}
+
+func (e SessionLogStream) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionLogStream) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionLogStream) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
