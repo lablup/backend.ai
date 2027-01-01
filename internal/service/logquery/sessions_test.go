@@ -260,7 +260,8 @@ func TestPagesWhileTheSessionEndsAndRestarts(t *testing.T) {
 	for _, order := range []logquery.Order{logquery.OldestFirst, logquery.NewestFirst} {
 		for _, first := range []*time.Time{nil, &ended} {
 			f := newFixture()
-			defaults := &sessionlog.SessionDefaults{CreatedAt: start(), EndedAt: first}
+			main := entity.NewFieldID[entity.KernelKind](uuid.MustParse("0192a000-0000-7000-8000-000000000003"))
+			defaults := &sessionlog.SessionDefaults{MainKernels: []entity.KernelID{main}, CreatedAt: start(), EndedAt: first}
 			f.authorizer.decided.Grant.Defaults = defaults
 			limit := 2
 			got := readAll(t, f.service(t, logqueryservice.Options{}), sessionlog.Input{Order: order, Limit: &limit}, func() {
@@ -352,6 +353,34 @@ func TestSomeSessionsWithNoneIsEmpty(t *testing.T) {
 	page, err := f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), sessionScope(), sessionlog.Input{})
 	if err != nil || len(page.Lines) != 0 || page.HasNextPage || len(f.logs.queries) != 0 {
 		t.Errorf("got %+v, %v and %d queries, want an empty result and no query", page, err, len(f.logs.queries))
+	}
+}
+
+func TestSessionWithNoMainKernelIsEmpty(t *testing.T) {
+	f := newFixture()
+	f.authorizer.decided.Grant.Defaults = &sessionlog.SessionDefaults{CreatedAt: start()}
+	page, err := f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), sessionScope(), sessionlog.Input{})
+	if err != nil || len(page.Lines) != 0 || page.HasNextPage || len(f.logs.queries) != 0 {
+		t.Errorf("got %+v, %v and %d queries, want an empty result and no query", page, err, len(f.logs.queries))
+	}
+}
+
+// The store gets an order. A cursor of a query with no order reads on with oldest first.
+func TestOrderLeftOut(t *testing.T) {
+	f := newFixture()
+	s := f.service(t, logqueryservice.Options{})
+	limit := 1
+	page, err := s.ScopedQuery(userContext(), sessionScope(), sessionlog.Input{Limit: &limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.logs.queries[0].Order; got != logquery.OldestFirst {
+		t.Errorf("order %q, want oldest_first", got)
+	}
+	in := sessionlog.Input{Order: logquery.OldestFirst, Limit: &limit, Cursor: page.Lines[0].Cursor}
+	next, err := s.ScopedQuery(userContext(), sessionScope(), in)
+	if err != nil || !slices.Equal(bodies(next.Lines), []string{"a2"}) {
+		t.Errorf("got %v and %v, want a2", bodies(next.Lines), err)
 	}
 }
 

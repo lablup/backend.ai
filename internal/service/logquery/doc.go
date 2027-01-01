@@ -5,8 +5,8 @@
 //
 // The answers of an error come in this order: the input and the cursor (400), the refusal of the
 // scope, then the log store. A partial result is not returned: one data source that fails fails
-// the query. A user that reads no session of a scope gets an empty result and no store is
-// queried.
+// the query. A user that reads no session of a scope, and a query of a session with no main
+// kernel that names no kernel, get an empty result and no store is queried.
 //
 // The data sources are queried one after another, as a service starts no goroutine, under one
 // time limit. Each line holds the cursor that reads on after it: the position of the last line

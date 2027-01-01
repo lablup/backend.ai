@@ -57,7 +57,9 @@ type Query struct {
 	// from Filter, so that no text of Filter widens them.
 	Conditions []Condition
 	Filter     Filter
-	Order      Order
+	// Order is the order of the lines of the answer. A line with no time comes before the lines
+	// with a time in both orders.
+	Order Order
 	// After is where to read on, nil to read from the start of Order.
 	After Position
 	// Limit is the most lines returned.

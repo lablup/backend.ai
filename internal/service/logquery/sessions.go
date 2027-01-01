@@ -196,6 +196,10 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if d.Grant.Partial && len(d.Grant.Sessions) == 0 {
 		return none, nil
 	}
+	// A session with no main kernel has no default: no kernel condition would read every kernel.
+	if defaults := d.Grant.Defaults; defaults != nil && len(in.Filter.Kernels) == 0 && len(defaults.MainKernels) == 0 {
+		return none, nil
+	}
 	if len(d.Grant.Sessions) > s.options.MaxSessions {
 		return none, sessionlog.Invalid(fmt.Sprintf(
 			"you read only some sessions of the scope and they are over %d: query a smaller scope", s.options.MaxSessions))
@@ -211,10 +215,14 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if filter.Since != nil && filter.Since.After(*filter.Until) {
 		return none, nil
 	}
+	order := in.Order
+	if order == "" {
+		order = logquery.OldestFirst
+	}
 	answers, err := s.ask(ctx, asked{
 		connections: connections,
 		query: logquery.Query{
-			Conditions: sessionlog.Conditions(scope, d.Grant), Filter: filter, Order: in.Order,
+			Conditions: sessionlog.Conditions(scope, d.Grant), Filter: filter, Order: order,
 			Limit: limit, Timeout: s.options.Timeout, MaxResponseBytes: s.options.MaxResponseBytes,
 		},
 		positions: state.Positions,
