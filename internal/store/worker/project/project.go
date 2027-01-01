@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/project/internal/sqlgen"
 )
 
@@ -28,25 +29,46 @@ const maxExponent = 30
 // Row is the state and the purge request of one project.
 type Row = worker.Row[lifecycle.State, lifecycle.DesiredState]
 
+// Deployments ends a deployment in the transaction of the caller
+// (`workerdeployment.ComponentDeployments`).
+type Deployments interface {
+	// Terminate requests the termination of the deployment.
+	Terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) error
+}
+
+// Sessions ends sessions in the transaction of the caller (`workersession.ReplicaSessions`).
+type Sessions interface {
+	// Terminate requests the end of the sessions.
+	Terminate(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, force bool) error
+}
+
+// Deps are what New takes.
+type Deps struct {
+	Pool        *pgxpool.Pool
+	Wake        *wakeup.Notifier
+	Deployments Deployments
+	Sessions    Sessions
+}
+
 // Store runs the purge of the projects. Build it with New.
 type Store struct {
-	pool    *pgxpool.Pool
+	deps    Deps
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
 }
 
 // New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
-	if pool == nil {
-		return nil, errors.New("worker project store: pool is required")
+func New(d Deps) (*Store, error) {
+	if d.Pool == nil || d.Wake == nil || d.Deployments == nil || d.Sessions == nil {
+		return nil, errors.New("worker project store: pool, wake-up notifier, deployments and sessions are required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	return &Store{deps: d, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
 }
 
 // Current returns the rows of the projects of ids that exist.
 func (s *Store) Current(ctx context.Context, ids []entity.ProjectID) ([]Row, error) {
-	rows, err := s.q.Current(ctx, s.pool, uuids(ids))
+	rows, err := s.q.Current(ctx, s.deps.Pool, uuids(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the projects: %w", err)
 	}
@@ -65,7 +87,7 @@ func (s *Store) Current(ctx context.Context, ids []entity.ProjectID) ([]Row, err
 // last failure row of the phase begin_purge, after the last state change, is not within the
 // backoff of base, at most maximum.
 func (s *Store) BeginPurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error) {
-	ids, err := s.q.BeginPurgeCandidates(ctx, s.pool, sqlgen.BeginPurgeCandidatesParams{
+	ids, err := s.q.BeginPurgeCandidates(ctx, s.deps.Pool, sqlgen.BeginPurgeCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
 	})
 	if err != nil {
@@ -77,7 +99,7 @@ func (s *Store) BeginPurgeCandidates(ctx context.Context, base, maximum time.Dur
 // BeginPurgeOwnedCandidates returns at most limit ready projects whose purge an owner requested,
 // with the backoff of BeginPurgeCandidates.
 func (s *Store) BeginPurgeOwnedCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error) {
-	ids, err := s.q.BeginPurgeOwnedCandidates(ctx, s.pool, sqlgen.BeginPurgeOwnedCandidatesParams{
+	ids, err := s.q.BeginPurgeOwnedCandidates(ctx, s.deps.Pool, sqlgen.BeginPurgeOwnedCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
 	})
 	if err != nil {
@@ -90,7 +112,7 @@ func (s *Store) BeginPurgeOwnedCandidates(ctx context.Context, base, maximum tim
 // failure row of the phase purge, after the last state change, is not within the backoff of
 // base, at most maximum.
 func (s *Store) PurgeCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error) {
-	ids, err := s.q.PurgeCandidates(ctx, s.pool, sqlgen.PurgeCandidatesParams{
+	ids, err := s.q.PurgeCandidates(ctx, s.deps.Pool, sqlgen.PurgeCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
 	})
 	if err != nil {
@@ -103,7 +125,7 @@ func (s *Store) PurgeCandidates(ctx context.Context, base, maximum time.Duration
 // moves and returns the moved ids.
 func (s *Store) BeginPurge(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
 	var moved []entity.ProjectID
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
 		var err error
 		moved, err = s.q.BeginPurge(ctx, tx, uuids(ids))
 		if err != nil {
@@ -121,7 +143,7 @@ func (s *Store) BeginPurge(ctx context.Context, ids []entity.ProjectID) ([]entit
 // deleted_at, records the moves and returns the moved ids.
 func (s *Store) BeginPurgeOwned(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
 	var moved []entity.ProjectID
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
 		var err error
 		moved, err = s.q.BeginPurgeOwned(ctx, tx, uuids(ids))
 		if err != nil {
@@ -139,7 +161,7 @@ func (s *Store) BeginPurgeOwned(ctx context.Context, ids []entity.ProjectID) ([]
 // nodes, and records the deletions.
 func (s *Store) Purge(ctx context.Context, ids []entity.ProjectID) (project.PurgeResult, error) {
 	var res project.PurgeResult
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
 		var err error
 		res, err = s.purge(ctx, tx, ids)
 		return err
