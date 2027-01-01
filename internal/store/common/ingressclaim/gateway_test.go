@@ -32,7 +32,9 @@ func (e *env) cluster(name string, targets ...entity.RuntimeID) uuid.UUID {
 			return err
 		}
 		for _, target := range targets {
-			if _, err := tx.Exec(ctx, `UPDATE `+string(target.Type)+`s SET resource_group_id = $1 WHERE id = $2`, resourceGroup, target.UUID); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE `+map[entity.Type]string{
+				entity.DeploymentKind{}.Type(): "deployments", entity.SessionKind{}.Type(): "sessions",
+			}[target.Type]+` SET resource_group_id = $1 WHERE id = $2`, resourceGroup, target.UUID); err != nil {
 				return err
 			}
 		}

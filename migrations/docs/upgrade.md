@@ -269,7 +269,7 @@ The time `0140` applied is read with a margin of up to 26 hours. Tell the rows a
 4. For a row written after that time, an old manager wrote it. Note its `deployment_id` and `expires_at`.
 5. Delete the listed rows with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)` and run `manager migrate up` again.
 6. After the run, on the new manager, create a token with `createIngressAccessToken` for each noted deployment, on the ingress its `url` belongs to.
-   An expiry is at most 365 days ahead: choose one within that for a noted `expires_at` that is empty or further away. Leaving it out gives 90 days, and a longer one answers a bad request.
+   An expiry is at most the `maxAccessTokenLifetimeDays` of `globalSettings` days ahead (365 by default): choose one within that for a noted `expires_at` that is empty or further away. Leaving it out gives the shorter of 90 days and that maximum, and a longer one answers a bad request.
 
 For `0144` and a waiting component with a `RoutePort` its revision does not have, set it to a port of the revision, or to `null`, with the manager and the worker stopped, and run it again. With `null`, a public component takes the first port and another one is not specified.
 
