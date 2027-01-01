@@ -2025,7 +2025,7 @@ func (q *Queries) KernelCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) (
 
 const kernelEnvironments = `-- name: KernelEnvironments :many
 SELECT k.id, k.session_id, a.execution_environment_id,
-    (k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))::bool AS is_main,
+    (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))::bool AS is_main,
     (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -2042,7 +2042,8 @@ type KernelEnvironmentsRow struct {
 }
 
 // The execution environment of the agent of each kernel of ids; a kernel with no agent or an
-// agent no environment reported has none. is_main is true for the main kernel of a run.
+// agent no environment reported has none. is_main is true for the main kernel of a run, the first
+// kernel of the role main; its local rank follows the order of the groups.
 func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]KernelEnvironmentsRow, error) {
 	rows, err := db.Query(ctx, kernelEnvironments, ids)
 	if err != nil {
@@ -2999,7 +3000,7 @@ func (q *Queries) MarkReleased(ctx context.Context, db DBTX, ids []uuid.UUID) er
 const markTerminationReleased = `-- name: MarkTerminationReleased :exec
 UPDATE kernels k SET released_at = now()
 WHERE k.id = ANY($1::uuid[]) AND k.released_at IS NULL
-    AND NOT (k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))
+    AND NOT (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))
 `
 
 // Records the release of the kernels whose termination was requested, except the main kernel of a
@@ -3663,7 +3664,7 @@ JOIN sessions s ON s.id = k.session_id
 WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY($1::uuid[]))
     AND (NOT k.is_current OR s.state IN ('stopping', 'stopped', 'terminating', 'terminated', 'cancelled'))
     AND NOT (
-        k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
+        k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
         AND EXISTS (
             SELECT 1 FROM kernels o
             WHERE o.session_id = k.session_id AND o.created_at = k.created_at AND o.id <> k.id

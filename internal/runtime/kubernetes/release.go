@@ -11,9 +11,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// isMainKernel reports whether the kernel of the request is the main kernel of its run.
+// isMainKernel reports whether the kernel of the request is the main kernel of its run: the first
+// one of the role main. Its local rank follows the order of the groups.
 func isMainKernel(req session.KernelRequest) bool {
-	return req.ClusterRole == "main" && req.LocalRank == 0
+	return req.ClusterRole == session.MainRole && req.ClusterIdx == 1
 }
 
 // ReleaseSession deletes the PodGroup and the NetworkPolicy of the session of the run. Both are

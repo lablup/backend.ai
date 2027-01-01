@@ -38,5 +38,6 @@ The placement of sessions and the replica sessions of a deployment. Background a
 ## The main kernel carries the release of its run
 
 - A run is the kernels of a session created together: by the create, or by one restart or start. They have one `kernels.created_at`, so no column or migration names the run.
+- The main kernel of a run is the first kernel of the role `main` (`cluster_idx` 1). Its `local_rank` follows the order of the kernel groups and is not 0 when another group comes first.
 - What a run shares (the PodGroup and the NetworkPolicy of its session) is released by the release of its main kernel. `ReleaseCandidates` leaves the main kernel out while another kernel of the run is not released, and a termination request records no release for it (`MarkTerminationReleased`). Until the release of the run succeeded, the database shows the main kernel unreleased, so a restarted worker asks again.
 - A main kernel moved to `terminating` with its session still desiring `running` (a restart, or a sibling that ended first) has no record of its termination request, so the release grace above applies to it too.

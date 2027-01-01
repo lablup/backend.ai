@@ -359,10 +359,6 @@ func (r *Runtime) ensurePolicy(ctx context.Context, want *networkingv1.NetworkPo
 	case cur.Annotations[AnnotationHash] == want.Annotations[AnnotationHash]:
 		return nil
 	default:
-		// The mark of the run of a session policy is not part of what is wanted.
-		if main, ok := cur.Labels[LabelMainKernel]; ok {
-			want.Labels[LabelMainKernel] = main
-		}
 		want.ResourceVersion = cur.ResourceVersion
 		err = replace(ctx, r.limit, c, want)
 	}
@@ -434,8 +430,15 @@ func (r *Runtime) ensureSessionPolicy(ctx context.Context, req session.KernelReq
 		return err
 	}
 	// The cache may still hold a policy that the sync deletes as idle: create, do not read it.
-	if err := r.createPolicy(ctx, policy); err != nil || !isMainKernel(req) {
-		return err
+	cur, created, err := obtain(ctx, r.limit, r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace), policy)
+	if err != nil {
+		return policyForbidden(err)
+	}
+	if !created && cur.DeletionTimestamp != nil {
+		return fmt.Errorf("the NetworkPolicy %s is being deleted", policy.Name)
+	}
+	if !isMainKernel(req) {
+		return nil
 	}
 	return r.markSessionPolicy(ctx, req)
 }
@@ -454,20 +457,6 @@ func (r *Runtime) deleteIdlePolicy(ctx context.Context, p *networkingv1.NetworkP
 	err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Delete(ctx, p.Name, opts)
 	if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
 		return fmt.Errorf("delete the NetworkPolicy %s: %w", p.Name, classify(err))
-	}
-	return nil
-}
-
-// createPolicy creates the NetworkPolicy and leaves one that exists as it is, with no read of the cache.
-func (r *Runtime) createPolicy(ctx context.Context, p *networkingv1.NetworkPolicy) error {
-	release, err := r.limit.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	_, err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Create(ctx, p, metav1.CreateOptions{})
-	if err != nil && !apierrors.IsAlreadyExists(err) {
-		return policyForbidden(classifyCreate(err))
 	}
 	return nil
 }

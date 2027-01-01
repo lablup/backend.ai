@@ -307,3 +307,41 @@ func newStoreWithGrace(t *testing.T, e *sessiontest.Env, grace time.Duration) *w
 	}
 	return s
 }
+
+// The main group need not be the first one: its first kernel is the main kernel of the run,
+// whatever its local rank.
+func TestTheMainKernelBehindTheOtherGroupsHoldsTheRun(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	s := newStore(t, e)
+	id, main := e.AddSession(e.GroupA, "behind")
+	worker, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET local_rank = 1 WHERE id = @main`, pgx.NamedArgs{"main": main})
+		e.Exec(tx, `INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES (@group, @session, 'worker', 1, 'img', 'x86_64')`,
+			pgx.NamedArgs{"group": group, "session": id})
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, created_at, updated_at)
+			SELECT @worker, session_id, @group, 1, 0, 'worker1', 'running', now(), created_at, now() FROM kernels WHERE id = @main`,
+			pgx.NamedArgs{"worker": worker, "group": group, "main": main})
+	})
+	end(e, main)
+	endSessionOf(e, "terminated", main)
+	if got := releaseSet(t, s); len(got) != 0 {
+		t.Fatalf("candidates while a kernel of the run runs = %v, want none", got)
+	}
+	targets, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(main), kernelID(worker)})
+	if err != nil || len(targets) != 2 {
+		t.Fatalf("targets = %+v, %v, want 2", targets, err)
+	}
+	for _, tg := range targets {
+		if (tg.Run != nil) != (tg.Name == main.String()) {
+			t.Errorf("target %s has the run %+v, want the main kernel only to have it", tg.Name, tg.Run)
+		}
+	}
+	end(e, worker)
+	if err := s.MarkReleased(t.Context(), []entity.KernelID{kernelID(worker)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := releaseSet(t, s); len(got) != 1 || !got[kernelID(main)] {
+		t.Fatalf("candidates = %v, want the main kernel", got)
+	}
+}

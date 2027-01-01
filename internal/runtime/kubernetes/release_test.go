@@ -3,7 +3,10 @@ package kubernetes_test
 import (
 	"errors"
 	"testing"
+	"time"
 
+	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -128,5 +131,101 @@ func TestAFailedDeleteOfTheReleaseIsAnError(t *testing.T) {
 				t.Errorf("after the retry = %d groups, %d policies, want none", g, p)
 			}
 		})
+	}
+}
+
+// The kernels of a group before the main one have the lower local ranks.
+func TestTheRunOfAMainKernelBehindTheOtherGroupsIsReleased(t *testing.T) {
+	e := newEnv(t, nil)
+	main, worker := e.run(newID[entity.SessionKind]())
+	main.LocalRank, worker.ClusterRole, worker.LocalRank = 2, "worker", 0
+	prepareAndCreate(t, e, worker)
+	prepareAndCreate(t, e, main)
+	terminate(t, e, worker, main)
+	releaseRun(t, e, main)
+	if g, p := shared(t, e, main.SessionID); g != 0 || p != 0 {
+		t.Errorf("after the release = %d groups, %d policies, want none", g, p)
+	}
+}
+
+// The release of the earlier run deletes the PodGroup after the new main kernel found it and
+// before it marks it.
+func TestAPreparationWhosePodGroupIsDeletedBeforeTheMarkIsRetried(t *testing.T) {
+	e := newEnv(t, nil)
+	id := newID[entity.SessionKind]()
+	oldMain, _ := e.run(id)
+	prepareAndCreate(t, e, oldMain)
+	terminate(t, e, oldMain)
+	main, _ := e.run(id)
+	reactions := e.client.ReactionChain
+	e.client.PrependReactor("patch", "podgroups", failWith(apierrors.NewNotFound(schedulingv1beta1.Resource("podgroups"), id.String())))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), main); err == nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v, want an error to retry", reply, err)
+	}
+	e.client.ReactionChain = reactions
+	releaseRun(t, e, oldMain)
+	prepareAndCreate(t, e, main)
+	wantMark(t, e, id, main)
+}
+
+// A PodGroup or a session policy that is being deleted is not a prepared one.
+func TestAKernelWaitsForTheDeletionOfWhatItsSessionShares(t *testing.T) {
+	e := newEnv(t, nil)
+	id := newID[entity.SessionKind]()
+	oldMain, _ := e.run(id)
+	prepareAndCreate(t, e, oldMain)
+	terminate(t, e, oldMain)
+	main, _ := e.run(id)
+	ctx, k := t.Context(), e.rt.Kernels()
+
+	groups := e.client.SchedulingV1beta1().PodGroups(testNamespace)
+	group, err := groups.Get(ctx, id.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group.DeletionTimestamp = &metav1.Time{Time: time.Unix(1, 0)}
+	if _, err := groups.Update(ctx, group, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := k.PrepareKernel(ctx, main); err == nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v, want an error to retry", reply, err)
+	}
+	if err := groups.Delete(ctx, id.String(), metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := k.PrepareKernel(ctx, main); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel after the deletion = %+v, %v, want accepted", reply, err)
+	}
+
+	sessionPolicies := e.client.NetworkingV1().NetworkPolicies(testNamespace)
+	policy, err := sessionPolicies.Get(ctx, "ss-"+id.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy.DeletionTimestamp = &metav1.Time{Time: time.Unix(1, 0)}
+	if _, err := sessionPolicies.Update(ctx, policy, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := k.CreateKernel(ctx, main); err == nil || reply.Rejected {
+		t.Fatalf("CreateKernel = %+v, %v, want an error to retry", reply, err)
+	}
+	if err := sessionPolicies.Delete(ctx, policy.Name, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if reply, err := k.CreateKernel(ctx, main); err != nil || reply.Rejected {
+		t.Fatalf("CreateKernel after the deletion = %+v, %v, want accepted", reply, err)
+	}
+	wantMark(t, e, id, main)
+	if got := policies(t, e)["ss-"+id.String()].Labels[kubernetes.LabelMainKernel]; got != main.Kernel.String() {
+		t.Errorf("mark of the policy = %q, want %q", got, main.Kernel)
+	}
+}
+
+// wantMark checks that the PodGroup of the session is marked with the main kernel.
+func wantMark(t *testing.T, e *env, id entity.SessionID, main session.KernelRequest) {
+	t.Helper()
+	group, err := e.client.SchedulingV1beta1().PodGroups(testNamespace).Get(t.Context(), id.String(), metav1.GetOptions{})
+	if err != nil || group.Labels[kubernetes.LabelMainKernel] != main.Kernel.String() {
+		t.Errorf("pod group = %+v, %v, want the mark %s", group, err, main.Kernel)
 	}
 }

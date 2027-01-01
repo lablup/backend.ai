@@ -24,5 +24,6 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 ## main 커널이 실행의 release 를 맡는다
 
 - 실행은 함께 만든 세션의 커널들입니다(생성, 또는 재시작이나 시작 한 번). 같은 `kernels.created_at` 을 가지므로 실행을 나타내는 column 이나 migration 이 필요 없습니다.
+- 실행의 main 커널은 role `main` 의 첫 커널(`cluster_idx` 1)입니다. `local_rank` 는 커널 그룹 순서를 따르므로 다른 그룹이 앞에 있으면 0 이 아닙니다.
 - 실행이 함께 쓰는 것(세션의 PodGroup 과 NetworkPolicy)은 main 커널의 release 에서 삭제합니다. `ReleaseCandidates` 는 실행의 다른 커널이 release 되지 않은 동안 main 커널을 제외하고, 종료 요청은 main 커널의 release 를 기록하지 않습니다(`MarkTerminationReleased`). 실행의 release 가 성공하기 전까지 DB 에 main 커널이 release 되지 않은 것으로 남으므로 다시 시작한 worker 가 다시 요청합니다.
 - 세션이 아직 `running` 을 원하는 상태에서 `terminating` 으로 전환된 main 커널(재시작, 또는 먼저 끝난 다른 커널)은 종료 요청의 기록이 없으므로 위의 release 유예가 적용됩니다.

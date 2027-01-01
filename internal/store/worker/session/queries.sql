@@ -915,9 +915,10 @@ ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: KernelEnvironments :many
 -- The execution environment of the agent of each kernel of ids; a kernel with no agent or an
--- agent no environment reported has none. is_main is true for the main kernel of a run.
+-- agent no environment reported has none. is_main is true for the main kernel of a run, the first
+-- kernel of the role main; its local rank follows the order of the groups.
 SELECT k.id, k.session_id, a.execution_environment_id,
-    (k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))::bool AS is_main,
+    (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))::bool AS is_main,
     (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -1146,7 +1147,7 @@ JOIN sessions s ON s.id = k.session_id
 WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY(@skip::uuid[]))
     AND (NOT k.is_current OR s.state IN ('stopping', 'stopped', 'terminating', 'terminated', 'cancelled'))
     AND NOT (
-        k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
+        k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
         AND EXISTS (
             SELECT 1 FROM kernels o
             WHERE o.session_id = k.session_id AND o.created_at = k.created_at AND o.id <> k.id
@@ -1186,7 +1187,7 @@ UPDATE kernels SET released_at = now() WHERE id = ANY(@ids::uuid[]) AND released
 -- run, which is released with the run.
 UPDATE kernels k SET released_at = now()
 WHERE k.id = ANY(@ids::uuid[]) AND k.released_at IS NULL
-    AND NOT (k.local_rank = 0 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'));
+    AND NOT (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'));
 
 -- name: RequestOwnedNetworkPurge :many
 -- Requests the purge of the network each session of ids owns. A network whose purge is requested

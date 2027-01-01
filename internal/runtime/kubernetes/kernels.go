@@ -105,7 +105,7 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		if err != nil {
 			return err
 		}
-		if err := ensure(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), group); err != nil {
+		if err := r.ensureGroup(ctx, group); err != nil {
 			return err
 		}
 		if isMainKernel(req) {
@@ -166,6 +166,21 @@ func (r *Runtime) ensureClaim(ctx context.Context, claim *resourcev1.ResourceCla
 		return nil
 	}
 	return specConflict(claim.Name)
+}
+
+// ensureGroup creates the PodGroup of a session. One that is being deleted, by the release of an
+// earlier run, is an error to retry.
+func (r *Runtime) ensureGroup(ctx context.Context, group *schedulingv1beta1.PodGroup) error {
+	cur, created, err := obtain(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace), group)
+	switch {
+	case err != nil || created:
+		return err
+	case cur.DeletionTimestamp != nil:
+		return fmt.Errorf("the PodGroup %s is being deleted", group.Name)
+	case sameSpec(cur, group):
+		return nil
+	}
+	return specConflict(group.Name)
 }
 
 // errClaimDeleting is the error to retry for a ResourceClaim that is being deleted: the request
@@ -424,6 +439,10 @@ func (r *Runtime) labelGroup(ctx context.Context, group, main string) error {
 	defer release()
 	patch := []byte(`{"metadata":{"labels":{"` + LabelMainKernel + `":"` + main + `"}}}`)
 	_, err = r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace).Patch(ctx, group, types.MergePatchType, patch, metav1.PatchOptions{})
+	if apierrors.IsNotFound(err) {
+		// A release of an earlier run deleted it since: the request is retried.
+		return fmt.Errorf("the PodGroup %s was deleted", group)
+	}
 	if err != nil {
 		return classifyCreate(err)
 	}
