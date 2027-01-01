@@ -2,20 +2,41 @@ name: v2-test-db
 
 # Run every database test of `v2` once a day. The `test-db` job of `ci.yml` on `v2` takes the
 # packages a change does not affect from the Go test result cache; `-count=1` runs them all.
+# A run started by hand can choose the branch, the packages, the race check and the repeats.
 #
-# The workflow file is on main, where `schedule` runs from. The checkout is `v2`, so the local
-# action and the scripts below are the files of `v2`.
+# The workflow file is on main, where `schedule` runs from. The checkout is `v2` or a branch from
+# it, so the local action and the scripts below are the files of that branch.
 
 on:
   schedule:
     - cron: '23 18 * * *'
+  # `inputs` is empty on `schedule`: every use below falls back to the daily run.
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to test, based on v2
+        type: string
+        default: v2
+      packages:
+        description: Packages to test, separated by spaces, each starting with ./
+        type: string
+        default: ./...
+      race:
+        description: Run with the race detector
+        type: boolean
+        default: false
+      repeats:
+        description: Number of times each test runs (1 to 999)
+        type: string
+        default: '1'
 
 permissions:
   contents: read
 
+# One group for the scheduled runs and one per run started by hand, so a run started by hand
+# neither cancels nor delays another run.
 concurrency:
-  group: v2-test-db
+  group: ${{ github.event_name == 'schedule' && 'v2-test-db' || format('v2-test-db-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -26,7 +47,8 @@ jobs:
     # A fork does not run it.
     if: github.repository == 'lablup/backend.ai'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The race detector and repeats take longer; 360 is the limit of a hosted runner.
+    timeout-minutes: ${{ (inputs.race || (inputs.repeats && inputs.repeats != '1')) && 360 || 90 }}
     services:
       postgres:
         image: postgres:16
@@ -42,20 +64,49 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
     steps:
-      - name: Check out v2
+      - name: Check out
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
-          ref: v2
+          # `refs/heads/` keeps a chosen value to a branch: not a tag, a commit or a pull request.
+          ref: ${{ inputs.branch && inputs.branch != 'v2' && format('refs/heads/{0}', inputs.branch) || 'v2' }}
           persist-credentials: false
           lfs: false
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       # The run is on the ref of main, so it cannot read the caches `v2` saves and builds from
-      # scratch. go-setup installs the Go version of `v2`.
+      # scratch. go-setup installs the Go version of the checked out branch.
       - name: Set up Go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-db
+      # Inline, not a script: the checkout does not hold the files of main.
       - name: Test
-        # The default of 10 minutes per package is too short for a run without a build cache.
-        run: go test -count=1 -timeout 30m ./...
+        env:
+          PACKAGES: ${{ inputs.packages || './...' }}
+          RACE: ${{ inputs.race }}
+          REPEATS: ${{ inputs.repeats || '1' }}
+        run: |
+          if [[ ! "$REPEATS" =~ ^[1-9][0-9]{0,2}$ ]]; then
+            echo "::error::repeats must be a whole number from 1 to 999"
+            exit 1
+          fi
+          read -r -a targets <<< "${PACKAGES//$'\n'/ }"
+          if [ "${#targets[@]}" -eq 0 ]; then
+            echo "::error::no package given"
+            exit 1
+          fi
+          # A leading `./` keeps a value from being read as a flag of `go test`.
+          for target in "${targets[@]}"; do
+            if [[ ! "$target" =~ ^\./[A-Za-z0-9_./-]*$ ]]; then
+              echo "::error::a package must start with ./ and hold only letters, digits, _ . / -"
+              exit 1
+            fi
+          done
+          flags=()
+          if [ "$RACE" = true ]; then
+            flags+=(-race)
+          fi
+          # The default of 10 minutes per package is too short for a run without a build cache.
+          # The limit covers all repeats of a package.
+          set -x
+          go test "${flags[@]}" -count="$REPEATS" -timeout "$((30 * REPEATS))m" "${targets[@]}"

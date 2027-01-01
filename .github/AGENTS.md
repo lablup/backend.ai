@@ -60,6 +60,7 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
 ## v2 database tests
 
 - `v2-test-db.yml` runs `go test -count=1 -timeout 30m ./...` on a checkout of `v2` once a day and on `workflow_dispatch`. It saves no cache.
+  - `workflow_dispatch` can choose the branch, the packages, the race check and the repeats; with the defaults it runs the same command.
 - Its service, preparation steps and environment variables follow the `test-db` job of `ci.yml` on `v2`. Change them together.
 
 ## Test durations
