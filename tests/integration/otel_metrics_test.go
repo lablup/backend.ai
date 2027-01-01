@@ -42,8 +42,8 @@ import (
 const dockerHost = "host.docker.internal"
 
 // TestCollectorMetrics runs the Collector of the local stack with its metrics config and a
-// VictoriaMetrics, serves it the cAdvisor metrics of testdata/cadvisor and the Pods of a kube
-// API, and reads what the store holds. The configs are those of deploy/k8s/local; the test
+// VictoriaMetrics, serves it the cAdvisor metrics of testdata/cadvisor and the Pods and the Node
+// of a kube API, and reads what the store holds. The configs are those of deploy/k8s/local; the test
 // changes the port of the kubelet alone. The certificate, the token and the addresses of the
 // kube API and of the store are those a Pod of the cluster has.
 func TestCollectorMetrics(t *testing.T) {
@@ -59,7 +59,8 @@ func TestCollectorMetrics(t *testing.T) {
 	a, b := kernelPod("kernel-a", ""), kernelPod("kernel-b", uuid.Must(uuid.NewV7()).String())
 	stray := kernelPod("stray", "")
 	delete(stray.Labels, kubernetes.LabelManaged)
-	node := newFakeNode(t, []corev1.Pod{a, b, stray})
+	agent := uuid.Must(uuid.NewV7()).String()
+	node := newFakeNode(t, []corev1.Pod{a, b, stray}, agent)
 	certPEM, cert := selfSigned(t)
 	server := httptest.NewUnstartedServer(node)
 	listener := replaceListener(t, server)
@@ -134,13 +135,15 @@ func TestCollectorMetrics(t *testing.T) {
 	// Two scrapes give the rate; the third gets the samples of the second again, and is stored by
 	// the time of the fourth.
 	waitUntil(t, "four scrapes", 2*time.Minute, func() bool { return node.scrapeCount() >= 4 })
-	const want = 10
+	const want = 16
 	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= want })
 
 	type sample struct {
 		metric, valueType string
 		value             float64
 	}
+	// The sum of the devices at the first scrape.
+	firstDisk := map[string]float64{"io_read": 5096, "io_write": 1100}
 	got := map[string][]sample{}
 	for _, s := range exportSeries(t, address) {
 		pod := a
@@ -159,6 +162,7 @@ func TestCollectorMetrics(t *testing.T) {
 		} {
 			labels[label] = pod.Labels[key]
 		}
+		labels["backendai_agent_id"] = agent
 		labels["backendai_deployment_id"] = "undefined"
 		if id := pod.Labels[kubernetes.LabelDeployment]; id != "" {
 			labels["backendai_deployment_id"] = id
@@ -169,23 +173,37 @@ func TestCollectorMetrics(t *testing.T) {
 		if times := slices.Compact(slices.Sorted(slices.Values(s.Timestamps))); len(times) != len(s.Timestamps) {
 			t.Errorf("%s %v: samples of one time: %v", pod.Name, s.Metric, s.Timestamps)
 		}
+		// The disk bytes are the counts of each scrape; every other value is one rate or gauge.
+		disk := strings.HasPrefix(s.Metric["container_metric_name"], "io_")
 		for _, v := range s.Values {
-			if v != s.Values[0] {
+			if !disk && v != s.Values[0] {
 				t.Errorf("%s %v: the values differ: %v", pod.Name, s.Metric, s.Values)
 				break
 			}
 		}
-		got[pod.Name] = append(got[pod.Name], sample{s.Metric["container_metric_name"], s.Metric["value_type"], math.Round(s.Values[0]*1e6) / 1e6})
+		value := s.Values[0]
+		if disk {
+			value = slices.Max(s.Values)
+			if low := slices.Min(s.Values); low != firstDisk[s.Metric["container_metric_name"]] {
+				t.Errorf("%s %v: the least value is %v", pod.Name, s.Metric, low)
+			}
+		}
+		got[pod.Name] = append(got[pod.Name], sample{s.Metric["container_metric_name"], s.Metric["value_type"], math.Round(value*1e6) / 1e6})
 	}
 	expected := map[string][]sample{
 		a.Name: {
 			{"cpu_util", "capacity", 1000}, {"cpu_util", "current", 250}, {"cpu_util", "pct", 25},
+			{"io_read", "current", 10192}, {"io_write", "current", 3200},
 			{"mem", "capacity", 67108864}, {"mem", "current", 33554432}, {"mem", "pct", 50},
+			// eth0 and eth1, without lo.
+			{"net_rx", "current", 1500}, {"net_tx", "current", 2300},
 		},
-		// No memory limit: no capacity and no pct.
+		// No memory limit: no capacity and no pct. No block I/O: no disk series. The counter of
+		// eth1 started again: the rate of eth0 alone.
 		b.Name: {
 			{"cpu_util", "capacity", 1000}, {"cpu_util", "current", 100}, {"cpu_util", "pct", 10},
 			{"mem", "current", 16777216},
+			{"net_rx", "current", 200}, {"net_tx", "current", 100},
 		},
 	}
 	for _, samples := range got {
@@ -258,9 +276,10 @@ func kernelPod(name, deployment string) corev1.Pod {
 	}
 }
 
-// fakeNode serves the cAdvisor metrics of a kubelet and the Pods of a kube API.
+// fakeNode serves the cAdvisor metrics of a kubelet and the Pods and the Node of a kube API.
 type fakeNode struct {
 	pods          []corev1.Pod
+	agent         string
 	first, second string
 
 	mu      sync.Mutex
@@ -268,7 +287,7 @@ type fakeNode struct {
 }
 
 // newFakeNode reads the two inputs and gives each a time, 10 seconds apart.
-func newFakeNode(t *testing.T, pods []corev1.Pod) *fakeNode {
+func newFakeNode(t *testing.T, pods []corev1.Pod, agent string) *fakeNode {
 	t.Helper()
 	start := time.Now().Add(-20 * time.Second)
 	read := func(file string, at time.Time) string {
@@ -278,7 +297,7 @@ func newFakeNode(t *testing.T, pods []corev1.Pod) *fakeNode {
 		}
 		return strings.ReplaceAll(string(b), "__TIME__", strconv.FormatInt(at.UnixMilli(), 10))
 	}
-	return &fakeNode{pods: pods, first: read("first.txt", start), second: read("second.txt", start.Add(10*time.Second))}
+	return &fakeNode{pods: pods, agent: agent, first: read("first.txt", start), second: read("second.txt", start.Add(10*time.Second))}
 }
 
 func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +310,7 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := n.scrape()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = io.WriteString(w, body)
-	case r.URL.Path != "/api/v1/namespaces/bai-kernel/pods":
+	case r.URL.Path != "/api/v1/namespaces/bai-kernel/pods" && r.URL.Path != "/api/v1/nodes":
 		w.WriteHeader(http.StatusNotFound)
 	case r.URL.Query().Get("sendInitialEvents") == "true":
 		// The client then lists and watches.
@@ -306,6 +325,22 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_ = http.NewResponseController(w).Flush()
 		<-r.Context().Done()
+	case r.URL.Path == "/api/v1/nodes":
+		// The Collector asks for its node alone.
+		if r.URL.Query().Get("fieldSelector") != "metadata.name=node" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(metav1.PartialObjectMetadataList{
+			TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadataList"},
+			ListMeta: metav1.ListMeta{ResourceVersion: "1"},
+			Items: []metav1.PartialObjectMetadata{{
+				TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"},
+				ObjectMeta: metav1.ObjectMeta{Name: "node", UID: "node", ResourceVersion: "1",
+					Labels: map[string]string{kubernetes.LabelAgent: n.agent}},
+			}},
+		})
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(corev1.PodList{
