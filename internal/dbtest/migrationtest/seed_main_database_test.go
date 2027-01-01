@@ -2,6 +2,7 @@ package migrationtest_test
 
 import (
 	"io/fs"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -35,10 +36,29 @@ func filesBefore(t *testing.T, number string) fs.FS {
 	return files
 }
 
+// captureStderr runs run with os.Stderr in a file and returns its answer and what it wrote.
+func captureStderr(t *testing.T, run func() int) (int, string) {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	previous := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = previous }()
+	code := run()
+	data, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code, string(data)
+}
+
 // `manager seed apply` stops on a database that came from main until 0153 moves its metric preset
 // categories to the ids of the seed files, then succeeds and changes nothing when run again.
+// It is not parallel: it replaces os.Stderr, where the command writes its error.
 func TestSeedApplyRunsOnADatabaseMovedFromMain(t *testing.T) {
-	t.Parallel()
 	// 0047 renames the tables of main.
 	pool := migrationtest.NewFrom(t, filesBefore(t, "0047"))
 	db := stdlib.OpenDBFromPool(pool)
@@ -61,8 +81,9 @@ func TestSeedApplyRunsOnADatabaseMovedFromMain(t *testing.T) {
 		}
 		return out
 	}
-	if code := seed(); code != 1 {
-		t.Fatalf("seed before 0153 = %d, want 1", code)
+	code, errOut := captureStderr(t, seed)
+	if code != 1 || !strings.Contains(errOut, "metric-preset-category_create_conflict") {
+		t.Fatalf("seed before 0153 = %d: %s, want 1 and the category conflict", code, errOut)
 	}
 	if got := text(`SELECT count(*)::text FROM public.metric_preset_categories`); got != "2" {
 		t.Fatalf("categories after the failed seed = %s, want the 2 of main", got)
