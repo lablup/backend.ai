@@ -238,6 +238,42 @@ func TestAggregateByTheSlotName(t *testing.T) {
 	}
 }
 
+// The allocations of a replica are in no search and no aggregate.
+func TestTheAllocationsOfAReplicaAreNotRead(t *testing.T) {
+	e := newEnv(t)
+	replica := uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		// The replica names a deployment, a group and a revision that are not rows of the database.
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id, agent_id, reason, started_at)
+			VALUES ($1, uuid_generate_v7(), uuid_generate_v7(), uuid_generate_v7(), 'running', now(), 'active', 'pod', uuid_generate_v7(), 'r', now())`, replica); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO resource_allocations (replica_id, resource_slot_type_id, requested) VALUES ($1, $2, 100)`, replica, e.f.Slots["cpu"])
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.Search(e.admin, resourceallocation.SearchInput{})
+	if err != nil || res.Total != 4 || len(res.Items) != 4 {
+		t.Fatalf("Search = %+v, %v; want the 4 rows of the kernels", res, err)
+	}
+	group := e.groupA
+	res, err = e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
+		Not: []resourceallocation.Filter{{ResourceGroupID: &query.UUIDFilter{Equals: &group}}},
+	}})
+	if err != nil || res.Total != 2 {
+		t.Fatalf("Search outside a resource group = %+v, %v; want the 2 rows of the second kernel", res, err)
+	}
+	agg, err := e.store.Aggregate(e.admin, resourceallocation.AggregateInput{})
+	if err != nil || agg.Total.Count != 4 {
+		t.Fatalf("Aggregate = %+v, %v; want 4 rows", agg, err)
+	}
+}
+
 // A scope the user may not read has the reason in its entry, and the other is answered.
 func TestScopedAggregatesAnswerEachScope(t *testing.T) {
 	e := newEnv(t)

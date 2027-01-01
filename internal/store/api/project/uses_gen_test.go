@@ -10,7 +10,7 @@ import (
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"agents b93e0dca69a901079dca0684dab5f2381da0a4ae3eb21773e0f3a3c47f58d873",
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 		"project_resource_group_relations 0a7eb963be568061c40d29b250cd51207428b6202ec269446ea1330f50542f23",
 		"project_resource_policies 089fb01e711a7705819620f9af1e6bfb06f60161d592ae83606f54ea958940a1",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
-		"replica_groups 177fce778196762e133497622c43b48d9835bf8cfdd286a4b8a7c6dacb8340d3",
+		"replica_groups ac6e40fb9a3b024601e0ac742f2fd120ccad4ca729e8460c305e92948ba3f332",
 		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",
 		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",

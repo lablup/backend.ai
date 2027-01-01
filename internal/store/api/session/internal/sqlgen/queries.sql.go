@@ -313,7 +313,7 @@ func (q *Queries) CreateKernelGroupVFolderMounts(ctx context.Context, db DBTX, a
 
 const createResourceAllocations = `-- name: CreateResourceAllocations :exec
 INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
-SELECT $1, ($2::uuid[])[i], ($3::numeric[])[i]
+SELECT $1::uuid, ($2::uuid[])[i], ($3::numeric[])[i]
 FROM generate_series(1, cardinality($2::uuid[])) AS i
 `
 
@@ -1180,7 +1180,7 @@ func (q *Queries) ListExistingVFolders(ctx context.Context, db DBTX, ids []uuid.
 }
 
 const listKernelDeviceOwners = `-- name: ListKernelDeviceOwners :many
-SELECT kd.id, kd.kernel_id, k.session_id
+SELECT kd.id, kd.kernel_id::uuid AS kernel_id, k.session_id
 FROM kernel_devices kd
 JOIN kernels k ON k.id = kd.kernel_id
 WHERE kd.id = ANY($1::uuid[])
@@ -1267,7 +1267,7 @@ func (q *Queries) ListKernelDeviceRecords(ctx context.Context, db DBTX, arg List
 }
 
 const listKernelDevices = `-- name: ListKernelDevices :many
-SELECT kd.id, kd.kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
+SELECT kd.id, kd.kernel_id::uuid AS kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
     d.device_uuid, d.driver, d.pool, d.device_name, d.attributes
 FROM kernel_devices kd
 JOIN agent_devices d ON d.id = kd.agent_device_id

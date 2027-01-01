@@ -254,6 +254,31 @@ func TestUpdateWakesTheWorkerWhenTheEffectiveCountChanges(t *testing.T) {
 	}
 }
 
+// A replica without a session that has what the worker observes of it and an allocation does not
+// break the reads of the deployment.
+func TestReadsOfADeploymentTakeAnObservedReplicaWithoutASession(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	revision := e.revision(t, id, 1)
+	group := e.replicaGroup(t, id, revision)
+	replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id, reason, started_at, terminated_at)
+		VALUES ($1, $2, $3, 'running', now(), 'active', 'pod', 'r', now(), now()) RETURNING id`, id.UUID(), group, revision)
+	e.exec(t, `INSERT INTO resource_allocations (replica_id, resource_slot_type_id, requested)
+		SELECT $1, id, 1 FROM resource_slot_types WHERE slot_name = 'cpu'`, replica)
+	replicas, err := e.store.SearchReplicas(e.admin, id, deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]{})
+	if err != nil || len(replicas.Items) != 1 || replicas.Items[0].SessionID != nil {
+		t.Fatalf("SearchReplicas = %+v, %v; want the replica with no session", replicas, err)
+	}
+	found, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{})
+	if err != nil || found.Total != 1 {
+		t.Fatalf("GlobalSearch = %+v, %v; want the deployment", found, err)
+	}
+	sessions, err := e.store.ListSessions(e.admin, id, session.SearchInput{})
+	if err != nil || sessions.Total != 0 {
+		t.Fatalf("ListSessions = %+v, %v; want none", sessions, err)
+	}
+}
+
 func TestSearchOfAReplicaRelationWithASessionFilterMatchesTheSessionsOfTheReplicas(t *testing.T) {
 	e := newEnv(t)
 	e.insert(t, fixture{name: "web"})

@@ -302,7 +302,7 @@ WITH held AS (
     JOIN kernels k ON k.id = kd.kernel_id
     WHERE d.agent_id = @agent_id AND k.device_model_id IS NULL AND k.state NOT IN ('terminated', 'cancelled')
 )
-SELECT h.kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id
+SELECT h.kernel_id::uuid AS kernel_id, (array_agg(d.device_model_id))[1]::uuid AS device_model_id
 FROM held h
 JOIN kernel_devices kd ON kd.kernel_id = h.kernel_id
 JOIN agent_devices d ON d.id = kd.agent_device_id

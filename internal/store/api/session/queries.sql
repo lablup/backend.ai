@@ -124,7 +124,7 @@ RETURNING id;
 
 -- name: CreateResourceAllocations :exec
 INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
-SELECT @kernel_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+SELECT @kernel_id::uuid, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
 FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
 
 -- name: CreateSessionDependencies :exec
@@ -477,7 +477,7 @@ JOIN kernel_groups g ON g.id = k.kernel_group_id
 WHERE k.id = ANY(@ids::uuid[]);
 
 -- name: ListKernelDevices :many
-SELECT kd.id, kd.kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
+SELECT kd.id, kd.kernel_id::uuid AS kernel_id, trim_scale(kd.memory)::text AS memory, kd.agent_device_id, d.agent_id, d.device_model_id,
     d.device_uuid, d.driver, d.pool, d.device_name, d.attributes
 FROM kernel_devices kd
 JOIN agent_devices d ON d.id = kd.agent_device_id
@@ -485,7 +485,7 @@ WHERE kd.kernel_id = ANY(@kernel_ids::uuid[])
 ORDER BY kd.kernel_id, d.driver, d.pool, d.device_name, kd.id;
 
 -- name: ListKernelDeviceOwners :many
-SELECT kd.id, kd.kernel_id, k.session_id
+SELECT kd.id, kd.kernel_id::uuid AS kernel_id, k.session_id
 FROM kernel_devices kd
 JOIN kernels k ON k.id = kd.kernel_id
 WHERE kd.id = ANY(@ids::uuid[]);

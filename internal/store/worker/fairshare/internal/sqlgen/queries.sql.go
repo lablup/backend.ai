@@ -494,7 +494,7 @@ func (q *Queries) InsertUserShareSlots(ctx context.Context, db DBTX, arg InsertU
 }
 
 const kernelAllocations = `-- name: KernelAllocations :many
-SELECT ra.kernel_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
+SELECT ra.kernel_id::uuid AS kernel_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
 FROM resource_allocations ra
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
 WHERE ra.kernel_id = ANY($1::uuid[]) AND ra.used_at IS NOT NULL

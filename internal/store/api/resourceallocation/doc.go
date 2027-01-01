@@ -1,6 +1,7 @@
 // Package resourceallocationstore is the store of the resource allocations that the API server
-// uses. A resource allocation is a field of the kernel: one row for each kernel and resource
-// slot with the quantity it requested, held, reserved and used. A method runs one operation as
+// uses. A resource allocation is a field of a kernel or of a replica: one row for each of them
+// and resource slot with the quantity it requested, held, reserved and used. This store reads
+// the allocations of the kernels alone. A method runs one operation as
 // one transaction through internal/store/api/pipeline: the gate decides, the body reads, and a
 // read has no audit record. There is no service layer.
 //
