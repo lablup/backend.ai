@@ -16,11 +16,13 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// mountCase is one create by the user of the world, who holds the CREATE of the sessions and
-// the READ of the image, and the permission of vfolder on the vfolder.
+// mountCase is one create of a session of the user of the world, who holds the CREATE of the
+// sessions, the READ of the image and the permission of vfolder on the vfolder.
 type mountCase struct {
 	// vfolder is the permission of the user on the vfolders of the project.
 	vfolder rbac.Permission
+	// forUser has a superadmin other than the user create the session for it.
+	forUser bool
 	// permission is what the create asks, nil for none.
 	permission *string
 	// cap is the mount policy of the user, empty for none.
@@ -36,12 +38,14 @@ type mountCase struct {
 }
 
 func TestCreateDecidesTheMounts(t *testing.T) {
-	ro, rw := "ro", "rw"
+	ro, rw, wd, none := "ro", "rw", "wd", "none"
 	read, write := rbac.PermissionRead, rbac.PermissionRead|rbac.PermissionUpdate
 	const (
 		storage = "no storage policy"
 		// gate is the refusal of the permission gate, which has no message.
 		gate = "vfolder_create_forbidden"
+		// noRead is the refusal of CheckMount for a user without the READ of the vfolder.
+		noRead = "the mount permission of the user is none"
 	)
 	cases := map[string]mountCase{
 		"rw with the READ only":               {vfolder: read, permission: &rw, refused: gate},
@@ -56,6 +60,12 @@ func TestCreateDecidesTheMounts(t *testing.T) {
 		"profile rw above the mount policy":   {vfolder: write, permission: &rw, fromProfile: true, cap: ro, refused: "read_only"},
 		"profile rw with the UPDATE":          {vfolder: write, permission: &rw, fromProfile: true, stored: rw},
 		"profile without the storage permits": {vfolder: read, permission: &ro, fromProfile: true, noStorage: true, refused: storage},
+		"profile none":                        {vfolder: write, permission: &none, fromProfile: true, refused: `the permission "none" does not allow a mount`},
+		"profile wd with the READ only":       {vfolder: read, permission: &wd, fromProfile: true, refused: gate},
+		"profile wd with the UPDATE":          {vfolder: write, permission: &wd, fromProfile: true, stored: rw},
+		"for a user at the ro mount policy":   {vfolder: read, forUser: true, permission: &rw, cap: ro, refused: "the mount permission of the user is read_only"},
+		"for a user with the READ":            {vfolder: read, forUser: true, permission: &ro, stored: ro},
+		"for a user without the READ":         {forUser: true, permission: &ro, refused: noRead},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) { runMountCase(t, c) })
@@ -72,13 +82,14 @@ func runMountCase(t *testing.T, c mountCase) {
 	image := entity.NewID[entity.ImageKind](e.Image)
 	provisionIn(t, e, image.Runtime(), project)
 	provisionIn(t, e, entity.NewID[entity.VFolderKind](folder).Runtime(), project)
-	seed.NewRole(t, e.Pool, seed.Role{
-		Scope: project, Users: []entity.UserID{entity.NewID[entity.UserKind](e.User)},
-		Grants: []seed.Grant{
-			{On: session.Type(), Perm: rbac.PermissionCreate}, {On: entity.ImageKind{}.Type(), Perm: rbac.PermissionRead},
-			{On: entity.VFolderKind{}.Type(), Perm: c.vfolder},
-		},
-	})
+	grants := []seed.Grant{{On: session.Type(), Perm: rbac.PermissionCreate}, {On: entity.ImageKind{}.Type(), Perm: rbac.PermissionRead}}
+	// A row of permissions holds one bit.
+	for _, bit := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate} {
+		if c.vfolder.Covers(bit) {
+			grants = append(grants, seed.Grant{On: entity.VFolderKind{}.Type(), Perm: bit})
+		}
+	}
+	seed.NewRole(t, e.Pool, seed.Role{Scope: project, Users: []entity.UserID{entity.NewID[entity.UserKind](e.User)}, Grants: grants})
 	if c.cap != "" {
 		e.Exec(t, `INSERT INTO vfolder_user_mount_policies (vfolder_id, user_id, permission) VALUES (@p1, @p2, @p3)`,
 			pgx.NamedArgs{"p1": folder, "p2": e.User, "p3": c.cap})
@@ -96,12 +107,17 @@ func runMountCase(t *testing.T, c mountCase) {
 	} else {
 		kernel.Mounts = []session.MountInput{{VFolderID: entity.NewID[entity.VFolderKind](folder), Permission: c.permission}}
 	}
-	user, _ := userCtx(rbac.User, e.User)
 	name := "mounts"
-	_, err := e.store.Create(user, session.CreateInput{
+	in := session.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.Project), Name: &name,
 		ResourceGroupID: ptr(entity.NewID[entity.ResourceGroupKind](e.Group)), KernelGroup: kernel,
-	})
+	}
+	acting, user := userCtx(rbac.User, e.User)
+	if c.forUser {
+		acting, _ = userCtx(rbac.Superadmin, e.NewUser(t))
+		in.UserID = &user
+	}
+	_, err := e.store.Create(acting, in)
 	var sessions int
 	var stored string
 	if err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM sessions`).Scan(&sessions); err != nil {

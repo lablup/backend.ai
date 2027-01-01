@@ -17,8 +17,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -37,6 +39,7 @@ const (
 type created struct {
 	plan        session.Plan
 	userID      entity.UserID
+	userRole    string
 	domainID    entity.DomainID
 	hostNetwork bool
 	// networkDriver is the default network driver of the resource group. Empty makes no network.
@@ -91,6 +94,7 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	if owner.State != "ready" || owner.DomainID != project.DomainID {
 		return c, bad("the user is not a ready user of the domain of the project")
 	}
+	c.userRole = owner.Role
 	domain, err := s.q.GetCreateDomain(ctx, tx, project.DomainID)
 	if err != nil {
 		return c, db.TranslateError(err, entity.DomainKind{}.Type(), op)
@@ -727,7 +731,7 @@ func (r reference) operation() rbac.SingleOp {
 func mountReferences(m session.MountInput) []reference {
 	id := m.VFolderID.Runtime()
 	refs := []reference{{id: id}}
-	if vfolder.MountPermission(deref(m.Permission, session.DefaultMountPermission)) == vfolder.MountReadWrite {
+	if vfolder.RequestedMountPermission(m.Permission) == vfolder.MountReadWrite {
 		refs = append(refs, reference{id: id, update: true})
 	}
 	return refs
@@ -798,8 +802,7 @@ func (s *Store) checkProfileReferences(ctx context.Context, tx pgx.Tx, in sessio
 }
 
 // checkMounts refuses a mount of the plan above what the user of the session may mount, or one
-// no storage policy lets the user mount (vfolder.CheckMount). The gate has decided the READ of
-// every vfolder of the plan before.
+// no storage policy lets the user mount (vfolder.CheckMount).
 func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
 	var folders []entity.VFolderID
 	for _, g := range c.plan.Groups {
@@ -814,10 +817,16 @@ func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
 	if err != nil {
 		return db.TranslateError(err, session.Type(), errcode.Create)
 	}
+	readable, err := s.readableBySessionUser(ctx, tx, c, folders)
+	if err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Create)
+	}
 	for _, g := range c.plan.Groups {
 		for _, m := range g.Mounts {
-			requested := vfolder.MountPermission(deref(m.Permission, session.DefaultMountPermission))
-			if err := vfolder.CheckMount(errcode.Create, m.VFolderID, requested, mountAccess(rows[m.VFolderID])); err != nil {
+			access := mountAccess(rows[m.VFolderID])
+			access.Readable = readable[m.VFolderID]
+			requested := vfolder.RequestedMountPermission(m.Permission)
+			if err := vfolder.CheckMount(errcode.Create, m.VFolderID, requested, access); err != nil {
 				return err
 			}
 		}
@@ -825,10 +834,38 @@ func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
 	return nil
 }
 
-// mountAccess is the access of a user whose READ of the vfolder the gate has passed.
+// readableBySessionUser reads which of the folders the user of the session holds the READ of.
+// The gate has decided the READ of the acting user only, so another user of the session is read
+// here, with the system role of its row: a superadmin and a monitor read every vfolder, as the
+// gate has them.
+func (s *Store) readableBySessionUser(ctx context.Context, tx pgx.Tx, c created, folders []entity.VFolderID) (map[entity.VFolderID]bool, error) {
+	out := make(map[entity.VFolderID]bool, len(folders))
+	acting, ok := requestctx.ActingUser(ctx)
+	role := user.Role(c.userRole)
+	if (ok && acting.ID == c.userID) || role == user.RoleSuperadmin || role == user.RoleMonitor {
+		for _, id := range folders {
+			out[id] = true
+		}
+		return out, nil
+	}
+	ids := make([]entity.RuntimeID, len(folders))
+	for i, id := range folders {
+		ids[i] = id.Runtime()
+	}
+	owned, err := s.reader.Owned(ctx, tx, requestctx.ActorUser{ID: c.userID, Role: rbac.User}, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range folders {
+		out[id] = owned[id.Runtime()].Covers(rbac.PermissionRead)
+	}
+	return out, nil
+}
+
+// mountAccess is what the rows say of a mount; Readable is left to the caller.
 func mountAccess(a vfoldermount.Access) vfolder.MountAccess {
 	out := vfolder.MountAccess{
-		Readable: true, PersonalOwner: a.PersonalOwner, Default: vfolder.MountPermission(a.DefaultPermission), StorageAllowed: a.StorageAllowed,
+		PersonalOwner: a.PersonalOwner, Default: vfolder.MountPermission(a.DefaultPermission), StorageAllowed: a.StorageAllowed,
 	}
 	if a.Policy != nil {
 		policy := vfolder.MountPermission(*a.Policy)

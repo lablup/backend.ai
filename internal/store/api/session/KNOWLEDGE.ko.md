@@ -23,7 +23,10 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 
 - session API 는 `max_tier`, `max_containers_per_session` 같은 정책 값을 적용되는 정책 중 가장 낮은 값으로 검사한다. domain 범위 검색은 공통 패키지에 형태가 없어 `NotImplemented` 로 거부한다. kernel group relation filter(`kernelGroupEnviron`, `kernelGroupResourceSlots`)는 session 의 kernel group 을 거치는 두 단계 relation 이다. scoped 검색에서 agent 의 `sessions`, `kernels` filter 와 session group 의 `sessions` filter 는 호출자가 읽을 수 있는 session 만 보므로 읽을 수 없는 관련 row 는 없는 것으로 보인다. `Gate.Unrestricted` 를 통과하는 호출자와 global(admin) 검색은 제한하지 않는다. 정수 filter 와 label filter 는 처리한다. NULL 을 담을 수 있는 column(`tag`, `batch_timeout_sec`, `network_id`, `session_group_id`, `replica_id`, `user_id`, `requested_starts_at`, `started_at`, `terminated_at`)의 not 연산은 NULL row 도 고른다.
 - session create 는 사용자, project, domain 마다 자기 `resourcePolicyId` 의 정책(모든 자원 그룹을 합친 대기 세션)과 자원 그룹 연결의 정책(그 그룹의 대기 세션)을 따로 센다. 센 뒤 insert 까지 세 owner 의 advisory lock 을 잡는다. 요청이 이름 지은 image, vfolder, network, session group, 의존 세션의 READ 는 `References()` 로 pipeline 이 쓰기 전에 결정하고 거부는 거부로 기록된다. 세션 프로필이 채우는 image 와 vfolder 는 프로필을 푼 뒤에야 알 수 있어 쓰기 안에서 `Gate.Single` 로 본다.
-- mount 는 vfolder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻는다. 그다음 저장 트랜잭션 안에서 프로필까지 푼 plan 의 모든 mount 에 대해, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 가 세션 사용자의 mount 상한과 저장소 정책을 판정한다. ro 로 낮추지 않고 예외 역할이 없다.
+- mount 는 vfolder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻는다. 그다음 저장 트랜잭션 안에서 프로필까지 푼 plan 의 모든 mount 에 대해, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 가 세션 사용자의 mount 상한과 저장소 정책을 판정한다.
+  - 요청 권한은 `vfolder.RequestedMountPermission` 이 해석한다(적지 않으면 `ro`, `wd` 는 `rw`). gate, 판정, 저장이 그 값을 쓴다. `none` 을 포함한 그 밖의 값은 Forbidden 이다.
+  - gate 는 요청한 사용자의 READ 를 판정한다. 세션 사용자가 다른 사람인 경우 그 사용자의 READ 를 사용자 행의 시스템 역할로 권한 그래프에서 읽는다.
+  - ro 로 낮추지 않고 예외 역할이 없다.
 
 ## session 의 읽기는 session 의 READ 로 판정한다
 

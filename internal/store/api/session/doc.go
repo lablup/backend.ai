@@ -23,6 +23,7 @@
 //     group sets it NULL. Every mount, those a session profile fills in too, needs the READ of
 //     its vfolder, and a read write one its UPDATE; the user of the session may then mount it with
 //     that permission (vfolder.CheckMount, values of store/common/vfoldermount), else Forbidden.
+//     The asked permission is read with vfolder.RequestedMountPermission.
 //   - Terminate and PartialBulkTerminate write desired_state terminated (and force_requested_at
 //     for a force) on a session that is not finished and record the desired state change. The
 //     worker moves the state.

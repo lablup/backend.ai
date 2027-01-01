@@ -44,7 +44,7 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 ## A revision's mounts are decided in `checkFolders`
 
-- A mount needs the READ of the folder, and a read write mount its UPDATE too, both asked by the gate. `checkFolders`, which every path that creates a revision goes through, then decides the mount cap and the storage policy of the acting user with `vfolder.CheckMount` on the values `store/common/vfoldermount` reads. A mount is never lowered to read only, and no role is exempt.
+- A mount needs the READ of the folder, and a read write mount its UPDATE too, both asked by the gate. `checkFolders`, which every path that creates a revision goes through, then decides the mount cap and the storage policy of the acting user with `vfolder.CheckMount` on the values `store/common/vfoldermount` reads. The asked permission is read with `vfolder.RequestedMountPermission`. A mount is never lowered to read only, and no role is exempt.
 
 ## Rows of a deployment group
 

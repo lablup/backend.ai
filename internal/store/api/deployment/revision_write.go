@@ -141,7 +141,7 @@ type folderMount struct {
 func folderMounts(in deployment.RevisionInput) []folderMount {
 	out := make([]folderMount, 0, len(in.Mounts)+1)
 	add := func(id entity.VFolderID, permission *string) {
-		out = append(out, folderMount{id: id, permission: vfolder.MountPermission(mountPermission(permission))})
+		out = append(out, folderMount{id: id, permission: vfolder.RequestedMountPermission(permission)})
 	}
 	if in.ModelMount != nil {
 		add(in.ModelMount.VFolderID, in.ModelMount.Permission)
@@ -568,13 +568,9 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 	return id, nil
 }
 
-// mountPermission is the permission of a mount that names none: read only.
-func mountPermission(p *string) string {
-	if p != nil {
-		return *p
-	}
-	return deployment.MountReadOnly
-}
+// mountPermission is the permission a mount of a revision is stored with; checkFolders
+// refuses a mount it would not be stored for.
+func mountPermission(p *string) string { return string(vfolder.RequestedMountPermission(p)) }
 
 // checkFolders checks that each folder the request mounts exists and is ready, and that the
 // acting user may mount it with the permission it asks (vfolder.CheckMount). The gate has

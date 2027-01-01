@@ -37,12 +37,29 @@ func (a MountAccess) Level() MountPermission {
 	return a.Default
 }
 
-// CheckMount refuses a mount of the vfolder with the requested permission: above the level of
-// the user, on a vfolder the user mounts not at all, or where no storage policy lets the user
-// mount. A permission is never lowered to one that would pass.
+// RequestedMountPermission reads the permission a mount asks in a request or a session profile:
+// read only when it asks none, and read write for the former value wd. Any other value is
+// returned as it is; CheckMount refuses one that is neither read only nor read write.
+func RequestedMountPermission(asked *string) MountPermission {
+	switch {
+	case asked == nil:
+		return MountReadOnly
+	case *asked == "wd":
+		return MountReadWrite
+	}
+	return MountPermission(*asked)
+}
+
+// CheckMount refuses a mount of the vfolder with the requested permission: one that is neither
+// read only nor read write, above the level of the user, on a vfolder the user mounts not at
+// all, or where no storage policy lets the user mount. A permission is never lowered to one
+// that would pass.
 func CheckMount(op errcode.Operation, id entity.VFolderID, requested MountPermission, a MountAccess) error {
 	refuse := func(msg string) error {
 		return errcode.NewEntity(Type(), op, errcode.Forbidden).WithMsg(fmt.Sprintf("vfolder %s: %s", id, msg))
+	}
+	if requested != MountReadOnly && requested != MountReadWrite {
+		return refuse(fmt.Sprintf("the permission %q does not allow a mount", string(requested)))
 	}
 	if level := a.Level(); level == MountNone || level.Rank() < requested.Rank() {
 		return refuse(fmt.Sprintf("the mount permission of the user is %s, which does not allow a %s mount", level.Name(), requested.Name()))

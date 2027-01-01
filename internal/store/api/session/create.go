@@ -378,7 +378,7 @@ func (sp createSpec) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Sess
 				m.VfolderIds = append(m.VfolderIds, mt.VFolderID.UUID())
 				m.Subpaths = append(m.Subpaths, deref(mt.Subpath, ""))
 				m.Destinations = append(m.Destinations, mt.Destination())
-				m.Permissions = append(m.Permissions, deref(mt.Permission, session.DefaultMountPermission))
+				m.Permissions = append(m.Permissions, string(vfolder.RequestedMountPermission(mt.Permission)))
 			}
 			if err := q.CreateKernelGroupVFolderMounts(ctx, tx, m); err != nil {
 				return wrap(err)

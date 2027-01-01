@@ -11,7 +11,7 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 ## revision 의 mount 는 `checkFolders` 에서 판정한다
 
-- mount 는 folder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻습니다. 그다음 revision 을 생성하는 모든 경로가 지나는 `checkFolders` 가, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 를 호출해 요청한 사용자의 mount 상한과 저장소 정책을 판정합니다. ro 로 낮추지 않고 예외 역할이 없습니다.
+- mount 는 folder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻습니다. 그다음 revision 을 생성하는 모든 경로가 지나는 `checkFolders` 가, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 를 호출해 요청한 사용자의 mount 상한과 저장소 정책을 판정합니다. 요청 권한은 `vfolder.RequestedMountPermission` 이 해석합니다. ro 로 낮추지 않고 예외 역할이 없습니다.
 
 ## deployment group 의 row
 

@@ -34,8 +34,10 @@ type Deps struct {
 
 // Store runs the operations of the session entity. Build it with New.
 type Store struct {
-	std     standard.Env
-	gate    *rbacstore.Gate
+	std  standard.Env
+	gate *rbacstore.Gate
+	// reader reads the permissions of a user of a session who is not the acting user.
+	reader  *rbacstore.Reader
 	rows    sessionRows
 	graph   *graph.Writer
 	history *history.Writer
@@ -101,6 +103,7 @@ func New(d Deps) (*Store, error) {
 	}
 	s := &Store{
 		gate:               d.Pipeline.Gate,
+		reader:             rbacstore.NewReader(),
 		std:                standard.Env{Pipeline: d.Pipeline, History: d.History, Wakeup: d.Wakeup},
 		graph:              d.Graph,
 		history:            d.History,

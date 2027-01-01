@@ -17,6 +17,7 @@ func TestCheckMount(t *testing.T) {
 	const (
 		level   = "the mount permission of the user"
 		storage = "no storage policy"
+		value   = "does not allow a mount"
 	)
 	id := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
 	cases := map[string]struct {
@@ -36,6 +37,9 @@ func TestCheckMount(t *testing.T) {
 		"a none policy refuses ro":          {vfolder.MountAccess{Readable: true, Policy: &none, Default: rw, StorageAllowed: true}, ro, level},
 		"ro without the storage permission": {vfolder.MountAccess{Readable: true, Default: rw}, ro, storage},
 		"rw without the storage permission": {vfolder.MountAccess{Readable: true, Default: rw}, rw, storage},
+		"none is not a mount":               {vfolder.MountAccess{Readable: true, Default: rw, StorageAllowed: true}, none, value},
+		"wd as it is is refused":            {vfolder.MountAccess{Readable: true, Default: rw, StorageAllowed: true}, "wd", value},
+		"an unknown value is not a mount":   {vfolder.MountAccess{Readable: true, Default: rw, StorageAllowed: true}, "rx", value},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -48,6 +52,35 @@ func TestCheckMount(t *testing.T) {
 			}
 			if !errors.Is(err, errcode.Forbidden) || !strings.Contains(err.Error(), c.refused) || !strings.Contains(err.Error(), id.String()) {
 				t.Fatalf("CheckMount = %v, want forbidden for %q naming the vfolder", err, c.refused)
+			}
+		})
+	}
+}
+
+func TestRequestedMountPermission(t *testing.T) {
+	for name, c := range map[string]struct {
+		asked *string
+		want  vfolder.MountPermission
+		// mounts is whether CheckMount takes the result at a rw default.
+		mounts bool
+	}{
+		"not asked is ro": {nil, vfolder.MountReadOnly, true},
+		"ro":              {new("ro"), vfolder.MountReadOnly, true},
+		"rw":              {new("rw"), vfolder.MountReadWrite, true},
+		"wd is rw":        {new("wd"), vfolder.MountReadWrite, true},
+		"none":            {new("none"), vfolder.MountNone, false},
+		"unknown":         {new("rx"), "rx", false},
+		"empty":           {new(""), "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := vfolder.RequestedMountPermission(c.asked)
+			if got != c.want {
+				t.Fatalf("RequestedMountPermission = %q, want %q", got, c.want)
+			}
+			access := vfolder.MountAccess{Readable: true, Default: vfolder.MountReadWrite, StorageAllowed: true}
+			id := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
+			if err := vfolder.CheckMount(errcode.Create, id, got, access); (err == nil) != c.mounts {
+				t.Fatalf("CheckMount = %v, want mounted %v", err, c.mounts)
 			}
 		})
 	}
