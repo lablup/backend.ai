@@ -415,6 +415,37 @@ func (q *Queries) InsertProjectShareSlots(ctx context.Context, db DBTX, arg Inse
 	return err
 }
 
+const insertReplicaUsageRecords = `-- name: InsertReplicaUsageRecords :exec
+INSERT INTO kernel_usage_records (id, replica_id, user_id, project_id, domain_id, resource_group_id, period_start, period_end)
+SELECT u.id, u.replica_id, u.user_id, u.project_id, u.domain_id, u.resource_group_id, u.period_start, u.period_end
+FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::uuid[]) AS replica_id, unnest($3::uuid[]) AS user_id, unnest($4::uuid[]) AS project_id, unnest($5::uuid[]) AS domain_id, unnest($6::uuid[]) AS resource_group_id, unnest($7::timestamptz[]) AS period_start, unnest($8::timestamptz[]) AS period_end) AS u
+`
+
+type InsertReplicaUsageRecordsParams struct {
+	Ids              []uuid.UUID
+	ReplicaIds       []uuid.UUID
+	UserIds          []uuid.UUID
+	ProjectIds       []uuid.UUID
+	DomainIds        []uuid.UUID
+	ResourceGroupIds []uuid.UUID
+	PeriodStarts     []pgtype.Timestamptz
+	PeriodEnds       []pgtype.Timestamptz
+}
+
+func (q *Queries) InsertReplicaUsageRecords(ctx context.Context, db DBTX, arg InsertReplicaUsageRecordsParams) error {
+	_, err := db.Exec(ctx, insertReplicaUsageRecords,
+		arg.Ids,
+		arg.ReplicaIds,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.ResourceGroupIds,
+		arg.PeriodStarts,
+		arg.PeriodEnds,
+	)
+	return err
+}
+
 const insertUsageRecordSlots = `-- name: InsertUsageRecordSlots :exec
 INSERT INTO kernel_usage_record_slots (kernel_usage_record_id, resource_slot_type_id, resource_usage)
 SELECT u.record_id, t.id, u.usage::numeric
@@ -544,6 +575,23 @@ func (q *Queries) MarkObserved(ctx context.Context, db DBTX, arg MarkObservedPar
 	return err
 }
 
+const markReplicasObserved = `-- name: MarkReplicasObserved :exec
+UPDATE replicas r
+SET last_observed_at = u.observed_at
+FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::timestamptz[]) AS observed_at) AS u
+WHERE r.id = u.id
+`
+
+type MarkReplicasObservedParams struct {
+	Ids         []uuid.UUID
+	ObservedAts []pgtype.Timestamptz
+}
+
+func (q *Queries) MarkReplicasObserved(ctx context.Context, db DBTX, arg MarkReplicasObservedParams) error {
+	_, err := db.Exec(ctx, markReplicasObserved, arg.Ids, arg.ObservedAts)
+	return err
+}
+
 const maxLookbackDays = `-- name: MaxLookbackDays :one
 SELECT COALESCE(max(fair_share_lookback_days), 0)::int AS days FROM scheduling_profiles
 `
@@ -625,6 +673,70 @@ func (q *Queries) ObserveRunning(ctx context.Context, db DBTX, arg ObserveRunnin
 	return items, nil
 }
 
+const observeRunningReplicas = `-- name: ObserveRunningReplicas :many
+SELECT r.id AS replica_id, d.owner_id AS user_id, d.project_id, d.domain_id, d.resource_group_id,
+    r.started_at, r.last_observed_at, r.terminated_at, sp.fair_share_lookback_days AS lookback_days
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+JOIN resource_groups g ON g.id = d.resource_group_id
+JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+WHERE r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND r.started_at IS NOT NULL AND r.terminated_at IS NULL
+    AND (r.last_observed_at IS NULL OR r.last_observed_at < $1::timestamptz)
+    AND COALESCE(r.last_observed_at, r.started_at) < $1::timestamptz
+ORDER BY r.last_observed_at NULLS FIRST, r.id
+LIMIT $2
+FOR UPDATE OF r SKIP LOCKED
+`
+
+type ObserveRunningReplicasParams struct {
+	Boundary pgtype.Timestamptz
+	Lim      int32
+}
+
+type ObserveRunningReplicasRow struct {
+	ReplicaID       uuid.UUID
+	UserID          entity.UserID
+	ProjectID       entity.ProjectID
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+	StartedAt       pgtype.Timestamptz
+	LastObservedAt  pgtype.Timestamptz
+	TerminatedAt    pgtype.Timestamptz
+	LookbackDays    int32
+}
+
+// ObserveRunning of the replicas that run without a session; one that runs as a session is
+// recorded by its kernels. The user is the owner of the deployment, as for a replica session.
+func (q *Queries) ObserveRunningReplicas(ctx context.Context, db DBTX, arg ObserveRunningReplicasParams) ([]ObserveRunningReplicasRow, error) {
+	rows, err := db.Query(ctx, observeRunningReplicas, arg.Boundary, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ObserveRunningReplicasRow{}
+	for rows.Next() {
+		var i ObserveRunningReplicasRow
+		if err := rows.Scan(
+			&i.ReplicaID,
+			&i.UserID,
+			&i.ProjectID,
+			&i.DomainID,
+			&i.ResourceGroupID,
+			&i.StartedAt,
+			&i.LastObservedAt,
+			&i.TerminatedAt,
+			&i.LookbackDays,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const observeTerminated = `-- name: ObserveTerminated :many
 SELECT k.id AS kernel_id, k.session_id, s.user_id, s.project_id, p.domain_id, s.resource_group_id,
     k.started_at, k.last_observed_at, k.terminated_at, sp.fair_share_lookback_days AS lookback_days
@@ -676,6 +788,71 @@ func (q *Queries) ObserveTerminated(ctx context.Context, db DBTX, arg ObserveTer
 		if err := rows.Scan(
 			&i.KernelID,
 			&i.SessionID,
+			&i.UserID,
+			&i.ProjectID,
+			&i.DomainID,
+			&i.ResourceGroupID,
+			&i.StartedAt,
+			&i.LastObservedAt,
+			&i.TerminatedAt,
+			&i.LookbackDays,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const observeTerminatedReplicas = `-- name: ObserveTerminatedReplicas :many
+SELECT r.id AS replica_id, d.owner_id AS user_id, d.project_id, d.domain_id, d.resource_group_id,
+    r.started_at, r.last_observed_at, r.terminated_at, sp.fair_share_lookback_days AS lookback_days
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+JOIN resource_groups g ON g.id = d.resource_group_id
+JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+WHERE r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+    AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+    AND r.terminated_at >= $1::timestamptz
+    AND r.terminated_at >= $2::timestamptz - sp.fair_share_lookback_days * interval '1 day'
+ORDER BY r.terminated_at, r.id
+LIMIT $3
+FOR UPDATE OF r SKIP LOCKED
+`
+
+type ObserveTerminatedReplicasParams struct {
+	Since pgtype.Timestamptz
+	Now   pgtype.Timestamptz
+	Lim   int32
+}
+
+type ObserveTerminatedReplicasRow struct {
+	ReplicaID       uuid.UUID
+	UserID          entity.UserID
+	ProjectID       entity.ProjectID
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+	StartedAt       pgtype.Timestamptz
+	LastObservedAt  pgtype.Timestamptz
+	TerminatedAt    pgtype.Timestamptz
+	LookbackDays    int32
+}
+
+// ObserveTerminated of the replicas that run without a session.
+func (q *Queries) ObserveTerminatedReplicas(ctx context.Context, db DBTX, arg ObserveTerminatedReplicasParams) ([]ObserveTerminatedReplicasRow, error) {
+	rows, err := db.Query(ctx, observeTerminatedReplicas, arg.Since, arg.Now, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ObserveTerminatedReplicasRow{}
+	for rows.Next() {
+		var i ObserveTerminatedReplicasRow
+		if err := rows.Scan(
+			&i.ReplicaID,
 			&i.UserID,
 			&i.ProjectID,
 			&i.DomainID,
@@ -805,6 +982,40 @@ func (q *Queries) ProjectWeights(ctx context.Context, db DBTX, resourceGroupID e
 			&i.UsesDefault,
 			&i.Weight,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaAllocations = `-- name: ReplicaAllocations :many
+SELECT ra.replica_id::uuid AS replica_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
+FROM resource_allocations ra
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE ra.replica_id = ANY($1::uuid[]) AND ra.used_at IS NOT NULL
+`
+
+type ReplicaAllocationsRow struct {
+	ReplicaID uuid.UUID
+	SlotName  string
+	Amount    float64
+}
+
+// KernelAllocations of the replicas.
+func (q *Queries) ReplicaAllocations(ctx context.Context, db DBTX, replicaIds []uuid.UUID) ([]ReplicaAllocationsRow, error) {
+	rows, err := db.Query(ctx, replicaAllocations, replicaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReplicaAllocationsRow{}
+	for rows.Next() {
+		var i ReplicaAllocationsRow
+		if err := rows.Scan(&i.ReplicaID, &i.SlotName, &i.Amount); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

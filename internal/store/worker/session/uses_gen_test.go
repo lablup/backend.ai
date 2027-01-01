@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 		"project_resource_group_relations 0a7eb963be568061c40d29b250cd51207428b6202ec269446ea1330f50542f23",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
 		"replica_groups ac6e40fb9a3b024601e0ac742f2fd120ccad4ca729e8460c305e92948ba3f332",
-		"replicas fd921ec19b6380a13097d186273b3f0cbdfe4bec3ca537ca26d6b5bf122c3194",
+		"replicas 5fa860de4a64eb9dbd2c0e58fdec5a7415885a0b77615d0483a049d12c6ac8f6",
 		"resource_allocations cca1832102dbf982a6f67ca38d3411136006a8490e26767346645502c8049ed6",
 		"resource_group_node_label_values 8632e7dbeb42cc93212a37907af6e2c6b6c20c0cf10173fc3a8a6c2f5eceb5f0",
 		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",

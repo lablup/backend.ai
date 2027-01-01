@@ -1,5 +1,5 @@
 // Package fairsharemachine holds the two periodic jobs of the fair share: the observation, which
-// records the usage of the kernels in the usage buckets, and the calculation, which computes
+// records the usage of the kernels and replicas in the usage buckets, and the calculation, which computes
 // the fair share factors and the scheduling ranks of the resource groups from the buckets and
 // the weights. They have no Machine and no state of their own: each is a routine for
 // `reconcile.Worker.RegisterRoutine` under the lease name `ObserveName` or `CalculateName`, and
