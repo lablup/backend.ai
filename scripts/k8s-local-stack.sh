@@ -1505,7 +1505,7 @@ printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot
 	end_batch "$one"
 	ended=$SECONDS
 	one_kernel=$(kernel_ids "$one")
-	pod=$(kernel_pod "$one")
+	pod=$(kernel_pod "$one" 2>/dev/null || true)
 	[ -n "$pod" ] || smoke_fail "the Pod of $one is gone right after its end: the release grace did not apply"
 	node=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.spec.nodeName}')
 	claim=$(kc get pod "$pod" -n "$namespace" -o json | jq -r '.spec.resourceClaims[] | select(.name == "devices") | .resourceClaimName')
@@ -1517,7 +1517,7 @@ printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot
 	next=$(call_api "$token" POST /sessions 201 "$(session_body "log-next-$sfx" "" cuda.device 1)" | id_of) || smoke_fail "create the next GPU session"
 	smoke_sessions="$smoke_sessions $next"
 	poll_until "the next session of the device to be running while the ended kernel holds its Pod" 40 state_is "/sessions/$next" running
-	[ -n "$(kernel_pod "$one")" ] || smoke_fail "the Pod of $one was gone before the next session ran: the check is not conclusive"
+	[ -n "$(kernel_pod "$one" 2>/dev/null || true)" ] || smoke_fail "the Pod of $one was gone before the next session ran: the check is not conclusive"
 	next_pod=$(kernel_pod "$next")
 	[ "$(kc get pod "$next_pod" -n "$namespace" -o jsonpath='{.spec.nodeName}')" = "$node" ] || smoke_fail "the next session runs on another node than $node"
 	next_claim=$(kc get pod "$next_pod" -n "$namespace" -o json | jq -r '.spec.resourceClaims[] | select(.name == "devices") | .resourceClaimName')
@@ -1551,6 +1551,8 @@ printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot
 	echo "  REST: 403 $(jq -c '{title, detail}' "$stack_dir/last.json")"
 	out=$(gql_call "$viewer_token" "$log_query" "{\"scope\":{\"sessionId\":\"$one\"}}")
 	jq -e '.errors and (.data == null or .data.scopedSessionLogConnection == null)' <<<"$out" >/dev/null || smoke_fail "the GraphQL query of the viewer is not refused: $out"
+	got=$(jq -r '.errors[0].extensions.code // ""' <<<"$out")
+	[ "$got" = session_read_forbidden ] || smoke_fail "the GraphQL query of the viewer is refused with the code '$got', want session_read_forbidden: $out"
 	echo "  GraphQL: $(jq -c '.errors[0] | {message, extensions}' <<<"$out")"
 	share=$(call_api "$token" POST /entity-shares 201 "$(jq -n --arg t "$one" --arg u "$BAI_LOCAL_VIEWER_ID" \
 		'{target_entity_type: "session", target_entity_id: $t, recipient: {user_id: $u}, permissions: ["read"]}')" | id_of) || smoke_fail "share the session"
@@ -1580,7 +1582,10 @@ printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot
 	jq -e --arg j "$injected" 'all(.[]; .[4] != $j)' <<<"$read_lines" >/dev/null || smoke_fail "the line with the ids of $one is in the logs of $one"
 	same_lines "$token" "{\"user_id\":\"$BAI_LOCAL_VIEWER_ID\"}" '{}'
 	[ "$read_lines" = '[]' ] || smoke_fail "the lines with the user id of the viewer are in the logs of the viewer: $read_lines"
-	echo "  the line $injected stays in the session that wrote it"
+	same_lines "$token" "{\"user_id\":\"$BAI_LOCAL_USER_ID\"}" "$(jq -nc --arg c "$injected" '{contains: $c}')"
+	jq -e --arg j "$injected" --arg s "$mixed" 'any(.[]; .[0] == $s and .[4] == $j)' <<<"$read_lines" >/dev/null ||
+		smoke_fail "the user id scope of the owner does not read the line with the ids of the viewer: $read_lines"
+	echo "  the line $injected stays in the session that wrote it: the owner reads it by the user id, the viewer reads nothing"
 
 	echo "4. pages of $log_page lines in both orders"
 	scope_long="{\"session_id\":\"$long\"}"
