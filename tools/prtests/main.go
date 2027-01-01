@@ -1,10 +1,22 @@
-// Command prtests tells which tests `test-db` runs on a pull request.
+// Command prtests tells which tests `test-db` and `test-short` run on a pull request.
 //
 // Usage, from the repository root:
 //
 //	go run ./tools/prtests <merge commit>
+//	go run ./tools/prtests short <merge commit>
+//	go run ./tools/prtests inputs <merge commit>
 //
-// It compares the merge commit of the pull request with its first parent, the base, and prints one
+// `short` prints the runs of `test-short` (`xargs -r -L1 go test -short`): the packages picked by
+// the rule of the first item below, no package set aside as slow, and what `inputs` prints, all but
+// internal/store/common/sql, which `sql-check` runs. It prints every package but that one for a
+// change of go.mod, go.sum, the CI workflow, .github/actions, .github/scripts or a file of
+// tools/prtests that is not a document, for a changed, renamed or deleted migration and for a
+// commit whose base cannot be compared. It exits with 1 rather than print no line.
+//
+// `inputs` prints the runs of the tables of inputs.go: the tests that read files or compare code
+// outside their package.
+//
+// Without a subcommand it prints the runs of `test-db`. It compares the merge commit of the pull request with its first parent, the base, and prints one
 // line per `go test` run: the arguments of that run. The caller runs every line
 // (`xargs -r -L1 go test`). The reasons of the decision go to standard error.
 //
@@ -58,8 +70,11 @@ func run(ctx context.Context, root string, args []string, out output) error {
 	if len(args) == 2 && args[0] == "inputs" {
 		return runInputs(ctx, root, args[1], out)
 	}
+	if len(args) == 2 && args[0] == "short" {
+		return runShort(ctx, root, args[1], out)
+	}
 	if len(args) != 1 {
-		return errors.New("usage: prtests [inputs] <merge commit>")
+		return errors.New("usage: prtests [short|inputs] <merge commit>")
 	}
 	pkgs, err := listPackages(ctx, root)
 	if err != nil {
@@ -70,11 +85,16 @@ func run(ctx context.Context, root string, args []string, out output) error {
 	if err != nil {
 		p = everything(pkgs, fmt.Sprintf("the base cannot be compared: %v", err))
 	} else {
-		p, err = decide(root, pkgs, changes)
+		p, err = decide(ctx, root, pkgs, changes)
 		if err != nil {
 			return err
 		}
 	}
+	return writePlan(out, p)
+}
+
+// writePlan writes the reasons and the runs of a plan.
+func writePlan(out output, p plan) error {
 	for _, reason := range p.reasons {
 		if _, err := fmt.Fprintln(out.reasons, "prtests:", reason); err != nil {
 			return err
@@ -92,7 +112,7 @@ func runInputs(ctx context.Context, root, commit string, out output) error {
 		}
 		changes = everyInput()
 	}
-	return writeRuns(out.runs, inputRuns(changes))
+	return writeRuns(out.runs, inputRuns(changes, nil))
 }
 
 func writeRuns(w io.Writer, runs [][]string) error {

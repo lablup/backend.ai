@@ -136,6 +136,8 @@ jobs:
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
 
+  # The tests under `-short`. A pull request runs what `tools/prtests short` picks from its changes;
+  # any other event runs every package.
   test-short:
     runs-on: ubuntu-latest
     steps:
@@ -143,13 +145,26 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+          # On a pull request HEAD is the merge commit; `tools/prtests` compares it with its first
+          # parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - name: Set up Go
         id: go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-short
       - name: Test
+        if: github.event_name != 'pull_request'
         run: go test -short ./...
+      # One line of the file is the arguments of one `go test`. An empty file fails the step.
+      - name: Test what the pull request changes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          go run ./tools/prtests short HEAD > "$RUNNER_TEMP/prtests"
+          cat "$RUNNER_TEMP/prtests"
+          test -s "$RUNNER_TEMP/prtests"
+          xargs -r -L1 go test -short < "$RUNNER_TEMP/prtests"
       - name: Save the Go build cache
         if: github.event_name == 'push'
         uses: ./.github/actions/go-build-cache-save

@@ -157,18 +157,8 @@ func usedByDBTests(changes []change) string {
 	return ""
 }
 
-// decide returns the runs for the changes of a pull request; root is its checkout.
-func decide(root string, pkgs []string, changes []change) (plan, error) {
-	sorted, rewritten := sortChanges(changes)
-	// A new migration needs its test whatever runs.
-	selected, err := selectTests(root, sorted)
-	if err != nil {
-		return plan{}, err
-	}
-	if rewritten != "" {
-		return everything(pkgs, "a merged migration is changed: "+rewritten), nil
-	}
-
+// packageDirs returns what packageDir gives each change, in the order of the changes.
+func packageDirs(pkgs []string, changes []change) []string {
 	dirs := map[string]bool{}
 	for _, pkg := range pkgs {
 		dirs[strings.TrimPrefix(pkg, module)] = true
@@ -179,11 +169,31 @@ func decide(root string, pkgs []string, changes []change) (plan, error) {
 			deletedCode[path.Dir(c.path)] = true
 		}
 	}
+	out := make([]string, len(changes))
+	for i, c := range changes {
+		out[i] = packageDir(dirs, deletedCode, c)
+	}
+	return out
+}
+
+// decide returns the runs for the changes of a pull request; root is its checkout.
+func decide(ctx context.Context, root string, pkgs []string, changes []change) (plan, error) {
+	sorted, rewritten := sortChanges(changes)
+	// A new migration needs its test whatever runs.
+	selected, err := selectTests(root, sorted)
+	if err != nil {
+		return plan{}, err
+	}
+	if rewritten != "" {
+		return everything(pkgs, "a merged migration is changed: "+rewritten), nil
+	}
+
 	var p plan
 	chosen := map[string]bool{}
 	slowChanges := map[string][]change{}
-	for _, c := range changes {
-		dir := packageDir(dirs, deletedCode, c)
+	dirs := packageDirs(pkgs, changes)
+	for i, c := range changes {
+		dir := dirs[i]
 		switch {
 		case dir == "" || dir == sqlDir || dir == migrateDir:
 		case slices.Contains(slowDirs(), dir):
@@ -198,8 +208,7 @@ func decide(root string, pkgs []string, changes []change) (plan, error) {
 		p.reasons = append(p.reasons, "runs "+templatedbDir+": a migration is added")
 	}
 	if file := usedByDBTests(changes); file != "" {
-		// run passes no context to decide.
-		dbPkgs, err := listDBPackages(context.Background(), root)
+		dbPkgs, err := listDBPackages(ctx, root)
 		if err != nil {
 			return plan{}, err
 		}
