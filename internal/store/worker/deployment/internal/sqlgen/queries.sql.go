@@ -3141,23 +3141,32 @@ func (q *Queries) RetargetGroup(ctx context.Context, db DBTX, arg RetargetGroupP
 
 const revisionForSession = `-- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.device_model_id, v.cuda_devices
+    v.callback_url, v.device_model_id, v.cuda_devices, v.content_complete, v.container_uid, v.container_main_gid,
+    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
 FROM deployment_revisions v
 WHERE v.id = $1
 `
 
 type RevisionForSessionRow struct {
-	ID              uuid.UUID
-	ImageID         *entity.ImageID
-	ClusterMode     string
-	ClusterSize     int32
-	Environ         []byte
-	ResourceOpts    []byte
-	StartupCommand  pgtype.Text
-	BootstrapScript pgtype.Text
-	CallbackUrl     pgtype.Text
-	DeviceModelID   *devicemodel.DeviceModelID
-	CudaDevices     int32
+	ID                      uuid.UUID
+	ImageID                 *entity.ImageID
+	ClusterMode             string
+	ClusterSize             int32
+	Environ                 []byte
+	ResourceOpts            []byte
+	StartupCommand          pgtype.Text
+	BootstrapScript         pgtype.Text
+	CallbackUrl             pgtype.Text
+	DeviceModelID           *devicemodel.DeviceModelID
+	CudaDevices             int32
+	ContentComplete         bool
+	ContainerUid            pgtype.Int4
+	ContainerMainGid        pgtype.Int4
+	SupplementaryGids       []int32
+	UseSudo                 bool
+	InterpolationDelimiters []byte
+	ImageCommand            []string
+	ImageServicePorts       string
 }
 
 func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID) (RevisionForSessionRow, error) {
@@ -3175,6 +3184,14 @@ func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID)
 		&i.CallbackUrl,
 		&i.DeviceModelID,
 		&i.CudaDevices,
+		&i.ContentComplete,
+		&i.ContainerUid,
+		&i.ContainerMainGid,
+		&i.SupplementaryGids,
+		&i.UseSudo,
+		&i.InterpolationDelimiters,
+		&i.ImageCommand,
+		&i.ImageServicePorts,
 	)
 	return i, err
 }

@@ -13,6 +13,24 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 - mount 는 folder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻습니다. 그다음 revision 을 생성하는 모든 경로가 지나는 `checkFolders` 가, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 를 호출해 요청한 사용자의 mount 상한과 저장소 정책을 판정합니다. 요청 권한은 `vfolder.RequestedMountPermission` 이 해석합니다. ro 로 낮추지 않고 예외 역할이 없습니다.
 
+## 완성된 revision
+
+`content_complete` 가 참인 revision 은 replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(BEP-1110). 거짓이면 아래 column 을 읽지 않고 생성할 때 프로필을 합칩니다. revision 을 복사하는 경로는 이 column 들을 함께 복사합니다.
+
+| column | 뜻 | NULL, 빈 값 |
+|---|---|---|
+| `content_complete` | 내용이 완성됨 | 거짓: 완성되지 않음 |
+| `container_uid` | kernel 을 실행할 uid | NULL: agent 가 정함 |
+| `container_main_gid` | main gid | NULL: agent 가 정함 |
+| `supplementary_gids` | 추가 gid | 빈 배열: 없음 |
+| `use_sudo` | sudo 허용 | 거짓: 허용하지 않음 |
+| `interpolation_delimiters` | 환경 변수를 치환하는 구분자 `[{"start","end"}]` | NULL: 기본 구분자 |
+| `image_command` | 이미지의 ENTRYPOINT 와 CMD 를 이은 값 | NULL: 알지 못해 생성할 때 이미지에서 읽음. 빈 배열: 둘 다 없음 |
+| `image_service_ports` | 이미지의 label `ai.backend.service-ports` 값(관리자가 지정한 값이 우선) | 빈 문자열: 앱 없음 |
+
+- 완성된 revision 은 resource slot, mount, `environ`, `resource_opts` 의 `shmem`, `bootstrap_script` 에도 프로필에서 합친 값까지 저장합니다. 비어 있으면 없는 값입니다.
+- `startup_command` 가 있으면 `image_command` 를 사용하지 않습니다.
+
 ## deployment group 의 row
 
 - group row 를 삭제하면 component 와 의존이 cascade 로 삭제됩니다(`migrations/0089_deployment_groups.sql`). 의존 관계의 접근 토큰은 같은 트랜잭션에서 먼저 삭제하며, component 를 삭제할 때도 같습니다. project 와 user 의 purge 는 group row 가 남아 있으면 기다립니다.
