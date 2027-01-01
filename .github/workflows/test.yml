@@ -1,7 +1,7 @@
 name: test
 
 # The full Go test: `go test -race -timeout 20m ./...` against a Postgres service container.
-# Called by `ci.yml` (push to `v2`) and `release.yml`.
+# Called by `release.yml`.
 
 on:
   workflow_call:
