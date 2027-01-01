@@ -9,7 +9,10 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
-const testModule = "example.com/m"
+const (
+	testModule   = "example.com/m"
+	testTemplate = "template t"
+)
 
 // fixture is a module of files in a temporary directory. A file whose name ends in _test.go is
 // a test file of its package.
@@ -65,6 +68,7 @@ func (f *fixture) generate(pkg string) (string, error) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	s.template = testTemplate
 	if err := s.write(testModule + "/" + pkg); err != nil {
 		return "", err
 	}
@@ -173,7 +177,7 @@ func TestWriteTables(t *testing.T) {
 					t.Errorf("no %s in\n%s", want, got)
 				}
 			}
-			if lines := strings.Count(got, "\",\n") - strings.Count(got, `"rows `); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
+			if lines := strings.Count(got, "\",\n") - strings.Count(got, `"template `); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
 				t.Errorf("%d lines, want %d:\n%s", lines, len(test.want), got)
 			}
 		})
@@ -264,9 +268,9 @@ func TestWriteRemovesTheStaleFile(t *testing.T) {
 	}
 }
 
-// The call takes the rows of minimum, and every migration file for a package of the store that
+// The call takes the line of the template, and every migration file for a package of the store that
 // registers tables and is not in tablesOnly.
-func TestWriteRowsAndMigrations(t *testing.T) {
+func TestWriteTemplateAndMigrations(t *testing.T) {
 	for _, test := range []struct {
 		pkg, body    string
 		allMigration bool
@@ -281,8 +285,8 @@ func TestWriteRowsAndMigrations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(got, `"`+rowsLine()+`"`) {
-			t.Errorf("%s: no line of the rows in\n%s", test.pkg, got)
+		if !strings.Contains(got, `"`+testTemplate+`"`) {
+			t.Errorf("%s: no line of the template in\n%s", test.pkg, got)
 		}
 		if strings.Contains(got, "allmigrations.Line()") != test.allMigration {
 			t.Errorf("%s: every migration file is not %t in\n%s", test.pkg, test.allMigration, got)

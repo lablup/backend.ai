@@ -41,7 +41,7 @@ func (s *scanner) write(path string) error {
 		return errors.New("TestMain has to call useTables(), which dbuses generates, before m.Run()")
 	}
 	lines, reason := s.lines(path, b)
-	lines = append(lines, rowsLine())
+	lines = append(lines, s.template)
 	// A package of the store that registers tables also takes every migration file, unless the
 	// tables alone decide when its tests run again.
 	every := reason == "" && !s.tablesOnly(path)

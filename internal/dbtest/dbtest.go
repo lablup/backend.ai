@@ -39,7 +39,7 @@ const (
 )
 
 // Uses records what the tests of the binary read: a line `<table> <hash>` per table or
-// `schema <hash>` for all of them, and `rows <hash>` for dbtest/seed/minimum.
+// `schema <hash>` for all of them, and `template <hash>` for what builds the template.
 // `go generate ./tools/dbuses` writes the call, so the binary changes with one of them and its
 // tests run again. New and ReadOnly fail without it.
 func Uses(lines ...string) {

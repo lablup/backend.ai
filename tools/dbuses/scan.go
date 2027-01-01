@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -13,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lablup/backend.ai/internal/dbtest/seed/minimum"
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
@@ -467,6 +464,8 @@ type scanner struct {
 	module module
 	hashes *migration.Hashes
 	reader *reader
+	// template is the line of templateLine.
+	template string
 }
 
 func newScanner(m module, hashes *migration.Hashes) (*scanner, error) {
@@ -483,12 +482,6 @@ func newScanner(m module, hashes *migration.Hashes) (*scanner, error) {
 // tables, not on every migration file.
 func (s *scanner) tablesOnly(path string) bool {
 	return slices.Contains([]string{"/internal/store/api/usertoken"}, strings.TrimPrefix(path, s.module.path))
-}
-
-// rowsLine is the line of the rows a database starts with, which the test binary does not contain.
-func rowsLine() string {
-	sum := sha256.Sum256([]byte(minimum.SQL()))
-	return "rows " + hex.EncodeToString(sum[:])
 }
 
 // infrastructure reports whether the package makes the databases of tests: its SQL is not
