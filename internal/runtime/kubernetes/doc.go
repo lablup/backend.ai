@@ -7,6 +7,11 @@
 // deletes it. Observe reports the group from the cached Deployment, ReplicaSets, replica Pods and
 // their ResourceClaims. A cluster of several containers and auto scaling are rejected.
 //
+// A revision has a Secret when it has secret environ or a bootstrap script, and a
+// ResourceClaimTemplate when it has a GPU; the Deployment owns both. The namespace has one
+// NetworkPolicy `bai-replica-gateway` for the replica Pods, unless the network isolation is off.
+// The pull Secret of a registry is the one the kernels use and is not deleted with a group.
+//
 // Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
 // request that finds its object with the same spec succeeds. An object that exists with another
 // spec is a rejection. A request fails with an error to retry on a connection failure, a 5xx, a
