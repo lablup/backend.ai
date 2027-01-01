@@ -2,7 +2,6 @@ package dbtest
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"slices"
@@ -187,8 +186,9 @@ func TestNewChecksTheTablesOfATest(t *testing.T) {
 	}
 }
 
-// The time the check adds to a test, which this prints for the log of CI: the list of the tables
-// before the test, and after it the statistics with one table to look the foreign keys up for.
+// The time the check adds to a test: the list of the tables before the test, and after it the
+// statistics with one table to look the foreign keys up for. `go test -v` shows it; the jobs of
+// CI that run this package do not.
 func TestUsageCheckTime(t *testing.T) {
 	const rounds = 10
 	t.Setenv(usesEnv, "transition_history x")
@@ -206,5 +206,5 @@ func TestUsageCheckTime(t *testing.T) {
 		}
 		after += time.Since(start)
 	}
-	fmt.Printf("dbtest usage check: %v before and %v after a test, the mean of %d\n", before/rounds, after/rounds, rounds)
+	t.Logf("dbtest usage check: %v before and %v after a test, the mean of %d", before/rounds, after/rounds, rounds)
 }
