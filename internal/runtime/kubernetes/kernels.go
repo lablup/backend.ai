@@ -126,7 +126,13 @@ func (r *Runtime) checkImageCommand(req session.KernelRequest) error {
 		hasStartupCommand(req) || len(req.ImageCommand) > 0 {
 		return nil
 	}
-	if req.ImageCommand == nil {
+	return noImageCommand(req.ImageCommand)
+}
+
+// noImageCommand is the rejection of a replica with no command of its image. A nil command is one
+// that is not saved, an empty one that of an image that has none.
+func noImageCommand(command []string) error {
+	if command == nil {
 		return rejected(CodeNoImageCommand, "the ENTRYPOINT and CMD of the image are not saved: scan the image again, or give a startup command")
 	}
 	return rejected(CodeNoImageCommand, "the image has no ENTRYPOINT and no CMD: give a startup command")

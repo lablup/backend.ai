@@ -94,6 +94,10 @@ func updateScale(client *k8sfake.Clientset, a clienttesting.Action) (k8sruntime.
 		return nil, err
 	}
 	d := obj.(*appsv1.Deployment).DeepCopy()
+	// As the API server, which has the UID of the Scale as a precondition.
+	if scale.UID != "" && scale.UID != d.UID {
+		return nil, apierrors.NewConflict(a.GetResource().GroupResource(), scale.Name, errors.New("another UID"))
+	}
 	d.Spec.Replicas = &scale.Spec.Replicas
 	return scale, client.Tracker().Update(a.GetResource(), d, a.GetNamespace())
 }
@@ -277,6 +281,35 @@ func TestScaleWritesTheScaleSubresourceOnly(t *testing.T) {
 	}
 }
 
+func TestAScaleDoesNotChangeAnotherDeploymentOfTheName(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	applyGroup(t, e, spec)
+	d := deploymentOf(t, e, spec.Group)
+	d.UID = "read"
+	deployments := appsv1.SchemeGroupVersion.WithResource("deployments")
+	if err := e.client.Tracker().Update(deployments, d, testNamespace); err != nil {
+		t.Fatal(err)
+	}
+	// Another Deployment takes the name after the read, before the write.
+	replaced := false
+	e.client.PrependReactor("get", "deployments", func(clienttesting.Action) (bool, k8sruntime.Object, error) {
+		if replaced {
+			return false, nil, nil
+		}
+		replaced = true
+		other := d.DeepCopy()
+		other.UID = "other"
+		return true, d.DeepCopy(), e.client.Tracker().Update(deployments, other, testNamespace)
+	})
+	if reply, err := e.rt.ReplicaGroups().Scale(t.Context(), spec.Group, fixedScale(2)); err == nil || reply.Rejected {
+		t.Errorf("Scale = %+v, %v, want an error to retry", reply, err)
+	}
+	if n := *deploymentOf(t, e, spec.Group).Spec.Replicas; n != 0 {
+		t.Errorf("replicas of the other Deployment = %d, want 0", n)
+	}
+}
+
 func TestDeletingAReplicaGroup(t *testing.T) {
 	e := groupEnv(t, nil)
 	spec := newReplicaSpec()
@@ -360,6 +393,7 @@ func TestThePodTemplateOfAReplicaGroup(t *testing.T) {
 		o.EntrypointImage, o.NodeLabelKey = "cr.example/entrypoint:1", "example.com/pool"
 	})
 	spec := newReplicaSpec()
+	spec.Revisions[0].Container.Start.ImageCommand = []string{"serve"}
 	applyGroup(t, e, spec)
 	d := deploymentOf(t, e, spec.Group)
 	owner := spec.Revisions[0].Container.Owner

@@ -22,7 +22,8 @@ const (
 	// first also on the Service of its group. LabelReceiving is there only while the replica
 	// receives requests.
 	// LabelReplicaGroup is also on the Deployment of a replica group, which selects its Pods by it,
-	// and on those Pods. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).
+	// and on those Pods, on the Secret and the ResourceClaimTemplate of a revision and on the
+	// claims that template makes. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).
 	// The Service of the apps of a session has LabelSession and selects by LabelKernel.
 	LabelReplicaGroup = "backend.ai/replica-group-id"
 	LabelReceiving    = "backend.ai/receives-requests"

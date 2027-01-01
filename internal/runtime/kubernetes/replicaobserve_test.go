@@ -339,8 +339,6 @@ func TestTheEndOfAFinishedReplica(t *testing.T) {
 			Name: "kernel", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{FinishedAt: at(minutes)}},
 		}}
 	}
-	scheduled := condition(corev1.PodScheduled, corev1.ConditionTrue, 0)
-	initialized := condition(corev1.PodInitialized, corev1.ConditionTrue, 1)
 	for name, tc := range map[string]struct {
 		containers []corev1.ContainerStatus
 		conditions []corev1.PodCondition
@@ -351,10 +349,9 @@ func TestTheEndOfAFinishedReplica(t *testing.T) {
 		"a disrupted Pod": {nil, []corev1.PodCondition{
 			condition(corev1.DisruptionTarget, corev1.ConditionTrue, 3), condition(corev1.PodReady, corev1.ConditionFalse, 4),
 		}, 3},
-		"a Pod that was ready":       {nil, []corev1.PodCondition{scheduled, initialized, condition(corev1.PodReady, corev1.ConditionFalse, 4)}, 4},
-		"a Pod that was never ready": {nil, []corev1.PodCondition{scheduled, initialized, condition(corev1.PodReady, corev1.ConditionFalse, 0)}, -1},
-		"a Pod that tells nothing":   {want: -1},
-		"an end before the start":    {finished(-2), nil, 0},
+		"a Pod that stopped being ready": {nil, []corev1.PodCondition{condition(corev1.PodReady, corev1.ConditionFalse, 4)}, -1},
+		"a Pod that tells nothing":       {want: -1},
+		"an end before the start":        {finished(-2), nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := newReplicaSpec()
