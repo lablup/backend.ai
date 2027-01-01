@@ -10,6 +10,12 @@
 //     nothing, trusted_email_link links the user that has the verified email of the domain
 //     list, create makes the user.
 //   - A link excludes a superadmin and a user that has an identity of the instance already.
+//   - A trusted_email_link locks the user row, then reads the email and the ownership of the email
+//     again and decides (useridentity.EmailAccount.LinkByEmail). Ownership not verified with an
+//     identity of any instance is ErrOwnershipUnverified and writes nothing. With no identity the
+//     link removes the password, revokes the login sessions and the CLI and personal tokens,
+//     deletes the app access tokens and the login challenges of the user and sets the ownership
+//     verified, in the same transaction.
 //   - Create makes the user with userstore's CreateLoginUser (UserCreator), the same row, node,
 //     roles and steps as the creation of an administrator, then the link and the audit entry
 //     (the new user is both the requester and the user it acted as), in the same transaction. A

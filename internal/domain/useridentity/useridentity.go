@@ -155,6 +155,9 @@ var (
 	ErrApprovalPending = errors.New("the user waits for the approval of an administrator")
 	// ErrInactive is the login of a user that is not active and does not wait for approval.
 	ErrInactive = errors.New("the user is not active")
+	// ErrOwnershipUnverified is the ErrDenied of a link by email to an account whose ownership
+	// of the email is not verified and that has an external identity.
+	ErrOwnershipUnverified = fmt.Errorf("%w: the ownership of the email of the account is not verified and the account has an external identity", ErrDenied)
 )
 
 // UserError is ErrInactive or ErrApprovalPending of a known user: UserID is the user the login
@@ -235,6 +238,31 @@ func (a Account) CheckLinkable() error {
 		return ErrDenied
 	}
 	return a.CheckLogin()
+}
+
+// EmailAccount is what a link by email reads of the account with its row locked.
+type EmailAccount struct {
+	// EmailMatches is true when the email of the account is still the one of the identity.
+	EmailMatches      bool
+	OwnershipVerified bool
+	// HasExternalIdentity is true when the user has an identity of any instance.
+	HasExternalIdentity bool
+}
+
+// LinkByEmail decides the link of the account by email. takeOver is true when the link is the
+// first proof of who owns the account: the password, the login sessions and the tokens it has
+// are removed with the link, and the ownership of the email becomes verified. An account with
+// an external identity and no verified ownership is ErrOwnershipUnverified.
+func (a EmailAccount) LinkByEmail() (takeOver bool, err error) {
+	switch {
+	case !a.EmailMatches:
+		return false, ErrDenied
+	case a.OwnershipVerified:
+		return false, nil
+	case a.HasExternalIdentity:
+		return false, ErrOwnershipUnverified
+	}
+	return true, nil
 }
 
 // NewUser is what a creation takes from the identity and the template.

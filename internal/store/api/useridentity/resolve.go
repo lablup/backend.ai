@@ -2,6 +2,7 @@ package useridentitystore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -105,6 +106,14 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 		return outcome{}, useridentity.ErrConflict
 	}
 	owner := owners[0]
+	// The lock comes first: every read of the account below sees what is committed.
+	locked, found, err := db.Optional(s.q.LockEmailAccount(ctx, tx, sqlgen.LockEmailAccountParams{Email: id.Profile.Email, ID: owner}))
+	if err != nil {
+		return outcome{}, fail(err, user.Type(), errcode.Read)
+	}
+	if !found {
+		return outcome{}, useridentity.ErrDenied
+	}
 	acc, err := s.account(ctx, tx, p.ID, owner)
 	if err != nil {
 		return outcome{}, err
@@ -112,7 +121,26 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if err := acc.CheckLinkable(); err != nil {
 		return outcome{}, err
 	}
+	identified, err := s.q.HasExternalIdentity(ctx, tx, owner)
+	if err != nil {
+		return outcome{}, fail(err, identityType(), errcode.Read)
+	}
+	takeOver, err := useridentity.EmailAccount{
+		EmailMatches: locked.EmailMatches, OwnershipVerified: locked.EmailOwnershipVerified, HasExternalIdentity: identified,
+	}.LinkByEmail()
+	if errors.Is(err, useridentity.ErrOwnershipUnverified) {
+		return outcome{}, &useridentity.UserError{Err: err, UserID: owner}
+	}
+	if err != nil {
+		return outcome{}, err
+	}
 	m := member{p: p, id: id, user: owner, domain: acc.DomainID}
+	var takenOver []pipeline.LoginAudit
+	if takeOver {
+		if takenOver, err = s.takeOver(ctx, tx, m); err != nil {
+			return outcome{}, err
+		}
+	}
 	row, err := s.link(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
@@ -125,8 +153,43 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if err != nil {
 		return outcome{}, err
 	}
-	audits := append([]pipeline.LoginAudit{linkAudit(m, row)}, confirmed...)
+	audits := append(append([]pipeline.LoginAudit{linkAudit(m, row)}, takenOver...), confirmed...)
 	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append(audits, synced...)}, nil
+}
+
+// takeOver removes what let anyone into the account before the link: the password, the login
+// sessions, the CLI and personal tokens, the app access tokens and the logins in progress. The
+// ownership of the email becomes verified. It returns the audit entry of the change.
+func (s *Store) takeOver(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.LoginAudit, error) {
+	if err := s.q.TakeOverAccount(ctx, tx, m.user); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	sessions, err := s.q.RevokeAccountLoginSessions(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	tokens, err := s.q.RevokeAccountTokens(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	if err := s.q.DeleteAccountAppAccessTokens(ctx, tx, &m.user); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	if err := s.q.DeleteAccountLoginChallenges(ctx, tx, &m.user); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	if err := s.q.InsertAccountRevokedHistory(ctx, tx, sqlgen.InsertAccountRevokedHistoryParams{
+		UserID: m.user, DomainID: &m.domain, Reason: "ended by the first link of an external identity by email", Count: int32(sessions),
+	}); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	return []pipeline.LoginAudit{{
+		Operation: user.UpdateOperation().Operation,
+		Kind:      audit.KindSingleEntity,
+		Targets:   []entity.RuntimeID{m.user.Runtime()},
+		Detail: fmt.Sprintf("removed the password, revoked %d login sessions and %d tokens and verified the ownership of the email, by the link of the login method instance %s",
+			sessions, tokens, m.p.Slug),
+	}}, nil
 }
 
 // create makes the user of a first login. A username or an email that belongs to a user is a

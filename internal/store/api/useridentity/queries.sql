@@ -37,6 +37,48 @@ SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
 FROM users u
 WHERE u.id = @id;
 
+-- The row of the account of a link by email is locked before the decision reads it. FOR UPDATE,
+-- not NO KEY UPDATE: it also blocks the insert of another identity of the user (its foreign key
+-- check), so HasExternalIdentity reads what is committed.
+-- name: LockEmailAccount :one
+SELECT (lower(email) = lower(@email::text))::boolean AS email_matches, email_ownership_verified
+FROM users
+WHERE id = @id
+FOR UPDATE;
+
+-- name: HasExternalIdentity :one
+SELECT EXISTS (SELECT 1 FROM user_identities WHERE user_id = @user_id) AS found;
+
+-- name: TakeOverAccount :exec
+UPDATE users
+SET password = NULL, need_password_change = false, password_changed_at = now(), email_ownership_verified = true, updated_at = now()
+WHERE id = @id;
+
+-- name: RevokeAccountLoginSessions :execrows
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = @user_id AND status = 'active';
+
+-- name: RevokeAccountTokens :execrows
+UPDATE user_tokens
+SET revoked_at = now()
+WHERE user_id = @user_id AND revoked_at IS NULL;
+
+-- name: DeleteAccountAppAccessTokens :exec
+DELETE FROM ingress_access_tokens
+WHERE user_id = @user_id;
+
+-- A challenge of a login in progress would end in a session, or set a new password, after the
+-- sessions were revoked.
+-- name: DeleteAccountLoginChallenges :exec
+DELETE FROM login_challenges
+WHERE user_id = @user_id;
+
+-- name: InsertAccountRevokedHistory :exec
+INSERT INTO login_history (user_id, domain_id, result, fail_reason)
+SELECT @user_id, @domain_id, 'revoked_by_admin', @reason::text
+FROM generate_series(1, @count::int);
+
 -- The IdP verified the address of the account: the user owns it. It is never set back, and
 -- updated_at stays (awaits_approval of GetAccount reads it).
 -- name: ConfirmEmailOwnership :execrows

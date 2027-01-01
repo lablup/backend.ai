@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
@@ -240,6 +241,10 @@ func (r identityResolver) Resolve(ctx context.Context, provider entity.AuthProvi
 	var userErr *useridentity.UserError
 	switch {
 	case errors.Is(err, useridentity.ErrDenied), errors.Is(err, useridentity.ErrConflict), errors.Is(err, useridentity.ErrInvalidIdentity):
+		// The answer tells nothing of the account, so the reason of this refusal is logged.
+		if errors.Is(err, useridentity.ErrOwnershipUnverified) && errors.As(err, &userErr) {
+			slog.WarnContext(ctx, "refuse a link by email", "auth_provider_id", provider.UUID(), "user_id", userErr.UserID.UUID(), "error", err)
+		}
 		// An identity that names no account is a failed login, counted as one.
 		return login.Resolved{Kind: login.ResolvedDenied}, nil
 	case errors.As(err, &userErr) && errors.Is(err, useridentity.ErrApprovalPending):
