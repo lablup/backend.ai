@@ -33,7 +33,7 @@ panels:
         kind: dangling
         of: [Session]
         label: {en: "Session log", ko: "세션 로그"}
-        note: {en: "Of a session, in the log store. The output of the containers", ko: "세션. 로그 저장소에 있음. 컨테이너의 출력"}
+        note: {en: "Of a session, in the log store (the DB if migrated from v1). Container output", ko: "세션. 로그 저장소에 있음(v1 이관 세션은 DB). 컨테이너의 출력"}
         tables: []
       - id: usage_bucket
         type: ProjectUsageBucket

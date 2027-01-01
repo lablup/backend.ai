@@ -246,7 +246,7 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 - After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
 - The metrics of a purged session are also read in the scope of the user, project or domain it was created in, with the session READ of that scope.
-- The metric and log stores are registered as data sources. Their data is not copied into the manager DB. A session log query reads every registered log data source, as the data source of a node at the time a session ran is not stored.
+- The metric and log stores are registered as data sources. Their data is not copied into the manager DB. A session log query reads every registered log data source, as the data source of a node at the time a session ran is not stored. A query of one session with stored output (`kernels.container_log`, sessions migrated from v1) returns that output and reads no log data source.
 - The node log is an exception: only a superadmin or a monitor reads it, because it holds content of other projects.
 - The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query, and a query of the logs of one session reads its main kernel by default, from the creation of the session.
 
