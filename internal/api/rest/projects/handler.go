@@ -64,7 +64,7 @@ func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Valida
 	})
 }
 
-// CreateProject creates a general project in a domain.
+// CreateProject creates a general or model-store project in a domain.
 func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectRequestObject) (gen.CreateProjectResponseObject, error) {
 	p, err := h.ops.Create(ctx, createInput(*req.Body))
 	if err != nil {
