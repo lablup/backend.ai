@@ -164,9 +164,9 @@ type Grant struct {
 	Sessions []entity.SessionID
 	// Defaults is set for the session scope only.
 	Defaults *SessionDefaults
-	// Stored is the stored output of the kernels the query of one session reads, oldest
-	// generation first and then by the rank in the session. Only a session migrated from v1 has
-	// one. A query with any is answered from it alone.
+	// Stored is the stored output of the kernels the query of one session reads, by creation
+	// time, then by the rank in the session and the id. Only a session migrated from v1 has one.
+	// A query with any is answered from it alone.
 	Stored []StoredLog
 }
 
