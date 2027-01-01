@@ -18,8 +18,6 @@ on:
 
 permissions:
   contents: read
-  # To read the earlier runs of this workflow.
-  actions: read
 
 # The code of `v2` runs in the cache scope of main, which release runs restore from.
 cache-mode: read
@@ -38,6 +36,10 @@ jobs:
     if: github.repository == 'lablup/backend.ai'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # To read the earlier runs of this workflow.
+      actions: read
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
       run: ${{ steps.plan.outputs.run }}
