@@ -119,6 +119,9 @@ type ReplicaGroupRuntime interface {
 	Scale(ctx context.Context, group deployment.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
 	// Delete ends the replicas gracefully and removes the group. An absent group is success.
 	Delete(ctx context.Context, group deployment.ReplicaGroupID) error
+	// Observe returns a report for each group of groups; one the environment does not know has
+	// Absent set. While the Watcher of the environment is not synced, it returns an error and
+	// never answers absent.
 	Observe(ctx context.Context, groups []deployment.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
 }
 

@@ -4,16 +4,16 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/container"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 )
 
 // ReplicaGroupReport is what an environment knows of a replica group.
 type ReplicaGroupReport struct {
-	Group  deployment.ReplicaGroupID
+	Group  deploymententity.ReplicaGroupID
 	Absent bool
 	// Revision is the revision the environment confirmed the apply of.
-	Revision deployment.RevisionID
+	Revision deploymententity.RevisionID
 	Scale    ScaleReport
 	// Ready is the number of replicas of Revision that can take requests.
 	Ready int32
@@ -34,7 +34,7 @@ type ScaleReport struct {
 type ReplicaReport struct {
 	// ID is the Pod UID for Kubernetes and the id of the slot for bare-metal.
 	ID         string
-	Revision   deployment.RevisionID
+	Revision   deploymententity.RevisionID
 	State      ReplicaState
 	Agent      entity.AgentID
 	Reason     string

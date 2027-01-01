@@ -382,9 +382,6 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/metric$
             - github.com/lablup/backend.ai/internal/domain/logquery$
             - github.com/lablup/backend.ai/internal/domain/container$
-            # domain/deployment/replicagroup imports its entity package; siblingimport rejects
-            # the import from another entity.
-            - github.com/lablup/backend.ai/internal/domain/deployment$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric, logquery and container of domain

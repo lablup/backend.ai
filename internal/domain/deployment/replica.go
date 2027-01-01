@@ -6,18 +6,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
-// ReplicaGroupKind is the kind of a replica group, a field of a deployment. It has no node of
-// its own in the permission graph; the kind types the id the worker and the history use.
-type ReplicaGroupKind struct{}
-
-// Type returns "replica_group".
-func (ReplicaGroupKind) Type() entity.Type { return "replica_group" }
+// ReplicaGroupKind is the kind of a replica group.
+type ReplicaGroupKind = deploymententity.ReplicaGroupKind
 
 // ReplicaGroupID identifies a replica group.
-type ReplicaGroupID = entity.ID[ReplicaGroupKind]
+type ReplicaGroupID = deploymententity.ReplicaGroupID
 
 // ReplicaKind is the kind of a replica, a field of a deployment that serves through one session.
 type ReplicaKind struct{}

@@ -4,15 +4,15 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/container"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 )
 
 // ReplicaGroupSpec is the content a replica group is applied with.
 type ReplicaGroupSpec struct {
-	Group      deployment.ReplicaGroupID
+	Group      deploymententity.ReplicaGroupID
 	Deployment entity.DeploymentID
-	Target     deployment.RevisionID
+	Target     deploymententity.RevisionID
 	// Revisions are Target and the earlier revisions that still have replicas.
 	Revisions     []RevisionSpec
 	ResourceGroup entity.ResourceGroupID
@@ -24,7 +24,7 @@ type ReplicaGroupSpec struct {
 
 // RevisionSpec is one revision of a replica group.
 type RevisionSpec struct {
-	Revision  deployment.RevisionID
+	Revision  deploymententity.RevisionID
 	Container container.ContainerSpec
 	Cluster   ReplicaCluster
 	// Drain is how long a replica waits for its termination after it left the requests.
@@ -56,7 +56,7 @@ type FixedScale struct {
 // ReplicaSlot is the place of one replica.
 type ReplicaSlot struct {
 	ID       string
-	Revision deployment.RevisionID
+	Revision deploymententity.RevisionID
 	Agent    entity.AgentID
 }
 
@@ -65,7 +65,7 @@ type AutoScale struct {
 	// Min and Max are the range approved by the usage limit, 1 or more. During a replacement
 	// both are the current number.
 	Min, Max int32
-	Rules    []deployment.AutoScalingRuleID
+	Rules    []deploymententity.AutoScalingRuleID
 }
 
 // Reply is the answer to a request. Rejected is a request that does not succeed on a retry; what
