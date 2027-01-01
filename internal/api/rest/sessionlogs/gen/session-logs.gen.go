@@ -130,7 +130,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// ScopedSearchSessionLogsCursorInput The scope, the conditions and the page of the cursor search of session logs.
+// ScopedSearchSessionLogsCursorInput The scope, the conditions and the page of the cursor search of session logs. In the scope of a session migrated from v1 whose kernels have a stored output, the lines are those of the stored output: they have no time and no stream, since and until are not applied and a stream is a bad request.
 type ScopedSearchSessionLogsCursorInput struct {
 	// After The cursor of the last line of the previous page. Leave it out to read from the start of the order.
 	After *string `json:"after,omitempty"`

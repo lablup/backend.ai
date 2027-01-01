@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 )
@@ -26,6 +27,16 @@ type CursorState struct {
 	// query service takes the earlier of it, the Until of the input and the limit of the ingest
 	// delay.
 	UpperBound *time.Time `json:"u,omitempty"`
+	// Stored is the last line read of the stored output, nil for a cursor of the log stores. A
+	// cursor of one is not valid for the other.
+	Stored *StoredPosition `json:"k,omitempty"`
+}
+
+// StoredPosition is one line of the stored output of a kernel.
+type StoredPosition struct {
+	Kernel entity.KernelID `json:"k"`
+	// Line is the number of the line in the output of the kernel, from 0.
+	Line int `json:"n"`
 }
 
 // cursor is what the text of a cursor holds.

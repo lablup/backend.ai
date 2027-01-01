@@ -179,11 +179,18 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	}
 	defer s.running.leave(user.ID)
 	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, sessionlog.Request{
-		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until,
+		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until, Kernels: in.Filter.Kernels,
 		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
 	})
 	if err != nil {
 		return none, err
+	}
+	if len(d.Grant.Stored) > 0 {
+		p := &storedPage{scope: scope, in: in, after: state.Stored, logs: d.Grant.Stored, limit: limit, maxBytes: s.options.MaxResponseBytes}
+		return p.page()
+	}
+	if state.Stored != nil {
+		return none, invalidCursor()
 	}
 	if d.Grant.Partial && len(d.Grant.Sessions) == 0 {
 		return none, nil

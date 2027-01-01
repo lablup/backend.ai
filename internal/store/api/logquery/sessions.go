@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/logquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/sessionpage"
@@ -70,8 +72,37 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (d
 			return decision{}, err
 		}
 		grant.Defaults = &defaults
+		kernels := r.req.Kernels
+		if len(kernels) == 0 {
+			kernels = defaults.MainKernels
+		}
+		grant.Stored, err = r.s.stored(ctx, tx, entity.NewID[entity.SessionKind](r.req.Scope.ID), kernels)
+		if err != nil {
+			return decision{}, err
+		}
+		// A stored output answers the query alone: no log data source is read.
+		if len(grant.Stored) > 0 {
+			return decision{Grant: grant}, nil
+		}
 	}
 	return r.s.decided(ctx, tx, grant)
+}
+
+// stored reads the stored output of those of kernels that are of the session.
+func (s *Store) stored(ctx context.Context, tx pgx.Tx, id entity.SessionID, kernels []entity.KernelID) ([]sessionlog.StoredLog, error) {
+	ids := make([]uuid.UUID, len(kernels))
+	for i, k := range kernels {
+		ids[i] = k.UUID()
+	}
+	rows, err := s.q.LogStoredOutputs(ctx, tx, sqlgen.LogStoredOutputsParams{SessionID: id, KernelIds: ids})
+	if err != nil {
+		return nil, translate(err)
+	}
+	var out []sessionlog.StoredLog
+	for _, row := range rows {
+		out = append(out, sessionlog.StoredLog{Kernel: entity.NewFieldID[entity.KernelKind](row.ID), Content: row.ContainerLog})
+	}
+	return out, nil
 }
 
 // defaults reads the SessionDefaults of the session, empty for one that does not exist.

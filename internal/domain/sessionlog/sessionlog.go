@@ -133,6 +133,8 @@ type Request struct {
 	Scope Scope
 	// Since and Until are those of the input, nil when not sent.
 	Since, Until *time.Time
+	// Kernels are those of the input, empty for the default of the scope.
+	Kernels []entity.KernelID
 	// MaxSessions stops the list of the sessions a user reads one by one at MaxSessions+1.
 	MaxSessions int
 	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions
@@ -159,6 +161,17 @@ type Grant struct {
 	Sessions []entity.SessionID
 	// Defaults is set for the session scope only.
 	Defaults *SessionDefaults
+	// Stored is the stored output of the kernels the query of one session reads, oldest
+	// generation first and then by the rank in the session. Only a session migrated from v1 has
+	// one. A query with any is answered from it alone.
+	Stored []StoredLog
+}
+
+// StoredLog is the whole output of a kernel, kept with the kernel. Its lines have no time and no
+// stream.
+type StoredLog struct {
+	Kernel  entity.KernelID
+	Content []byte
 }
 
 // Conditions are the conditions the server adds to a query of the scope. The global scope reads
