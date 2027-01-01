@@ -420,6 +420,19 @@ func TestStoredOutputs(t *testing.T) {
 		}
 	}
 
+	// The main kernels hold 12 bytes: over the limit two are refused and one is read.
+	limited := func(kernels ...entity.KernelID) (datasource.DecidedSources[sessionlog.Grant], error) {
+		return e.authorize(as(e.member, rbac.User), sessionlog.Request{
+			Scope: sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: done.UUID()}, Kernels: kernels, MaxStoredBytes: 3,
+		})
+	}
+	_, err := limited()
+	wantCode(t, err, "session-log_read_bad-request")
+	one, err := limited(current)
+	if err != nil || !slices.Equal(outputs(one.Grant.Stored), []string{"current\n"}) {
+		t.Errorf("one kernel over the limit: got %q, %v", outputs(one.Grant.Stored), err)
+	}
+
 	got, err := read(e.outsider, done)
 	wantCode(t, err, "session_read_forbidden")
 	if len(got.Grant.Stored) != 0 {

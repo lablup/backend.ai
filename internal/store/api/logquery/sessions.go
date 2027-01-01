@@ -76,7 +76,9 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (d
 		if len(kernels) == 0 {
 			kernels = defaults.MainKernels
 		}
-		grant.Stored, err = r.s.stored(ctx, tx, entity.NewID[entity.SessionKind](r.req.Scope.ID), kernels)
+		grant.Stored, err = r.s.stored(ctx, tx, storedRead{
+			session: entity.NewID[entity.SessionKind](r.req.Scope.ID), kernels: kernels, maxBytes: r.req.MaxStoredBytes,
+		})
 		if err != nil {
 			return decision{}, err
 		}
@@ -88,13 +90,29 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (d
 	return r.s.decided(ctx, tx, grant)
 }
 
-// stored reads the stored output of those of kernels that are of the session.
-func (s *Store) stored(ctx context.Context, tx pgx.Tx, id entity.SessionID, kernels []entity.KernelID) ([]sessionlog.StoredLog, error) {
-	ids := make([]uuid.UUID, len(kernels))
-	for i, k := range kernels {
+// storedRead is what stored reads: the kernels of one session, and the limit of Request.
+type storedRead struct {
+	session  entity.SessionID
+	kernels  []entity.KernelID
+	maxBytes int64
+}
+
+// stored reads the stored output of those of the kernels that are of the session. The outputs of
+// two or more kernels over the limit are refused before any is read.
+func (s *Store) stored(ctx context.Context, tx pgx.Tx, r storedRead) ([]sessionlog.StoredLog, error) {
+	ids := make([]uuid.UUID, len(r.kernels))
+	for i, k := range r.kernels {
 		ids[i] = k.UUID()
 	}
-	rows, err := s.q.LogStoredOutputs(ctx, tx, sqlgen.LogStoredOutputsParams{SessionID: id, KernelIds: ids})
+	size, err := s.q.LogStoredSize(ctx, tx, sqlgen.LogStoredSizeParams{SessionID: r.session, KernelIds: ids})
+	if err != nil {
+		return nil, translate(err)
+	}
+	if r.maxBytes > 0 && size.Kernels > 1 && size.Bytes > r.maxBytes {
+		return nil, sessionlog.Invalid(fmt.Sprintf(
+			"the stored logs of the kernels are over %d bytes: query fewer kernel ids", r.maxBytes))
+	}
+	rows, err := s.q.LogStoredOutputs(ctx, tx, sqlgen.LogStoredOutputsParams{SessionID: r.session, KernelIds: ids})
 	if err != nil {
 		return nil, translate(err)
 	}

@@ -6,7 +6,8 @@
 //     (internal/domain/sessionlog). A session scope also reads the SessionDefaults: the main
 //     kernels of every generation, the creation and the end of the session. It reads the stored
 //     output (kernels.container_log) of the kernels of the input, or of the main kernels, that
-//     are of the session. With any, no log data source is read.
+//     are of the session. With any, no log data source is read. The outputs of two or more kernels
+//     over Request.MaxStoredBytes are refused (400) before they are read.
 //   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
 //     the scope that lived between Since and Until, decided page by page from the newest. More
 //     than MaxSessions readable sessions, and more than MaxScanned sessions to decide, are

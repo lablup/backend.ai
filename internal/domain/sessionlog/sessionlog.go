@@ -140,6 +140,9 @@ type Request struct {
 	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions
 	// between Since and Until is rejected.
 	MaxScanned int
+	// MaxStoredBytes is the most bytes of the stored outputs of two or more kernels a query
+	// reads; over it the query is rejected. Zero means no limit.
+	MaxStoredBytes int64
 }
 
 // SessionDefaults are what a query of one session takes for the conditions its input leaves

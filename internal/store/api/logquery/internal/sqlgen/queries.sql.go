@@ -136,3 +136,27 @@ func (q *Queries) LogStoredOutputs(ctx context.Context, db DBTX, arg LogStoredOu
 	}
 	return items, nil
 }
+
+const logStoredSize = `-- name: LogStoredSize :one
+SELECT count(*) AS kernels, COALESCE(sum(octet_length(container_log)), 0)::bigint AS bytes
+FROM kernels
+WHERE session_id = $1 AND id = ANY($2::uuid[]) AND container_log IS NOT NULL
+`
+
+type LogStoredSizeParams struct {
+	SessionID entity.SessionID
+	KernelIds []uuid.UUID
+}
+
+type LogStoredSizeRow struct {
+	Kernels int64
+	Bytes   int64
+}
+
+// The size of what LogStoredOutputs reads with the same arguments.
+func (q *Queries) LogStoredSize(ctx context.Context, db DBTX, arg LogStoredSizeParams) (LogStoredSizeRow, error) {
+	row := db.QueryRow(ctx, logStoredSize, arg.SessionID, arg.KernelIds)
+	var i LogStoredSizeRow
+	err := row.Scan(&i.Kernels, &i.Bytes)
+	return i, err
+}

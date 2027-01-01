@@ -2,6 +2,7 @@ package logqueryservice
 
 import (
 	"bytes"
+	"iter"
 	"slices"
 	"strings"
 
@@ -45,13 +46,19 @@ func (p *storedPage) page() (sessionlog.Result, error) {
 	}
 	contains := []byte(p.in.Filter.Contains)
 	var size int64
-	for _, line := range lines {
-		if !bytes.Contains(line.body, contains) {
+	for line := range lines {
+		// A terminal ends a line with \r\n.
+		text := bytes.TrimSuffix(line.body, []byte("\r"))
+		if !bytes.Contains(text, contains) {
 			continue
 		}
-		body := strings.ToValidUTF8(string(line.body), "\uFFFD")
+		if len(out.Lines) == p.limit {
+			out.HasNextPage = true
+			break
+		}
+		body := strings.ToValidUTF8(string(text), "\uFFFD")
 		size += int64(len(body))
-		if len(out.Lines) == p.limit || (size > p.maxBytes && len(out.Lines) > 0) {
+		if size > p.maxBytes && len(out.Lines) > 0 {
 			out.HasNextPage = true
 			break
 		}
@@ -67,34 +74,72 @@ func (p *storedPage) page() (sessionlog.Result, error) {
 	return out, nil
 }
 
-// unread are the lines after the position of the cursor in the order of the query. A position
-// that is of no line is not valid, as a client can change it.
-func (p *storedPage) unread() ([]storedLine, error) {
-	var lines []storedLine
-	for _, log := range p.logs {
-		for i, body := range splitLines(log.Content) {
-			lines = append(lines, storedLine{at: sessionlog.StoredPosition{Kernel: log.Kernel, Line: i}, body: body})
+// unread are the lines after the position of the cursor in the order of the query, read from the
+// bytes of the outputs one at a time. A position that is of no line is not valid, as a client can
+// change it.
+func (p *storedPage) unread() (iter.Seq[storedLine], error) {
+	backward := p.in.Order == logquery.NewestFirst
+	logs := slices.Clone(p.logs)
+	if backward {
+		slices.Reverse(logs)
+	}
+	after := p.after
+	if after != nil {
+		i := slices.IndexFunc(logs, func(l sessionlog.StoredLog) bool { return l.Kernel == after.Kernel })
+		if i < 0 || after.Line < 0 || after.Line >= countLines(logs[i].Content) {
+			return nil, invalidCursor()
 		}
+		logs = logs[i:]
 	}
-	if p.in.Order == logquery.NewestFirst {
-		slices.Reverse(lines)
-	}
-	if p.after == nil {
-		return lines, nil
-	}
-	i := slices.IndexFunc(lines, func(l storedLine) bool { return l.at == *p.after })
-	if i < 0 {
-		return nil, invalidCursor()
-	}
-	return lines[i+1:], nil
+	return func(yield func(storedLine) bool) {
+		for _, log := range logs {
+			for n, body := range splitLines(log.Content, backward) {
+				at := sessionlog.StoredPosition{Kernel: log.Kernel, Line: n}
+				// The lines of the kernel of the cursor up to its line were read.
+				read := after != nil && after.Kernel == log.Kernel &&
+					(backward && n >= after.Line || !backward && n <= after.Line)
+				if !read && !yield(storedLine{at: at, body: body}) {
+					return
+				}
+			}
+		}
+	}, nil
 }
 
-// splitLines splits an output on newlines. The empty piece after the last newline is no line.
-func splitLines(content []byte) [][]byte {
+// countLines is the number of lines of an output. The empty piece after the last newline is no
+// line.
+func countLines(content []byte) int {
 	if len(content) == 0 {
-		return nil
+		return 0
 	}
-	return bytes.Split(bytes.TrimSuffix(content, []byte("\n")), []byte("\n"))
+	return bytes.Count(bytes.TrimSuffix(content, []byte("\n")), []byte("\n")) + 1
+}
+
+// splitLines are the lines of an output with their numbers from 0, split on newlines, from the
+// first one or, backward, from the last one.
+func splitLines(content []byte, backward bool) iter.Seq2[int, []byte] {
+	return func(yield func(int, []byte) bool) {
+		if len(content) == 0 {
+			return
+		}
+		rest := bytes.TrimSuffix(content, []byte("\n"))
+		if backward {
+			for n := countLines(content) - 1; ; n-- {
+				i := bytes.LastIndexByte(rest, '\n')
+				if !yield(n, rest[i+1:]) || i < 0 {
+					return
+				}
+				rest = rest[:i]
+			}
+		}
+		for n := 0; ; n++ {
+			line, next, found := bytes.Cut(rest, []byte("\n"))
+			if !yield(n, line) || !found {
+				return
+			}
+			rest = next
+		}
+	}
 }
 
 func invalidCursor() error { return sessionlog.Invalid("the cursor is not valid") }

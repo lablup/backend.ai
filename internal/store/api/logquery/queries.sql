@@ -11,6 +11,12 @@ WHERE k.session_id = @session_id AND g.role = 'main'
   AND k.local_rank = (SELECT min(m.local_rank) FROM kernels m WHERE m.session_id = k.session_id AND m.kernel_group_id = k.kernel_group_id)
 ORDER BY k.id;
 
+-- The size of what LogStoredOutputs reads with the same arguments.
+-- name: LogStoredSize :one
+SELECT count(*) AS kernels, COALESCE(sum(octet_length(container_log)), 0)::bigint AS bytes
+FROM kernels
+WHERE session_id = @session_id AND id = ANY(@kernel_ids::uuid[]) AND container_log IS NOT NULL;
+
 -- The stored output of the kernels of one session among kernel_ids. A kernel of another session
 -- is not read.
 -- name: LogStoredOutputs :many

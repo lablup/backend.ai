@@ -114,3 +114,53 @@ func TestRefusalsOfAStoredOutput(t *testing.T) {
 		t.Error("a store was queried")
 	}
 }
+
+// The outputs of a v1 terminal end their lines with \r\n.
+func TestCarriageReturnsOfAStoredOutput(t *testing.T) {
+	f := newStoredFixture()
+	f.authorizer.decided.Grant.Stored = f.authorizer.decided.Grant.Stored[:1]
+	f.authorizer.decided.Grant.Stored[0].Content = []byte("one\r\n\r\nin\rside\r\nend\r\n")
+	s := f.service(t, logqueryservice.Options{})
+	for contains, want := range map[string][]string{"": {"one", "", "in\rside", "end"}, "one": {"one"}, "e\r": nil} {
+		page, err := s.ScopedQuery(userContext(), sessionScope(), sessionlog.Input{Filter: logquery.Filter{Contains: contains}})
+		if err != nil || !slices.Equal(bodies(page.Lines), want) {
+			t.Errorf("%q: got %q, %v, want %q", contains, bodies(page.Lines), err, want)
+		}
+	}
+}
+
+func TestFirstAndLastPageOfManyEmptyLines(t *testing.T) {
+	const empty = 1 << 20
+	f := newStoredFixture()
+	kernel := f.authorizer.decided.Grant.Stored[0].Kernel
+	f.authorizer.decided.Grant.Stored = []sessionlog.StoredLog{{Kernel: kernel, Content: []byte(strings.Repeat("\n", empty) + "last\n")}}
+	s := f.service(t, logqueryservice.Options{})
+	limit := 2
+	for _, c := range []struct {
+		order logquery.Order
+		// after is the line of the cursor, below zero for the first page.
+		after int
+		want  []string
+		more  bool
+	}{
+		{logquery.OldestFirst, -1, []string{"", ""}, true},
+		{logquery.OldestFirst, empty - 2, []string{"", "last"}, false},
+		{logquery.NewestFirst, -1, []string{"last", ""}, true},
+		{logquery.NewestFirst, 2, []string{"", ""}, false},
+	} {
+		in := sessionlog.Input{Order: c.order, Limit: &limit}
+		if c.after >= 0 {
+			cursor, err := sessionlog.EncodeCursor(sessionScope(), in, sessionlog.CursorState{
+				Stored: &sessionlog.StoredPosition{Kernel: kernel, Line: c.after},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Cursor = cursor
+		}
+		page, err := s.ScopedQuery(userContext(), sessionScope(), in)
+		if err != nil || !slices.Equal(bodies(page.Lines), c.want) || page.HasNextPage != c.more {
+			t.Errorf("%s after %d: got %q, %v, more %v", c.order, c.after, bodies(page.Lines), err, page.HasNextPage)
+		}
+	}
+}

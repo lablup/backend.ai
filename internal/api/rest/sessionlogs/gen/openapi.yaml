@@ -105,7 +105,7 @@ components:
           type: array
       type: object
     ScopedSearchSessionLogsCursorInput:
-      description: 'The scope, the conditions and the page of the cursor search of session logs. In the scope of a session migrated from v1 whose kernels have a stored output, the lines are those of the stored output: they have no time and no stream, since and until are not applied and a stream is a bad request.'
+      description: 'The scope, the conditions and the page of the cursor search of session logs. In the scope of a session migrated from v1 whose kernels have a stored output, the lines are those of the stored output: they have no time and no stream, since and until are not applied and a stream is a bad request. Stored outputs of two or more kernels over the size limit of the server are a bad request too: name fewer kernel_ids.'
       properties:
         after:
           description: The cursor of the last line of the previous page. Leave it out to read from the start of the order.

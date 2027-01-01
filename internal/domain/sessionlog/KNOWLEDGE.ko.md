@@ -12,5 +12,5 @@
 | data source 마다의 줄을 하나씩 비교해 합친다. 시각이 같으면 data source id 순이고 최신 순은 그 역순이다. 시각이 없는 줄은 두 순서 모두 먼저다. 저장소 안의 순서는 저장소를 따른다. 남은 줄이 있다고 답한 저장소의 줄을 다 쓰면 페이지를 끝낸다 | `internal/service/logquery/merge.go` |
 | data source 는 순서대로 조회하고 시간 한도 하나를 함께 쓴다. 저장소 하나라도 실패하거나 사용할 수 없으면 일부 결과 없이 조회가 실패한다 | `internal/service/logquery/sessions.go` |
 | session 조회에 입력의 끝 시각이 없으면 세션이 끝난 시각에 `EndGrace` 를 더한 시각까지 읽어, 종료 중에 쓴 줄을 포함한다. 수집 지연 상한은 항상 적용한다 | `internal/service/logquery/sessions.go` |
-| 조회하는 kernel 에 저장된 출력(`kernels.container_log`, v1 에서 이관한 세션)이 있는 session 조회는 그 출력만으로 답한다. 출력은 판정 transaction 에서 읽는다. 줄은 개행으로 나누고, kernel 은 generation 과 세션 안의 순번 순이며, 커서는 kernel 과 줄 번호를 담는다 | `internal/store/api/logquery`, `internal/service/logquery/stored.go` |
+| 조회하는 kernel 에 저장된 출력(`kernels.container_log`, v1 에서 이관한 세션)이 있는 session 조회는 그 출력만으로 답한다. 출력은 판정 transaction 에서 읽는다. 줄은 개행으로 나누고, kernel 은 generation 과 세션 안의 순번 순이며, 커서는 kernel 과 줄 번호를 담는다. 줄 끝의 `\r` 은 뗀다. kernel 이 둘 이상이고 저장된 출력의 합이 `MaxStoredBytes` 를 넘으면 읽기 전에 거부한다 | `internal/store/api/logquery`, `internal/service/logquery/stored.go` |
 | 판정 결과의 data source 는 등록된 로그 data source 전부다. 세션이 실행될 때의 노드의 data source 는 저장하지 않는다 | `internal/store/api/logquery` |
