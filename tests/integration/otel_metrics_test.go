@@ -55,10 +55,12 @@ const dockerHost = "host.docker.internal"
 func TestCollectorMetrics(t *testing.T) {
 	var daemonSet appsv1.DaemonSet
 	var logs, metrics, nodeMetrics corev1.ConfigMap
+	var routes corev1.Secret
 	var store appsv1.Deployment
 	manifest(t, "otel-collector.yaml", "DaemonSet", &daemonSet)
 	manifest(t, "otel-collector.yaml", "ConfigMap", &logs)
 	manifest(t, "otel-collector-metrics.yaml", "ConfigMap", &metrics)
+	manifest(t, "otel-collector-metrics.yaml", "Secret", &routes)
 	manifest(t, "otel-collector-node-metrics.yaml", "ConfigMap", &nodeMetrics)
 	manifest(t, "victoriametrics.yaml", "Deployment", &store)
 
@@ -119,6 +121,7 @@ func TestCollectorMetrics(t *testing.T) {
 		filepath.Join(account, "token"):    "token",
 		filepath.Join(account, "ca.crt"):   string(certPEM),
 		filepath.Join(dir, "logs.yaml"):    logs.Data["config.yaml"],
+		filepath.Join(dir, "routes.yaml"):  routes.StringData["config.yaml"],
 		filepath.Join(dir, "metrics.yaml"): strings.Replace(config, kubeletPort, ":"+port+"\"", 1),
 		filepath.Join(dir, "node.yaml"):    strings.Replace(nodeConfig, ":9100", ":"+exporterPort, 1),
 		filepath.Join(dir, "bare.yaml"):    strings.Replace(nodeConfig, ":9100", ":"+barePort, 1),
@@ -157,6 +160,7 @@ func TestCollectorMetrics(t *testing.T) {
 			"-e", "KUBERNETES_SERVICE_HOST=" + dockerHost, "-e", "KUBERNETES_SERVICE_PORT=" + port,
 			"-e", "KUBE_NODE_NAME=" + c.node, "-e", "KUBE_NODE_IP=" + c.kubelet, "-e", "POD_IP=0.0.0.0",
 			collector.Image, "--config=/etc/otelcol/logs.yaml", "--config=/etc/otelcol/metrics.yaml",
+			"--config=/etc/otelcol/routes.yaml",
 			"--config=/etc/otelcol/" + c.config}
 		// The first argument of the DaemonSet is the config of the logs, mounted here as logs.yaml.
 		args = append(args, collector.Args[1:]...)

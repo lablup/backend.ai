@@ -34,6 +34,7 @@ import (
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	accessloginjob "github.com/lablup/backend.ai/internal/worker/periodic/accesslogin"
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
+	metricroutesjob "github.com/lablup/backend.ai/internal/worker/periodic/metricroutes"
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 	sessionappjob "github.com/lablup/backend.ai/internal/worker/periodic/sessionapp"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
@@ -166,6 +167,10 @@ type Options struct {
 	// GatewayAuthConfig is what the settings of the authenticated Gateways name. With none an
 	// authenticated ingress gateway is left not applied, with the reason.
 	GatewayAuthConfig GatewayAuthConfig
+	// MetricRoutes tunes the job that keeps the routes of the node metrics in the Collectors of
+	// the Kubernetes clusters (the time between two passes, the names of the Collector); a zero
+	// field takes the default of metricroutesjob. It runs only with Environments.
+	MetricRoutes metricroutesjob.Options
 	// AppRequests tunes the routine that passes the app requests of the sessions to their kernels
 	// (the requests at a time, how long one is tried); a zero field takes the default of
 	// sessionappjob. It runs only with Environments.
@@ -211,6 +216,7 @@ type Completed struct {
 	environments    *environments
 	gatewayAuth     gatewayauthjob.Options
 	gatewayConfig   GatewayAuthConfig
+	metricRoutes    metricroutesjob.Options
 	appRequests     sessionappjob.Options
 	released        releasedfrontendjob.Options
 	accessLogins    accessloginjob.Options
@@ -326,6 +332,10 @@ func (o Options) Complete() (Completed, error) {
 	if err := o.GatewayAuthConfig.validate(); err != nil {
 		return Completed{}, err
 	}
+	metricRoutes, err := o.MetricRoutes.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	appRequests, err := o.AppRequests.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -347,6 +357,7 @@ func (o Options) Complete() (Completed, error) {
 		gatewayAuth:     gatewayAuth,
 		gatewayConfig:   o.GatewayAuthConfig,
 		appRequests:     appRequests,
+		metricRoutes:    metricRoutes,
 		released:        released,
 		accessLogins:    accessLogins,
 		metricBootstrap: metricBootstrap,
@@ -511,6 +522,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		}
 		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, leases: leases, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})
 		if err != nil {
+			return nil, err
+		}
+		if err := registerMetricRoutes(rec, metricRoutesDeps{pool: pool, secrets: c.secrets, runtimes: envRegistry, opts: c.metricRoutes}); err != nil {
 			return nil, err
 		}
 	}

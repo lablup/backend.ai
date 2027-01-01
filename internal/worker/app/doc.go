@@ -21,6 +21,8 @@
 // Gateways (`worker/periodic/gatewayauth`) runs under its own lease. `-gateway-auth-file` names the Service
 // of the Manager api they check with and the origins of the WebUI
 // (`deploy/k8s/worker-gateway-auth.example.json`).
+// With `Options.Environments` the job that keeps the routes of the node metrics in the Collector of
+// each Kubernetes cluster (`worker/periodic/metricroutes`) runs under its own lease.
 // With `Options.Environments` the routine that passes the start and stop of the apps of the sessions
 // to their kernels (`worker/periodic/sessionapp`) also runs under its own lease.
 // So does the routine that closes the addresses of released ingress frontends
