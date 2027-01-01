@@ -801,8 +801,9 @@ func (s *Store) checkProfileReferences(ctx context.Context, tx pgx.Tx, in sessio
 	return nil
 }
 
-// checkMounts refuses a mount of the plan above what the user of the session may mount, or one
-// no storage policy lets the user mount (vfolder.CheckMount).
+// checkMounts refuses a mount of the plan above what the user of the session may mount, one
+// no storage policy lets the user mount (vfolder.CheckMount), or a read write mount of a vfolder
+// the user of the session does not hold the UPDATE of.
 func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
 	var folders []entity.VFolderID
 	for _, g := range c.plan.Groups {
@@ -817,34 +818,45 @@ func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
 	if err != nil {
 		return db.TranslateError(err, session.Type(), errcode.Create)
 	}
-	readable, err := s.readableBySessionUser(ctx, tx, c, folders)
+	held, err := s.heldBySessionUser(ctx, tx, c, folders)
 	if err != nil {
 		return db.TranslateError(err, session.Type(), errcode.Create)
 	}
 	for _, g := range c.plan.Groups {
 		for _, m := range g.Mounts {
 			access := mountAccess(rows[m.VFolderID])
-			access.Readable = readable[m.VFolderID]
+			access.Readable = held[m.VFolderID].Covers(rbac.PermissionRead)
 			requested := vfolder.RequestedMountPermission(m.Permission)
 			if err := vfolder.CheckMount(errcode.Create, m.VFolderID, requested, access); err != nil {
 				return err
+			}
+			if requested == vfolder.MountReadWrite && !held[m.VFolderID].Covers(rbac.PermissionUpdate) {
+				return errcode.NewEntity(vfolder.Type(), errcode.Create, errcode.Forbidden).WithMsg(fmt.Sprintf(
+					"vfolder %s: the user of the session may not update it, which does not allow a read write mount", m.VFolderID))
 			}
 		}
 	}
 	return nil
 }
 
-// readableBySessionUser reads which of the folders the user of the session holds the READ of.
-// The gate has decided the READ of the acting user only, so another user of the session is read
-// here, with the system role of its row: a superadmin and a monitor read every vfolder, as the
-// gate has them.
-func (s *Store) readableBySessionUser(ctx context.Context, tx pgx.Tx, c created, folders []entity.VFolderID) (map[entity.VFolderID]bool, error) {
-	out := make(map[entity.VFolderID]bool, len(folders))
+// heldBySessionUser reads the READ and the UPDATE the user of the session holds on each folder.
+// The gate has decided them for the acting user only, so another user of the session is read
+// here, with the system role of its row: a superadmin holds both and a monitor the READ of
+// every vfolder, as the gate has them.
+func (s *Store) heldBySessionUser(ctx context.Context, tx pgx.Tx, c created, folders []entity.VFolderID) (map[entity.VFolderID]rbac.Permission, error) {
+	out := make(map[entity.VFolderID]rbac.Permission, len(folders))
 	acting, ok := requestctx.ActingUser(ctx)
 	role := user.Role(c.userRole)
-	if (ok && acting.ID == c.userID) || role == user.RoleSuperadmin || role == user.RoleMonitor {
+	var all rbac.Permission
+	switch {
+	case (ok && acting.ID == c.userID) || role == user.RoleSuperadmin:
+		all = rbac.PermissionRead | rbac.PermissionUpdate
+	case role == user.RoleMonitor:
+		all = rbac.PermissionRead
+	}
+	if all != 0 {
 		for _, id := range folders {
-			out[id] = true
+			out[id] = all
 		}
 		return out, nil
 	}
@@ -857,7 +869,7 @@ func (s *Store) readableBySessionUser(ctx context.Context, tx pgx.Tx, c created,
 		return nil, err
 	}
 	for _, id := range folders {
-		out[id] = owned[id.Runtime()].Covers(rbac.PermissionRead)
+		out[id] = owned[id.Runtime()]
 	}
 	return out, nil
 }

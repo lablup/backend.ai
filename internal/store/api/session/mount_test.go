@@ -23,6 +23,8 @@ type mountCase struct {
 	vfolder rbac.Permission
 	// forUser has a superadmin other than the user create the session for it.
 	forUser bool
+	// role is the system role of the user, empty for a plain user.
+	role string
 	// permission is what the create asks, nil for none.
 	permission *string
 	// cap is the mount policy of the user, empty for none.
@@ -46,6 +48,8 @@ func TestCreateDecidesTheMounts(t *testing.T) {
 		gate = "vfolder_create_forbidden"
 		// noRead is the refusal of CheckMount for a user without the READ of the vfolder.
 		noRead = "the mount permission of the user is none"
+		// noUpdate is the refusal of a read write mount for a session user without the UPDATE.
+		noUpdate = "the user of the session may not update it"
 	)
 	cases := map[string]mountCase{
 		"rw with the READ only":               {vfolder: read, permission: &rw, refused: gate},
@@ -66,6 +70,10 @@ func TestCreateDecidesTheMounts(t *testing.T) {
 		"for a user at the ro mount policy":   {vfolder: read, forUser: true, permission: &rw, cap: ro, refused: "the mount permission of the user is read_only"},
 		"for a user with the READ":            {vfolder: read, forUser: true, permission: &ro, stored: ro},
 		"for a user without the READ":         {forUser: true, permission: &ro, refused: noRead},
+		"rw for a user with the READ only":    {vfolder: read, forUser: true, permission: &rw, cap: rw, refused: noUpdate},
+		"rw for a user with the UPDATE":       {vfolder: write, forUser: true, permission: &rw, stored: rw},
+		"profile rw for a user with the READ": {vfolder: read, forUser: true, permission: &rw, fromProfile: true, refused: noUpdate},
+		"rw for a monitor":                    {forUser: true, role: "monitor", permission: &rw, refused: noUpdate},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) { runMountCase(t, c) })
@@ -93,6 +101,9 @@ func runMountCase(t *testing.T, c mountCase) {
 	if c.cap != "" {
 		e.Exec(t, `INSERT INTO vfolder_user_mount_policies (vfolder_id, user_id, permission) VALUES (@p1, @p2, @p3)`,
 			pgx.NamedArgs{"p1": folder, "p2": e.User, "p3": c.cap})
+	}
+	if c.role != "" {
+		e.Exec(t, `UPDATE users SET role = @p1 WHERE id = @p2`, pgx.NamedArgs{"p1": c.role, "p2": e.User})
 	}
 	if c.noStorage {
 		e.Exec(t, `UPDATE storage_policies SET permissions = '{}'`)
