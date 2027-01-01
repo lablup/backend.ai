@@ -1,10 +1,13 @@
 package workerproject_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -12,9 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
-	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
-	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 )
 
 func tail() string {
@@ -38,19 +39,30 @@ func scan(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) uuid.UUID {
 	return id
 }
 
-// newStore returns the store with the deployment and session operations the worker gives it.
+// noDeployments and noSessions stand for the operations a purge does not call.
+type noDeployments struct{ t *testing.T }
+
+func (d noDeployments) Terminate(context.Context, pgx.Tx, entity.DeploymentID) error {
+	d.t.Error("a deployment was asked to terminate")
+	return errors.New("not expected")
+}
+
+type noSessions struct{ t *testing.T }
+
+func (s noSessions) Terminate(context.Context, pgx.Tx, []entity.SessionID, bool) error {
+	s.t.Error("sessions were asked to end")
+	return errors.New("not expected")
+}
+
+// newStore returns a store for the purge, which ends no deployment and no session.
 func newStore(t *testing.T, pool *pgxpool.Pool) (*workerproject.Store, error) {
 	t.Helper()
-	deployments, err := workerdeployment.NewComponentDeployments()
-	if err != nil {
-		t.Fatal(err)
-	}
 	wake, err := wakeup.New(pool, wakeup.Options{Interval: 10 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return workerproject.New(workerproject.Deps{
-		Pool: pool, Wake: wake, Deployments: deployments, Sessions: workersession.NewReplicaSessions()})
+		Pool: pool, Wake: wake, Deployments: noDeployments{t}, Sessions: noSessions{t}})
 }
 
 func newDomain(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
