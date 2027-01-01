@@ -43,7 +43,7 @@
 | 조건 | 기간, kernel, stream(stdout, stderr), 포함 문자열. session 조회의 기본은 main kernel 과 세션의 시작부터 끝까지 |
 | 결과 | 시각, session, kernel, stream, 본문의 줄 목록. 시각 순 |
 | 커서 | 저장소마다 읽은 위치(시각과 같은 시각 안의 순번). 같은 조건으로만 이어 읽고, 실행 중 세션도 커서로 이어 읽음(follow 없음). 현재 시각에서 수집 지연(서버 설정)보다 이전의 줄만 반환. 조회 인스턴스가 바뀌면 커서를 거절(409)하고 클라이언트가 다시 조회 |
-| scope 조건 | plugin 이 사용자 조건과 별도로 전달(VictoriaLogs 는 `extra_stream_filters`). 포함 문자열은 phrase filter 로 escape |
+| scope 조건 | plugin 이 사용자 조건과 별도로 전달(VictoriaLogs 는 `extra_stream_filters`). 포함 문자열은 substring filter 로 escape 해 본문 어디에서든 대소문자를 구분해 일치 |
 | 줄 수 조회 | 같은 조건의 구간 안 줄 수. plugin 이 저장소의 집계로 변환(VictoriaLogs 는 `stats count()`). 비용 한도는 지표 조회와 같음. auto scaling, idle checker 가 사용 |
 | 공유받은 세션 | session id 로 조회. user, project 조회에는 원래 소유자의 것만 포함 |
 

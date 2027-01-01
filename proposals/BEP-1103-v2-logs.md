@@ -52,7 +52,7 @@ Session logs (`session_log`) and node logs (`agent_log`) are dangling fields of 
 | Conditions | Time range, kernel, stream (stdout, stderr), contained text. A session query defaults to the main kernel from the session's start to its end |
 | Result | Lines of time, session, kernel, stream and body, in time order |
 | Cursor | The read position per store (time and the sequence within the same time). Continues only with the same conditions, and running sessions are read on with the cursor (no follow). Returns only lines older than the current time minus the ingest delay (server setting). When the query instance changes, the cursor is rejected (409) and the client queries again |
-| Scope conditions | The plugin passes them apart from the user's conditions (`extra_stream_filters` for VictoriaLogs). Contained text is escaped as a phrase filter |
+| Scope conditions | The plugin passes them apart from the user's conditions (`extra_stream_filters` for VictoriaLogs). Contained text is escaped as a substring filter: it matches anywhere in the body, case-sensitive |
 | Line count query | The number of lines in a range with the same conditions. The plugin converts it to the store's aggregate (`stats count()` for VictoriaLogs). Cost limits as for metric queries. Used by auto scaling and the idle checker |
 | Shared sessions | Queried by session id. user and project queries include only the original owner's |
 

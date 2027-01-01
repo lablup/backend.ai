@@ -84,7 +84,7 @@ func TestQuerySendsTheConditionsApartFromTheQueryText(t *testing.T) {
 	if got := s.form["extra_stream_filters"]; got != want {
 		t.Errorf("extra_stream_filters = %s, want %s", got, want)
 	}
-	if got := s.form["query"]; !strings.HasPrefix(got, `_msg:"x\") | drop * *" | sort by (`) {
+	if got := s.form["query"]; !strings.HasPrefix(got, `_msg:*"x\") | drop * *"* | sort by (`) {
 		t.Errorf("query = %s", got)
 	}
 }

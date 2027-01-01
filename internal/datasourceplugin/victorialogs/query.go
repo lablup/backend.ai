@@ -148,7 +148,7 @@ func queryText(p page) string {
 		filters = append(filters, strconv.Quote(logquery.LabelKernel)+":in("+quoted(ids)+")")
 	}
 	if f.Contains != "" {
-		filters = append(filters, "_msg:"+strconv.Quote(f.Contains))
+		filters = append(filters, "_msg:*"+strconv.Quote(f.Contains)+"*")
 	}
 	if len(filters) == 0 {
 		filters = []string{"*"}

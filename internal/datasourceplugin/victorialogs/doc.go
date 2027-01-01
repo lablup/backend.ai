@@ -10,8 +10,8 @@
 // instance only and answers logquery.InstanceChanged when it cannot.
 //
 // The conditions of a query go in `extra_stream_filters`, apart from the query text. The Contains
-// of a filter is a LogsQL phrase: its characters are text, and it matches whole words at its
-// ends (`rro` does not match `error`).
+// of a filter is a LogsQL substring filter on a quoted string: its characters are text, and it
+// matches anywhere in the body, case-sensitive.
 //
 // Lines are ordered by time, stream, record offset, output and body. A Position holds the time of
 // its line and the number of lines of that time read so far, which the next page skips.

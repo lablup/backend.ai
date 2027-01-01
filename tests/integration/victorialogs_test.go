@@ -60,6 +60,12 @@ func TestVictoriaLogsQuery(t *testing.T) {
 	add(session, at.Add(time.Second), 1100, "")
 	add(session, at.Add(2*time.Second), 1200, syntax)
 	add(other, at.Add(2*time.Second), 1, syntax)
+	// Lines Contains is checked against, after those of the order.
+	texts := []string{`an error here`, `say "hi" back\slash`, `a*b | f(x)`, "  padded  ", "한글 로그입니다"}
+	for i, body := range texts {
+		add(session, at.Add(time.Duration(3+i)*time.Second), 1300+i, body)
+		add(other, at.Add(time.Duration(3+i)*time.Second), 2+i, body)
+	}
 	resp, err := http.Post(address+"/insert/jsonline?_stream_fields="+logquery.LabelSession, "application/stream+json", &rows)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +77,7 @@ func TestVictoriaLogsQuery(t *testing.T) {
 		Conditions: []logquery.Condition{{Label: logquery.LabelSession, Values: []string{session}}},
 		Limit:      3,
 	}
-	want := []string{"2", "3", "9", "10", "11", "100", "1000", "", syntax}
+	want := append([]string{"2", "3", "9", "10", "11", "100", "1000", "", syntax}, texts...)
 	waitUntil(t, "the lines", time.Minute, func() bool { return len(readAll(t, source, query)) == len(want) })
 	if got := readAll(t, source, query); !slices.Equal(got, want) {
 		t.Errorf("oldest first: %q", got)
@@ -81,9 +87,18 @@ func TestVictoriaLogsQuery(t *testing.T) {
 	if got := readAll(t, source, query); !slices.Equal(got, want) {
 		t.Errorf("newest first: %q", got)
 	}
-	query.Filter.Contains = syntax
-	if got := readAll(t, source, query); !slices.Equal(got, []string{syntax}) {
-		t.Errorf("contains: %q", got)
+	for contains, want := range map[string]string{
+		syntax: syntax, "rro": texts[0], `"hi"`: texts[1], `\`: texts[1], `a*b`: texts[2], "| f": texts[2],
+		"(x)": texts[2], "  padded  ": texts[3], "글 로그입": texts[4], "ERROR": "", " padded   ": "",
+	} {
+		query.Filter.Contains = contains
+		matched := []string{}
+		if want != "" {
+			matched = append(matched, want)
+		}
+		if got := readAll(t, source, query); !slices.Equal(got, matched) {
+			t.Errorf("contains %q: %q", contains, got)
+		}
 	}
 	query.Filter = logquery.Filter{Since: &at, Until: &at, Stream: logquery.StreamStderr}
 	if got := readAll(t, source, query); len(got) != 0 {
