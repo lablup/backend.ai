@@ -175,14 +175,21 @@ func TestAKernelThatEndedBeforeItsTerminationRequestIsReleasedWithTheGroup(t *te
 
 // While a log data source is registered, a kernel that ended on its own is a candidate only once
 // the release grace passed since it ended, counted from the stored time, so a worker that
-// restarted waits only for the rest. Without a log data source or with no grace it is a candidate
-// at once, and so is a kernel whose termination was requested, forced or not.
+// restarted waits only for the rest. A sibling that its end moved to terminating, observed
+// terminated before its request, waits too. Without a log data source or with no grace it is a
+// candidate at once, and so is a kernel whose termination was requested, forced or not.
 func TestReleaseCandidatesWaitForTheGraceOfAKernelThatEndedOnItsOwn(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
-	_, own := e.AddSession(e.GroupA, "own")
-	_, asked := e.AddSession(e.GroupA, "asked")
+	ownSession, own := e.AddSession(e.GroupA, "own")
+	sibling := uuid.Must(uuid.NewV7())
+	askedSession, asked := e.AddSession(e.GroupA, "asked")
 	forcedSession, forced := e.AddSession(e.GroupA, "forced")
 	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at)
+			SELECT @sibling, session_id, kernel_group_id, 2, 1, 'main2', 'running', now(), now() FROM kernels WHERE id = @own`,
+			pgx.NamedArgs{"sibling": sibling, "own": own})
+		e.Exec(tx, `UPDATE sessions SET state = 'running' WHERE id = @id`, pgx.NamedArgs{"id": ownSession})
+		e.Exec(tx, `UPDATE sessions SET desired_state = 'terminated' WHERE id = @id`, pgx.NamedArgs{"id": askedSession})
 		e.Exec(tx, `UPDATE kernels SET state = CASE WHEN id = @asked THEN 'terminating' ELSE 'running' END WHERE id = ANY(@ids)`,
 			pgx.NamedArgs{"asked": asked, "ids": []uuid.UUID{own, asked, forced}})
 		e.Exec(tx, `UPDATE sessions SET state = 'running', desired_state = 'terminated', force_requested_at = now() WHERE id = @id`,
@@ -193,6 +200,7 @@ func TestReleaseCandidatesWaitForTheGraceOfAKernelThatEndedOnItsOwn(t *testing.T
 
 	e.Observe(own, "terminated", `{}`)
 	e.Observe(asked, "terminated", `{}`)
+	e.Observe(sibling, "terminated", `{}`)
 	for _, k := range []struct {
 		id    uuid.UUID
 		phase string
@@ -208,14 +216,23 @@ func TestReleaseCandidatesWaitForTheGraceOfAKernelThatEndedOnItsOwn(t *testing.T
 	if err != nil || len(out.Moved) != 1 {
 		t.Fatalf("force = %v, %v, want the session moved", out.Moved, err)
 	}
-	endSessionOf(e, "terminating", own, asked)
+	ended := session.Transition{Phase: session.PhaseKernelTerminated, From: session.StateRunning, Desired: session.DesiredRunning, To: session.StateTerminating}
+	out, err = waiting.Apply(workerCtx(t), ended, []entity.SessionID{sid(ownSession)}, 0)
+	if err != nil || len(out.Moved) != 1 {
+		t.Fatalf("kernel terminated = %v, %v, want the session moved", out.Moved, err)
+	}
+	kernelOut, err := waiting.ApplyKernel(workerCtx(t), kernelTransition(t, session.PhaseKernelEnd, session.KernelTerminating), []entity.KernelID{kernelID(sibling)})
+	if err != nil || len(kernelOut.Moved) != 1 {
+		t.Fatalf("end the sibling = %v, %v, want the kernel moved", kernelOut.Moved, err)
+	}
+	endSessionOf(e, "terminating", asked)
 
 	// Without a log data source nothing waits; a data source of another signal is no log one.
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO data_sources (name, signal, kind) VALUES ('metrics', 'metric', 'prometheus')`, nil)
 	})
-	if got := releaseSet(t, waiting); len(got) != 3 {
-		t.Fatalf("candidates without a log data source = %v, want all three", got)
+	if got := releaseSet(t, waiting); len(got) != 4 {
+		t.Fatalf("candidates without a log data source = %v, want all four", got)
 	}
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO data_sources (name, signal, kind) VALUES ('logs', 'log', 'loki')`, nil)
@@ -224,15 +241,25 @@ func TestReleaseCandidatesWaitForTheGraceOfAKernelThatEndedOnItsOwn(t *testing.T
 	if len(got) != 2 || !got[kernelID(asked)] || !got[kernelID(forced)] {
 		t.Fatalf("candidates within the grace = %v, want only the kernels whose termination was requested", got)
 	}
-	if got := releaseSet(t, s); len(got) != 3 {
-		t.Fatalf("candidates with no grace = %v, want all three", got)
+	if got := releaseSet(t, s); len(got) != 4 {
+		t.Fatalf("candidates with no grace = %v, want all four", got)
+	}
+
+	// A request of the termination ends the wait of the sibling, not of the kernel that ended on
+	// its own before it.
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET desired_state = 'terminated' WHERE id = @id`, pgx.NamedArgs{"id": ownSession})
+	})
+	got = releaseSet(t, waiting)
+	if len(got) != 3 || !got[kernelID(sibling)] || got[kernelID(own)] {
+		t.Fatalf("candidates after the request = %v, want the sibling too", got)
 	}
 
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `UPDATE kernels SET terminated_at = now() - interval '61 seconds' WHERE id = @id`, pgx.NamedArgs{"id": own})
 	})
-	if got := releaseSet(t, newStoreWithGrace(t, e, time.Minute)); len(got) != 3 || !got[kernelID(own)] {
-		t.Fatalf("candidates of a new store after the grace = %v, want all three", got)
+	if got := releaseSet(t, newStoreWithGrace(t, e, time.Minute)); len(got) != 4 || !got[kernelID(own)] {
+		t.Fatalf("candidates of a new store after the grace = %v, want all four", got)
 	}
 }
 
