@@ -156,7 +156,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 
 | Permission | Resources |
 |---|---|
-| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` except secrets and clienttrafficpolicies. clienttrafficpolicies get, create, update, delete. [BEP-1110](BEP-1110-v2-runtime-interface.md) replaces the readinessGates of a replica with preStop |
+| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, deployments/scale (update, for the replica count of a replica group), services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` except secrets and clienttrafficpolicies. clienttrafficpolicies get, create, update, delete. [BEP-1110](BEP-1110-v2-runtime-interface.md) replaces the readinessGates of a replica with preStop |
 | Namespace-scoped, read | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | Cluster-scoped, read | nodes, resourceslices, deviceclasses |
 | Cluster-scoped, write | patch on nodes (label, BEP-1097) |

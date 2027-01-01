@@ -7,7 +7,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerreleased "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
@@ -24,19 +23,18 @@ type sessionCluster struct {
 	services int
 }
 
-func (c *sessionCluster) DeleteAppRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, id ingressfrontend.FrontendID) error {
+func (c *sessionCluster) DeleteRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
 	if c.failRoute {
 		c.failRoute = false
 		return errors.New("no answer")
 	}
-	return c.apps.apps.DeleteAppRoute(ctx, id)
+	return c.apps.apps.DeleteRoute(ctx, route)
 }
 
-func (c *sessionCluster) DeleteAppServices(ctx context.Context, _ *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
-	return c.apps.apps.DeleteAppServices(ctx, groups)
-}
-
-func (c *sessionCluster) DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, id entity.SessionID) error {
+func (c *sessionCluster) DeleteEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error {
+	if target.Session == nil {
+		return c.apps.apps.DeleteEndpoint(ctx, target)
+	}
 	c.services++
 	if env == nil || env.UUID() != c.apps.cluster {
 		return errors.New("not the cluster of the session")
@@ -45,7 +43,7 @@ func (c *sessionCluster) DeleteSessionAppService(ctx context.Context, env *entit
 		c.failService = false
 		return errors.New("no answer")
 	}
-	return c.apps.apps.DeleteSessionAppService(ctx, id)
+	return c.apps.apps.DeleteEndpoint(ctx, target)
 }
 
 func (c *sessionCluster) Loaded() bool { return true }
@@ -246,7 +244,7 @@ func TestAFailedDeleteOfASessionAddressIsTriedAgain(t *testing.T) {
 func TestAnAbsentSessionServiceCountsAsDeleted(t *testing.T) {
 	e, cluster := written(t)
 	e.terminate(false)
-	if err := e.apps.DeleteSessionAppService(t.Context(), e.sessionID()); err != nil {
+	if err := e.apps.DeleteEndpoint(t.Context(), appaddress.EndpointTarget{Session: &appaddress.SessionRun{Session: e.sessionID()}}); err != nil {
 		t.Fatal(err)
 	}
 	e.age()

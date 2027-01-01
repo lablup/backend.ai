@@ -19,7 +19,8 @@
 //     meet in a revision, an assignment (a configuration with a named condition) wins over
 //     "unsupported" and over the mark of a generic configuration, "unsupported" wins over a
 //     mark, whichever of the two has it, and otherwise the support of the target stays. A kernel with a device model, not ended and with no recorded device waits for its
-//     claim, which names the model, so the merge is a Conflict.
+//     claim, which names the model, so the merge is a Conflict. A replica without a session, not
+//     ended and with no recorded device, waits the same way for the model of its revision.
 //   - A component of a deployment group waiting to be made names a device model in its stored
 //     values, which no foreign key covers. Merge rewrites them as deployment.DeploymentGroupSpec
 //     and Purge is a Conflict while one names the model. A writer of a revision or of a

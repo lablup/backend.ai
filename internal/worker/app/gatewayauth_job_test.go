@@ -222,7 +222,7 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) uuid.UUID {
 func (e *gatewayAuthEnv) route(frontend uuid.UUID, gateway, host string) {
 	e.t.Helper()
 	backend := entity.NewFieldID[ingressfrontend.BackendKind](frontend)
-	reply, err := e.cluster.AppAddress.ApplyAppAddress(e.t.Context(), appaddress.Address{
+	reply, err := writeAddress(e.t.Context(), e.cluster.AppAddress, appaddress.Address{
 		Frontend: entity.NewFieldID[ingressfrontend.Kind](frontend), Gateway: appaddress.Gateway{Name: gateway},
 		Hostname: host, Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
 		Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},

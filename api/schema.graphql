@@ -23741,7 +23741,7 @@ Added in 27.01.0. The values of the resource allocations of the whole result.
 """
 type ResourceAllocationAggregateValues {
   """
-  Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+  Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the `totalCount` of the search with the same filter.
   """
   count: Int!
   requested: AggregateDecimal!
@@ -31923,7 +31923,7 @@ input UpdateAgentResourceGroupInput {
   """
   policy: AgentResourceGroupMovePolicy = null
   """
-  When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed.
+  When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed. An agent that runs a replica without a session that has not ended is rejected with a conflict, also when `true`.
   """
   force: Boolean = null
 }
@@ -35494,11 +35494,11 @@ extend type Mutation {
   """
   updateAgent(id: UUID!, input: UpdateAgentInput!): Agent!
   """
-  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with `force`, as its group follows the label of its node. A resource group whose execution environment differs from that of the agent answers a conflict, also with `force`; one of the two having no execution environment is a difference. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. The policy `RESCHEDULE` is rejected as invalid input.
+  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with `force`, as its group follows the label of its node. A resource group whose execution environment differs from that of the agent answers a conflict, also with `force`; one of the two having no execution environment is a difference. With `force` left out or `false`, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With `force` `true` and the policy `TERMINATE`, the `desiredState` of those sessions becomes `TERMINATED` and the designations are removed in the same transaction. An agent that runs a replica without a session that has not ended answers a conflict with the UUIDs of the deployments, also with `force`. The policy `RESCHEDULE` is rejected as invalid input.
   """
   updateAgentResourceGroup(id: UUID!, input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload!
   """
-  Added in 27.01.0. Delete an agent that is `LOST` or `TERMINATED`, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels still refer to.
+  Added in 27.01.0. Delete an agent that is `LOST` or `TERMINATED`, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels or replicas still refer to.
   """
   purgeAgent(id: UUID!): Agent!
   """
@@ -36039,7 +36039,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel, or a replica that runs without a session, that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }
@@ -38666,7 +38666,7 @@ extend type Query {
   """
   scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
-  Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`, so `total.count` equals its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  Added in 27.01.0. Aggregate resource allocations in total and by group (as `adminResourceAllocations`). A resource group is read by a condition of the filter. The filter is that of `adminResourceAllocations`. The aggregate includes the allocations of replicas that run without a session and `adminResourceAllocations` does not, so `total.count` can be larger than its `totalCount`. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
   """
   adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): ResourceAllocationAggregate!
   """

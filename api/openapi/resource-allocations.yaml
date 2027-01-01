@@ -268,7 +268,7 @@ components:
       description: The values of the resource allocations of the whole result.
       properties:
         count:
-          description: Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+          description: Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the `totalCount` of the search with the same filter.
           type: integer
         requested:
           $ref: '#/components/schemas/AggregateDecimal'

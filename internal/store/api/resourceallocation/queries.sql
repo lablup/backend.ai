@@ -61,6 +61,37 @@ FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 WHERE s.resource_group_id = ANY(@group_ids::uuid[]);
 
+-- name: ReplicaIDsOfUsers :many
+-- The replicas that run without a session, of the deployments of the users. A set resource group argument limits the deployments to it.
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.owner_id = ANY(@user_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR d.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: ReplicaIDsOfProjects :many
+-- The replicas that run without a session, of the deployments of the projects. A set resource group argument limits the deployments to it.
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.project_id = ANY(@project_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR d.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: ReplicaIDsOfDomains :many
+-- The replicas that run without a session, of the deployments of the domains. A set resource group argument limits the deployments to it.
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.domain_id = ANY(@domain_ids::uuid[])
+    AND (sqlc.narg(group_ids)::uuid[] IS NULL OR d.resource_group_id = ANY(sqlc.narg(group_ids)::uuid[]));
+
+-- name: ReplicaIDsOfResourceGroups :many
+-- The replicas that run without a session, of the deployments of the resource groups.
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.resource_group_id = ANY(@group_ids::uuid[]);
+
 -- name: ListSlotTypes :many
 SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name;
 

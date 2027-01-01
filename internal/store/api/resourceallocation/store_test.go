@@ -238,8 +238,107 @@ func TestAggregateByTheSlotName(t *testing.T) {
 	}
 }
 
-// The allocations of a replica are in no search and no aggregate.
-func TestTheAllocationsOfAReplicaAreNotRead(t *testing.T) {
+// replicaSpec is a replica of a deployment of its own, with an allocation of the cpu slot. A
+// replica without runtime is one that runs as a session.
+type replicaSpec struct {
+	project entity.ProjectID
+	user    entity.UserID
+	group   uuid.UUID
+	runtime *string
+	cpu     int
+}
+
+func (e *env) replica(t *testing.T, r replicaSpec) {
+	t.Helper()
+	replica, dep := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		// The rows name a group and a revision that are not rows of the database.
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `INSERT INTO deployments (id, name, project_id, domain_id, resource_group_id, owner_id, creator_id, state, desired_state, replica_count, state_changed_at, updated_at)
+			VALUES ($1::uuid, $1::uuid::text, $2, $3, $4, $5, $5, 'ready', 'ready', 1, now(), now())`, dep, r.project.UUID(), e.domain.UUID(), r.group, r.user.UUID()); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES ($1, $2, uuid_generate_v7(), uuid_generate_v7(), 'running', now(), 'active', $3)`, replica, dep, r.runtime); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO resource_allocations (replica_id, resource_slot_type_id, requested) VALUES ($1, $2, $3)`, replica, e.f.Slots["cpu"], r.cpu)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// requested is the requested cpu of a scoped aggregate under the filter.
+func (e *env) requested(t *testing.T, scope resourceallocation.AggregateScope, filter resourceallocation.Filter) *big.Rat {
+	t.Helper()
+	filter.SlotName = &query.StringFilter{Equals: &e.cpuName}
+	res, err := e.store.ScopedAggregates(e.admin, resourceallocation.ScopedAggregateInput{
+		Scopes: []resourceallocation.AggregateScope{scope}, AggregateInput: resourceallocation.AggregateInput{Filter: filter},
+	})
+	if err != nil || len(res) != 1 || res[0].Err != nil {
+		t.Fatalf("ScopedAggregates = %+v, %v", res, err)
+	}
+	got := new(big.Rat)
+	if sum := res[0].Result.Total.Decimals[resourceallocation.MeasureRequested].Sum; sum != nil {
+		got.SetString(string(*sum))
+	}
+	return got
+}
+
+// The sum of a user, a project and a domain has the replicas without a session of its
+// deployments.
+func TestScopedAggregatesSumTheReplicasOfTheScope(t *testing.T) {
+	e := newEnv(t)
+	pod := "pod"
+	e.replica(t, replicaSpec{project: e.project, user: e.userID, group: e.groupA, runtime: &pod, cpu: 100})
+	e.replica(t, replicaSpec{project: e.other, user: e.otherUser, group: e.groupB, runtime: &pod, cpu: 1000})
+	e.replica(t, replicaSpec{project: e.project, user: e.userID, group: e.groupA, cpu: 10000})
+	user, project, other, domain := e.userID, e.project, e.other, e.domain
+	for name, tc := range map[string]struct {
+		scope resourceallocation.AggregateScope
+		want  int64
+	}{
+		"user":          {resourceallocation.AggregateScope{User: &user}, 102},
+		"project":       {resourceallocation.AggregateScope{Project: &project}, 102},
+		"other project": {resourceallocation.AggregateScope{Project: &other}, 1003},
+		"domain":        {resourceallocation.AggregateScope{Domain: &domain}, 1105},
+	} {
+		if got := e.requested(t, tc.scope, resourceallocation.Filter{}); got.Cmp(big.NewRat(tc.want, 1)) != 0 {
+			t.Errorf("%s: requested = %s, want %d", name, got, tc.want)
+		}
+	}
+}
+
+// The usage of a project is the sum of its sessions and its replicas, and a filter on the
+// resource group or on the kernel treats the row of a replica as the others.
+func TestAggregatesCountTheReplicas(t *testing.T) {
+	e := newEnv(t)
+	pod := "pod"
+	e.replica(t, replicaSpec{project: e.project, user: e.userID, group: e.groupA, runtime: &pod, cpu: 100})
+	project := e.project
+	group, kernel := e.groupA, e.kernel.UUID()
+	for name, tc := range map[string]struct {
+		filter resourceallocation.Filter
+		want   int64
+	}{
+		"all":               {resourceallocation.Filter{}, 102},
+		"in the group":      {resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{Equals: &group}}, 102},
+		"not in the group":  {resourceallocation.Filter{ResourceGroupID: &query.UUIDFilter{NotEquals: &group}}, 0},
+		"of the kernel":     {resourceallocation.Filter{KernelID: &query.UUIDFilter{Equals: &kernel}}, 2},
+		"not of the kernel": {resourceallocation.Filter{KernelID: &query.UUIDFilter{NotEquals: &kernel}}, 100},
+	} {
+		if got := e.requested(t, resourceallocation.AggregateScope{Project: &project}, tc.filter); got.Cmp(big.NewRat(tc.want, 1)) != 0 {
+			t.Errorf("%s: requested = %s, want %d", name, got, tc.want)
+		}
+	}
+}
+
+// The allocations of a replica are in no search.
+func TestTheAllocationsOfAReplicaAreNotSearched(t *testing.T) {
 	e := newEnv(t)
 	replica := uuid.Must(uuid.NewV7())
 	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
@@ -269,8 +368,8 @@ func TestTheAllocationsOfAReplicaAreNotRead(t *testing.T) {
 		t.Fatalf("Search outside a resource group = %+v, %v; want the 2 rows of the second kernel", res, err)
 	}
 	agg, err := e.store.Aggregate(e.admin, resourceallocation.AggregateInput{})
-	if err != nil || agg.Total.Count != 4 {
-		t.Fatalf("Aggregate = %+v, %v; want 4 rows", agg, err)
+	if err != nil || agg.Total.Count != 5 {
+		t.Fatalf("Aggregate = %+v, %v; want the 4 rows of the kernels and the row of the replica", agg, err)
 	}
 }
 

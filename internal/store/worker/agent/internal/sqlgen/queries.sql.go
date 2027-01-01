@@ -14,23 +14,28 @@ import (
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 )
 
-const agentRunsUnfinishedSession = `-- name: AgentRunsUnfinishedSession :one
-SELECT EXISTS (
+const agentRunsUnfinishedWork = `-- name: AgentRunsUnfinishedWork :one
+SELECT (EXISTS (
     SELECT 1
     FROM kernels k
     JOIN sessions s ON s.id = k.session_id
     WHERE k.agent_id = $1 AND k.is_current AND k.state NOT IN ('terminated', 'cancelled')
         AND s.state NOT IN ('terminated', 'cancelled')
-)
+) OR EXISTS (
+    SELECT 1
+    FROM replicas r
+    WHERE r.agent_id = $1 AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+))::boolean AS busy
 `
 
-// Whether an unfinished session runs a kernel on the agent, as SessionsHoldingAgent of the API
-// server store reads it. A session that only designates the agent does not count.
-func (q *Queries) AgentRunsUnfinishedSession(ctx context.Context, db DBTX, agentID *entity.AgentID) (bool, error) {
-	row := db.QueryRow(ctx, agentRunsUnfinishedSession, agentID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+// Whether an unfinished session runs a kernel on the agent, or a replica without a session
+// that has not ended runs on it, as the move of the API server store reads them. A session that
+// only designates the agent does not count.
+func (q *Queries) AgentRunsUnfinishedWork(ctx context.Context, db DBTX, agentID *entity.AgentID) (bool, error) {
+	row := db.QueryRow(ctx, agentRunsUnfinishedWork, agentID)
+	var busy bool
+	err := row.Scan(&busy)
+	return busy, err
 }
 
 const clusterGroup = `-- name: ClusterGroup :one

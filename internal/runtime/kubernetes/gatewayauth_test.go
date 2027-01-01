@@ -302,7 +302,7 @@ func TestThePreviousRouteKeepsTheGatewayAuth(t *testing.T) {
 	applyAuth(t, rt, testAuth())
 	address := testAddress()
 	address.Previous, address.Gateway = true, appaddress.Gateway{Name: "apps", Port: 443}
-	if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+	if reply, err := applyAddress(t.Context(), rt, address); err != nil || reply.Rejected {
 		t.Fatalf("apply: %+v, %v", reply, err)
 	}
 	deletion := gatewayauth.Deletion{Gateway: "apps", PublicHosts: map[ingressfrontend.FrontendID]string{address.Frontend: address.Hostname}}
@@ -311,7 +311,7 @@ func TestThePreviousRouteKeepsTheGatewayAuth(t *testing.T) {
 	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {
 		t.Fatalf("removal = %+v, %v, want %s kept", removal, err, name)
 	}
-	if err := rt.DeleteAppPreviousRoute(t.Context(), address.Frontend); err != nil {
+	if err := deletePreviousRoute(t.Context(), rt, address.Frontend); err != nil {
 		t.Fatal(err)
 	}
 	if removal, err = rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
@@ -325,7 +325,7 @@ func TestARouteOfAnotherHostThanThePublicOneKeepsTheGatewayAuth(t *testing.T) {
 	applyAuth(t, rt, testAuth())
 	address := testAddress()
 	address.Gateway = appaddress.Gateway{Name: "apps", Port: 443}
-	if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+	if reply, err := applyAddress(t.Context(), rt, address); err != nil || reply.Rejected {
 		t.Fatalf("apply: %+v, %v", reply, err)
 	}
 	for _, hosts := range []map[ingressfrontend.FrontendID]string{
@@ -347,7 +347,7 @@ func TestARouteWithNoHostOrSeveralKeepsTheGatewayAuth(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rt, objects := gatewayRuntime(t)
 			applyAuth(t, rt, testAuth())
-			if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+			if reply, err := applyAddress(t.Context(), rt, address); err != nil || reply.Rejected {
 				t.Fatalf("apply: %+v, %v", reply, err)
 			}
 			routes := objects.Resource(routesResource()).Namespace("bai-kernel")

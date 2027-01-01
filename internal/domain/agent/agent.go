@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -175,9 +176,23 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.AgentID) error {
 	return nil
 }
 
-// PurgeBlocked is the conflict of purging an agent that still runs, or that kernels refer to.
+// PurgeBlocked is the conflict of purging an agent that still runs, or that kernels or replicas
+// refer to.
 func PurgeBlocked(msg string) error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).WithMsg(msg)
+}
+
+// PurgeReferred is the conflict of purging an agent that kernels kernels and replicas replicas
+// refer to.
+func PurgeReferred(kernels, replicas int64) error {
+	var parts []string
+	if kernels > 0 {
+		parts = append(parts, fmt.Sprintf("%d kernels", kernels))
+	}
+	if replicas > 0 {
+		parts = append(parts, fmt.Sprintf("%d replicas", replicas))
+	}
+	return PurgeBlocked(strings.Join(parts, " and ") + " still refer to the agent")
 }
 
 // CheckPurgeable refuses an agent that is not LOST or TERMINATED.
@@ -192,6 +207,13 @@ func CheckPurgeable(status Status) error {
 // names the sessions.
 func MoveBlocked(sessions []uuid.UUID, deployments int) error {
 	msg := fmt.Sprintf("the agent has active kernels or is designated by %d unfinished sessions and %d deployments of another resource group: %v; move it with force", len(sessions), deployments, sessions)
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
+}
+
+// MoveBlockedByReplicas is the conflict of moving an agent that runs replicas without a session.
+// The message names their deployments.
+func MoveBlockedByReplicas(deployments []uuid.UUID) error {
+	msg := fmt.Sprintf("the agent runs replicas of these deployments: %v", deployments)
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg(msg)
 }
 
