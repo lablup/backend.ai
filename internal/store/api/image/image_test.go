@@ -568,7 +568,7 @@ func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 	// No statement reads the sessions of the image but the ones with the permission condition.
 	tracer := &kernelGroupReads{}
 	cfg := pool.Config().Copy()
-	cfg.ConnConfig.Tracer = tracer
+	dbtest.Trace(cfg, tracer)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

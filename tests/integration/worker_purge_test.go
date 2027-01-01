@@ -28,7 +28,7 @@ import (
 )
 
 // These tests run the manager and the worker in this process on a test database
-// (TEST_DATABASE_URL, dbtest.New), not on INTEGRATION_ENDPOINT.
+// (TEST_DATABASE_URL, migrationtest.New), not on INTEGRATION_ENDPOINT.
 
 const (
 	// waitFor bounds the wait for the worker to act; the poll of the worker is an hour, so

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -57,7 +58,7 @@ func pagedStore(t *testing.T, e *sessiontest.Env) (*workersession.Store, *device
 	t.Helper()
 	reads := &deviceReads{agents: map[uuid.UUID]bool{}}
 	config := e.Pool.Config()
-	config.ConnConfig.Tracer = reads
+	dbtest.Trace(config, reads)
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
