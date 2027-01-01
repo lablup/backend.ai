@@ -240,7 +240,7 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 | Audit log | Every entity | Manager DB | Exists |
 | Transition history | Every entity with a state | Manager DB | Exists |
 | Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
-| Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, Kubernetes collection only on the local stack when turned on (CPU, memory, network, disk) ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
+| Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, Kubernetes collection only on the local stack when turned on (CPU, memory, network and disk of sessions, and CPU, memory, file system and disk of nodes) ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
 | Session log | Session and deployment | Log store. The stored output in the database for a session migrated from v1 | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 | Node log | Agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 

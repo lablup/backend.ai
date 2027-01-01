@@ -4,7 +4,8 @@
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
 # and a user token. With BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
 # metrics of kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
-# the state directory. Sessions and vfolders are then
+# the state directory. With BAI_K8S_NODE_METRICS=1 as well, also the
+# collection of the metrics of nodes, known the same way. Sessions and vfolders are then
 # called with curl and the token on the REST API of the Manager (<api>/api/v2). The main CLI
 # (./bai) is not used.
 #
@@ -30,7 +31,9 @@
 #                grace time
 #   smoke-metrics  run the session metrics alone (a stack with metrics): CPU, memory, network and
 #                disk of sessions through GraphQL, the project, resource group and agent scopes, no
-#                series of a Pod Backend.AI did not make, and no connection from a kernel to VictoriaMetrics
+#                series of a Pod Backend.AI did not make, and no connection from a kernel to VictoriaMetrics;
+#                on a stack with node metrics, also the CPU and memory of every node through GraphQL,
+#                the resource group scopes and no connection from a kernel to node-exporter
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
 #   logs <name>  print a log: manager, worker, logs-forward, metrics-forward
@@ -110,6 +113,7 @@ gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
 logs_port=${BAI_LOCAL_LOGS_PORT:-19428}
 metrics_port=${BAI_LOCAL_METRICS_PORT:-18428}
 metrics=${BAI_K8S_METRICS:-}
+node_metrics=${BAI_K8S_NODE_METRICS:-}
 db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 
@@ -184,12 +188,18 @@ validate() {
 	[[ $logs_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_LOGS_PORT must be a number: $logs_port"
 	[[ $metrics_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_METRICS_PORT must be a number: $metrics_port"
 	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
+	[[ -z $node_metrics || $node_metrics = 1 ]] || die "BAI_K8S_NODE_METRICS must be 1 or unset: $node_metrics"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
 }
 
 # metrics_on succeeds when `up` made the stack with metrics.
 metrics_on() {
 	[ -e "$stack_dir/metrics" ]
+}
+
+# node_metrics_on succeeds when `up` made the stack with the metrics of nodes.
+node_metrics_on() {
+	[ -e "$stack_dir/node-metrics" ]
 }
 
 # pid_running returns 0 when the pid file names a live process of this stack (its binary, or the
@@ -600,12 +610,14 @@ up() {
 	require psql
 	require uuidgen
 	validate
+	[[ -z $node_metrics || -n $metrics ]] || die "BAI_K8S_NODE_METRICS=1 needs BAI_K8S_METRICS=1"
 	preflight
 	mkdir -p "$state_dir"
 	mkdir -p "$stack_dir"
 	chmod 700 "$stack_dir"
 	: >"$stack_dir/up"
 	[ -z "$metrics" ] || : >"$stack_dir/metrics"
+	[ -z "$node_metrics" ] || : >"$stack_dir/node-metrics"
 
 	"$k8s_local" up
 	"$k8s_local" proxy-up
@@ -694,6 +706,9 @@ status() {
 		echo "database: container $db_name"
 	else
 		echo "database: none"
+	fi
+	if node_metrics_on; then
+		echo "node metrics: on"
 	fi
 	if cluster_exists; then
 		echo "cluster: $cluster"
@@ -1774,6 +1789,87 @@ unmanaged_pod() {
 	kc wait --for=condition=Ready "pod/$1" -n "$namespace" --timeout=90s >/dev/null || smoke_fail "the unmanaged Pod is not ready"
 }
 
+# shellcheck disable=SC2016 # the variables are those of GraphQL
+admin_node_query='query($input: AgentMetricQueryInput!) {
+  adminAgentMetric(input: $input) { result { metric { key value } } }
+}'
+
+# shellcheck disable=SC2016 # the variables are those of GraphQL
+scoped_node_query='query($scope: AgentMetricScope!, $input: AgentMetricQueryInput!) {
+  scopedAgentMetric(scope: $scope, input: $input) { result { metric { key value } } }
+}'
+
+# node_series_agents prints the agent ids of the series of the metric ($1), sorted and separated by a
+# space: of the scope ($2, such as {"resourceGroupId":"..."}), or of the whole system when it is left
+# out. A series with no agent id is "none", and with a scope of a resource group a series of another
+# group is "other-group".
+node_series_agents() {
+	local metric=$1 scope=${2:-} query=$admin_node_query field=adminAgentMetric out
+	if [ -n "$scope" ]; then
+		query=$scoped_node_query
+		field=scopedAgentMetric
+	fi
+	out=$(gql_call "$token" "$query" "$(jq -n --arg q "$metric" --argjson s "${scope:-null}" '{input: {query: $q}} + (if $s == null then {} else {scope: $s} end)')") || return 1
+	if jq -e '.errors' >/dev/null <<<"$out"; then
+		echo "GraphQL: $out" >&2
+		return 1
+	fi
+	jq -r --arg f "$field" --argjson s "${scope:-null}" '[.data[$f].result[] | (.metric | from_entries)
+		| if $s.resourceGroupId != null and .backendai_resource_group_id != $s.resourceGroupId then "other-group"
+		  else .backendai_agent_id // "none" end] | unique | join(" ")' <<<"$out"
+}
+
+# node_agents_are succeeds when node_series_agents of the metric ($1) and the scope ($3) prints $2;
+# it keeps what it printed in read_agents.
+read_agents=
+node_agents_are() {
+	read_agents=$(node_series_agents "$1" "${3:-}") || return 1
+	[ "$read_agents" = "$2" ]
+}
+
+# wait_node_agents waits until node_agents_are, and fails with what it read last. Args as there.
+wait_node_agents() {
+	local _
+	for _ in $(seq 1 120); do
+		if node_agents_are "$@"; then
+			return 0
+		fi
+		sleep 1
+	done
+	smoke_fail "the agents of $1 of the scope '${3:-all}' are '$read_agents', want '$2'"
+}
+
+# smoke_node_metrics checks the metrics of nodes with the sessions of smoke_session_metrics. Args:
+# the kernel Pods of the sessions of the two nodes, then the agent ids of those nodes.
+smoke_node_metrics() {
+	local pod_a=$1 pod_b=$2 agent_a=$3 agent_b=$4 all metric pod got ips service answer
+	echo "node metrics:"
+	all=$(sql -c "SELECT string_agg(id::text, ' ' ORDER BY id::text) FROM agents") || smoke_fail "read the agents"
+	[ "$(wc -w <<<"$all")" -eq 2 ] && [[ " $all " == *" $agent_a "* ]] && [[ " $all " == *" $agent_b "* ]] ||
+		smoke_fail "the registered agents are '$all', want those of the two nodes, $agent_a and $agent_b"
+	for metric in node_cpu_seconds_total node_memory_MemAvailable_bytes; do
+		wait_node_agents "$metric" "$all"
+		wait_node_agents "$metric" "$agent_a" "{\"resourceGroupId\":\"$BAI_LOCAL_RESOURCE_GROUP_ID\"}"
+		wait_node_agents "$metric" "$agent_b" "{\"resourceGroupId\":\"$BAI_LOCAL_RESOURCE_GROUP_B_ID\"}"
+		echo "  $metric: every agent, and in each resource group its agent alone"
+	done
+
+	# The control, CoreDNS, is reached in smoke_session_metrics from pod_a and here from pod_b.
+	got=$(kc get pods -n kube-system -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}')
+	poll_until "the kernel of $pod_b to reach $got" 30 kernel_reaches "$pod_b" "http://$got:9153/metrics"
+	ips=$(kc get pods -n bai-metrics -l app=node-exporter -o jsonpath='{.items[*].status.podIP}')
+	[ "$(wc -w <<<"$ips")" -eq 2 ] || smoke_fail "the addresses of the Pods of node-exporter are '$ips', want two"
+	service=$(kc get service node-exporter -n bai-metrics -o jsonpath='{.spec.clusterIP}')
+	# From a kernel on each node: to the node-exporter of its node and of the other.
+	for pod in "$pod_a" "$pod_b"; do
+		for got in $ips $service; do
+			answer=$(kernel_connection "$pod" "http://$got:9100/metrics") || smoke_fail "connect from the kernel of $pod to $got"
+			[ "$answer" = refused ] || smoke_fail "the kernel of $pod to node-exporter at $got: $answer, want refused"
+		done
+	done
+	echo "  refused at $ips and $service from a kernel of each node"
+}
+
 # smoke_session_metrics checks the metrics of sessions. Args: the suffix of the run.
 smoke_session_metrics() {
 	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service answer net agent_a agent_b written
@@ -1852,6 +1948,10 @@ smoke_session_metrics() {
 	got=$(curl -fsS --max-time 30 "$url/series" --data-urlencode "match[]={backendai_session_id=\"$stray_id\"}" | jq -c .data) || smoke_fail "read the series of VictoriaMetrics"
 	[ "$got" = '[]' ] || smoke_fail "VictoriaMetrics holds series of the unmanaged Pod: $got"
 	got=$(curl -fsS --max-time 30 "$url/label/__name__/values" | jq -c .data) || smoke_fail "read the names of VictoriaMetrics"
+	# The series of node-exporter are stored as they are.
+	if node_metrics_on; then
+		got=$(jq -c '[.[] | select(startswith("node_") | not)]' <<<"$got")
+	fi
 	[ "$got" = '["backendai_container_utilization"]' ] || smoke_fail "VictoriaMetrics holds other metrics: $got"
 	kc delete pod "$stray" -n "$namespace" --wait=false >/dev/null || smoke_fail "delete the unmanaged Pod"
 	smoke_pods=${smoke_pods/ $stray/}
@@ -1871,6 +1971,12 @@ smoke_session_metrics() {
 		[ "$answer" = refused ] || smoke_fail "the kernel of $a to VictoriaMetrics at $got: $answer, want refused"
 	done
 	echo "  refused at $vm_pod and $vm_service, answered by CoreDNS"
+
+	if node_metrics_on; then
+		smoke_node_metrics "$pod" "$(kernel_pod "$b")" "$agent_a" "$agent_b"
+	else
+		echo "node metrics: skipped (the stack was made without BAI_K8S_NODE_METRICS=1)"
+	fi
 
 	for got in $a $b $c; do
 		call_api "$token" POST "/sessions/$got/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session $got"

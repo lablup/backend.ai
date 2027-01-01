@@ -1,5 +1,5 @@
 # VictoriaMetrics of the local stack (BEP-1097), applied with BAI_K8S_METRICS=1: one instance that
-# keeps the metrics of the kernels in an emptyDir. It accepts connections from the Collector
+# keeps the metrics in an emptyDir. It accepts connections from the Collector
 # (otel-collector-metrics.yaml) alone; the Manager on the host reaches it through
 # `kubectl port-forward`, which goes through the kubelet.
 apiVersion: v1
