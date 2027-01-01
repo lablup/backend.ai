@@ -163,6 +163,10 @@ func (e *env) GatewayAuths() environment.GatewayAuthRuntime { return e.rt }
 
 func (e *env) Nodes(ctx context.Context) ([]agent.Report, error) { return e.rt.Nodes(ctx) }
 
+func (e *env) LabelNode(ctx context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
+	return e.rt.LabelNode(ctx, id, group)
+}
+
 // Synced reports whether the cache of the runtime has listed the cluster.
 func (e *env) Synced() bool { return e.rt.Synced() }
 

@@ -64,6 +64,9 @@
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
 //     term of the lease it was built for, so a write under an old term is rejected.
+//   - After an applied report, the node report marks the node with the ids of the agent and of
+//     its resource group in the DB (`Environment.LabelNode`). A failure does not stop the report;
+//     it is logged once for each node and reason.
 //   - The Syncer deletes the expired lease rows of the environments that no longer exist
 //     (`SyncOptions.Leases`, the lease store); the api store does not touch `leases`.
 //

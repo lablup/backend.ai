@@ -8,6 +8,8 @@ const (
 	LabelKernel  = "backend.ai/kernel-id"
 	LabelRole    = "backend.ai/kernel-role"
 	LabelNetwork = "backend.ai/network-id"
+	// LabelAgent and LabelResourceGroup are also on the Node of an agent (LabelNode).
+	LabelAgent   = "backend.ai/agent-id"
 	LabelProject = "backend.ai/project-id"
 	// LabelSession, LabelKernel, LabelProject and the four labels below are the scope labels of the
 	// metrics of a Pod.

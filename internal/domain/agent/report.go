@@ -139,6 +139,12 @@ type ReportResult struct {
 	Applied bool
 	// StatusChanged is true when the report changed the status of the agent.
 	StatusChanged bool
+	// AgentID and ResourceGroupID are the agent and its resource group in the DB once the report
+	// is stored. Only an applied report from an environment (EnvironmentWrite) has them; they are
+	// zero in every other result. The group is the new one of an agent that moved, and the
+	// current one of an agent that did not.
+	AgentID         entity.AgentID
+	ResourceGroupID entity.ResourceGroupID
 }
 
 // EnvironmentWrite is the right of an execution environment to write the report of a node: the

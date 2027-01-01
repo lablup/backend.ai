@@ -75,6 +75,9 @@ func (n *NodeReport) Job(l worker.Lease) routine.Routine {
 type nodeJob struct {
 	n     *NodeReport
 	lease worker.Lease
+	// labelFailures is why the label of each node failed last, for the nodes whose label is not
+	// written yet. The same reason is logged once.
+	labelFailures map[string]string
 }
 
 func (j *nodeJob) Name() string { return "node report " + j.lease.Name }
@@ -144,7 +147,8 @@ func (w *watch) stop(ctx context.Context) {
 // logged and the others are still reported: a lost lease fails every node, and the lease routine
 // stops the job. A node that is not named after the environment is left out. An environment that
 // is not synced yet, and a read of the nodes that fails, are logged and tried again at the next
-// interval, with the watch still running.
+// interval, with the watch still running. The node of an applied report is labelled with the ids
+// of its agent and resource group; a label that fails is logged and tried again at the next one.
 func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, w *watch) error {
 	found, ok := j.n.reg.Lookup(id)
 	if !ok {
@@ -162,15 +166,35 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 	}
 	prefix := executionenvironment.ClusterAgentName(reg.Name, "")
 	write := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ClusterGroupID}
+	// Only the failures of the nodes still listed are kept.
+	failures := map[string]string{}
+	defer func() { j.labelFailures = failures }()
 	for _, r := range reports {
 		if !strings.HasPrefix(r.Name, prefix) {
 			slog.WarnContext(ctx, "a node is not named after its execution environment", "environment", reg.Name, "node", r.Name)
 			continue
 		}
 		r.ResourceGroup = ""
-		if _, err := j.n.reporter.ReportFromEnvironment(ctx, write, r); err != nil {
-			slog.WarnContext(ctx, "report the node failed", "environment", reg.Name, "node", r.Name, "lease_term", j.lease.Term, "error", err)
+		last, failed := j.labelFailures[r.Name]
+		if failed {
+			failures[r.Name] = last
 		}
+		res, err := j.n.reporter.ReportFromEnvironment(ctx, write, r)
+		if err != nil {
+			slog.WarnContext(ctx, "report the node failed", "environment", reg.Name, "node", r.Name, "lease_term", j.lease.Term, "error", err)
+			continue
+		}
+		if !res.Applied {
+			continue
+		}
+		if err := env.LabelNode(ctx, res.AgentID, res.ResourceGroupID); err != nil {
+			if !failed || last != err.Error() {
+				slog.WarnContext(ctx, "label the node failed", "environment", reg.Name, "node", r.Name, "error", err)
+			}
+			failures[r.Name] = err.Error()
+			continue
+		}
+		delete(failures, r.Name)
 	}
 	return nil
 }
