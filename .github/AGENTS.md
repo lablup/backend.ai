@@ -86,8 +86,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - Build cache (`GOCACHE`): `actions/go-build-cache-save` deletes the entries the run did not use (`tools/gocache`) before the save, so the saved cache holds the entries of the last run only.
     - After a test step that did not succeed, `test-db` and `test` delete nothing when fewer than 30 percent of the action entries were used.
   - The Go test result cache is part of the build cache and is shared only between runs with the same flags (`-short`, `-race`).
-  - `test-db` runs `go test` with the same flags on a pull request and on a push to `v2`, so a pull request runs the packages its change affects and shows the others as `(cached)`.
-  - A package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.
+  - `test-db` runs `go test` with the same flags on a pull request and on a push to `v2`, so a package a pull request picks whose inputs did not change shows `(cached)`.
+  - A picked package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.
   - The script rules above hold for `tools/gocache`. It prunes the `GOCACHE` its own `go run` writes to; the entries of that run are newer than the marker and stay.
   - golangci-lint result cache (`GOLANGCI_LINT_CACHE`): the `lint` job of `ci.yml` alone restores it, and saves it on a push to `v2`.
     - Key: `golangci-lint-<os>-<hash>-<commit>`, restore key `golangci-lint-<os>-<hash>-`.

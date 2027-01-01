@@ -194,6 +194,11 @@ func TestDecide(t *testing.T) {
 			nil,
 		},
 		{
+			"data kept by a deleted package",
+			[]change{{deleted, "internal/domain/entity/gone/a.go"}, {"M", "internal/domain/entity/gone/a.yaml"}},
+			[]string{usual},
+		},
+		{
 			"new migration",
 			[]change{{added, added003}, {added, newTest}},
 			[]string{templatedbDir, filtered("TestMigration0003New|TestUpAppliesAll", migrateDir)},

@@ -119,11 +119,12 @@ func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 	return sorted, rewritten
 }
 
-// packageDir returns the directory of the package a change of file counts as, or "". dirs is the
+// packageDir returns the directory of the package a change counts as, or "". dirs is the
 // packages of the module and deletedCode the directories with a deleted .go file: such a
-// directory that is no package any more was a package, and another one above it is not it. A
-// directory that held only data counts as the package above it, deleted or not.
-func packageDir(dirs, deletedCode map[string]bool, file string) string {
+// directory that is no package any more was a package, and a file deleted with it does not count
+// as one of the package above. A file that stays, or of a directory that held only data, does.
+func packageDir(dirs, deletedCode map[string]bool, c change) string {
+	file := c.path
 	dir := path.Dir(file)
 	if before, _, ok := strings.Cut(file, "/testdata/"); ok {
 		dir = before
@@ -134,7 +135,7 @@ func packageDir(dirs, deletedCode map[string]bool, file string) string {
 	dir = strings.TrimSuffix(dir, "/internal/sqlgen")
 	for !dirs[dir] {
 		// A .go file outside every package is of a deleted one, or of one no build holds.
-		if dir == "." || strings.HasSuffix(file, ".go") || deletedCode[dir] {
+		if dir == "." || strings.HasSuffix(file, ".go") || c.status == deleted && deletedCode[dir] {
 			return ""
 		}
 		dir = path.Dir(dir)
@@ -182,7 +183,7 @@ func decide(root string, pkgs []string, changes []change) (plan, error) {
 	chosen := map[string]bool{}
 	slowChanges := map[string][]change{}
 	for _, c := range changes {
-		dir := packageDir(dirs, deletedCode, c.path)
+		dir := packageDir(dirs, deletedCode, c)
 		switch {
 		case dir == "" || dir == sqlDir || dir == migrateDir:
 		case slices.Contains(slowDirs(), dir):
