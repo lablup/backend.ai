@@ -38,6 +38,8 @@ func ungatedCallers() []ungatedCaller {
 			reason: "the proof of the webhook secret, with no acting user"},
 		{pkg: "containerregistrynamespacescan", typ: "Store", methods: []string{"Receive"}, entry: "pipeline.WriteAsWorker",
 			reason: "a webhook that proves itself by its secret"},
+		{pkg: "metrictarget", typ: "Store", methods: []string{"ListAgentTargets", "ListKernelTargets"}, entry: "pipeline.ReadPublic",
+			reason: "a metric collector with no acting user, proven by its component token in the handler"},
 		{pkg: "appconfig", typ: "FragmentStore", methods: []string{"ReadPublic"}, entry: "pipeline.ReadPublic",
 			reason: "the public app config, read before the login"},
 		{pkg: "appconfig", typ: "DefinitionStore", methods: []string{"Seed"}, entry: "pipeline.WriteAsWorker",

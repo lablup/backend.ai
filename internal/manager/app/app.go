@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	metrictargetsrest "github.com/lablup/backend.ai/internal/api/rest/metrictargets"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
@@ -71,6 +73,12 @@ type Options struct {
 	// Start creates that data source when the metrics have no default one and does not read it
 	// otherwise.
 	MetricStoreURL string
+	// MetricTargetTokenFile is the file of the component token a Prometheus agent reads the
+	// metric targets with, at least 16 characters. Empty refuses every request for them.
+	MetricTargetTokenFile string
+	// AgentMetricPort is the port the agents serve their metrics on, at the host of their
+	// address. Zero means 6003.
+	AgentMetricPort int
 	// SessionMetricMaxSessions is the most session ids a metric query of a user that reads only
 	// some sessions of a scope holds; a scope with more is rejected with 400. Zero means
 	// metricqueryservice.DefaultMaxSessions.
@@ -122,6 +130,7 @@ type Completed struct {
 	origin            *http.CrossOriginProtection
 	secrets           *secret.Pool
 	metricBootstrap   *datasource.Bootstrap
+	metricTargets     metrictargetsrest.Options
 	storageProxies    *vfolderservice.Registry
 	publicURL         string
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
@@ -188,6 +197,16 @@ func (o Options) Complete() (Completed, error) {
 	if o.MaxMetricChartsPerUser < 0 {
 		return Completed{}, fmt.Errorf("max metric charts per user must not be negative: %d", o.MaxMetricChartsPerUser)
 	}
+	if o.AgentMetricPort < 0 || o.AgentMetricPort > math.MaxUint16 {
+		return Completed{}, fmt.Errorf("agent metric port must be a port number: %d", o.AgentMetricPort)
+	}
+	if o.AgentMetricPort == 0 {
+		o.AgentMetricPort = defaultAgentMetricPort
+	}
+	metricToken, err := readMetricTargetToken(o.MetricTargetTokenFile)
+	if err != nil {
+		return Completed{}, err
+	}
 	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
 		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
@@ -234,6 +253,7 @@ func (o Options) Complete() (Completed, error) {
 		secrets:                        secrets,
 		maxMetricCharts:                o.MaxMetricChartsPerUser,
 		metricBootstrap:                metricBootstrap,
+		metricTargets:                  metrictargetsrest.Options{Token: metricToken, MetricPort: o.AgentMetricPort},
 		sessionMetricMaxSessions:       o.SessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: o.SessionMetricMaxRewrittenBytes,
 		logIngestDelay:                 o.LogIngestDelay,
@@ -296,6 +316,8 @@ type Server struct {
 	secrets *secret.Pool
 	// metricBootstrap is the data source of -metric-store-url, nil with none.
 	metricBootstrap *datasource.Bootstrap
+	// metricTargets is the token and the port of the metric targets.
+	metricTargets metrictargetsrest.Options
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
 	sessionMetricMaxSessions       int
 	sessionMetricMaxRewrittenBytes int
@@ -345,6 +367,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		nodeWait:                       c.nodeWait,
 		secrets:                        c.secrets,
 		metricBootstrap:                c.metricBootstrap,
+		metricTargets:                  c.metricTargets,
 		sessionMetricMaxSessions:       c.sessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: c.sessionMetricMaxRewrittenBytes,
 		logIngestDelay:                 c.logIngestDelay,
@@ -421,6 +444,7 @@ func (s *Server) Start(ctx context.Context) error {
 		env: env, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets:                        s.secrets,
+		metricTargets:                  s.metricTargets,
 		storageProxies:                 s.storageProxies,
 		sessionMetricMaxSessions:       s.sessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: s.sessionMetricMaxRewrittenBytes,

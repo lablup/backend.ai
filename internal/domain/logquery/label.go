@@ -9,5 +9,5 @@ const (
 	LabelUser       = metric.LabelUser
 	LabelDeployment = metric.LabelDeployment
 	LabelSession    = metric.LabelSession
-	LabelKernel     = metric.LabelPrefix + "kernel_id"
+	LabelKernel     = metric.LabelKernel
 )
