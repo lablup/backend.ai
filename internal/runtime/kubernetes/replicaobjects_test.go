@@ -6,9 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/container"
@@ -20,6 +23,7 @@ import (
 const (
 	secretValue     = "s3cret-value"
 	bootstrapScript = "echo s3cret-script"
+	replicaPolicy   = "bai-replica-gateway"
 )
 
 // withGPU asks for two whole devices of a model.
@@ -70,7 +74,7 @@ func TestTheObjectsOfAReplicaGroup(t *testing.T) {
 	}
 	// The cache takes only the claims with the managed label, and a generated claim is not one of
 	// a kernel.
-	claimLabels := template.Spec.ObjectMeta.Labels
+	claimLabels := template.Spec.Labels
 	if claimLabels["backend.ai/managed"] != "true" || claimLabels[kubernetes.LabelKind] != "" || claimLabels[kubernetes.LabelKernel] != "" || claimLabels[kubernetes.LabelSession] != "" {
 		t.Errorf("labels of the claims = %v", claimLabels)
 	}
@@ -109,7 +113,7 @@ func TestTheObjectsOfAReplicaGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	policy, err := e.client.NetworkingV1().NetworkPolicies(testNamespace).Get(t.Context(), d.Name, metav1.GetOptions{})
+	policy, err := e.client.NetworkingV1().NetworkPolicies(testNamespace).Get(t.Context(), replicaPolicy, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +132,7 @@ func TestTheObjectsOfAReplicaGroup(t *testing.T) {
 		}
 	}
 	// The cluster deletes what the Deployment owns with it, and the pull Secret stays.
-	for _, owned := range []metav1.Object{template, secret, policy} {
+	for _, owned := range []metav1.Object{template, secret} {
 		if o := owned.GetOwnerReferences(); len(o) != 1 || o[0].Kind != "Deployment" || o[0].Name != d.Name {
 			t.Errorf("owners of %s = %+v, want the Deployment", owned.GetName(), o)
 		}
@@ -163,7 +167,7 @@ func TestAnApplyThatStoppedIsFinishedByTheNext(t *testing.T) {
 		secretName, claimName := objectsOf(spec)
 		_, secretErr := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), secretName, metav1.GetOptions{})
 		_, claimErr := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claimName, metav1.GetOptions{})
-		_, policyErr := e.client.NetworkingV1().NetworkPolicies(testNamespace).Get(t.Context(), "rg-"+spec.Group.String(), metav1.GetOptions{})
+		_, policyErr := e.client.NetworkingV1().NetworkPolicies(testNamespace).Get(t.Context(), replicaPolicy, metav1.GetOptions{})
 		if err := errors.Join(secretErr, claimErr, policyErr); err != nil {
 			t.Errorf("%s: %v", resource, err)
 		}
@@ -205,5 +209,167 @@ func TestAReplicaGroupWithoutNetworkIsolationHasNoPolicy(t *testing.T) {
 	list, err := e.client.NetworkingV1().NetworkPolicies(testNamespace).List(t.Context(), metav1.ListOptions{})
 	if err != nil || len(list.Items) != 0 {
 		t.Errorf("policies = %+v, %v, want none", list, err)
+	}
+}
+
+func TestTheSyncRestoresTheDeletedPolicyOfTheReplicas(t *testing.T) {
+	e := groupEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = 10 * time.Millisecond })
+	applyGroup(t, e, newReplicaSpec())
+	c := e.client.NetworkingV1().NetworkPolicies(testNamespace)
+	e.start(t)
+	if err := c.Delete(t.Context(), replicaPolicy, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the policy of the replicas is made again", func() bool {
+		_, err := c.Get(t.Context(), replicaPolicy, metav1.GetOptions{})
+		return err == nil
+	})
+}
+
+func TestANewNameOfSecretEnvOfTheAppliedRevisionIsRejected(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	spec.Revisions[0].Container.SecretEnv = map[string]string{"TOKEN": secretValue, "ADDED": secretValue}
+	e.client.ClearActions()
+	reply, err := e.rt.ReplicaGroups().Apply(t.Context(), spec)
+	if err != nil || !reply.Rejected || !strings.Contains(reply.Message, "ADDED") || strings.Contains(reply.Message, "s3cret") {
+		t.Errorf("Apply = %+v, %v, want a rejection that names ADDED", reply, err)
+	}
+	if w := writeActions(e); len(w) != 0 {
+		t.Errorf("writes = %v, want none", w)
+	}
+}
+
+func TestValuesTakenOutOfSecretEnvLeaveTheSecret(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	spec.Revisions[0].Container.SecretEnv = map[string]string{"TOKEN": secretValue}
+	applyGroup(t, e, spec)
+	spec.Revisions[0].Container.SecretEnv = nil
+	applyGroup(t, e, spec)
+	name, _ := objectsOf(spec)
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil || len(secret.Data) != 0 {
+		t.Errorf("the Secret keeps values: %v", err)
+	}
+}
+
+func TestAnImageOfARegistryRefersToItsPullSecretWithNoCredential(t *testing.T) {
+	e := groupEnv(t, func(o *kubernetes.Options) { o.Registries = nil })
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	want := "pull-" + spec.Revisions[0].Container.Image.Registry.String()
+	if got := deploymentOf(t, e, spec.Group).Spec.Template.Spec.ImagePullSecrets; len(got) != 1 || got[0].Name != want {
+		t.Errorf("pull secrets = %+v, want %s", got, want)
+	}
+}
+
+func TestAnApplyMakesTheAbsentObjectsOfEveryRevision(t *testing.T) {
+	e := groupEnv(t, nil)
+	first := newFullSpec()
+	next := retarget(first)
+	next.Revisions = append(next.Revisions, first.Revisions[0])
+	registry := newID[entity.ContainerRegistryKind]()
+	next.Revisions[1].Container.Image.Registry = &registry
+	applyGroup(t, e, next)
+	_, claim := objectsOf(first)
+	_, claimErr := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claim, metav1.GetOptions{})
+	_, pullErr := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
+	if err := errors.Join(claimErr, pullErr); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestTheObjectsOfAnUnusedRevisionAreDeleted(t *testing.T) {
+	var none, one int32 = 0, 1
+	for name, tc := range map[string]struct {
+		replicas *int32
+		pod      bool
+		deleted  bool
+	}{
+		"a ReplicaSet that wants none": {replicas: &none, deleted: true},
+		"a ReplicaSet that wants one":  {replicas: &one},
+		"a Pod":                        {replicas: &none, pod: true},
+	} {
+		e := groupEnv(t, nil)
+		first := newFullSpec()
+		applyGroup(t, e, first)
+		labels := deploymentOf(t, e, first.Group).Spec.Template.Labels
+		set := &appsv1.ReplicaSet{ObjectMeta: objectMeta("rs", labels), Spec: appsv1.ReplicaSetSpec{Replicas: tc.replicas}}
+		if _, err := e.client.AppsV1().ReplicaSets(testNamespace).Create(t.Context(), set, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if tc.pod {
+			pod := &corev1.Pod{ObjectMeta: objectMeta("pod", labels)}
+			if _, err := e.client.CoreV1().Pods(testNamespace).Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		applyGroup(t, e, retarget(first))
+		secret, claim := objectsOf(first)
+		_, secretErr := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), secret, metav1.GetOptions{})
+		_, claimErr := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claim, metav1.GetOptions{})
+		if apierrors.IsNotFound(secretErr) != tc.deleted || apierrors.IsNotFound(claimErr) != tc.deleted {
+			t.Errorf("%s: %v, %v, want deleted %t", name, secretErr, claimErr, tc.deleted)
+		}
+	}
+}
+
+func TestObjectsOfAnEarlierDeploymentGetTheNewOwner(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	d := deploymentOf(t, e, spec.Group)
+	d.UID = "new"
+	if _, err := e.client.AppsV1().Deployments(testNamespace).Update(t.Context(), d, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	applyGroup(t, e, spec)
+	secretName, claimName := objectsOf(spec)
+	secret, secretErr := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), secretName, metav1.GetOptions{})
+	claim, claimErr := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claimName, metav1.GetOptions{})
+	if err := errors.Join(secretErr, claimErr); err != nil {
+		t.Fatal(err)
+	}
+	for _, owned := range []metav1.Object{secret, claim} {
+		if o := owned.GetOwnerReferences(); len(o) != 1 || o[0].UID != "new" {
+			t.Errorf("owners of %s = %+v, want the new Deployment", owned.GetName(), o)
+		}
+	}
+}
+
+func TestTheObjectsOfANewTargetComeBeforeItsTemplate(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	e.client.ClearActions()
+	applyGroup(t, e, retarget(spec))
+	var order []string
+	for _, a := range writeActions(e) {
+		if a.GetVerb() == "create" || a.GetVerb() == "patch" {
+			order = append(order, a.GetVerb()+" "+a.GetResource().Resource)
+		}
+	}
+	want := []string{"create secrets", "create resourceclaimtemplates", "patch deployments"}
+	if !slices.Equal(order, want) {
+		t.Errorf("writes = %v, want %v", order, want)
+	}
+}
+
+func TestARevisionSecretThatWasNotCreatedIsCreatedByTheNextApply(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	// With no registry the only Secret is the one of the revision.
+	spec.Revisions[0].Container.Image.Registry = nil
+	e.client.PrependReactor("create", "secrets", failWith(errors.New("stopped")))
+	if reply, err := e.rt.ReplicaGroups().Apply(t.Context(), spec); err == nil {
+		t.Fatalf("Apply = %+v, want an error to retry", reply)
+	}
+	e.client.ReactionChain = e.client.ReactionChain[1:]
+	applyGroup(t, e, spec)
+	name, _ := objectsOf(spec)
+	if _, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), name, metav1.GetOptions{}); err != nil {
+		t.Error(err)
 	}
 }
