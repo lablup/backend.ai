@@ -2,8 +2,10 @@
 // the kube API alone (BEP-1099). New builds a Runtime; its Kernels implement the Runtime of
 // the session Machine, and its Networks the Runtime of the network Machine.
 //
-// Runtime.ReplicaGroups does not run replica groups yet: it rejects an apply and a scale with
-// `replica_group_unsupported` and makes no object, and observes every group as absent.
+// Runtime.ReplicaGroups runs a replica group as the Deployment `rg-<replica group id>`: Apply
+// writes its Pod template, Scale its number of replicas through the `scale` subresource and Delete
+// deletes it. Observe reports the group from the cached Deployment, ReplicaSets, replica Pods and
+// their ResourceClaims. A cluster of several containers and auto scaling are rejected.
 //
 // Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
 // request that finds its object with the same spec succeeds. An object that exists with another
