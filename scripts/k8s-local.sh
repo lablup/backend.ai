@@ -18,6 +18,11 @@
 # OpenTelemetry Collector on every node (deploy/k8s/local/otel-collector.yaml). VictoriaLogs
 # accepts connections from the Collector alone; query it from the host with
 #   kubectl port-forward -n bai-logs service/victorialogs 9428:9428
+# With BAI_K8S_METRICS=1 it also collects the CPU and memory metrics of kernels (BEP-1097):
+# VictoriaMetrics in the namespace bai-metrics (deploy/k8s/local/victoriametrics.yaml), which the
+# Collector alone reaches, and the metrics config of the Collector
+# (deploy/k8s/local/otel-collector-metrics.yaml); query it from the host with
+#   kubectl port-forward -n bai-metrics service/victoriametrics 8428:8428
 #
 # Subcommands:
 #   up          create the cluster and install the manifests
@@ -64,6 +69,7 @@
 #                       directory of the volume id, the marker and the empty directory.
 #                       `/`, $HOME, its parent, the cache root and symlinks are refused.
 #   BAI_K8S_TOKEN_TTL   lifetime of the token `env` prints (default 1h)
+#   BAI_K8S_METRICS     1 makes `up` install the collection of metrics (default off; no other value)
 #   BAI_STORAGE_PROXY_PORT  port of the Storage Proxy api on 127.0.0.1 (default 6022)
 #   BAI_STORAGE_PROXY_CLIENT_PORT  port of the client listener of the Storage Proxy api on
 #                       127.0.0.1 (default 6021)
@@ -81,6 +87,7 @@ cluster=${BAI_K8S_CLUSTER:-bai-local}
 node_image=${BAI_K8S_NODE_IMAGE:-kindest/node:v1.37.0}
 volume_id=${BAI_K8S_VOLUME_ID:-019b0000-0000-7000-8000-000000000001}
 token_ttl=${BAI_K8S_TOKEN_TTL:-1h}
+metrics=${BAI_K8S_METRICS:-}
 namespace=bai-kernel
 service_account=bai-manager-worker
 marker=.bai-local-k8s
@@ -133,6 +140,7 @@ cluster_exists() {
 }
 
 validate() {
+	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
 	[[ $volume_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "BAI_K8S_VOLUME_ID must be a lowercase UUID: $volume_id"
 	[[ $volume_dir == /* ]] || die "BAI_K8S_VOLUME_DIR must be an absolute path: $volume_dir"
@@ -203,6 +211,19 @@ install_envoy_gateway() {
 	kc apply -f "$manifests/local/envoy-gateway.yaml"
 }
 
+# install_metrics installs the store of the metrics and adds the metrics config to the Collector:
+# its ConfigMap as a second --config, and the address of the node, whose kubelet it reads.
+install_metrics() {
+	kc apply -f "$manifests/local/victoriametrics.yaml"
+	kc apply -f "$manifests/local/otel-collector-metrics.yaml"
+	kc patch daemonset otel-collector -n bai-logs --type=json -p '[
+		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--config=/etc/otelcol-metrics/config.yaml"},
+		{"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "KUBE_NODE_IP", "valueFrom": {"fieldRef": {"fieldPath": "status.hostIP"}}}},
+		{"op": "add", "path": "/spec/template/spec/containers/0/volumeMounts/-", "value": {"name": "metrics-config", "mountPath": "/etc/otelcol-metrics"}},
+		{"op": "add", "path": "/spec/template/spec/volumes/-", "value": {"name": "metrics-config", "configMap": {"name": "otel-collector-metrics"}}}
+	]'
+}
+
 up() {
 	require docker
 	require curl
@@ -231,11 +252,13 @@ up() {
 	# Applied before the waits below, so that the images are pulled side by side.
 	kc apply -f "$manifests/local/victorialogs.yaml"
 	kc apply -f "$manifests/local/otel-collector.yaml"
+	[ -z "$metrics" ] || install_metrics
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
 	install_envoy_gateway
 	kc rollout status deployment/victorialogs -n bai-logs --timeout=180s
 	kc rollout status daemonset/otel-collector -n bai-logs --timeout=180s
+	[ -z "$metrics" ] || kc rollout status deployment/victoriametrics -n bai-metrics --timeout=180s
 	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
 	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
