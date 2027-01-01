@@ -125,10 +125,11 @@ func CheckMergeable(target, source DeviceModel) error {
 	return nil
 }
 
-// MergeBlocked is the error of a merge while a kernel waits for the allocation of its GPU.
+// MergeBlocked is the error of a merge while a kernel or a replica waits for the allocation of
+// its GPU.
 func MergeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
-		WithMsg("a kernel waits for the allocation of a GPU of one of the device models")
+		WithMsg("a kernel or a replica waits for the allocation of a GPU of one of the device models")
 }
 
 // PurgeBlocked is the error of a purge of a device model that is referred to.

@@ -91,6 +91,25 @@ FROM jsonb_to_recordset(@images::jsonb) AS t(ordinal int, image_id uuid, name te
 -- name: CountKernelsOfAgent :one
 SELECT count(*) FROM kernels WHERE agent_id = @agent_id;
 
+-- name: CountReplicasOfAgent :one
+-- The replicas that refer to the agent, ended ones included: those placed on it and those with
+-- a record of one of its devices.
+SELECT count(*) FROM (
+    SELECT r.id FROM replicas r WHERE r.agent_id = @agent_id
+    UNION
+    SELECT kd.replica_id
+    FROM agent_devices d
+    JOIN kernel_devices kd ON kd.agent_device_id = d.id
+    WHERE d.agent_id = @agent_id AND kd.replica_id IS NOT NULL
+) x;
+
+-- name: DeploymentsRunningReplicasOnAgent :many
+-- The deployments with a replica without a session that has not ended on the agent.
+SELECT d.id
+FROM deployments d
+WHERE d.id IN (SELECT r.deployment_id FROM replicas r WHERE r.agent_id = @agent_id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated')
+ORDER BY d.id;
+
 -- name: SessionsHoldingAgent :many
 SELECT s.id
 FROM sessions s

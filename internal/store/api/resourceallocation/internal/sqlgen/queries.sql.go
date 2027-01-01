@@ -855,6 +855,136 @@ func (q *Queries) OccupiedByUserInGroup(ctx context.Context, db DBTX, arg Occupi
 	return items, nil
 }
 
+const replicaIDsOfDomains = `-- name: ReplicaIDsOfDomains :many
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.domain_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR d.resource_group_id = ANY($2::uuid[]))
+`
+
+type ReplicaIDsOfDomainsParams struct {
+	DomainIds []uuid.UUID
+	GroupIds  []uuid.UUID
+}
+
+// The replicas that run without a session, of the deployments of the domains. A set resource group argument limits the deployments to it.
+func (q *Queries) ReplicaIDsOfDomains(ctx context.Context, db DBTX, arg ReplicaIDsOfDomainsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaIDsOfDomains, arg.DomainIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaIDsOfProjects = `-- name: ReplicaIDsOfProjects :many
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.project_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR d.resource_group_id = ANY($2::uuid[]))
+`
+
+type ReplicaIDsOfProjectsParams struct {
+	ProjectIds []uuid.UUID
+	GroupIds   []uuid.UUID
+}
+
+// The replicas that run without a session, of the deployments of the projects. A set resource group argument limits the deployments to it.
+func (q *Queries) ReplicaIDsOfProjects(ctx context.Context, db DBTX, arg ReplicaIDsOfProjectsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaIDsOfProjects, arg.ProjectIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaIDsOfResourceGroups = `-- name: ReplicaIDsOfResourceGroups :many
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.resource_group_id = ANY($1::uuid[])
+`
+
+// The replicas that run without a session, of the deployments of the resource groups.
+func (q *Queries) ReplicaIDsOfResourceGroups(ctx context.Context, db DBTX, groupIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaIDsOfResourceGroups, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaIDsOfUsers = `-- name: ReplicaIDsOfUsers :many
+SELECT r.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.runtime_id IS NOT NULL AND d.owner_id = ANY($1::uuid[])
+    AND ($2::uuid[] IS NULL OR d.resource_group_id = ANY($2::uuid[]))
+`
+
+type ReplicaIDsOfUsersParams struct {
+	UserIds  []uuid.UUID
+	GroupIds []uuid.UUID
+}
+
+// The replicas that run without a session, of the deployments of the users. A set resource group argument limits the deployments to it.
+func (q *Queries) ReplicaIDsOfUsers(ctx context.Context, db DBTX, arg ReplicaIDsOfUsersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaIDsOfUsers, arg.UserIds, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const slotNamesByID = `-- name: SlotNamesByID :many
 SELECT id, slot_name FROM resource_slot_types WHERE id = ANY($1::uuid[])
 `

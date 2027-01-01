@@ -45,7 +45,7 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []agent.UpdateItem)
 
 // Purge deletes an agent that is LOST or TERMINATED, with its runtime object, observations,
 // resources, image relations and designations, and returns it as it was. An agent in another
-// status, and an agent that kernels still refer to, is a conflict.
+// status, and an agent that kernels or replicas still refer to, is a conflict.
 func (s *Store) Purge(ctx context.Context, id entity.AgentID) (agent.Agent, error) {
 	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
@@ -61,8 +61,9 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.AgentID) (que
 // An agent with an active kernel, or one that an unfinished session or deployment of another
 // resource group designates, is a conflict that names the sessions, unless Force is set: then
 // those sessions are set to be terminated and the designations are deleted in the same
-// transaction. The policy RESCHEDULE is invalid input. An agent with a node label value is a
-// conflict: its group follows the label of its node. A move to a group of another execution
+// transaction. An agent that runs a replica without a session that has not ended is a conflict
+// that names the deployments, forced or not. The policy RESCHEDULE is invalid input. An agent
+// with a node label value is a conflict: its group follows the label of its node. A move to a group of another execution
 // environment, or of one while the agent has none and the reverse, is a conflict, forced or not.
 func (s *Store) Move(ctx context.Context, in agent.MoveInput) (agent.MoveResult, error) {
 	if err := in.Validate(); err != nil {
@@ -120,6 +121,14 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ag
 	}
 	if !sameCluster(placed.ExecutionEnvironmentID, cluster) {
 		return agent.MoveResult{}, agent.MoveOtherCluster()
+	}
+	// A replica without a session cannot be ended by the move, so force does not pass it.
+	running, err := s.q.DeploymentsRunningReplicasOnAgent(ctx, tx, &in.ID)
+	if err != nil {
+		return agent.MoveResult{}, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if len(running) > 0 {
+		return agent.MoveResult{}, agent.MoveBlockedByReplicas(agent.IDs(running))
 	}
 	held, err := s.holders(ctx, tx, in)
 	if err != nil {

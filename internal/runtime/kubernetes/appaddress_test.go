@@ -1,6 +1,7 @@
 package kubernetes_test
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -23,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
@@ -60,9 +62,54 @@ func testAddress() appaddress.Address {
 	}
 }
 
+// applyAddress applies the endpoints of the address and then its route, as the worker does.
+func applyAddress(ctx context.Context, rt *kubernetes.Runtime, address appaddress.Address) (appaddress.Reply, error) {
+	for _, endpoint := range address.Endpoints() {
+		if reply, err := rt.Addresses().ApplyEndpoint(ctx, endpoint); err != nil || reply.Rejected {
+			return reply, err
+		}
+	}
+	return rt.Addresses().ApplyRoute(ctx, address.Route())
+}
+
+// deleteRoutes deletes the routes of the previous and the current address of the frontend.
+func deleteRoutes(ctx context.Context, rt *kubernetes.Runtime, frontend ingressfrontend.FrontendID) error {
+	for _, previous := range []bool{true, false} {
+		if err := rt.Addresses().DeleteRoute(ctx, appaddress.RouteKey{Frontend: frontend, Previous: previous}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func deletePreviousRoute(ctx context.Context, rt *kubernetes.Runtime, frontend ingressfrontend.FrontendID) error {
+	return rt.Addresses().DeleteRoute(ctx, appaddress.RouteKey{Frontend: frontend, Previous: true})
+}
+
+func deleteGroups(ctx context.Context, rt *kubernetes.Runtime, groups []appaddress.Group) error {
+	for _, g := range groups {
+		target := appaddress.EndpointTarget{Group: entity.NewID[replicagroup.ReplicaGroupKind](g.ID)}
+		if err := rt.Addresses().DeleteEndpoint(ctx, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// observeAddress is the report of the route of the frontend.
+func observeAddress(ctx context.Context, rt *kubernetes.Runtime, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
+	reports, err := rt.Addresses().ObserveRoutes(ctx, []appaddress.RouteKey{{Frontend: frontend}})
+	if err != nil {
+		return appaddress.Status{}, err
+	}
+	return appaddress.Status{State: appaddress.State(reports[0].State), Reason: reports[0].Reason}, nil
+}
+
+func newKernelName() string { return uuid.Must(uuid.NewV7()).String() }
+
 func (e addressEnv) apply(t *testing.T, address appaddress.Address) {
 	t.Helper()
-	reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+	reply, err := applyAddress(t.Context(), e.rt, address)
 	if err != nil || reply.Rejected {
 		t.Fatalf("apply: %+v, %v", reply, err)
 	}
@@ -277,7 +324,7 @@ func TestTheServicePortOfABackendStays(t *testing.T) {
 	check("an added backend", first)
 
 	// The frontend of the first backend is released before the backend is left out.
-	if err := e.rt.DeleteAppRoute(t.Context(), first.Frontend); err != nil {
+	if err := deleteRoutes(t.Context(), e.rt, first.Frontend); err != nil {
 		t.Fatal(err)
 	}
 	second.Backends = slices.Clone(first.Backends[1:])
@@ -384,7 +431,7 @@ func TestApplyAppAddressIsCompletedByARepeat(t *testing.T) {
 	e := newAddressEnv(t)
 	address := testAddress()
 	e.objects.PrependReactor("create", "httproutes", failWith(errors.New("connection reset")))
-	if reply, err := e.rt.ApplyAppAddress(t.Context(), address); err == nil || reply.Rejected {
+	if reply, err := applyAddress(t.Context(), e.rt, address); err == nil || reply.Rejected {
 		t.Fatalf("apply = %+v, %v, want an error to retry", reply, err)
 	}
 	e.objects.ReactionChain = e.objects.ReactionChain[1:]
@@ -404,7 +451,6 @@ func TestApplyAppAddressRejects(t *testing.T) {
 	}{
 		{"no group", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Groups = nil }},
 		{"no hostname", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Hostname = "" }},
-		{"unknown backend", kubernetes.CodeInvalid, func(_ addressEnv, a *appaddress.Address) { a.Backends = a.Backends[1:] }},
 		{"no permission", kubernetes.CodeForbidden, func(e addressEnv, _ *appaddress.Address) {
 			e.client.PrependReactor("create", "services", failWith(forbidden))
 		}},
@@ -413,7 +459,7 @@ func TestApplyAppAddressRejects(t *testing.T) {
 			e := newAddressEnv(t)
 			address := testAddress()
 			tt.setup(e, &address)
-			reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+			reply, err := applyAddress(t.Context(), e.rt, address)
 			if err != nil || !reply.Rejected || reply.Code != tt.code {
 				t.Errorf("apply = %+v, %v, want %s", reply, err, tt.code)
 			}
@@ -423,6 +469,7 @@ func TestApplyAppAddressRejects(t *testing.T) {
 
 func TestAnObjectThatIsNotOursIsLeft(t *testing.T) {
 	e := newAddressEnv(t)
+	e.start(t)
 	address := testAddress()
 	name := "rg-" + address.Groups[0].ID.String()
 	other := &corev1.Service{ObjectMeta: objectMeta(name, nil), Spec: corev1.ServiceSpec{Selector: map[string]string{"app": "other"}}}
@@ -437,26 +484,26 @@ func TestAnObjectThatIsNotOursIsLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clear()
-	reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+	reply, err := applyAddress(t.Context(), e.rt, address)
 	if err != nil || reply.Code != kubernetes.CodeSpecConflict {
 		t.Errorf("apply over another Service = %+v, %v", reply, err)
 	}
-	if err := e.rt.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
+	if err := deleteRoutes(t.Context(), e.rt, address.Frontend); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.rt.DeleteAppServices(t.Context(), address.Groups[:1]); err != nil {
+	if err := deleteGroups(t.Context(), e.rt, address.Groups[:1]); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.writes(); len(got) != 0 {
 		t.Errorf("writes = %v, want none", got)
 	}
-	status, err := e.rt.ObserveAppAddress(t.Context(), address.Frontend)
+	status, err := observeAddress(t.Context(), e.rt, address.Frontend)
 	if err != nil || status.State != appaddress.StateRefused {
 		t.Errorf("status = %+v, %v", status, err)
 	}
 
 	address.Groups = address.Groups[1:]
-	reply, err = e.rt.ApplyAppAddress(t.Context(), address)
+	reply, err = applyAddress(t.Context(), e.rt, address)
 	if err != nil || reply.Code != kubernetes.CodeSpecConflict {
 		t.Errorf("apply over another HTTPRoute = %+v, %v", reply, err)
 	}
@@ -467,10 +514,10 @@ func TestDeleteAppAddress(t *testing.T) {
 	address := testAddress()
 	e.apply(t, address)
 	for range 2 {
-		if err := e.rt.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
+		if err := deleteRoutes(t.Context(), e.rt, address.Frontend); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.rt.DeleteAppServices(t.Context(), address.Groups); err != nil {
+		if err := deleteGroups(t.Context(), e.rt, address.Groups); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -489,7 +536,7 @@ func TestDeleteSessionAppService(t *testing.T) {
 	e := newAddressEnv(t)
 	address := testAddress()
 	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
-	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "kernel"}
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: newKernelName()}
 	for i := range address.Backends {
 		address.Backends[i].Port = new(int32(8000 + i))
 	}
@@ -501,7 +548,7 @@ func TestDeleteSessionAppService(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []entity.SessionID{session, session, foreign} {
-		if err := e.rt.DeleteSessionAppService(t.Context(), id); err != nil {
+		if err := e.rt.Addresses().DeleteEndpoint(t.Context(), appaddress.EndpointTarget{Session: &appaddress.SessionRun{Session: id}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -552,14 +599,14 @@ func TestThePreviousAddressHasARouteOfItsOwn(t *testing.T) {
 		t.Fatalf("the route of the frontend = %v", got)
 	}
 	for range 2 {
-		if err := e.rt.DeleteAppPreviousRoute(t.Context(), address.Frontend); err != nil {
+		if err := deletePreviousRoute(t.Context(), e.rt, address.Frontend); err != nil {
 			t.Fatal(err)
 		}
 		want(current)
 	}
 	e.apply(t, previous)
 	for range 2 {
-		if err := e.rt.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
+		if err := deleteRoutes(t.Context(), e.rt, address.Frontend); err != nil {
 			t.Fatal(err)
 		}
 		want()
@@ -579,6 +626,7 @@ func TestARouteWithAServiceNotFoundIsPending(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newAddressEnv(t)
+			e.start(t)
 			address := testAddress()
 			e.apply(t, address)
 			route := e.route(t, address)
@@ -588,7 +636,7 @@ func TestARouteWithAServiceNotFoundIsPending(t *testing.T) {
 				Conditions: []metav1.Condition{missing, routeCondition(gwapiv1.RouteConditionAccepted, tt.accepted, 2)},
 			}}
 			e.putRoute(t, route)
-			got, err := e.rt.ObserveAppAddress(t.Context(), address.Frontend)
+			got, err := observeAddress(t.Context(), e.rt, address.Frontend)
 			if err != nil || got.State != tt.state || got.Reason == "" {
 				t.Errorf("status = %+v, %v, want %s", got, err, tt.state)
 			}
@@ -620,6 +668,7 @@ func TestObserveAppAddress(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newAddressEnv(t)
+			e.start(t)
 			address := testAddress()
 			e.apply(t, address)
 			route := e.route(t, address)
@@ -632,7 +681,7 @@ func TestObserveAppAddress(t *testing.T) {
 			}
 			route.Status.Parents = []gwapiv1.RouteParentStatus{{ParentRef: ref, ControllerName: controller, Conditions: tt.conditions}}
 			e.putRoute(t, route)
-			got, err := e.rt.ObserveAppAddress(t.Context(), address.Frontend)
+			got, err := observeAddress(t.Context(), e.rt, address.Frontend)
 			if err != nil || got.State != tt.state || (got.Reason == "") != (tt.state == appaddress.StateApplied) {
 				t.Errorf("status = %+v, %v, want %s", got, err, tt.state)
 			}
@@ -640,8 +689,9 @@ func TestObserveAppAddress(t *testing.T) {
 	}
 	t.Run("absent", func(t *testing.T) {
 		e := newAddressEnv(t)
-		got, err := e.rt.ObserveAppAddress(t.Context(), testAddress().Frontend)
-		if err != nil || got.State != appaddress.StatePending || got.Reason == "" {
+		e.start(t)
+		got, err := observeAddress(t.Context(), e.rt, testAddress().Frontend)
+		if err != nil || got.State != appaddress.State(appaddress.RouteAbsent) {
 			t.Errorf("status = %+v, %v", got, err)
 		}
 	})
@@ -732,12 +782,12 @@ func TestTheAddressOfASessionSendsToTheServiceOfItsMainKernel(t *testing.T) {
 	e := newAddressEnv(t)
 	address := testAddress()
 	address.Groups, address.AllowedOrigins = nil, nil
-	address.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "first"}
+	address.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: newKernelName()}
 	address.Backends[0].Port = new(int32(8000))
 	name := "sn-" + address.Session.ID.String()
 
 	e.apply(t, address)
-	for _, kernel := range []string{"first", "second"} {
+	for _, kernel := range []string{address.Session.Kernel, newKernelName()} {
 		address.Session.Kernel = kernel
 		e.apply(t, address)
 
@@ -761,7 +811,7 @@ func TestTheAddressOfASessionSendsToTheServiceOfItsMainKernel(t *testing.T) {
 }
 
 func TestAnAddressNamesReplicaGroupsOrASession(t *testing.T) {
-	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: newKernelName()}
 	for name, change := range map[string]func(*appaddress.Address){
 		"both":    func(a *appaddress.Address) { a.Session = session },
 		"neither": func(a *appaddress.Address) { a.Groups = nil },
@@ -776,7 +826,7 @@ func TestAnAddressNamesReplicaGroupsOrASession(t *testing.T) {
 			e, address := newAddressEnv(t), testAddress()
 			change(&address)
 
-			reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+			reply, err := applyAddress(t.Context(), e.rt, address)
 
 			if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeInvalid || len(e.writes()) != 0 {
 				t.Fatalf("reply = %+v, %v, writes %v, want a rejection with no write", reply, err, e.writes())

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -23,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
 // The names of the objects of an app address. Each starts with a letter, which a Service name
@@ -40,14 +42,6 @@ const (
 // corsMaxAge is the seconds a browser keeps the answer of a preflight, the default of the API.
 const corsMaxAge int32 = 5
 
-// ApplyAppAddress writes the Services of the replica groups, or the one of the session, and then
-// the HTTPRoute of the frontend, or makes the ones that differ what the address says. An address with Previous has an
-// HTTPRoute of its own. An object that is as wanted
-// costs no write. A request that failed halfway is completed by repeating it.
-func (r *Runtime) ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error) {
-	return appReply(r.applyAppAddress(ctx, address))
-}
-
 func appReply(err error) (appaddress.Reply, error) {
 	if err == nil {
 		return appaddress.Reply{}, nil
@@ -58,41 +52,23 @@ func appReply(err error) (appaddress.Reply, error) {
 	return appaddress.Reply{}, err
 }
 
-func (r *Runtime) applyAppAddress(ctx context.Context, address appaddress.Address) error {
-	if r.opts.DynamicClient == nil {
-		return ErrNoDynamicClient
-	}
-	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
-		return rejected(CodeInvalid, "the address has no hostname, or not one of replica groups and a session")
-	}
-	// A Pod of a session has no port by a name, so a backend with no port would reach nothing.
-	if address.Session != nil && slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.Port == nil }) {
-		return rejected(CodeInvalid, "a backend of the session has no port")
-	}
-	if address.Session != nil && address.Session.Kernel == "" {
-		return rejected(CodeInvalid, "the session of the address has no main kernel")
-	}
-	port, ok := servicePorts(address.Backends)[address.Backend]
-	if !ok {
-		return rejected(CodeInvalid, "the backend of the frontend is not one of the address")
-	}
-	for _, service := range r.appServices(address) {
-		if err := r.writeAppService(ctx, service); err != nil {
-			return err
-		}
-	}
-	return r.writeAppRoute(ctx, r.appRoute(address, port))
-}
-
-// servicePorts gives each backend the number of its Service port, 1 to 65535. The number comes
-// from the id, not from the port of the backend, so that a change of that port, another backend
-// added or removed, or a Service made again leaves the number the HTTPRoutes refer to. Backends
-// whose ids give one number take the next free one in the order of the ids, so leaving one of
-// them out can move the number of another (see appaddress.Address.Backends).
-func servicePorts(backends []appaddress.Backend) map[ingressfrontend.BackendID]int32 {
+// servicePorts gives each backend the number of its Service port, 1 to 65535. A backend keeps
+// the number recorded for it. The number of another one comes from the id, not from the port of
+// the backend, so that a change of that port or a Service made again leaves it. One whose number
+// is taken takes the next free one in the order of the ids.
+func servicePorts(recorded map[string]int32, backends []appaddress.Backend) map[ingressfrontend.BackendID]int32 {
 	ports := make(map[ingressfrontend.BackendID]int32, len(backends))
 	used := map[int32]bool{}
-	for _, b := range sortedByID(backends) {
+	sorted := sortedByID(backends)
+	for _, b := range sorted {
+		if number := recorded[b.ID.String()]; number > 0 && number <= math.MaxUint16 && !used[number] {
+			ports[b.ID], used[number] = number, true
+		}
+	}
+	for _, b := range sorted {
+		if _, ok := ports[b.ID]; ok {
+			continue
+		}
 		number := portNumber(b.ID)
 		for used[number] {
 			number = number%math.MaxUint16 + 1
@@ -100,6 +76,15 @@ func servicePorts(backends []appaddress.Backend) map[ingressfrontend.BackendID]i
 		ports[b.ID], used[number] = number, true
 	}
 	return ports
+}
+
+// recordedPorts is the record of the Service, nil when it has none that reads.
+func recordedPorts(service *corev1.Service) map[string]int32 {
+	var record map[string]int32
+	if err := json.Unmarshal([]byte(service.Annotations[AnnotationAppPorts]), &record); err != nil {
+		return nil
+	}
+	return record
 }
 
 // portNumber is the number of the Service port of the backend when no other backend takes it.
@@ -115,37 +100,25 @@ func sortedByID(backends []appaddress.Backend) []appaddress.Backend {
 	})
 }
 
-// appServices are the Services the HTTPRoute of the address sends to.
-func (r *Runtime) appServices(address appaddress.Address) []*corev1.Service {
-	if address.Session != nil {
-		return []*corev1.Service{r.sessionService(*address.Session, address.Backends)}
-	}
-	services := make([]*corev1.Service, 0, len(address.Groups))
-	for _, group := range address.Groups {
-		services = append(services, r.groupService(group, address.Backends))
-	}
-	return services
-}
-
 // groupService is the Service of a replica group, which selects the Pods that receive requests.
-func (r *Runtime) groupService(group appaddress.Group, backends []appaddress.Backend) *corev1.Service {
-	id := group.ID.String()
-	return r.appService(appServiceOf{
+func groupService(group replicagroup.ReplicaGroupID) appServiceOf {
+	id := group.String()
+	return appServiceOf{
 		name:     appServicePrefix + id,
 		labels:   map[string]string{LabelManaged: "true", LabelKind: KindAppService, LabelReplicaGroup: id},
 		selector: map[string]string{LabelManaged: "true", LabelReplicaGroup: id, LabelReceiving: "true"},
-	}, backends)
+	}
 }
 
 // sessionService is the Service of the apps of a session, which selects the Pod of its main
 // kernel.
-func (r *Runtime) sessionService(session appaddress.Session, backends []appaddress.Backend) *corev1.Service {
-	id := session.ID.String()
-	return r.appService(appServiceOf{
+func sessionService(session entity.SessionID, kernel entity.KernelID) appServiceOf {
+	id := session.String()
+	return appServiceOf{
 		name:     appSessionPrefix + id,
 		labels:   map[string]string{LabelManaged: "true", LabelKind: KindAppService, LabelSession: id},
-		selector: map[string]string{LabelManaged: "true", LabelKernel: session.Kernel},
-	}, backends)
+		selector: map[string]string{LabelManaged: "true", LabelKernel: kernel.String()},
+	}
 }
 
 // appServiceOf is what differs between the Services of apps.
@@ -154,51 +127,72 @@ type appServiceOf struct {
 	labels, selector map[string]string
 }
 
-// appService is a Service of apps. Its ports are in the order of the backend ids, so that the same
-// backends in another order make no write.
-func (r *Runtime) appService(of appServiceOf, backends []appaddress.Backend) *corev1.Service {
-	numbers := servicePorts(backends)
+// appService is a Service of apps with the numbers of its ports, which it records. Its ports are
+// in the order of the backend ids, so that the same backends in another order make no write.
+func (r *Runtime) appService(of appServiceOf, backends []appaddress.Backend, numbers map[ingressfrontend.BackendID]int32) (*corev1.Service, error) {
 	ports := make([]corev1.ServicePort, 0, len(backends))
+	record := make(map[string]int32, len(backends))
 	for _, b := range sortedByID(backends) {
 		target := intstr.FromString(ServicePortName)
 		if b.Port != nil {
 			target = intstr.FromInt32(*b.Port)
 		}
+		record[b.ID.String()] = numbers[b.ID]
 		ports = append(ports, corev1.ServicePort{
 			Name: appPortPrefix + strconv.Itoa(int(numbers[b.ID])), Protocol: corev1.ProtocolTCP, Port: numbers[b.ID], TargetPort: target,
 		})
 	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return nil, fmt.Errorf("encode the ports of the Service %s: %w", of.name, err)
+	}
 	// Set as the API would fill it, so that the spec of the cluster compares with it.
 	internal := corev1.ServiceInternalTrafficPolicyCluster
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: of.name, Namespace: r.opts.Namespace, Labels: of.labels},
+		ObjectMeta: metav1.ObjectMeta{
+			Name: of.name, Namespace: r.opts.Namespace, Labels: of.labels,
+			Annotations: map[string]string{AnnotationAppPorts: string(encoded)},
+		},
 		Spec: corev1.ServiceSpec{
 			Type: corev1.ServiceTypeClusterIP, SessionAffinity: corev1.ServiceAffinityNone, Ports: ports,
 			InternalTrafficPolicy: &internal, Selector: of.selector,
 		},
-	}
+	}, nil
 }
 
-func (r *Runtime) writeAppService(ctx context.Context, want *corev1.Service) error {
+func (r *Runtime) writeAppService(ctx context.Context, of appServiceOf, backends []appaddress.Backend) error {
 	services := r.client.CoreV1().Services(r.opts.Namespace)
-	cur, found, err := find[*corev1.Service](ctx, r.limit, services, want.Name)
+	cur, found, err := find[*corev1.Service](ctx, r.limit, services, of.name)
+	if err != nil {
+		return err
+	}
+	var recorded map[string]int32
+	if found {
+		if !madeAs(cur, &metav1.ObjectMeta{Labels: of.labels}) {
+			return foreignObject(of.name)
+		}
+		recorded = recordedPorts(cur)
+	}
+	want, err := r.appService(of, backends, servicePorts(recorded, backends))
 	if err != nil {
 		return err
 	}
 	if !found {
 		return add(ctx, r.limit, services, want)
 	}
-	if !madeAs(cur, want) {
-		return foreignObject(want.Name)
-	}
 	// Only the addresses the cluster gave are kept; a change of any other field is reverted.
 	next := cur.DeepCopy()
 	next.Spec = want.Spec
 	next.Spec.ClusterIP, next.Spec.ClusterIPs = cur.Spec.ClusterIP, cur.Spec.ClusterIPs
 	next.Spec.IPFamilies, next.Spec.IPFamilyPolicy = cur.Spec.IPFamilies, cur.Spec.IPFamilyPolicy
-	if equality.Semantic.DeepEqual(next.Spec, cur.Spec) {
+	record := want.Annotations[AnnotationAppPorts]
+	if equality.Semantic.DeepEqual(next.Spec, cur.Spec) && cur.Annotations[AnnotationAppPorts] == record {
 		return nil
 	}
+	if next.Annotations == nil {
+		next.Annotations = map[string]string{}
+	}
+	next.Annotations[AnnotationAppPorts] = record
 	return replace(ctx, r.limit, services, next)
 }
 
@@ -212,24 +206,16 @@ type routeOf struct {
 	backends []routeBackend
 }
 
-// appRoute is the HTTPRoute of the frontend of the address.
-func (r *Runtime) appRoute(address appaddress.Address, port int32) *gwapiv1.HTTPRoute {
-	return r.httpRoute(routeOf{
-		frontend: address.Frontend, previous: address.Previous, gateway: address.Gateway,
-		hostname: address.Hostname, origins: address.AllowedOrigins, backends: routeBackends(address),
-	}, port)
-}
-
 // httpRoute is an HTTPRoute of apps. Every field the API would fill is set, so that the
 // spec of the cluster compares with it. Each rule removes the header of the component token, so
 // that it does not reach the app on a route the ext_authz settings do not apply to.
-func (r *Runtime) httpRoute(of routeOf, port int32) *gwapiv1.HTTPRoute {
+func (r *Runtime) httpRoute(of routeOf) *gwapiv1.HTTPRoute {
 	group, kind := gwapiv1.Group(gwapiv1.GroupName), gwapiv1.Kind("Gateway")
 	namespace := gwapiv1.Namespace(orDefault(of.gateway.Namespace, r.opts.Namespace))
 	listener := gwapiv1.PortNumber(of.gateway.Port)
-	rules := []gwapiv1.HTTPRouteRule{appRule(of.backends, port)}
+	rules := []gwapiv1.HTTPRouteRule{appRule(of.backends)}
 	if len(of.origins) > 0 {
-		rules = slices.Insert(rules, 0, corsRule(appRule(of.backends, port), of.origins))
+		rules = slices.Insert(rules, 0, corsRule(appRule(of.backends), of.origins))
 	}
 	return &gwapiv1.HTTPRoute{
 		TypeMeta:   metav1.TypeMeta{APIVersion: gwapiv1.GroupVersion.String(), Kind: "HTTPRoute"},
@@ -261,32 +247,22 @@ func (r *Runtime) addressRouteMeta(frontend ingressfrontend.FrontendID, previous
 	return meta
 }
 
-// routeBackend is a Service of an HTTPRoute and its share of the requests.
+// routeBackend is a Service of an HTTPRoute, its port of the backend and its share of the
+// requests.
 type routeBackend struct {
 	service string
+	port    int32
 	weight  int32
 }
 
-// routeBackends are the Services of the replica groups in their ratio, or the one of the session.
-func routeBackends(address appaddress.Address) []routeBackend {
-	if address.Session != nil {
-		return []routeBackend{{service: appSessionPrefix + address.Session.ID.String(), weight: 1}}
-	}
-	out := make([]routeBackend, 0, len(address.Groups))
-	for _, g := range address.Groups {
-		out = append(out, routeBackend{service: appServicePrefix + g.ID.String(), weight: g.Weight})
-	}
-	return out
-}
-
 // appRule sends every request to the backends in their ratio.
-func appRule(backends []routeBackend, port int32) gwapiv1.HTTPRouteRule {
+func appRule(backends []routeBackend) gwapiv1.HTTPRouteRule {
 	pathType, path := gwapiv1.PathMatchPathPrefix, "/"
 	// Zero turns off the 15 second timeout of Envoy, which cuts a long inference or an SSE answer.
 	noTimeout := gwapiv1.Duration("0s")
 	refs := make([]gwapiv1.HTTPBackendRef, 0, len(backends))
 	for _, b := range backends {
-		group, kind, weight, number := gwapiv1.Group(""), gwapiv1.Kind("Service"), b.weight, gwapiv1.PortNumber(port)
+		group, kind, weight, number := gwapiv1.Group(""), gwapiv1.Kind("Service"), b.weight, gwapiv1.PortNumber(b.port)
 		refs = append(refs, gwapiv1.HTTPBackendRef{BackendRef: gwapiv1.BackendRef{
 			BackendObjectReference: gwapiv1.BackendObjectReference{
 				Group: &group, Kind: &kind, Name: gwapiv1.ObjectName(b.service), Port: &number,
@@ -370,60 +346,11 @@ func httpRouteResource() schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: gwapiv1.GroupName, Version: gwapiv1.GroupVersion.Version, Resource: "httproutes"}
 }
 
-// DeleteAppRoute deletes the HTTPRoutes of the frontend, of its previous address too, which
-// closes its addresses. An absent one is success, and one that Backend.AI did not make is left.
-func (r *Runtime) DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error {
-	if err := r.DeleteAppPreviousRoute(ctx, frontend); err != nil {
-		return err
-	}
-	return r.deleteRoute(ctx, r.addressRouteMeta(frontend, false))
-}
-
-// DeleteAppPreviousRoute deletes the HTTPRoute of the previous address of the frontend, as
-// DeleteAppRoute does.
-func (r *Runtime) DeleteAppPreviousRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error {
-	return r.deleteRoute(ctx, r.addressRouteMeta(frontend, true))
-}
-
 func (r *Runtime) deleteRoute(ctx context.Context, meta metav1.ObjectMeta) error {
 	if r.opts.DynamicClient == nil {
 		return ErrNoDynamicClient
 	}
 	return removeMade[*unstructured.Unstructured](ctx, r.limit, r.httpRoutes(), &meta)
-}
-
-// DeleteAppServices deletes the Services of the replica groups. Call it for a group no
-// HTTPRoute sends to any more. An absent one is success, and one that Backend.AI did not make is
-// left.
-func (r *Runtime) DeleteAppServices(ctx context.Context, groups []appaddress.Group) error {
-	services := r.client.CoreV1().Services(r.opts.Namespace)
-	for _, group := range groups {
-		if err := removeMade[*corev1.Service](ctx, r.limit, services, r.groupService(group, nil)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// DeleteSessionAppService deletes the Service of the apps of the session, as DeleteAppServices
-// does.
-func (r *Runtime) DeleteSessionAppService(ctx context.Context, session entity.SessionID) error {
-	services := r.client.CoreV1().Services(r.opts.Namespace)
-	return removeMade[*corev1.Service](ctx, r.limit, services, r.sessionService(appaddress.Session{ID: session}, nil))
-}
-
-// ObserveAppAddress reads whether the Gateway serves the HTTPRoute of the frontend: Envoy Gateway
-// accepted it and resolved its backends, for its parent of now and at its generation. Whether the
-// ext_authz settings apply to it is not part of the answer.
-func (r *Runtime) ObserveAppAddress(ctx context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
-	if r.opts.DynamicClient == nil {
-		return appaddress.Status{}, ErrNoDynamicClient
-	}
-	status, found, err := r.observeRoute(ctx, r.appRouteMeta(frontend))
-	if err == nil && !found {
-		return appaddress.Status{State: appaddress.StatePending, Reason: "HTTPRoute is absent"}, nil
-	}
-	return status, err
 }
 
 // observeRoute reads the status of the HTTPRoute of meta, false when there is none.

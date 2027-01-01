@@ -150,16 +150,21 @@ UPDATE agents
 SET resource_group_id = @resource_group_id, updated_at = now()
 WHERE id = @id;
 
--- name: AgentRunsUnfinishedSession :one
--- Whether an unfinished session runs a kernel on the agent, as SessionsHoldingAgent of the API
--- server store reads it. A session that only designates the agent does not count.
-SELECT EXISTS (
+-- name: AgentRunsUnfinishedWork :one
+-- Whether an unfinished session runs a kernel on the agent, or a replica without a session
+-- that has not ended runs on it, as the move of the API server store reads them. A session that
+-- only designates the agent does not count.
+SELECT (EXISTS (
     SELECT 1
     FROM kernels k
     JOIN sessions s ON s.id = k.session_id
     WHERE k.agent_id = @agent_id AND k.is_current AND k.state NOT IN ('terminated', 'cancelled')
         AND s.state NOT IN ('terminated', 'cancelled')
-);
+) OR EXISTS (
+    SELECT 1
+    FROM replicas r
+    WHERE r.agent_id = @agent_id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+))::boolean AS busy;
 
 -- name: EnvironmentNodeName :one
 -- The name of the agent of the environment, with the name of the environment.

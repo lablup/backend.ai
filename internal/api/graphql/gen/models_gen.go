@@ -13811,7 +13811,7 @@ type ResourceAllocationAggregateScope struct {
 
 // Added in 27.01.0. The values of the resource allocations of the whole result.
 type ResourceAllocationAggregateValues struct {
-	// Number of resource allocations. It equals the `totalCount` of the search with the same filter.
+	// Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the `totalCount` of the search with the same filter.
 	Count     int               `json:"count"`
 	Requested *AggregateDecimal `json:"requested"`
 	Reserved  *AggregateDecimal `json:"reserved"`
@@ -18700,7 +18700,7 @@ type UpdateAgentResourceGroupInput struct {
 	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
 	// What to do with the sessions that block the move. Defaults to `TERMINATE`.
 	Policy *AgentResourceGroupMovePolicy `json:"policy,omitempty"`
-	// When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed.
+	// When `false` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When `true`, those sessions are handled per `policy` and the designations are removed. An agent that runs a replica without a session that has not ended is rejected with a conflict, also when `true`.
 	Force *bool `json:"force,omitempty"`
 }
 
