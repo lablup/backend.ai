@@ -89,8 +89,8 @@ func TestTheKernelPodCarriesTheNetworkAndTheProject(t *testing.T) {
 func TestANetworkOfTheScopeIsolatedAcceptsItsOwnPods(t *testing.T) {
 	e := newEnv(t, nil)
 	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
-	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil || reply.Rejected {
-		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	if reply, err := e.rt.Networks().Apply(t.Context(), request(id, project, network.AllowedIsolated)); err != nil || reply.Rejected {
+		t.Fatalf("Apply = %+v, %v", reply, err)
 	}
 	p, ok := policies(t, e)["np-"+id.String()]
 	if !ok {
@@ -110,8 +110,8 @@ func TestANetworkOfTheScopeIsolatedAcceptsItsOwnPods(t *testing.T) {
 func TestANetworkOfTheScopeProjectAlsoAcceptsTheKernelsOfItsProject(t *testing.T) {
 	e := newEnv(t, nil)
 	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
-	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
-		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	if reply, err := e.rt.Networks().Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("Apply = %+v, %v", reply, err)
 	}
 	p := policies(t, e)["np-"+id.String()]
 	if len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 2 {
@@ -125,12 +125,12 @@ func TestANetworkOfTheScopeProjectAlsoAcceptsTheKernelsOfItsProject(t *testing.T
 
 func TestAnUnknownAllowedScopeIsRejectedAndEmptyIsIsolated(t *testing.T) {
 	e := newEnv(t, nil)
-	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(newID[entity.NetworkKind](), newID[entity.ProjectKind](), "everyone")); err != nil || !reply.Rejected {
-		t.Fatalf("CreateNetwork = %+v, %v, want Rejected", reply, err)
+	if reply, err := e.rt.Networks().Apply(t.Context(), request(newID[entity.NetworkKind](), newID[entity.ProjectKind](), "everyone")); err != nil || !reply.Rejected {
+		t.Fatalf("Apply = %+v, %v, want Rejected", reply, err)
 	}
 	id := newID[entity.NetworkKind]()
-	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, newID[entity.ProjectKind](), "")); err != nil || reply.Rejected {
-		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	if reply, err := e.rt.Networks().Apply(t.Context(), request(id, newID[entity.ProjectKind](), "")); err != nil || reply.Rejected {
+		t.Fatalf("Apply = %+v, %v", reply, err)
 	}
 	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 1 {
 		t.Errorf("%d peers, want the own network only", got)
@@ -142,27 +142,27 @@ func TestARepairFollowsTheChangedScopeAndPurgeDeletesThePolicy(t *testing.T) {
 	e.start(t)
 	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
 	n := e.rt.Networks()
-	if _, err := n.CreateNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
+	if _, err := n.Apply(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the Service is cached", func() bool {
 		r, err := n.Observe(t.Context(), []string{id.String()})
 		return err == nil && r[0].State == network.ObservedCreated
 	})
-	if reply, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
-		t.Fatalf("RepairNetwork = %+v, %v", reply, err)
+	if reply, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("Apply = %+v, %v", reply, err)
 	}
 	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 2 {
 		t.Errorf("%d peers after the scope changed to project, want 2", got)
 	}
 	// the repair reads the cache, which follows the update a moment later
 	eventually(t, "the repair puts the policy back to isolated", func() bool {
-		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
+		if _, err := n.Apply(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
 			t.Fatal(err)
 		}
 		return len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From) == 1
 	})
-	if err := n.PurgeNetwork(t.Context(), id.String()); err != nil {
+	if err := n.Delete(t.Context(), id.String()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := policies(t, e)["np-"+id.String()]; ok {
@@ -175,7 +175,7 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 	e.start(t)
 	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
 	n := e.rt.Networks()
-	if _, err := n.CreateNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+	if _, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the Service is cached", func() bool {
@@ -185,13 +185,13 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 	// once the cache holds the policy, a repair makes no request
 	eventually(t, "a repair of an unchanged network writes nothing", func() bool {
 		before := e.creates()
-		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+		if _, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil {
 			t.Fatal(err)
 		}
 		return e.creates() == before
 	})
 	calls := len(e.client.Actions())
-	if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+	if _, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(e.client.Actions()); got != calls {
@@ -209,7 +209,7 @@ func TestTheIsolationOffMakesNoPolicyAndDeletesTheOnesItMade(t *testing.T) {
 	on := newEnv(t, nil)
 	id := newID[entity.NetworkKind]()
 	prepareAndCreate(t, on, newKernel(on.dir.add("node-a")))
-	if _, err := on.rt.Networks().CreateNetwork(t.Context(), request(id, newID[entity.ProjectKind](), network.AllowedIsolated)); err != nil {
+	if _, err := on.rt.Networks().Apply(t.Context(), request(id, newID[entity.ProjectKind](), network.AllowedIsolated)); err != nil {
 		t.Fatal(err)
 	}
 	left, err := on.client.NetworkingV1().NetworkPolicies(testNamespace).List(t.Context(), metav1.ListOptions{})
@@ -222,8 +222,8 @@ func TestTheIsolationOffMakesNoPolicyAndDeletesTheOnesItMade(t *testing.T) {
 	eventually(t, "the policies are deleted", func() bool { return len(policies(t, off)) == 0 })
 
 	other := newID[entity.NetworkKind]()
-	if reply, err := off.rt.Networks().CreateNetwork(t.Context(), request(other, newID[entity.ProjectKind](), network.AllowedProject)); err != nil || reply.Rejected {
-		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	if reply, err := off.rt.Networks().Apply(t.Context(), request(other, newID[entity.ProjectKind](), network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("Apply = %+v, %v", reply, err)
 	}
 	prepareAndCreate(t, off, newKernel(off.dir.add("node-b")))
 	if got := policies(t, off); len(got) != 0 {
