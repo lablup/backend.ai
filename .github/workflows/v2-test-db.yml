@@ -33,6 +33,9 @@ on:
 permissions:
   contents: read
 
+# The code of a chosen branch runs in the cache scope of main, which release runs restore from.
+cache-mode: read
+
 # One group for the scheduled runs and one per run started by hand, so a run started by hand
 # neither cancels nor delays another run.
 concurrency:
