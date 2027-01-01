@@ -82,7 +82,7 @@ func actAsTarget(ctx context.Context, users ActAsUsers, actor requestctx.Actor, 
 		return none, actAsError(errcode.Internal, "").Wrap(err)
 	case !found:
 		return none, actAsError(errcode.NotFound, "the user to act as does not exist")
-	case !facts.MayLogin():
+	case !facts.MayLogin() || facts.NoLoginAllowed():
 		return none, actAsError(errcode.Forbidden, "the user to act as may not log in")
 	}
 	role, err := users.SystemRole(facts.Role)

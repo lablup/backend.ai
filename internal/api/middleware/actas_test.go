@@ -55,6 +55,9 @@ func TestActAs(t *testing.T) {
 	facts := login.Facts{ID: target.ID, DomainID: target.DomainID, Role: "user", Active: true, Ready: true, EmailVerified: true}
 	inactive := facts
 	inactive.ID, inactive.Active = blocked.ID, false
+	limited := actAsUser()
+	noLogins := facts
+	noLogins.ID, noLogins.MaxConcurrentLogins = limited.ID, new(int32(0))
 	id := target.ID.UUID().String()
 	unknown := uuid.Must(uuid.NewV7()).String()
 	broken := errors.New("broken")
@@ -90,11 +93,12 @@ func TestActAs(t *testing.T) {
 		{name: "two values", requester: admin, header: []string{id, id}, status: http.StatusBadRequest},
 		{name: "no such user", requester: admin, header: []string{unknown}, status: http.StatusNotFound, reads: 1},
 		{name: "may not log in", requester: admin, header: []string{blocked.ID.UUID().String()}, status: http.StatusForbidden, reads: 1},
+		{name: "no logins allowed", requester: admin, header: []string{limited.ID.UUID().String()}, status: http.StatusForbidden, reads: 1},
 		{name: "read fails", requester: admin, header: []string{id}, readErr: broken, status: http.StatusInternalServerError, reads: 1},
 		{name: "role fails", requester: admin, header: []string{id}, roleErr: broken, status: http.StatusInternalServerError, reads: 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			users := &fakeActAsUsers{facts: map[entity.UserID]login.Facts{target.ID: facts, blocked.ID: inactive}, readErr: c.readErr, roleErr: c.roleErr}
+			users := &fakeActAsUsers{facts: map[entity.UserID]login.Facts{target.ID: facts, blocked.ID: inactive, limited.ID: noLogins}, readErr: c.readErr, roleErr: c.roleErr}
 			var port middleware.ActAsUsers = users
 			if c.noPort {
 				port = nil

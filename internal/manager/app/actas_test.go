@@ -42,7 +42,9 @@ func TestActAsOverRESTAndGraphQL(t *testing.T) {
 	f.Session(sessionstoretest.SessionSpec{Project: project, User: admin, Group: group, Name: "of-admin"})
 	f.Session(sessionstoretest.SessionSpec{Project: project, User: alice, Group: group, Name: "of-alice"})
 	f.Grant(alice, alice.Runtime(), session.Type(), rbac.PermissionRead)
-	f.Grant(alice, alice.Runtime(), entity.UserKind{}.Type(), rbac.PermissionRead|rbac.PermissionUpdate)
+	// A permission row holds one bit.
+	f.Grant(alice, alice.Runtime(), entity.UserKind{}.Type(), rbac.PermissionRead)
+	f.Grant(alice, alice.Runtime(), entity.UserKind{}.Type(), rbac.PermissionUpdate)
 	f.Grant(alice, project.Runtime(), vfolder.Type(), rbac.PermissionCreate)
 	exec(`UPDATE storage_policies SET permissions = '{create-vfolder}' WHERE id = (SELECT storage_policy_id FROM users WHERE id = $1)`, alice.UUID())
 	var volume uuid.UUID
@@ -150,6 +152,9 @@ func TestActAsOverRESTAndGraphQL(t *testing.T) {
 	if got := send(acting, "/v2/sessions/search", `{}`); got.status != http.StatusForbidden {
 		t.Errorf("admin search acting = %+v", got)
 	}
+	if got := send(itself, "/admin/gql", adminSessions); got.status != http.StatusOK || strings.Contains(got.body, `"errors"`) {
+		t.Errorf("adminSessions = %+v", got)
+	}
 	if got := send(acting, "/admin/gql", adminSessions); !strings.Contains(got.body, "forbidden") {
 		t.Errorf("adminSessions acting = %+v", got)
 	}
@@ -180,7 +185,11 @@ func TestActAsOverRESTAndGraphQL(t *testing.T) {
 	if got := send(acting, "/v2/login-sessions/my/search", `{}`); got.status != http.StatusForbidden {
 		t.Errorf("login sessions acting = %+v", got)
 	}
-	if got := send(acting, "/admin/gql", gql(`{ myLoginSessions { totalCount } }`)); !strings.Contains(got.body, "forbidden") {
+	myLoginSessions := gql(`{ myLoginSessions { totalCount } }`)
+	if got := send(caller{cookie: aliceCookie}, "/admin/gql", myLoginSessions); got.status != http.StatusOK || strings.Contains(got.body, `"errors"`) {
+		t.Errorf("own myLoginSessions = %+v", got)
+	}
+	if got := send(acting, "/admin/gql", myLoginSessions); !strings.Contains(got.body, "forbidden") {
 		t.Errorf("myLoginSessions acting = %+v", got)
 	}
 	// The user has no password, so its own enrollment asks for none.
@@ -196,7 +205,7 @@ func TestActAsOverRESTAndGraphQL(t *testing.T) {
 		t.Fatalf("create a vfolder acting = %+v", created)
 	}
 	var requester, actedAs string
-	if err := pool.QueryRow(t.Context(), `SELECT triggered_by, acted_as::text FROM audit_logs WHERE action_name = 'create_vfolder'`).Scan(&requester, &actedAs); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT triggered_by::text, acted_as::text FROM audit_logs WHERE action_name = 'create_vfolder'`).Scan(&requester, &actedAs); err != nil {
 		t.Fatal(err)
 	}
 	if requester != admin.UUID().String() || actedAs != alice.UUID().String() {
