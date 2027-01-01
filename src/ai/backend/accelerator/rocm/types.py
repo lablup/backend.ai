@@ -1,12 +1,29 @@
 from typing import Any
 
 from ai.backend.agent.resources import AbstractComputeDevice
+from ai.backend.common.types import DeviceId
 
 __all__ = ("ROCmDevice",)
 
 
 class ROCmXCD(AbstractComputeDevice):
-    pass
+    render_minor: int
+
+    def __init__(
+        self,
+        device_id: DeviceId,
+        hw_location: str,
+        memory_size: int,
+        processing_units: int,
+        render_minor: int,
+        numa_node: int | None = None,
+    ) -> None:
+        super().__init__(device_id, hw_location, memory_size, processing_units, numa_node)
+        self.render_minor = render_minor
+
+    @property
+    def render_node(self) -> str:
+        return f"/dev/dri/renderD{self.render_minor}"
 
 
 class ROCmDevice(AbstractComputeDevice):
