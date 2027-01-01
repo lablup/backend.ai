@@ -52,7 +52,7 @@ func presetFrontends(t *testing.T, db *sql.DB, name string) string {
 
 // An open preset takes the default public group, a closed one the default authenticated group
 // and one with no setting is not specified; the setting is dropped.
-func TestPresetFrontendsAreMadeFromThePublicSetting(t *testing.T) {
+func TestMigration0146PresetFrontendsAreMadeFromThePublicSetting(t *testing.T) {
 	t.Parallel()
 	db, notices := openPresets(t)
 	cases := []struct{ name, open, want string }{
@@ -83,7 +83,7 @@ func TestPresetFrontendsAreMadeFromThePublicSetting(t *testing.T) {
 
 // With no default group of its setting a preset stops the file, which changes nothing, and
 // applies once the group is the default. A preset with no setting does not stop it.
-func TestPresetFrontendsWithNoDefaultGroup(t *testing.T) {
+func TestMigration0146PresetFrontendsWithNoDefaultGroup(t *testing.T) {
 	t.Parallel()
 	db, _ := openPresets(t)
 	mustExec(t, db, `UPDATE public.ingress_gateway_groups SET is_default = false`)

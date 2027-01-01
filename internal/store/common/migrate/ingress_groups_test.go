@@ -20,7 +20,7 @@ const ingressGatewayGroupsStep = "ingress_groups"
 
 // The domains and projects that exist, a soft-deleted and a node-less one included, may use both
 // default groups, and the scope governs each group under READ.
-func TestIngressGatewayGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T) {
+func TestMigration0113IngressGatewayGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayGroupsStep)
 	domain := queryID(t, db, `INSERT INTO public.domains (name, state) VALUES ('d1', 'ready') RETURNING id`)
@@ -83,7 +83,7 @@ func TestIngressGatewayGroupsMigrationAllowsTheExistingDomainsAndProjects(t *tes
 
 // An installed database takes from the migration the bits of `ingress_gateway_group` that the seed files
 // give a new database, on the presets and on the roles made from them.
-func TestIngressGatewayGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
+func TestMigration0113IngressGatewayGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressGatewayGroupsStep)
 	const domainID = "0192a1b2-1120-7000-8000-0000000000d1"

@@ -73,7 +73,7 @@ func portsOf(protocol string) string {
 // A routePort becomes an item of that port in the default authenticated group, or an empty list
 // where the ports have it with another protocol than HTTP or PREOPEN; a recipe without one stays without a
 // list, and a second run changes nothing.
-func TestRecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
+func TestMigration0151RecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
 	t.Parallel()
 	const (
 		item   = `"ingressFrontends": [{"targetPort": 9000}]`
@@ -156,7 +156,7 @@ func TestRecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
 
 // With no default authenticated group a recipe whose routePort becomes an item stops the file,
 // which changes nothing; one without, or with an empty list, does not.
-func TestRecipeFrontendsWithNoDefaultGroup(t *testing.T) {
+func TestMigration0151RecipeFrontendsWithNoDefaultGroup(t *testing.T) {
 	t.Parallel()
 	db, _ := openRecipes(t)
 	mustExec(t, db, `UPDATE public.ingress_gateway_groups SET is_default = false`)

@@ -40,7 +40,7 @@ func kubernetesCluster(t *testing.T, db *sql.DB, name string, label *string) {
 		FROM public.resource_groups g, public.credentials c WHERE g.name = $1 AND c.name = $1`, name, label)
 }
 
-func TestTheNodePoolLabelsBecomeKeysAndValuesOfTheResourceGroups(t *testing.T) {
+func TestMigration0094TheNodePoolLabelsBecomeKeysAndValuesOfTheResourceGroups(t *testing.T) {
 	t.Parallel()
 	key, value := ruletest.DefaultNodeLabelKey, ruletest.DefaultNodeLabelValue
 	cases := []struct {
@@ -85,7 +85,7 @@ func TestTheNodePoolLabelsBecomeKeysAndValuesOfTheResourceGroups(t *testing.T) {
 	}
 }
 
-func TestAResourceGroupWithSeveralClustersStopsTheMigration(t *testing.T) {
+func TestMigration0094AResourceGroupWithSeveralClustersStopsTheMigration(t *testing.T) {
 	t.Parallel()
 	db := beforeClusters(t, "alpha", "beta", "single")
 	fakeCluster(t, db, "a1", "alpha")

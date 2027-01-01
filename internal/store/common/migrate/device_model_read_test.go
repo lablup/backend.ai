@@ -21,7 +21,7 @@ type rolePresetSeedFile struct {
 
 // The preset public_member of an existing installation and its role get READ of the device
 // models, as the seed file has it. A preset of another name stays.
-func TestDeviceModelReadGoesToThePublicMember(t *testing.T) {
+func TestMigration0098DeviceModelReadGoesToThePublicMember(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, deviceModelReadStep)
 	preset := queryID(t, db, `INSERT INTO public.role_presets (name, scope_type, scope_id, updated_at)
@@ -53,7 +53,7 @@ func TestDeviceModelReadGoesToThePublicMember(t *testing.T) {
 }
 
 // An installation with no preset has no row to change.
-func TestDeviceModelReadOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0098DeviceModelReadOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, deviceModelReadStep)
 	wantText(t, db, "0", `SELECT (SELECT count(*) FROM public.permissions WHERE entity_type = 'device_model')

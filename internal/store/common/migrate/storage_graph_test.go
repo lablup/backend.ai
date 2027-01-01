@@ -12,7 +12,7 @@ const (
 	sgVolFree = "0192a1b2-0720-7000-8000-000000000012"
 )
 
-func TestStorageGraphMakesTheNodesAndTheGroupOwnsItsVolumes(t *testing.T) {
+func TestMigration0074StorageGraphMakesTheNodesAndTheGroupOwnsItsVolumes(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "storage_graph")
 	mustExec(t, db, `INSERT INTO public.storage_groups (id, name) VALUES ($1, 'g1'), ($2, 'g2')`, sgGroup, sgOther)

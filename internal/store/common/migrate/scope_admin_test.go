@@ -4,7 +4,7 @@ import "testing"
 
 const scopeAdminStep = "scope_admin"
 
-func TestScopeAdminIsAddedToTheAdminPresetsAndTheirRoles(t *testing.T) {
+func TestMigration0078ScopeAdminIsAddedToTheAdminPresetsAndTheirRoles(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, scopeAdminStep)
 	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type, updated_at) VALUES
@@ -31,7 +31,7 @@ func TestScopeAdminIsAddedToTheAdminPresetsAndTheirRoles(t *testing.T) {
 
 // The rows main leaves: every bit on the admin presets and roles, and a renamed page permission
 // on a role of a user scope. Only UPDATE in a domain or a project stays.
-func TestScopeAdminRowsOfMainThatDoNotFitAreDeleted(t *testing.T) {
+func TestMigration0078ScopeAdminRowsOfMainThatDoNotFitAreDeleted(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, scopeAdminStep)
 	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type, updated_at) VALUES

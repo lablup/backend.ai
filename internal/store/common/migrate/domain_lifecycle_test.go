@@ -48,7 +48,7 @@ func firstOnly(t *testing.T) fs.FS {
 // A domain that was inactive before the migration is deleted afterwards, with the time of
 // the migration as its deleted_at; an active one is ready. The result is checked through
 // domain_state_requests, which turns the desired_state of 0002 into a request.
-func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
+func TestMigration0006DomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, firstOnly(t))
 	ctx := t.Context()
@@ -74,7 +74,7 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 }
 
 // The constraints are checked through domain_state_requests, which sets the ones of the request model.
-func TestDomainLifecycleConstraints(t *testing.T) {
+func TestMigration0006DomainLifecycleConstraints(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "domain_state_requests")
 	ctx := t.Context()
@@ -124,7 +124,7 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 
 // 0006 reads a domain of the earlier model (the request in desired_state, the worker
 // following in state) as the model of the API changing state.
-func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
+func TestMigration0006DomainStateRequestsConvertTheExistingRows(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "domain_state_requests")
 	ctx := t.Context()
@@ -173,7 +173,7 @@ func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 }
 
 // 0003 drops the legacy columns and gives the two required columns a default.
-func TestDomainDropsTheLegacyColumns(t *testing.T) {
+func TestMigration0006DomainDropsTheLegacyColumns(t *testing.T) {
 	t.Parallel()
 	// Through domain_state_requests: it turns desired_state into the request model.
 	db := openThrough(t, "domain_state_requests")
@@ -200,7 +200,7 @@ func TestDomainDropsTheLegacyColumns(t *testing.T) {
 const insertHistory = `INSERT INTO public.transition_history (created_at, target_type, target_id, category, to_state, result, actor_type)
 	VALUES ($1, 'domain', public.uuid_generate_v7(), $2, 'deleted', 'success', 'worker')`
 
-func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
+func TestMigration0007TransitionHistoryIsPartitionedByMonth(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "transition_history_actor")
 	ctx := t.Context()
@@ -244,7 +244,7 @@ func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 }
 
 // The columns are checked through transition_history_actor: it adds actor_type, which every insert sets.
-func TestTransitionHistoryColumns(t *testing.T) {
+func TestMigration0007TransitionHistoryColumns(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "transition_history_actor")
 	ctx := t.Context()
@@ -288,7 +288,7 @@ func TestTransitionHistoryColumns(t *testing.T) {
 
 // The migration has no Down section (migrations/AGENTS.md). What it adds is removed by
 // the statements below, in a transaction that is rolled back here.
-func TestDomainLifecycleCanBeReverted(t *testing.T) {
+func TestMigration0006DomainLifecycleCanBeReverted(t *testing.T) {
 	t.Parallel()
 	// Through domain_state_requests: it makes ix_domains_desired_state, which the revert drops.
 	db := openThrough(t, "domain_state_requests")

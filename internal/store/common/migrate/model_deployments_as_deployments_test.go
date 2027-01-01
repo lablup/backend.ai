@@ -197,7 +197,7 @@ func runBlock(t *testing.T, pool *pgxpool.Pool, step string) []string {
 	return notices
 }
 
-func TestModelDeploymentsAsDeploymentsKeepsWhatEachUserMayDo(t *testing.T) {
+func TestMigration0114ModelDeploymentsAsDeploymentsKeepsWhatEachUserMayDo(t *testing.T) {
 	t.Parallel()
 	pool, db := openAsDeployments(t)
 	users := []string{"mdRead", "depRead", "twoRoles", "bothFields", "splitFields", "shared", "revoked", "leftover", "domainRole"}
@@ -274,7 +274,7 @@ func wantDecided(t *testing.T, name string, got, want map[string]rbac.Permission
 	}
 }
 
-func TestModelDeploymentsAsDeploymentsStops(t *testing.T) {
+func TestMigration0114ModelDeploymentsAsDeploymentsStops(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		rows  string
@@ -305,7 +305,7 @@ func TestModelDeploymentsAsDeploymentsStops(t *testing.T) {
 	}
 }
 
-func TestModelDeploymentsAsDeploymentsApplies(t *testing.T) {
+func TestMigration0114ModelDeploymentsAsDeploymentsApplies(t *testing.T) {
 	t.Parallel()
 	_, db := openAsDeployments(t)
 	mustUpThrough(t, db, asDeploymentsStep)

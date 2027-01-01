@@ -47,7 +47,7 @@ func referencesOf(t *testing.T, db *sql.DB, table string) string {
 	return queryText(t, db, `SELECT concat_ws(',', recipe_revision_id, recipe_configuration_id) FROM public.`+table)
 }
 
-func TestAPurgedRecipeLeavesTheSettingsOfAWorkload(t *testing.T) {
+func TestMigration0104APurgedRecipeLeavesTheSettingsOfAWorkload(t *testing.T) {
 	t.Parallel()
 	db := workloadRecipeDB(t)
 	mustUpThrough(t, db, workloadRecipeStep)
@@ -84,7 +84,7 @@ func TestAPurgedRecipeLeavesTheSettingsOfAWorkload(t *testing.T) {
 
 // The statement the foreign key runs for a deleted configuration reads the index, not the
 // table.
-func TestADeletedRecipeRowIsFoundByAnIndex(t *testing.T) {
+func TestMigration0104ADeletedRecipeRowIsFoundByAnIndex(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, workloadRecipeStep)
 	db.SetMaxOpenConns(1)

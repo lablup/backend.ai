@@ -10,7 +10,7 @@ import (
 
 // A template saved before the step is not specified and has no item, and a second run changes
 // nothing.
-func TestSessionTemplatesOfBeforeAreNotSpecified(t *testing.T) {
+func TestMigration0152SessionTemplatesOfBeforeAreNotSpecified(t *testing.T) {
 	t.Parallel()
 	const step = "session_template_ingress_frontends"
 	db := stdlib.OpenDB(*migrationtest.NewFrom(t, migrationFiles(t, step, false)).Config().ConnConfig.Copy())

@@ -38,7 +38,7 @@ INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_
 	('` + vfUnman + `', '', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'unmanaged', 'general', 'rw', 'user', '` + stUser2 + `', '` + stOther + `', false, 'error', '/mnt/x');
 `
 
-func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
+func TestMigration0028VFoldersBelongToProjectsAndVolumes(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
@@ -79,7 +79,7 @@ func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
 	}
 }
 
-func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
+func TestMigration0028VFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
@@ -104,7 +104,7 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 }
 
 // The values of main that v2 does not keep are counted in a notice.
-func TestTheValuesAVFolderLosesAreCountedInANotice(t *testing.T) {
+func TestMigration0028TheValuesAVFolderLosesAreCountedInANotice(t *testing.T) {
 	db, notices := noticeStorageDB(t)
 	exec(t, db, vfolderRows)
 	exec(t, db, `UPDATE public.vfolders SET max_files = 0, num_files = 1, cur_size = 2, last_used = now(), status_history = '{}',
@@ -126,7 +126,7 @@ func TestTheValuesAVFolderLosesAreCountedInANotice(t *testing.T) {
 }
 
 // A vfolder that is delete-complete is gone with its auto mounts, its policies and its graph rows.
-func TestDeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
+func TestMigration0028DeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
@@ -176,7 +176,7 @@ func TestDeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
 	}
 }
 
-func TestVFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
+func TestMigration0028VFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
@@ -199,7 +199,7 @@ func TestVFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
 	refuses(t, db, "ck_vfolder_auto_mounts_scope", `INSERT INTO public.vfolder_auto_mounts (vfolder_id, mount_destination, mount_permission) VALUES ($1, '/x', 'ro')`, vfGroup)
 }
 
-func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
+func TestMigration0028VFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
@@ -216,7 +216,7 @@ func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
 	}
 }
 
-func TestVFolderConstraints(t *testing.T) {
+func TestMigration0028VFolderConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	upOK(t, db, "vfolders")
@@ -236,7 +236,7 @@ func TestVFolderConstraints(t *testing.T) {
 	exec(t, db, insert, stTeam, "ok", idVol1, nil, "purging", "purged", "2026-01-01T00:00:00Z", "general", "rw")
 }
 
-func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
+func TestMigration0028VFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		setup string
