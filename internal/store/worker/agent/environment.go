@@ -72,6 +72,7 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 	if err := s.q.SetAgentEnvironment(ctx, tx, sqlgen.SetAgentEnvironmentParams{ID: cur.ID, EnvironmentID: &env, NodeLabelValue: text(to.label)}); err != nil {
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
+	res.AgentID, res.ResourceGroupID = cur.ID, cur.ResourceGroupID
 	if to.group == nil || cur.ResourceGroupID == *to.group {
 		return res, nil
 	}
@@ -87,6 +88,7 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 	if err := s.q.MoveAgentToGroup(ctx, tx, sqlgen.MoveAgentToGroupParams{ID: cur.ID, ResourceGroupID: *to.group}); err != nil {
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
+	res.ResourceGroupID = *to.group
 	err = s.graph.Transfer(ctx, tx, cur.ID.Runtime(), graph.Move{From: []entity.RuntimeID{cur.ResourceGroupID.Runtime()}, To: []entity.RuntimeID{to.group.Runtime()}})
 	return res, err
 }

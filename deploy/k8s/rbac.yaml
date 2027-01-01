@@ -1,5 +1,5 @@
 # Permissions of the Manager worker (BEP-1099, "Kubernetes cluster requirements").
-# Cluster-scoped permissions are read-only.
+# Cluster-scoped permissions are read-only, except the patch of nodes.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -82,7 +82,11 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [nodes]
-    verbs: [get, list, watch]
+    # patch: the worker writes the labels backend.ai/agent-id and backend.ai/resource-group-id.
+    # Kubernetes RBAC cannot limit a patch to labels: this verb can change the metadata and the
+    # spec (taints, unschedulable and so on) of every node of the cluster. The worker writes only
+    # those two labels.
+    verbs: [get, list, watch, patch]
   - apiGroups: ["resource.k8s.io"]
     resources: [resourceslices, deviceclasses]
     verbs: [get, list, watch]

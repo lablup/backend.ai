@@ -118,6 +118,10 @@ type Environment interface {
 	// a report is `executionenvironment.ClusterAgentName` of the environment and the node. The
 	// reports name no resource group: the row of the resource group decides it.
 	Nodes(ctx context.Context) ([]agent.Report, error)
+	// LabelNode marks the node of the agent with the ids of the agent and of its resource group,
+	// so that what is collected from the node can be told by them. It writes nothing when the
+	// node already has both.
+	LabelNode(ctx context.Context, agent entity.AgentID, group entity.ResourceGroupID) error
 	// Close releases what the runtime holds, such as its watches and connections. The registry
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.

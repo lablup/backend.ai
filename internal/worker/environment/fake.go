@@ -2,10 +2,12 @@ package environment
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
@@ -19,7 +21,7 @@ const (
 
 // FakeEnvironment is an Environment of the in-memory runtimes of `runtime/fake`, for tests and
 // local runs. A test changes what the runtimes report with Kernel, Network, AppAddress and
-// GatewayAuth, and the nodes with SetNodes.
+// GatewayAuth, and the nodes with SetNodes, and reads what LabelNode marked with NodeLabels.
 type FakeEnvironment struct {
 	// Kernel is the fake runtime of the kernels.
 	Kernel *fake.Kernels
@@ -35,6 +37,8 @@ type FakeEnvironment struct {
 	unsynced bool
 	nodes    []agent.Report
 	fail     error
+	labels   map[entity.AgentID]entity.ResourceGroupID
+	failMark error
 }
 
 // NewFakeEnvironment returns a fake environment of the name, which has one node named `local`
@@ -83,6 +87,35 @@ func (e *FakeEnvironment) Nodes(context.Context) ([]agent.Report, error) {
 		out[i] = n
 	}
 	return out, nil
+}
+
+// LabelNode records the resource group of the node of the agent, or fails with the error of
+// FailLabelNode.
+func (e *FakeEnvironment) LabelNode(_ context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.failMark != nil {
+		return e.failMark
+	}
+	if e.labels == nil {
+		e.labels = map[entity.AgentID]entity.ResourceGroupID{}
+	}
+	e.labels[id] = group
+	return nil
+}
+
+// NodeLabels returns the resource group LabelNode recorded for each agent.
+func (e *FakeEnvironment) NodeLabels() map[entity.AgentID]entity.ResourceGroupID {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return maps.Clone(e.labels)
+}
+
+// FailLabelNode makes every call of LabelNode fail with err, until it is set to nil.
+func (e *FakeEnvironment) FailLabelNode(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.failMark = err
 }
 
 // SetNodes replaces the nodes the environment reports. A node is named with
