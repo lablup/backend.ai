@@ -254,7 +254,7 @@ func TestMigration0139TheGuideListsTheRolesThatIngressPermissionsWiden(t *testin
 }
 
 // The queries run before the upgrade of a database of main too.
-func TestMigration0001TheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
+func TestMigration0139TheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "initial_schema")
 	for _, which := range []int{widenedQuery, leftOutQuery} {
