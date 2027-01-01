@@ -495,7 +495,8 @@ SET traffic_weight = @weight::int, traffic_weight_changed_at = clock_timestamp()
 WHERE id = @id AND traffic_weight <> @weight::int;
 
 -- name: GetReplica :one
-SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
+SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at,
+    r.agent_id, r.reason, r.started_at, r.terminated_at
 FROM replicas r
 WHERE r.id = @id;
 

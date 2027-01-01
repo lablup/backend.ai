@@ -264,11 +264,11 @@ func (ec *executionContext) _ReplicaGroup_sessionGroupId(ctx context.Context, fi
 			return obj.SessionGroupID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
-			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_ReplicaGroup_sessionGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -810,7 +810,7 @@ func (ec *executionContext) _ReplicaGroup(ctx context.Context, sel ast.Selection
 			}
 		case "sessionGroupId":
 			out.Values[i] = ec._ReplicaGroup_sessionGroupId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":

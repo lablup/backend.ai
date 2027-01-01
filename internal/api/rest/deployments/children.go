@@ -196,8 +196,12 @@ func groupResponse(g deployment.Group) gen.ReplicaGroup {
 	out := gen.ReplicaGroup{
 		Id: g.ID.UUID(), DeploymentId: g.DeploymentID.UUID(), CurrentRevisionId: g.CurrentRevisionID, TargetRevisionId: g.TargetRevisionID,
 		DesiredCurrentReplicaCount: int(g.DesiredCurrentReplicaCount), DesiredTargetReplicaCount: int(g.DesiredTargetReplicaCount),
-		TrafficWeight: int(g.TrafficWeight), SessionGroupId: g.SessionGroupID.UUID(), State: gen.ReplicaGroupState(g.State),
+		TrafficWeight: int(g.TrafficWeight), State: gen.ReplicaGroupState(g.State),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
+	}
+	if g.SessionGroupID != nil {
+		id := g.SessionGroupID.UUID()
+		out.SessionGroupId = &id
 	}
 	return out
 }
@@ -206,6 +210,11 @@ func replicaResponse(r deployment.Replica) gen.Replica {
 	out := gen.Replica{
 		Id: r.ID.UUID(), DeploymentId: r.DeploymentID.UUID(), ReplicaGroupId: r.ReplicaGroupID.UUID(), RevisionId: r.RevisionID,
 		State: gen.ReplicaState(r.State), Traffic: gen.ReplicaTraffic(r.Traffic), HealthState: r.HealthState, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Reason: r.Reason, StartedAt: r.StartedAt, TerminatedAt: r.TerminatedAt,
+	}
+	if r.AgentID != nil {
+		id := r.AgentID.UUID()
+		out.AgentId = &id
 	}
 	if r.SessionID != nil {
 		id := r.SessionID.UUID()

@@ -95,7 +95,7 @@ type owned struct {
 }
 
 func (c owned) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	got, err := c.q.SessionGroupOwned(ctx, tx, c.id)
+	got, err := c.q.SessionGroupOwned(ctx, tx, &c.id)
 	if err != nil {
 		return false, db.TranslateError(err, sessiongroup.Type(), errcode.Purge)
 	}

@@ -631,7 +631,7 @@ RETURNING g.id, old.state AS from_state, g.session_group_id
 type ForceGroupsRow struct {
 	ID             uuid.UUID
 	FromState      string
-	SessionGroupID entity.SessionGroupID
+	SessionGroupID *entity.SessionGroupID
 }
 
 func (q *Queries) ForceGroups(ctx context.Context, db DBTX, deploymentIds []uuid.UUID) ([]ForceGroupsRow, error) {
@@ -794,7 +794,7 @@ type GroupScaleFactsRow struct {
 	TargetRevisionID           uuid.NullUUID
 	DesiredCurrentReplicaCount int32
 	DesiredTargetReplicaCount  int32
-	SessionGroupID             entity.SessionGroupID
+	SessionGroupID             *entity.SessionGroupID
 	DomainID                   entity.DomainID
 	ProjectID                  entity.ProjectID
 	OwnerID                    entity.UserID
@@ -861,6 +861,7 @@ SELECT g.id
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_state = 'ready'
+    AND g.session_group_id IS NOT NULL
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
         ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
@@ -1625,7 +1626,7 @@ RETURNING id
 
 type InsertComponentReplicaGroupParams struct {
 	DeploymentID   entity.DeploymentID
-	SessionGroupID entity.SessionGroupID
+	SessionGroupID *entity.SessionGroupID
 }
 
 func (q *Queries) InsertComponentReplicaGroup(ctx context.Context, db DBTX, arg InsertComponentReplicaGroupParams) (uuid.UUID, error) {
@@ -1834,7 +1835,7 @@ type InsertTargetReplicaGroupParams struct {
 	DeploymentID     entity.DeploymentID
 	TargetRevisionID uuid.NullUUID
 	Replicas         int32
-	SessionGroupID   entity.SessionGroupID
+	SessionGroupID   *entity.SessionGroupID
 }
 
 func (q *Queries) InsertTargetReplicaGroup(ctx context.Context, db DBTX, arg InsertTargetReplicaGroupParams) (uuid.UUID, error) {
@@ -2212,7 +2213,7 @@ RETURNING g.id, g.session_group_id
 
 type MoveGroupsToTerminatedRow struct {
 	ID             uuid.UUID
-	SessionGroupID entity.SessionGroupID
+	SessionGroupID *entity.SessionGroupID
 }
 
 func (q *Queries) MoveGroupsToTerminated(ctx context.Context, db DBTX, ids []uuid.UUID) ([]MoveGroupsToTerminatedRow, error) {

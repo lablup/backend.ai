@@ -151,7 +151,9 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 	sessionGroups := make([]uuid.UUID, 0, len(groups))
 	for _, g := range groups {
 		changes = append(changes, stateChange(groupIDs([]uuid.UUID{g.ID})[0].Runtime(), g.FromState, string(deployment.GroupTerminated)))
-		sessionGroups = append(sessionGroups, g.SessionGroupID.UUID())
+		if g.SessionGroupID != nil {
+			sessionGroups = append(sessionGroups, g.SessionGroupID.UUID())
+		}
 	}
 	replicaList := make([]uuid.UUID, 0, len(replicas))
 	for _, r := range replicas {

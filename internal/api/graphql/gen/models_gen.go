@@ -13558,7 +13558,7 @@ type ReplaceStorageGroupAssignmentsInput struct {
 	Items []*StorageGroupAssignmentInput `json:"items" validate:"max=100,unique=StorageGroupID,dive"`
 }
 
-// Added in 27.01.0. One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+// Added in 27.01.0. One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
 type Replica struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -13570,14 +13570,22 @@ type Replica struct {
 	ReplicaGroupID uuid.UUID `json:"replicaGroupId"`
 	// UUID of the revision. `null` after the revision is removed.
 	RevisionID *uuid.UUID `json:"revisionId,omitempty"`
-	// UUID of the session.
+	// UUID of the session. `null` for a replica that runs without a session.
 	SessionID *uuid.UUID `json:"sessionId,omitempty"`
+	// UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
+	AgentID *uuid.UUID `json:"agentId,omitempty"`
 	// State of the replica. Read only.
 	State ReplicaState `json:"state"`
+	// Why the replica is in its state. `null` when there is no reason to report and for a replica that runs as a session.
+	Reason *string `json:"reason,omitempty"`
 	// Whether the replica gets traffic. Read only.
 	Traffic ReplicaTraffic `json:"traffic"`
 	// The observed health state of the replica. `null` before the first check or when no check runs.
 	HealthState *string `json:"healthState,omitempty"`
+	// Time the replica started running. `null` before that and for a replica that runs as a session.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// Time the replica ended. `null` before that and for a replica that runs as a session.
+	TerminatedAt *time.Time `json:"terminatedAt,omitempty"`
 	// Time the replica was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the replica was last updated.
@@ -13588,6 +13596,8 @@ type Replica struct {
 	Revision *DeploymentRevision `json:"revision,omitempty"`
 	// The session.
 	Session *Session `json:"session,omitempty"`
+	// The agent the replica runs on. `null` when the replica has no agent and when the caller may not read the agent.
+	Agent *Agent `json:"agent,omitempty"`
 }
 
 func (Replica) IsNode() {}
@@ -13627,8 +13637,8 @@ type ReplicaGroup struct {
 	DesiredTargetReplicaCount int `json:"desiredTargetReplicaCount"`
 	// Share of the traffic, 0 to 100.
 	TrafficWeight int `json:"trafficWeight"`
-	// UUID of the session group the replicas' sessions belong to.
-	SessionGroupID uuid.UUID `json:"sessionGroupId"`
+	// UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
+	SessionGroupID *uuid.UUID `json:"sessionGroupId,omitempty"`
 	// State of the replica group. Read only.
 	State ReplicaGroupState `json:"state"`
 	// Time the replica group was created.
