@@ -19,22 +19,23 @@ type Device struct {
 	Shareable bool
 }
 
-// Hold is the GPU one kernel holds on a node: it reserved or uses cuda.mem and did not free it.
+// Hold is the GPU one kernel or replica holds on a node: it reserved or uses cuda.mem and did not
+// free it.
 type Hold struct {
-	// Devices is the number of whole devices the kernel asked for, 0 for a memory share.
+	// Devices is the number of whole devices it holds, 0 for a memory share.
 	Devices int32
-	// Memory is the cuda.mem the kernel holds.
+	// Memory is the cuda.mem it holds.
 	Memory *big.Rat
 	// Model and DeviceMemory are the group the placement chose: the nil id and nil when none is
 	// recorded.
 	Model        uuid.UUID
 	DeviceMemory *big.Rat
-	// Received are the devices the kernel got, gone ones included.
+	// Received are the devices it got, gone ones included.
 	Received []Received
 }
 
-// Received is one device a kernel got. It is an alias, so a Hold converts from a struct of another
-// package with the same fields.
+// Received is one device a kernel or replica got. It is an alias, so a Hold converts from a
+// struct of another package with the same fields.
 type Received = struct {
 	DeviceID uuid.UUID
 	Memory   *big.Rat
@@ -55,13 +56,13 @@ type Group struct {
 	Shareable int32
 	// ShareableFree is the memory left on the shareable devices.
 	ShareableFree *big.Rat
-	// Exclusive is the number of devices that cannot be shared and that no kernel holds.
+	// Exclusive is the number of devices that cannot be shared and that nothing holds.
 	Exclusive int32
 	// Unrecorded is that of the node: no device of the group is free then.
 	Unrecorded bool
 }
 
-// Free is the number of devices no kernel holds: the total less the whole devices and the
+// Free is the number of devices nothing holds: the total less the whole devices and the
 // devices the shares take at least. It is 0 on an unrecorded node, where nothing can be placed.
 func (g Group) Free() int32 {
 	if g.Unrecorded || g.Memory.Sign() <= 0 {
@@ -83,8 +84,8 @@ func (g Group) Free() int32 {
 type Node struct {
 	ID     entity.AgentID
 	Groups []Group
-	// Unrecorded is true when a kernel holds a GPU of the agent with no group and no device
-	// recorded. Which devices are left is unknown then, so no group has a free device or
+	// Unrecorded is true when a kernel or replica holds a GPU of the agent with no group and no
+	// device recorded. Which devices are left is unknown then, so no group has a free device or
 	// shareable memory and no GPU is placed on the agent (BEP-1105).
 	Unrecorded bool
 }
@@ -120,7 +121,7 @@ type tally struct {
 }
 
 // NewNode counts the groups of an agent from its devices that are not gone and the holds on it.
-// A kernel with recorded devices counts those that are not gone, each in its own group; one
+// A hold with recorded devices counts those that are not gone, each in its own group; one
 // without counts in the group the placement chose.
 func NewNode(id entity.AgentID, devices []Device, holds []Hold) Node {
 	n := Node{ID: id}

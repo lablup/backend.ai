@@ -31,20 +31,22 @@ type Device struct {
 	Shareable bool
 }
 
-// Hold is the GPU one kernel holds: it reserved or uses cuda.mem and did not free it.
+// Hold is the GPU one kernel or replica holds: it reserved or uses cuda.mem and did not free it.
 type Hold struct {
-	// Devices is the number of whole devices the kernel asked for, 0 for a memory share.
+	// Devices is the number of whole devices the kernel asked for, 0 for a memory share, or the
+	// number of devices recorded for the replica.
 	Devices int32
-	// Memory is the cuda.mem the kernel holds.
+	// Memory is the cuda.mem it holds.
 	Memory *big.Rat
-	// Model and DeviceMemory are what the placement recorded: the nil id and nil when nothing is.
+	// Model and DeviceMemory are what the placement recorded on a kernel: the nil id and nil when
+	// nothing is, as for a replica.
 	Model        uuid.UUID
 	DeviceMemory *big.Rat
-	// Received are the devices the kernel got, gone ones included.
+	// Received are the devices it got, gone ones included.
 	Received []Received
 }
 
-// Received is one device a kernel got.
+// Received is one device a kernel or replica got.
 type Received = struct {
 	DeviceID uuid.UUID
 	Memory   *big.Rat
@@ -94,12 +96,12 @@ func (s *Store) Agents(ctx context.Context, q sqlgen.DBTX, agents []entity.Agent
 	return out, nil
 }
 
-// holdsOf joins the rows of each kernel, which follow one another, into its hold.
+// holdsOf joins the rows of each kernel or replica, which follow one another, into its hold.
 func holdsOf(rows []sqlgen.ListAgentDeviceHoldsRow) (map[entity.AgentID][]Hold, error) {
 	out := map[entity.AgentID][]Hold{}
 	for i, r := range rows {
 		agent := *r.AgentID
-		if i == 0 || rows[i-1].KernelID != r.KernelID {
+		if i == 0 || rows[i-1].SubjectID != r.SubjectID {
 			memory, err := number(r.Memory)
 			if err != nil {
 				return nil, err

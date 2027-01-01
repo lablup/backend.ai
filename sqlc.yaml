@@ -699,6 +699,13 @@ sql:
         out: internal/store/common/devicecount/internal/sqlgen
 
   - <<: *store
+    queries: internal/store/common/replicaallocation/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/replicaallocation/internal/sqlgen
+
+  - <<: *store
     queries: internal/store/common/ingressaddress/queries.sql
     gen:
       go:
