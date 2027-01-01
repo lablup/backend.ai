@@ -201,8 +201,7 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	if err != nil {
 		return c, fmt.Errorf("read the domain of the replica: %w", err)
 	}
-	profiles, err := r.profiles.Read(ctx, tx, sessionprofile.Targets{
-		Project: ids.project, User: ids.user, Domain: ids.domain, ResourceGroup: ids.group})
+	profiles, err := r.replicaProfiles(ctx, tx, ids, in.Content)
 	if err != nil {
 		return c, err
 	}
@@ -238,6 +237,24 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	}
 	c.refusal, err = r.settleReferences(ctx, tx, &c, in)
 	return c, err
+}
+
+// replicaProfiles returns the profiles the plan takes its values from, and the policies of the
+// resource group assignments. A complete revision reads no profile: its content stands as the only
+// one, so a value it does not set takes the default.
+func (r *ReplicaSessions) replicaProfiles(ctx context.Context, tx pgx.Tx, ids deploymentIDs, content *deployment.RevisionContent) (sessionprofile.Result, error) {
+	targets := sessionprofile.Targets{Project: ids.project, User: ids.user, Domain: ids.domain, ResourceGroup: ids.group}
+	if content == nil {
+		return r.profiles.Read(ctx, tx, targets)
+	}
+	assigned, err := r.profiles.AssignedPolicies(ctx, tx, targets)
+	return sessionprofile.Result{
+		Profiles: []session.Profile{{
+			UID: content.UID, MainGID: content.MainGID, SupplementaryGIDs: content.SupplementaryGIDs,
+			UseSudo: &content.UseSudo, Interpolation: content.Interpolation,
+		}},
+		AssignedPolicies: assigned,
+	}, err
 }
 
 // plan settles the values of the request with the rules of the session create and sets what a
@@ -532,11 +549,15 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 }
 
 // insertApps keeps the apps of the image of the main kernel group, as the session create of
-// the API server does.
+// the API server does. A complete revision holds the apps itself.
 func (w replicaCreate) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
 	main := w.c.plan.MainGroup()
+	ports := w.c.images[main.ImageID].ServicePorts
+	if content := w.in.Content; content != nil {
+		ports = content.ServicePorts
+	}
 	var declared []session.App
-	for _, p := range image.ServicePorts(w.c.images[main.ImageID].ServicePorts) {
+	for _, p := range image.ServicePorts(ports) {
 		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
 	}
 	params := sqlgen.CreateSessionAppsParams{SessionID: id}
@@ -574,9 +595,13 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 		if g.BootstrapScript != nil {
 			p.BootstrapScript = pgtype.Text{String: *g.BootstrapScript, Valid: true}
 		}
-		// A group with no startup command runs the command of its image as it is now.
+		// A group with no startup command runs the command of its image: the one a complete
+		// revision holds, else the one of the image as it is now.
 		if g.StartupCommand == nil || *g.StartupCommand == "" {
 			p.RunsImageCommand, p.ImageCommand = true, session.ImageCommand(img.Entrypoint, img.Cmd)
+			if content := w.in.Content; content != nil && content.ImageCommand != nil {
+				p.ImageCommand = content.ImageCommand
+			}
 		}
 		gid, err := q.CreateKernelGroup(ctx, tx, p)
 		if err != nil {

@@ -63,6 +63,7 @@ The creation of a replica takes no value of a session profile for a revision wit
 
 - A complete revision also stores the values merged from the profiles in its resource slots, mounts, `environ`, `shmem` of `resource_opts` and `bootstrap_script`. An empty one is a value it does not have.
 - `image_command` is not used when `startup_command` is set.
+- `store/worker/deployment` passes the columns to the session creation as `ReplicaSession.Content` for a complete revision, and no content for the others.
 
 ## Rows of a deployment group
 

@@ -30,6 +30,7 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 - 완성된 revision 은 resource slot, mount, `environ`, `resource_opts` 의 `shmem`, `bootstrap_script` 에도 프로필에서 합친 값까지 저장합니다. 비어 있으면 없는 값입니다.
 - `startup_command` 가 있으면 `image_command` 를 사용하지 않습니다.
+- `store/worker/deployment` 는 완성된 revision 의 column 을 `ReplicaSession.Content` 로 세션 생성에 전달하고, 그 밖의 revision 은 전달하지 않습니다.
 
 ## deployment group 의 row
 

@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -426,6 +428,11 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy), DeviceModelID: rev.DeviceModelID,
 		CudaDevices: rev.CudaDevices,
 	}
+	if rev.ContentComplete {
+		if in.Content, err = revisionContent(rev); err != nil {
+			return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
+		}
+	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})
 	}
@@ -434,6 +441,28 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 			VFolderID: m.VfolderID, Destination: textPointer(m.MountDestination), Subpath: textPointer(m.Subpath), Permission: m.MountPermission})
 	}
 	return in, nil
+}
+
+// revisionContent is the content of a complete revision.
+func revisionContent(rev sqlgen.RevisionForSessionRow) (*deployment.RevisionContent, error) {
+	c := &deployment.RevisionContent{
+		SupplementaryGIDs: rev.SupplementaryGids, UseSudo: rev.UseSudo,
+		ImageCommand: rev.ImageCommand, ServicePorts: rev.ImageServicePorts,
+	}
+	if rev.ContainerUid.Valid {
+		c.UID = &rev.ContainerUid.Int32
+	}
+	if rev.ContainerMainGid.Valid {
+		c.MainGID = &rev.ContainerMainGid.Int32
+	}
+	if rev.InterpolationDelimiters != nil {
+		var delimiters []sessionvalues.Delimiter
+		if err := json.Unmarshal(rev.InterpolationDelimiters, &delimiters); err != nil {
+			return nil, fmt.Errorf("read the delimiters: %w", err)
+		}
+		c.Interpolation = &sessionvalues.Interpolation{Delimiters: delimiters}
+	}
+	return c, nil
 }
 
 func textPointer(t pgtype.Text) *string {
