@@ -64,10 +64,11 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
   - `cache-mode: read`: a chosen branch runs in the Actions cache scope of `main`, so no run saves a cache.
 - Its service, preparation steps and environment variables follow the `test-db` job of `ci.yml` on `v2`. Change them together.
 
-## v2 race check
+## v2 full check
 
-- `v2-test-race.yml` runs `go test -race -timeout 20m ./...` on the newest commit of `v2` every 3 hours, and skips a commit already checked (`scripts/plan-v2-race-check.sh`, which holds the rule). `workflow_dispatch` and a re-run run it in either case. It saves no cache.
-- The checked commit is in the job name `race v2@<sha>` and in the run summary. Its steps follow `test.yml` on `v2`. Change them together.
+- `v2-full-check.yml` runs the lint, `go test -timeout 30m ./...` and `go test -race -timeout 20m ./...` on one commit of `v2`: the newest one every 3 hours, or a chosen one on `workflow_dispatch`. It saves no cache.
+- `scripts/plan-v2-full-check.sh` chooses the commit, rejects one that is not on `v2` and skips a scheduled run whose commit was checked; its header holds the rule. A run started by hand and a re-run check in either case.
+- The checked commit is in the job names (`lint v2@<sha>`, `test v2@<sha>`, `race v2@<sha>`) and in the run summary. The steps follow the `lint` job of `ci.yml` and `test.yml` on `v2`. Change them together.
 
 ## Test durations
 
