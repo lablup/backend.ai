@@ -24,14 +24,6 @@ type Authorizer interface {
 	AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error)
 }
 
-// Deny is the Authorizer that refuses every query.
-type Deny struct{}
-
-// AuthorizeSessionLogs returns sessionlog.Forbidden.
-func (Deny) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
-	return datasource.DecidedSources[sessionlog.Grant]{}, sessionlog.Forbidden()
-}
-
 // Options limit a query. A field of zero or less takes its default.
 type Options struct {
 	// MaxSessions is the most session ids a query of some of the sessions of a scope holds.

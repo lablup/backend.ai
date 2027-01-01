@@ -5,6 +5,4 @@
 //
 // The answers of an error come in this order: the input and the cursor (400), the refusal of the
 // scope, then the log store.
-//
-// Deny is the Authorizer that refuses every query.
 package logqueryservice

@@ -9,3 +9,4 @@
 | global scope 에는 session id label 이 비어 있지 않다는 조건을 붙여, 같은 저장소의 노드 로그를 읽지 않는다. 값도 `Present` 도 없는 `Condition` 은 plugin 을 호출하기 전에 거부한다 | `internal/domain/sessionlog/sessionlog.go`, `internal/datasourceplugin/logs.go` |
 | 커서는 서명하지 않는다. 해시는 다른 조건의 조회에 잘못 사용한 요청을 거부할 뿐 권한을 주지 않는다. scope 조건은 요청마다 권한 판정에서 나온다. 조회 service 는 상한 시각, 입력의 `Until`, 수집 지연 상한 중 가장 이른 값을 사용한다. plugin 은 자기 위치를 client 의 입력으로 검사한다 | `internal/domain/sessionlog/cursor.go`, `internal/domain/logquery/query.go` |
 | session scope 의 기본값(main kernel, 세션의 시작과 끝)은 판정 결과에 담긴다. 판정 transaction 에서 읽어 service 가 DB 를 한 번만 읽는다 | `internal/domain/sessionlog/sessionlog.go` |
+| 판정 결과의 data source 는 등록된 로그 data source 전부다. 세션이 실행될 때의 노드의 data source 는 저장하지 않는다 | `internal/store/api/logquery` |

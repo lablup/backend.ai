@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	logqueryservice "github.com/lablup/backend.ai/internal/service/logquery"
+	logquerystore "github.com/lablup/backend.ai/internal/store/api/logquery"
 )
 
 // logQuerySlot is the slot of the session log queries.
@@ -15,11 +16,18 @@ type logQuerySlot struct {
 	sessions *logqueryservice.Sessions
 }
 
-func (s *logQuerySlot) build(storeDeps) error {
-	deps := logqueryservice.Deps{
-		Authorizer: logqueryservice.Deny{},
+func (s *logQuerySlot) build(d storeDeps) error {
+	sources, err := slotOf[*dataSourceSlot](d)
+	if err != nil {
+		return err
 	}
-	var err error
+	store, err := logquerystore.New(logquerystore.Deps{Pipeline: d.env, Sources: sources.store})
+	if err != nil {
+		return err
+	}
+	deps := logqueryservice.Deps{
+		Authorizer: store,
+	}
 	s.sessions, err = logqueryservice.NewSessions(deps, logqueryservice.Options{})
 	return err
 }

@@ -13,6 +13,12 @@ import (
 	logqueryservice "github.com/lablup/backend.ai/internal/service/logquery"
 )
 
+type deny struct{}
+
+func (deny) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
+	return datasource.DecidedSources[sessionlog.Grant]{}, sessionlog.Forbidden()
+}
+
 type allow struct{}
 
 func (allow) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
@@ -26,7 +32,7 @@ func TestFirstImplementations(t *testing.T) {
 		authorizer logqueryservice.Authorizer
 		want       errcode.Kind
 	}{
-		{"deny refuses", logqueryservice.Deny{}, errcode.Forbidden},
+		{"a refused query", deny{}, errcode.Forbidden},
 		{"an allowed query has no log store", allow{}, errcode.Unavailable},
 	} {
 		s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: c.authorizer}, logqueryservice.Options{})
