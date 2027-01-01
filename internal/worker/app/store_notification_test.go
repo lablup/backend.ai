@@ -96,6 +96,7 @@ func storeSession(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 // A rule made through the store is read by the sender of the worker: the session that starts
 // after it is a delivery with the values of its message.
 func TestTheWorkerSendsARuleOfTheStore(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {

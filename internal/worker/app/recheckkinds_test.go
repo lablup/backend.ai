@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheRecheckConfiguresTheKindOIDCAsARefresher(t *testing.T) {
+	t.Parallel()
 	kinds, err := app.RecheckKinds()
 	if err != nil {
 		t.Fatal(err)
