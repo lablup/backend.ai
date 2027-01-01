@@ -128,6 +128,8 @@ type Facts struct {
 	DomainID entity.DomainID
 	// Email is the account name of a TOTP key in an authenticator app.
 	Email string
+	// Role is users.role.
+	Role string
 	// IsSuperadmin is true when `users.role` is Superadmin.
 	IsSuperadmin bool
 	// PasswordHash is nil for a user with no password.

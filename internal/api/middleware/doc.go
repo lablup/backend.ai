@@ -11,6 +11,8 @@
 // takes the code of that check at the callback of the app address;
 // its path is outside /api and this chain. AppLogin is that login check under /api: a browser opens
 // it, it authenticates the session cookie itself and its store decides the UPDATE of the ingress.
+// ActAs runs a request of a superadmin's login session as the user of the ActAsHeader, and
+// AppLogin refuses that header.
 // None of the others decides an operation. A failure answers through rest/problem. It imports internal/domain/entity (and
 // entity/ingressfrontend), internal/domain/errcode, internal/domain/gatewayauth,
 // internal/domain/ingressfrontend, internal/domain/login, internal/domain/rbac,

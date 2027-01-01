@@ -97,7 +97,7 @@ func (e storeProjectEnv) deployment(t *testing.T, project uuid.UUID) uuid.UUID {
 func (e storeProjectEnv) groupOf(t *testing.T, project, deployment uuid.UUID, state string) uuid.UUID {
 	t.Helper()
 	id := e.scan(t, `INSERT INTO deployment_groups (project_id, owner_id, name, state, terminated_at)
-		VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'terminated' THEN now() END) RETURNING id`, project, e.owner, "g"+tail(), state)
+		VALUES ($1, $2, $3, $4::text, CASE WHEN $4::text = 'terminated' THEN now() END) RETURNING id`, project, e.owner, "g"+tail(), state)
 	e.exec(t, `INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
 		VALUES ($1, 'a', 'deployment', $2, '{}', 'created')`, id, deployment)
 	return id

@@ -372,6 +372,47 @@ func (q *Queries) InsertScopeBindings(ctx context.Context, db DBTX, arg InsertSc
 	return err
 }
 
+const selectDirectMembers = `-- name: SelectDirectMembers :many
+SELECT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS holder ON holder.id = em.virtual_entity_id
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+WHERE holder.entity_type = $1 AND holder.entity_id = $2
+  AND member.entity_type = $3 AND member.entity_id = ANY($4::uuid[])
+`
+
+type SelectDirectMembersParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	MemberType string
+	MemberIds  []uuid.UUID
+}
+
+func (q *Queries) SelectDirectMembers(ctx context.Context, db DBTX, arg SelectDirectMembersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, selectDirectMembers,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.MemberType,
+		arg.MemberIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var entity_id uuid.UUID
+		if err := rows.Scan(&entity_id); err != nil {
+			return nil, err
+		}
+		items = append(items, entity_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const selectGraphNode = `-- name: SelectGraphNode :one
 SELECT id
 FROM virtual_entities

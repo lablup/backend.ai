@@ -12,7 +12,7 @@ generated:
   at: 2027-01-01
 updated:
   by: claude-code/sonnet-5.6
-  at: 2027-01-01
+  at: 2027-01-02
 status: draft
 ---
 
@@ -88,6 +88,11 @@ type Writer[T any] interface {
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate); one that answers the request reads the public scope only, and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. `ReadPublic` is also the read of the server with no acting user and the read before an operation that names its requirement or references. The route of a read before the login is listed in the `openPaths()` of the slot of the entity by method and full path with the `/api` prefix, and `newHandler` serves it without authentication (`middleware.Open(...).Except(Authenticate)`); an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - A read of a catalog open to everyone (a metric preset, the names of the data sources and the like) is `pipeline.ReadSignedIn` or `ReadSignedInBulk`: an actor passes, with no permission graph and no audit entry. A standard operation (get, bulk get, search) goes through `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch`. Only a catalog with no owner, no scope and no permission type uses them. The read of the global values (BEP-1108), which is no list, is a `ReadSignedIn` too.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
+
+## A project member is one the project holds itself
+
+- `Join`, `Leave` and `Roster.Enroll` on a project read the members with `graph.DirectMembers`. A project governs its resource groups and a group holds the users linked to it, so `graph.Reached` counts those users although they did not join.
+- `Roster.Enroll` on another scope reads with `graph.Reached`: a user that a project of a domain holds is a member of the domain.
 
 ## A write names the targets of its audit entry
 
