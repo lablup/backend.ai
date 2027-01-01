@@ -3,7 +3,9 @@ package app
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	projectmachine "github.com/lablup/backend.ai/internal/worker/machines/project"
 )
 
@@ -17,7 +19,12 @@ func (projectSlot) entityType() entity.Type { return entity.ProjectKind{}.Type()
 func (projectSlot) built() bool { return true }
 
 func (projectSlot) register(w *reconcile.Worker, d machineDeps) error {
-	projects, err := workerproject.New(d.pool)
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		return err
+	}
+	projects, err := workerproject.New(workerproject.Deps{
+		Pool: d.pool, Wake: d.wake, Deployments: deployments, Sessions: workersession.NewReplicaSessions()})
 	if err != nil {
 		return err
 	}

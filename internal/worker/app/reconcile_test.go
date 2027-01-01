@@ -154,3 +154,49 @@ func TestTheWorkerPurgesADomainOnTheWakeUp(t *testing.T) {
 	}
 	waitUntil(t, "the purge of the domain", func() bool { return domainRows(t, pool, "gone") == 0 })
 }
+
+// The assembled worker deletes a purging project whose children are a model card and its
+// vfolder: the card goes, the vfolder is purged, then the project. The rows are written with
+// SQL, since the worker app does not import an API store.
+func TestTheWorkerPurgesAProjectWithAModelCard(t *testing.T) {
+	pool := migrationtest.New(t)
+	c, err := app.Options{
+		Postgres: db.Options{URL: dbtest.URL(t, pool)},
+		Holder:   "holder",
+		Machine:  reconcile.Options{PollInterval: checkEvery},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project string
+	if err := pool.QueryRow(t.Context(), `WITH d AS (INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id),
+		pp AS (INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('gone', 0, 0, 0) RETURNING name),
+		p AS (INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id, state, desired_state, deleted_at)
+			SELECT 'gone', '{}', '{}', pp.name, 'general', d.id, 'purging', 'purged', now() FROM d, pp RETURNING id),
+		v AS (INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
+			SELECT 'model', p.id, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready' FROM p RETURNING id, project_id)
+		INSERT INTO model_cards (name, project_id, vfolder_id, access_level) SELECT 'card', v.project_id, v.id, 'internal' FROM v RETURNING project_id::text`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	w, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), stopWithin)
+		defer cancel()
+		if err := w.Stop(ctx); err != nil {
+			t.Errorf("stop: %v", err)
+		}
+	})
+	if err := w.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the purge of the project", func() bool {
+		var n int
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM projects WHERE id = $1) + (SELECT count(*) FROM vfolders WHERE project_id = $1)`, project).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 0
+	})
+}

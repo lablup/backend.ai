@@ -10,8 +10,10 @@ import (
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"auto_generated_files 10ef3f1a976d9b28782cdc1f34928cd32979265dc2a9d69493173bcfded3fd7b",
+		"deployment_group_components 19fb119a2a4a04888442384aad772f82ecb44a7e3132f39e1e922751d07b38dc",
 		"deployment_groups d2bdcadc014376963556795a433bbedfcdaa5f91228c86a6f35fbb953066d6c1",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
@@ -20,6 +22,8 @@ func TestMain(m *testing.M) {
 		"entity_membership_fields ccd8ed3c1c9e6106774620af606574160f6960b68c436b95cedb5602c3f7cf3d",
 		"entity_memberships 35fb0958520ef9e1b242df1368cec2ddc64abe10030b568d3141f96c9c3153d8",
 		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
+		"ingress_frontends 7d01b74ef8361559cc538c0ea46e4e8c86b0964d0a1d0972625017a24581cb10",
+		"kernels b002b9c21fec175bfdfa96d5e2faf1244aab973a95ed224df2cea30407897c1e",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
 		"model_cards 862a95914d5d2e46edccd1784fc0a65d246dfb2642ba5e32f285502b63e9a797",
 		"networks 70105af6440985889e269b8c8adb2c678c23456f4cc9e0da6b1fbc9e46ed8127",
@@ -28,6 +32,7 @@ func TestMain(m *testing.M) {
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
 		"recipes 9dcd09075027ea9938c668fb52b2b1566c53968e4d35c8ea825f8864b6dbc423",
 		"replica_groups ac6e40fb9a3b024601e0ac742f2fd120ccad4ca729e8460c305e92948ba3f332",
+		"replicas fd921ec19b6380a13097d186273b3f0cbdfe4bec3ca537ca26d6b5bf122c3194",
 		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",
 		"resource_policies e3af7488aa408e74b40d326801761f86460382a1410c23608f13f4d03bb01e5e",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
