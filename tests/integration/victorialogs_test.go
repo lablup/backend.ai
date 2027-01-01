@@ -1,0 +1,140 @@
+//go:build integration
+
+package integration
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	"github.com/lablup/backend.ai/internal/datasourceplugin/victorialogs"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/logquery"
+)
+
+// victoriaLogsImage is the version of deploy/k8s/local/victorialogs.yaml.
+const victoriaLogsImage = "victoriametrics/victoria-logs:v1.57.0"
+
+// TestVictoriaLogsQuery reads the lines of a VictoriaLogs container through the plugin.
+func TestVictoriaLogsQuery(t *testing.T) {
+	id := strings.TrimSpace(docker(t, "run", "-d", "-p", "127.0.0.1::9428", victoriaLogsImage, "-defaultMsgValue="))
+	t.Cleanup(func() { docker(t, "rm", "-f", id) })
+	address := "http://" + strings.TrimSpace(strings.Split(docker(t, "port", id, "9428/tcp"), "\n")[0])
+	waitUntil(t, "VictoriaLogs", time.Minute, func() bool {
+		resp, err := http.Get(address + "/health")
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		return resp.StatusCode == http.StatusOK
+	})
+
+	session, other := uuid.Must(uuid.NewV7()).String(), uuid.Must(uuid.NewV7()).String()
+	const syntax = `x") | drop * *`
+	at := time.Date(2027, 1, 1, 10, 0, 0, 123456789, time.UTC)
+	var rows bytes.Buffer
+	add := func(session string, at time.Time, offset int, body string) {
+		row := map[string]string{
+			"_time": at.Format(time.RFC3339Nano), "log.file.record_offset": fmt.Sprint(offset),
+			"log.iostream": "stdout", logquery.LabelSession: session,
+		}
+		if body != "" {
+			row["_msg"] = body
+		}
+		if err := json.NewEncoder(&rows).Encode(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Lines of one time, whose offsets order differently as text.
+	for _, offset := range []int{1000, 2, 100, 9, 11, 10, 3} {
+		add(session, at, offset, fmt.Sprint(offset))
+	}
+	add(session, at.Add(time.Second), 1100, "")
+	add(session, at.Add(2*time.Second), 1200, syntax)
+	add(other, at.Add(2*time.Second), 1, syntax)
+	resp, err := http.Post(address+"/insert/jsonline?_stream_fields="+logquery.LabelSession, "application/stream+json", &rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	source := victoriaLogsSource(t, address)
+	query := logquery.Query{
+		Conditions: []logquery.Condition{{Label: logquery.LabelSession, Values: []string{session}}},
+		Limit:      3,
+	}
+	want := []string{"2", "3", "9", "10", "11", "100", "1000", "", syntax}
+	waitUntil(t, "the lines", time.Minute, func() bool { return len(readAll(t, source, query)) == len(want) })
+	if got := readAll(t, source, query); !slices.Equal(got, want) {
+		t.Errorf("oldest first: %q", got)
+	}
+	slices.Reverse(want)
+	query.Order = logquery.NewestFirst
+	if got := readAll(t, source, query); !slices.Equal(got, want) {
+		t.Errorf("newest first: %q", got)
+	}
+	query.Filter.Contains = syntax
+	if got := readAll(t, source, query); !slices.Equal(got, []string{syntax}) {
+		t.Errorf("contains: %q", got)
+	}
+	query.Filter = logquery.Filter{Since: &at, Until: &at, Stream: logquery.StreamStderr}
+	if got := readAll(t, source, query); len(got) != 0 {
+		t.Errorf("stderr: %q", got)
+	}
+	query.Filter.Stream = logquery.StreamStdout
+	query.Conditions = append(query.Conditions, logquery.Condition{Label: logquery.LabelSession, Present: true})
+	if got := readAll(t, source, query); len(got) != 7 {
+		t.Errorf("one time: %q", got)
+	}
+}
+
+func victoriaLogsSource(t *testing.T, address string) datasourceplugin.LogSource {
+	t.Helper()
+	p, err := victorialogs.NewProvider(victorialogs.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := entityext.EncodeSettings(victorialogs.Settings{QueryURLs: []string{address}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := p.Configure(datasourceplugin.Config{Settings: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := src.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	logs, ok := src.(datasourceplugin.LogSource)
+	if !ok {
+		t.Fatalf("%T is not a log source", src)
+	}
+	return logs
+}
+
+// readAll is the bodies of every page of q.
+func readAll(t *testing.T, source datasourceplugin.LogSource, q logquery.Query) []string {
+	t.Helper()
+	var out []string
+	for {
+		res, err := source.Query(t.Context(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range res.Lines {
+			out = append(out, line.Body)
+			q.After = line.Position
+		}
+		if !res.More {
+			return out
+		}
+	}
+}

@@ -36,7 +36,7 @@ The rules of `authplugin` and `datasourceplugin` are in "Plugins", those of `ser
   - They define the interfaces a plugin implements.
   - The contract and the rules of each login method plugin are in the `doc.go` of its package. `authplugintest` holds the fake plugins and the contract tests every plugin runs.
   - The `Provider` of the `ldap`, `webhook`, `oidc` and `oauth2` kinds is declared in its plugin package; `manager/app` and `worker/app` both register it.
-- `datasourceplugin` and `datasourceplugin/prometheus` are the contract of a data source plugin (BEP-1097) and its plugin.
+- `datasourceplugin`, `datasourceplugin/prometheus` and `datasourceplugin/victorialogs` are the contract of a data source plugin (BEP-1097) and its plugins.
   - They do not import a store, the DB driver or a global.
   - They define the interfaces a plugin implements, `Reader` and `Creator`.
   - depguard `datasourceplugin` checks `datasourceplugin`; its contract is in `datasourceplugin/doc.go`.

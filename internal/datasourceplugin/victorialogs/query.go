@@ -1,0 +1,229 @@
+package victorialogs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/logquery"
+)
+
+// The fields of a line, as the Collector writes them.
+const (
+	fieldStream = "log.iostream"
+	fieldOffset = "log.file.record_offset"
+)
+
+// Query reads one page of the lines of q from one instance.
+func (s *source) Query(ctx context.Context, q logquery.Query) (logquery.Result, error) {
+	var none logquery.Result
+	if q.Limit < 1 {
+		return none, logquery.Invalid(entity.SessionKind{}.Type(), "the number of lines is 1 or more")
+	}
+	timeout := s.options.Timeout
+	if q.Timeout > 0 {
+		timeout = q.Timeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if q.After == nil {
+		return s.readFirst(ctx, q)
+	}
+	next, err := s.resume(q.After)
+	if err != nil {
+		return none, err
+	}
+	if outside(next.after.Time, q.Filter) {
+		return none, logquery.Invalid(entity.SessionKind{}.Type(), "the cursor is not valid")
+	}
+	next.query = q
+	res, lost, err := s.read(ctx, next)
+	if lost {
+		return none, logquery.InstanceChanged(err)
+	}
+	return res, err
+}
+
+// readFirst reads the first page from the first address that can be read.
+func (s *source) readFirst(ctx context.Context, q logquery.Query) (logquery.Result, error) {
+	var res logquery.Result
+	var lost bool
+	var err error
+	for _, address := range s.addresses {
+		res, lost, err = s.read(ctx, page{query: q, address: address})
+		if !lost {
+			break
+		}
+	}
+	return res, err
+}
+
+func outside(t time.Time, f logquery.Filter) bool {
+	return (f.Since != nil && t.Before(*f.Since)) || (f.Until != nil && t.After(*f.Until))
+}
+
+// page is one page of a query on one instance. after is the zero value for the first page.
+type page struct {
+	query   logquery.Query
+	address string
+	after   position
+}
+
+// read reads p. The bool says the instance could not be read.
+func (s *source) read(ctx context.Context, p page) (logquery.Result, bool, error) {
+	form := url.Values{"query": {queryText(p)}}
+	if len(p.query.Conditions) > 0 {
+		form.Set("extra_stream_filters", streamFilter(p.query.Conditions))
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		form.Set("timeout", strconv.FormatInt(max(time.Until(deadline).Milliseconds(), 1), 10)+"ms")
+	}
+	limit := s.options.MaxResponseBytes
+	if p.query.MaxResponseBytes > 0 && p.query.MaxResponseBytes < limit {
+		limit = p.query.MaxResponseBytes
+	}
+	body, lost, err := s.post(ctx, request{address: p.address, form: form, limit: limit})
+	if err != nil {
+		return logquery.Result{}, lost, err
+	}
+	res, err := lines(p, body)
+	// An answer that cannot be read is a failure of the instance.
+	return res, err != nil, err
+}
+
+// streamFilter is the LogsQL filter of the conditions on the stream fields.
+func streamFilter(conditions []logquery.Condition) string {
+	parts := make([]string, len(conditions))
+	for i, c := range conditions {
+		if c.Present {
+			parts[i] = strconv.Quote(c.Label) + `!=""`
+			continue
+		}
+		parts[i] = strconv.Quote(c.Label) + " in(" + quoted(c.Values) + ")"
+	}
+	return "_stream:{" + strings.Join(parts, ",") + "}"
+}
+
+func quoted(values []string) string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = strconv.Quote(v)
+	}
+	return strings.Join(out, ",")
+}
+
+// queryText is the LogsQL of the filter and the order of p.
+func queryText(p page) string {
+	f, newest := p.query.Filter, p.query.Order == logquery.NewestFirst
+	since, until := f.Since, f.Until
+	// Lines of the time of the Position are read again and skipped.
+	if p.after.Skip > 0 {
+		if newest {
+			until = &p.after.Time
+		} else {
+			since = &p.after.Time
+		}
+	}
+	var filters []string
+	if since != nil {
+		filters = append(filters, "_time:>="+since.UTC().Format(time.RFC3339Nano))
+	}
+	if until != nil {
+		filters = append(filters, "_time:<="+until.UTC().Format(time.RFC3339Nano))
+	}
+	if f.Stream != "" {
+		filters = append(filters, strconv.Quote(fieldStream)+":="+strconv.Quote(string(f.Stream)))
+	}
+	if len(f.Kernels) > 0 {
+		ids := make([]string, len(f.Kernels))
+		for i, id := range f.Kernels {
+			ids[i] = id.String()
+		}
+		filters = append(filters, strconv.Quote(logquery.LabelKernel)+":in("+quoted(ids)+")")
+	}
+	if f.Contains != "" {
+		filters = append(filters, "_msg:"+strconv.Quote(f.Contains))
+	}
+	if len(filters) == 0 {
+		filters = []string{"*"}
+	}
+	// The store compares the offsets, which it keeps as text, as numbers.
+	keys := []string{"_time", "_stream_id", strconv.Quote(fieldOffset), strconv.Quote(fieldStream), "_msg"}
+	if newest {
+		for i := range keys {
+			keys[i] += " desc"
+		}
+	}
+	return strings.Join(filters, " ") +
+		" | sort by (" + strings.Join(keys, ", ") + ")" +
+		" offset " + strconv.Itoa(p.after.Skip) + " limit " + strconv.Itoa(p.query.Limit+1) +
+		" | fields _time, _msg, " + logquery.LabelSession + ", " + logquery.LabelKernel + ", " + strconv.Quote(fieldStream)
+}
+
+// record is one line of an answer. The store leaves out an empty field.
+type record struct {
+	Time    time.Time `json:"_time"`
+	Body    string    `json:"_msg"`
+	Session string    `json:"backendai_session_id"`
+	Kernel  string    `json:"backendai_kernel_id"`
+	Stream  string    `json:"log.iostream"`
+}
+
+// line is the Line of r that at reads on after.
+func (r record) line(at position) (logquery.Line, error) {
+	encoded, err := json.Marshal(at)
+	if err != nil {
+		return logquery.Line{}, err
+	}
+	out := logquery.Line{Time: &r.Time, Body: r.Body, Position: encoded}
+	// A line with no id of a kind has the zero ID.
+	if id, err := entity.ParseID[entity.SessionKind](r.Session); err == nil {
+		out.SessionID = id
+	}
+	if id, err := entity.ParseFieldID[entity.KernelKind](r.Kernel); err == nil {
+		out.KernelID = id
+	}
+	switch stream := logquery.Stream(r.Stream); stream {
+	case logquery.StreamStdout, logquery.StreamStderr:
+		out.Stream = stream
+	}
+	return out, nil
+}
+
+// lines reads the answer to p, one JSON object a line.
+func lines(p page, body []byte) (logquery.Result, error) {
+	var out logquery.Result
+	at := position{Address: addressID(p.address), Time: p.after.Time, Skip: p.after.Skip}
+	for _, text := range bytes.Split(body, []byte("\n")) {
+		if len(text) == 0 {
+			continue
+		}
+		var r record
+		if err := json.Unmarshal(text, &r); err != nil {
+			return logquery.Result{}, logquery.Failed(err)
+		}
+		if r.Time.IsZero() {
+			return logquery.Result{}, logquery.Failed(errors.New("a line of the answer has no time"))
+		}
+		if len(out.Lines) == p.query.Limit {
+			out.More = true
+			break
+		}
+		if !r.Time.Equal(at.Time) {
+			at.Time, at.Skip = r.Time, 0
+		}
+		at.Skip++
+		line, err := r.line(at)
+		if err != nil {
+			return logquery.Result{}, logquery.Failed(err)
+		}
+		out.Lines = append(out.Lines, line)
+	}
+	return out, nil
+}

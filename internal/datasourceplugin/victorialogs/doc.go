@@ -1,0 +1,18 @@
+// Package victorialogs is the data source plugin of VictoriaLogs (BEP-1103). Its kind is
+// `victorialogs` and its signal `log`.
+//
+// The `config` holds `query_urls`, the http or https addresses of the instances that keep the same
+// lines, with no user information, query string or fragment, and the `secret` the basic
+// authentication (`username`, `password`).
+//
+// A query reads one instance: the addresses are tried in order, and the Position of a line names
+// the one that answered by a hash, as a client holds it. A query with a Position reads that
+// instance only and answers logquery.InstanceChanged when it cannot.
+//
+// The conditions of a query go in `extra_stream_filters`, apart from the query text. The Contains
+// of a filter is a LogsQL phrase: its characters are text, and it matches whole words at its
+// ends (`rro` does not match `error`).
+//
+// Lines are ordered by time, stream, record offset, output and body. A Position holds the time of
+// its line and the number of lines of that time read so far, which the next page skips.
+package victorialogs
