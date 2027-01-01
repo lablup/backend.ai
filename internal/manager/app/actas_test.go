@@ -133,7 +133,7 @@ func TestActAsRejectsAPasswordChange(t *testing.T) {
 		for _, i := range items {
 			list = append(list, `{id: "`+i.id.String()+`", input: `+gqlInput(i)+`}`)
 		}
-		return gql(actAs, `mutation { partialBulkUpdateUser(input: {items: [`+strings.Join(list, ", ")+`]}) { successes { id } failed { id } } }`)
+		return gql(actAs, `mutation { partialBulkUpdateUser(input: {items: [`+strings.Join(list, ", ")+`]}) { successes { id: entityId } failed { id } } }`)
 	}
 	// bulkIDs returns the ids of successes and of failed, each sorted.
 	bulkIDs := func(r sessionReply) (successes, failed []string) {
