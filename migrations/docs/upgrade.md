@@ -306,6 +306,33 @@ For `0079`, do one of these and run it again:
 - Add the missing `virtual_entities` row of type `domain`.
 - Set `users.role` to `user` for the listed users. They lose the rights of the domain admin.
 
+## Resource group assignments (`0154`)
+
+A session of `v2` needs its resource group assigned to the project and to the domain of the project. `main` took an assignment to the domain, to the project or to a keypair of the user. `0154` assigns:
+
+1. a resource group of a domain to every project of the domain, then
+2. a resource group of a project to the domain of the project.
+
+It leaves out a deleted project and one whose purge is requested, and keeps the assignments that exist. Step 1 uses the assignments of a domain that existed before the run, so a resource group of one project does not open to the other projects of its domain.
+
+- A domain that takes a resource group in step 2 reads it, and so does whoever reads the resource groups of the domain.
+- A project made after the upgrade, and a deleted project that is restored, has no resource group: an administrator assigns them.
+- An assignment to a keypair became one to its user, which no session of `v2` takes. To list what a user loses, run on the database of `v2` after the upgrade the query below. It lists each project of a user where the user had the resource group from a keypair and cannot use it now. Assign the resource group to the project and its domain where it is still needed, which opens it to every member of the project.
+
+```sql
+SELECT u.id AS user_id, u.email, g.id AS resource_group_id, g.name AS resource_group, p.id AS project_id, p.name AS project
+FROM user_resource_group_relations r
+JOIN users u ON u.id = r.user_id AND u.state = 'ready'
+JOIN resource_groups g ON g.id = r.resource_group_id AND g.is_active
+JOIN virtual_entities un ON un.entity_type = 'user' AND un.entity_id = u.id
+JOIN entity_memberships em ON em.member_entity_id = un.id
+JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project'
+JOIN projects p ON p.id = pn.entity_id AND p.state = 'ready'
+WHERE NOT EXISTS (SELECT 1 FROM project_resource_group_relations pr WHERE pr.project_id = p.id AND pr.resource_group_id = g.id)
+    OR NOT EXISTS (SELECT 1 FROM domain_resource_group_relations dr WHERE dr.domain_id = p.domain_id AND dr.resource_group_id = g.id)
+ORDER BY u.email, g.name, p.name;
+```
+
 ## Permissions `0139` widens
 
 `0139` gives some roles more than they could do before:
@@ -501,6 +528,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0146` | The public setting of a deployment revision preset becomes a list of one ingress frontend, in the default public or authenticated ingress gateway group on no chosen port; one with no setting is not specified. `open_to_public` is dropped (`NOTICE` with the number). The values cannot be turned back |
 | `0151` | The `routePort` of a recipe becomes a list of one ingress frontend on that port in the default authenticated ingress gateway group. Where the ports of a configuration, laid over the common settings, have the port with a protocol other than `HTTP` or `PREOPEN`, it becomes an empty list, so a create makes no address (`NOTICE` with both numbers). A recipe without one has no list. The values cannot be turned back |
 | `0153` | The metric preset categories `container` and `vllm-inference` take the ids of the seed files (`NOTICE` with the number), and a client that stored an old id does not find the category. The audit records keep the old id |
+| `0154` | A resource group of a domain is assigned to every project of the domain, and one of a project to its domain (`NOTICE` with the numbers). See "Resource group assignments (`0154`)" |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
