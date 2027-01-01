@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - 'v2'
+      - 'tmp/BAI-3669-trial-base'
     # A label change reruns the checks, for `allow:one-side-doc`.
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
