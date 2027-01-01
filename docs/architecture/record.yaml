@@ -204,6 +204,6 @@ panels:
       - id: global_settings
         type: GlobalSettings
         state: partial
-        label: {en: "Global settings", ko: "전역 설정"}
+        label: {en: "Global settings", ko: "전역 값"}
         note: {en: "Read only. No API updates a value yet", ko: "조회만 가능. 수정 API 는 아직 없음"}
         tables: [global_settings]
