@@ -79,8 +79,8 @@ terms:
   - english: "client IP allowlist"
     korean: "클라이언트 IP 허용 목록"
     meaning:
-      en: "A feature that allows access to exposed apps only from addresses allowed by the circuit."
-      ko: "회선이 허용한 주소에서만 공개된 앱에 접근하게 하는 기능입니다."
+      en: "The list of client networks of an ingress gateway group that applies to the addresses of TCP apps. A TCP app cannot be given an address on a group with an empty list."
+      ko: "ingress gateway group 의 client 네트워크 목록으로, TCP 앱의 주소에 적용합니다. 빈 목록인 group 에는 TCP 앱의 주소를 만들 수 없습니다."
   - english: "client IP masking policy"
     korean: "클라이언트 IP 마스킹 정책"
     meaning:
@@ -103,8 +103,11 @@ terms:
       en: "A token that calls a deployment and fixes which user to act as."
       ko: "deployment 를 호출하는 token 으로, 어떤 사용자로 행동할지 고정합니다."
     avoid:
-      en: ["access token", "deployment access token"]
-      ko: ["access token", "액세스 토큰", "접근 토큰", "deployment access token"]
+      en: ["deployment access token"]
+      ko: ["deployment access token"]
+    note:
+      en: "Replaced with the ingress access token in v2."
+      ko: "v2 에서 ingress access token 으로 대체합니다"
   - english: "domain admin"
     korean: "도메인 관리자"
     meaning:
@@ -162,6 +165,13 @@ terms:
     avoid:
       en: ["Act As"]
       ko: ["Act As"]
+  - english: "ingress access token"
+    korean: "ingress 접근 토큰"
+    meaning:
+      en: "A token that lets a program call the app of an ingress. A field of the ingress; it stays valid when the frontends change."
+      ko: "프로그램이 ingress 의 앱을 호출할 때 쓰는 token 입니다. ingress 의 field 이고 frontend 가 바뀌어도 유효합니다."
+    avoid:
+      ko: ["액세스 토큰"]
   - english: "keypair"
     korean: "키페어"
     meaning:

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="324" viewBox="0 0 960 324" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#475569"/></marker></defs>
+<rect width="960" height="324" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" font-weight="700" fill="#0f172a">전역 값과 다른 값의 위치</text>
+<rect x="24" y="60" width="280" height="100" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="164.0" y="95.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">서버 설정</text>
+<text x="164.0" y="115.0" font-size="13" fill="#334155" text-anchor="middle">flag, 환경 변수</text>
+<text x="164.0" y="135.0" font-size="13" fill="#334155" text-anchor="middle">서버를 시작할 때 읽음</text>
+<rect x="340" y="60" width="280" height="100" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="480.0" y="95.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Options 기본값</text>
+<text x="480.0" y="115.0" font-size="13" fill="#334155" text-anchor="middle">코드</text>
+<text x="480.0" y="135.0" font-size="13" fill="#334155" text-anchor="middle">서버의 부하와 동작 조정</text>
+<rect x="656" y="60" width="280" height="100" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="796.0" y="95.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">각자의 table</text>
+<text x="796.0" y="115.0" font-size="13" fill="#334155" text-anchor="middle">보존 기간, 마스킹, 자원 정책</text>
+<text x="796.0" y="135.0" font-size="13" fill="#334155" text-anchor="middle">대상마다 row</text>
+<rect x="340" y="200" width="280" height="100" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="480.0" y="235.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">global_settings</text>
+<text x="480.0" y="255.0" font-size="13" fill="#334155" text-anchor="middle">설치 전체에 row 하나</text>
+<text x="480.0" y="275.0" font-size="13" fill="#334155" text-anchor="middle">최대 만료 일수</text>
+<rect x="24" y="200" width="280" height="100" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="164.0" y="245.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">superadmin</text>
+<text x="164.0" y="265.0" font-size="13" fill="#334155" text-anchor="middle">운영 중에 API 로 수정</text>
+<rect x="656" y="200" width="280" height="100" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="796.0" y="245.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">서버</text>
+<text x="796.0" y="265.0" font-size="13" fill="#334155" text-anchor="middle">값을 사용할 때 DB 에서 읽음</text>
+<line x1="304" y1="250" x2="340" y2="250" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="656" y1="250" x2="620" y2="250" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+</svg>
