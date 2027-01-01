@@ -1,0 +1,136 @@
+# node-exporter of the local stack (BEP-1097), applied with BAI_K8S_NODE_METRICS=1: one Pod on every
+# node that serves the metrics of its node to the Collector (otel-collector-node-metrics.yaml)
+# alone. It uses neither the host network nor the host PID namespace: it reads /proc, /sys and / of
+# the node from read-only mounts. The network of a Pod is its own, so the collectors that read the
+# network are off and the stack has no network metrics of nodes. uname is off too: its nodename
+# would be the name of the Pod.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  namespace: bai-metrics
+spec:
+  selector:
+    matchLabels:
+      app: node-exporter
+  template:
+    metadata:
+      labels:
+        app: node-exporter
+    spec:
+      automountServiceAccountToken: false
+      # Every node that may run a kernel, the tainted ones too.
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: node-exporter
+          image: quay.io/prometheus/node-exporter:v1.13.1
+          args:
+            - --path.procfs=/host/proc
+            - --path.sysfs=/host/sys
+            - --path.rootfs=/host/root
+            - --path.udev.data=/host/root/run/udev/data
+            # No go_*, process_* and promhttp_* of the exporter itself.
+            - --web.disable-exporter-metrics
+            - --no-collector.arp
+            - --no-collector.bonding
+            - --no-collector.conntrack
+            - --no-collector.infiniband
+            - --no-collector.ipvs
+            - --no-collector.netclass
+            - --no-collector.netdev
+            - --no-collector.netstat
+            - --no-collector.nfs
+            - --no-collector.nfsd
+            - --no-collector.sockstat
+            - --no-collector.softnet
+            - --no-collector.udp_queues
+            - --no-collector.uname
+          ports:
+            - name: metrics
+              containerPort: 9100
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: sys
+              mountPath: /host/sys
+              readOnly: true
+            - name: root
+              mountPath: /host/root
+              readOnly: true
+              # The file systems mounted on the node later are seen too.
+              mountPropagation: HostToContainer
+      volumes:
+        - name: proc
+          hostPath:
+            path: /proc
+            type: Directory
+        - name: sys
+          hostPath:
+            path: /sys
+            type: Directory
+        - name: root
+          hostPath:
+            path: /
+            type: Directory
+---
+# The address sends to the Pod of the node of the client alone, so the Collector of a node reads the
+# node-exporter of its node.
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter
+  namespace: bai-metrics
+spec:
+  internalTrafficPolicy: Local
+  selector:
+    app: node-exporter
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: metrics
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: node-exporter
+  namespace: bai-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app: node-exporter
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: bai-logs
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 9100

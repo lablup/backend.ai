@@ -1,0 +1,71 @@
+# The metrics of nodes (BEP-1097), applied with BAI_K8S_NODE_METRICS=1. The Collector takes this
+# config as a third --config after otel-collector-metrics.yaml, whose exporter the pipeline here
+# uses. Each Collector reads the node-exporter of its node (node-exporter.yaml) and stores the
+# series with their names and labels and backendai_agent_id and backendai_resource_group_id of the
+# labels of the Node. The ClusterRole of otel-collector-metrics.yaml reads the Node.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-node-metrics
+  namespace: bai-logs
+data:
+  config.yaml: |
+    receivers:
+      prometheus/node:
+        config:
+          scrape_configs:
+            - job_name: node-exporter
+              scrape_interval: 15s
+              scrape_timeout: 10s
+              honor_labels: false
+              # One target, the Node of this Collector, for its labels.
+              kubernetes_sd_configs:
+                - role: node
+                  selectors:
+                    - role: node
+                      field: metadata.name=${env:KUBE_NODE_NAME}
+              relabel_configs:
+                - target_label: __address__
+                  replacement: node-exporter.bai-metrics.svc:9100
+                # Never empty, so that a label of these names of the target cannot stand for a
+                # label the Node lacks. transform/node takes the prefix off.
+                - source_labels: [__meta_kubernetes_node_label_backend_ai_agent_id]
+                  target_label: bai_node_agent_id
+                  replacement: id=$$1
+                - source_labels: [__meta_kubernetes_node_label_backend_ai_resource_group_id]
+                  target_label: bai_node_resource_group_id
+                  replacement: id=$$1
+              metric_relabel_configs:
+                # The backendai_* labels the target gave; the ids are added after.
+                - action: labeldrop
+                  regex: (exported_)?backendai_.*|exported_bai_node_.*
+    processors:
+      transform/node:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.attributes["backendai_agent_id"], datapoint.attributes["bai_node_agent_id"])
+              - set(datapoint.attributes["backendai_resource_group_id"], datapoint.attributes["bai_node_resource_group_id"])
+              - replace_pattern(datapoint.attributes["backendai_agent_id"], "^id=", "")
+              - replace_pattern(datapoint.attributes["backendai_resource_group_id"], "^id=", "")
+              - delete_key(datapoint.attributes, "bai_node_agent_id")
+              - delete_key(datapoint.attributes, "bai_node_resource_group_id")
+              - delete_key(datapoint.attributes, "backendai_agent_id") where datapoint.attributes["backendai_agent_id"] == ""
+              - delete_key(datapoint.attributes, "backendai_resource_group_id") where datapoint.attributes["backendai_resource_group_id"] == ""
+          # The store gets no resource attribute: no job or instance.
+          - statements:
+              - keep_keys(resource.attributes, [])
+      filter/node:
+        error_mode: propagate
+        metrics:
+          datapoint:
+            # A Node with no agent id label is not one of an agent.
+            - datapoint.attributes["backendai_agent_id"] == nil
+            # The series of the scrape itself, and those of the exporter process.
+            - IsMatch(metric.name, "^(up$$|scrape_|go_|process_|promhttp_)")
+    service:
+      pipelines:
+        metrics/node:
+          receivers: [prometheus/node]
+          processors: [memory_limiter, transform/node, filter/node]
+          exporters: [prometheus_remote_write]
