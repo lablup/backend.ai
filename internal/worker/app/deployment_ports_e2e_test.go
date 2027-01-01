@@ -27,7 +27,6 @@ func (s refusableSessions) Create(ctx context.Context, tx pgx.Tx, in deployment.
 // Once the ports of a model revision are filled, the replicas made without them are replaced in
 // steps: by the rolling settings, by the default ones for another strategy.
 func TestReplicasWithoutPortsAreReplacedOnceTheRevisionHasThem(t *testing.T) {
-	t.Parallel()
 	for name, c := range map[string]struct {
 		strategy, settings string
 		unavailable        int
@@ -56,7 +55,6 @@ func TestReplicasWithoutPortsAreReplacedOnceTheRevisionHasThem(t *testing.T) {
 
 // Surge and unavailable that both round to 0 replace one replica at a time.
 func TestAReplacementEndsWhenSurgeAndUnavailableRoundToZero(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{"max_surge":{"count":0},"max_unavailable":{"percent":0.5}}`, 1)
 	h.migrated(`{"models":[{"service":{"port":8000}}]}`, d.current)
@@ -67,7 +65,6 @@ func TestAReplacementEndsWhenSurgeAndUnavailableRoundToZero(t *testing.T) {
 // A group that waits for its new replica to serve does not take the place of a later group in
 // the scale candidates.
 func TestAWaitingReplacementDoesNotHoldTheScaleCandidates(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	const settings = `{"max_surge":{"count":1},"max_unavailable":{"count":0}}`
 	waiting := h.newDeployed(deployment.StrategyRolling, settings, 1)
@@ -92,7 +89,6 @@ func TestAWaitingReplacementDoesNotHoldTheScaleCandidates(t *testing.T) {
 // A group whose rolling settings cannot be read is a candidate, so that scaling it records its
 // failure, and it does not stop the scan of the other groups.
 func TestUnreadableSettingsDoNotStopTheScaleCandidates(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	broken := h.newDeployed(deployment.StrategyRolling, `{"max_surge":{"count":3000000000}}`, 1)
 	h.migrated(`{"models":[{"service":{"port":8000}}]}`, broken.current)
@@ -115,7 +111,6 @@ func TestUnreadableSettingsDoNotStopTheScaleCandidates(t *testing.T) {
 // A refused creation during a replacement leaves the replicas that serve at the floor, and the
 // replacement ends once the creation succeeds again.
 func TestARefusedReplacementKeepsTheFloor(t *testing.T) {
-	t.Parallel()
 	refuse := true
 	h := newHarnessWith(t, refusableSessions{refuse: &refuse})
 	h.retry = true

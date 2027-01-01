@@ -71,7 +71,6 @@ func storeRoutingSession(id uuid.UUID) entity.SessionID { return entity.NewID[en
 // and a kernel with no agent: the kernel specs, the termination requests and the targets carry the
 // environment of the agent of each kernel, and the router sends each kernel only to its environment.
 func TestTheStoreReadsTheEnvironmentOfTheAgentOfEachKernelAndTheRouterSendsEachKernelThere(t *testing.T) {
-	t.Parallel()
 	e := sessiontest.New(t, migrationtest.New(t))
 	envA, envB := storeRoutingEnvironment(t, e, "env-a"), storeRoutingEnvironment(t, e, "env-b")
 	sessionA, kernelA := e.AddSession(e.GroupA, "on-a")

@@ -381,7 +381,6 @@ func (e *storeDeploymentEnv) chain(t *testing.T) deploymentgroup.DeploymentGroup
 }
 
 func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	// The tokens of a group have no expiry under the shortest maximum of access tokens too.
@@ -549,7 +548,6 @@ func (w *groupWorker) backdate(t *testing.T, id deploymentgroup.DeploymentGroupI
 }
 
 func TestDeploymentGroupFailsWhenAComponentIsLate(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.chain(t)
@@ -591,7 +589,6 @@ func (e *storeDeploymentEnv) ready(t *testing.T, w *groupWorker) deploymentgroup
 }
 
 func TestDeploymentGroupReadyKeepsItsStateWhenAnAddedComponentIsLate(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.ready(t, w)
@@ -610,7 +607,6 @@ func TestDeploymentGroupReadyKeepsItsStateWhenAnAddedComponentIsLate(t *testing.
 }
 
 func TestDeploymentGroupRemovesAComponentAfterItsDeploymentEnded(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.ready(t, w)
@@ -636,7 +632,6 @@ func TestDeploymentGroupRemovesAComponentAfterItsDeploymentEnded(t *testing.T) {
 // The token of a dependency goes with the ingress of the deployment depended on, once the
 // addresses of that deployment are closed after the group ended it.
 func TestDeploymentGroupTokenGoesWithTheTargetIngress(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.ready(t, w)
@@ -672,7 +667,6 @@ func TestDeploymentGroupTokenGoesWithTheTargetIngress(t *testing.T) {
 
 // A group that ended is purged with the tokens of its dependencies.
 func TestDeploymentGroupPurgeRemovesItsTokens(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.ready(t, w)
@@ -715,7 +709,6 @@ func (r releasingTargets) Create(ctx context.Context, tx pgx.Tx, id entity.Deplo
 // A component whose dependency has no address when its token is issued is not made and records
 // no failure; it is made once the address is there.
 func TestDeploymentGroupWaitsForATargetAddress(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	in := e.GroupOf(t, "svc", e.PlainComponent(t, "db", []int32{5432}), e.PlainComponent(t, "api", nil, "db"))
@@ -756,7 +749,6 @@ func (r createRoutine) Name() string { return r.name }
 func (r createRoutine) Run(ctx context.Context) error { return r.run(ctx) }
 
 func TestDeploymentGroupConcurrentCreationMakesEachComponentOnce(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	in := e.GroupOf(t, "svc", e.PlainComponent(t, "a", nil), e.PlainComponent(t, "b", nil), e.PlainComponent(t, "c", nil))
@@ -781,7 +773,6 @@ func TestDeploymentGroupConcurrentCreationMakesEachComponentOnce(t *testing.T) {
 }
 
 func TestDeploymentGroupMakesNothingAfterItsTerminationIsRequested(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.chain(t)
@@ -885,7 +876,6 @@ func (e *storeDeploymentEnv) sameDeployment(t *testing.T, made, alone uuid.UUID)
 }
 
 func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	model, plain := e.SpecInputs(t)
@@ -918,7 +908,6 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 // A component that was ready neither fails its creating group nor holds it back when it stops
 // being ready.
 func TestDeploymentGroupKeepsAComponentThatWasReady(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	// half creates two components, of which the first becomes ready, then stops being so
@@ -991,7 +980,6 @@ func (w *groupWorker) wakeUps(t *testing.T, fn func()) string {
 // A refused component is recorded and tried again after the backoff; it does not stop the
 // others, whose deployments are woken.
 func TestDeploymentGroupRefusedComponentIsTriedAgain(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	broken := e.PlainComponent(t, "a", nil)
@@ -1085,7 +1073,6 @@ func (w *groupWorker) candidates(t *testing.T, id deploymentgroup.DeploymentGrou
 }
 
 func TestDeploymentGroupPhasesWaitForTheBackoff(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.chain(t)
@@ -1118,7 +1105,6 @@ func TestDeploymentGroupPhasesWaitForTheBackoff(t *testing.T) {
 
 // Groups with nothing to do do not fill the limit of the candidates.
 func TestDeploymentGroupCandidatesLeaveOutIdleGroups(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	// Each waits for its component to be ready.
@@ -1156,7 +1142,6 @@ func (b brokenDeployments) Create(ctx context.Context, tx pgx.Tx, id entity.Depl
 // An error of a creation is recorded apart from a refusal, and it does not make the loop apply
 // the other groups of the batch again.
 func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	deployments, err := workerdeployment.NewComponentDeployments()
@@ -1188,7 +1173,6 @@ func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
 
 // One batch moves, records and deletes what is of its due groups only.
 func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	var ids []deploymentgroup.DeploymentGroupID
@@ -1252,7 +1236,6 @@ func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
 // A component waiting for another one is made with the device model its model is merged into,
 // and a model only a waiting component names is not purged.
 func TestWaitingComponentFollowsTheMergeOfItsDeviceModel(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	agent := e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture)
@@ -1309,7 +1292,6 @@ func (e *storeDeploymentEnv) frontendsOf(t *testing.T, group deploymentgroup.Dep
 // A component whose project may no longer use a group, or whose stored port its revision does
 // not have, is refused with nothing written.
 func TestDeploymentGroupComponentHasTheIngressFrontends(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	public := e.Frontend(t, "public", 8001)
@@ -1349,7 +1331,6 @@ func TestDeploymentGroupComponentHasTheIngressFrontends(t *testing.T) {
 // A dependency with a list is addressed as one with a single frontend: by the first port of the
 // revision that has a frontend, so the token is of the ingress of that port.
 func TestDeploymentGroupAddressesADependencyByItsFirstListedPort(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	db := e.PlainComponent(t, "db", []int32{8000, 8001})
@@ -1366,7 +1347,6 @@ func TestDeploymentGroupAddressesADependencyByItsFirstListedPort(t *testing.T) {
 
 // The termination of the group releases the frontend of a component with the request.
 func TestDeploymentGroupTerminationReleasesTheFrontend(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	component := e.PlainComponent(t, "web", []int32{8000})
@@ -1395,7 +1375,6 @@ func TestDeploymentGroupTerminationReleasesTheFrontend(t *testing.T) {
 // A dependent is made once its dependency, of a revision with a health check, has an address and
 // is healthy, and the group is ready.
 func TestDeploymentGroupWaitsForTheHealthOfADependency(t *testing.T) {
-	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	id := e.createGroup(t, e.GroupOf(t, "svc", e.PlainComponent(t, "db", []int32{5432}), e.PlainComponent(t, "web", nil, "db")), nil).ID

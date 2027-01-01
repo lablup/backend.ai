@@ -17,7 +17,6 @@ import (
 
 // A worker started with no agent runtime ends a pending image purge request as failed.
 func TestAWorkerWithoutAnAgentRuntimeFailsTheImagePurgeRequests(t *testing.T) {
-	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{
 		Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder", AgentImagePurgeInterval: 100 * time.Millisecond,

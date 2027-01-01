@@ -9,7 +9,6 @@ import (
 )
 
 func TestTheEnvironmentFlagsEnableTheEnvironmentsWithOrWithoutTheFake(t *testing.T) {
-	t.Parallel()
 	o, err := app.ParseOptions(nil)
 	if err != nil || o.Environments != nil {
 		t.Fatalf("no flag: %+v, %v, want no environments", o.Environments, err)
@@ -28,7 +27,6 @@ func TestTheEnvironmentFlagsEnableTheEnvironmentsWithOrWithoutTheFake(t *testing
 }
 
 func TestTheIntervalFlagsSetTheIntervalsAndTheEnvironmentIntervalsNeedTheEnvironments(t *testing.T) {
-	t.Parallel()
 	o, err := app.ParseOptions([]string{"-poll-interval", "2s", "-acquire-delay", "50ms", "-environments", "-environments-sync-interval", "3s", "-environments-node-interval", "4s"})
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +43,6 @@ func TestTheIntervalFlagsSetTheIntervalsAndTheEnvironmentIntervalsNeedTheEnviron
 }
 
 func TestTheReleaseGraceFlagTellsZeroFromNotGivenAndRejectsANegativeOne(t *testing.T) {
-	t.Parallel()
 	o, err := app.ParseOptions(nil)
 	if err != nil || o.ReleaseGrace != nil {
 		t.Fatalf("no flag: %v, %v, want the release grace not set", o.ReleaseGrace, err)

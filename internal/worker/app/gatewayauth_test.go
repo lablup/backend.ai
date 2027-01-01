@@ -9,7 +9,6 @@ import (
 )
 
 func TestReadGatewayAuthConfig(t *testing.T) {
-	t.Parallel()
 	tests := map[string]struct {
 		body string
 		ok   bool

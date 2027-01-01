@@ -13,8 +13,6 @@ import (
 
 // TestLogsGoToTheProcessLogger checks that the logger Main sets up is the default
 // logger and the one run logs through.
-//
-//nolint:paralleltest // sets the default logger of the process
 func TestLogsGoToTheProcessLogger(t *testing.T) {
 	var logs bytes.Buffer
 	prev := slog.Default()

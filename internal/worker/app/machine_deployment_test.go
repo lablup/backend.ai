@@ -50,12 +50,10 @@ func (noMetrics) Value(context.Context, metricpreset.MetricPreset, entity.Deploy
 }
 
 func TestTheThreeMachinesOfADeploymentRegister(t *testing.T) {
-	t.Parallel()
 	registerDeployment(t, workerdeployment.Collaborators{Sessions: noSessions{}})
 }
 
 func TestTheMachinesRegisterWithTheMetrics(t *testing.T) {
-	t.Parallel()
 	registerDeployment(t, workerdeployment.Collaborators{Sessions: noSessions{}, Metrics: noMetrics{}})
 }
 
