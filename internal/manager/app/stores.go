@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	metrictargetsrest "github.com/lablup/backend.ai/internal/api/rest/metrictargets"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
@@ -75,6 +76,8 @@ type storeDeps struct {
 	logIngestDelay time.Duration
 	// registry calls the container registries.
 	registry registryclient.Client
+	// metricTargets is the token and the port of the metric targets.
+	metricTargets metrictargetsrest.Options
 	// storageProxies are the Storage Proxies a file token is issued for.
 	storageProxies *vfolderservice.Registry
 	// publicURL is the public address of the API server, empty when not configured.

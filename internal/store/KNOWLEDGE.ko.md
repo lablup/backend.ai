@@ -205,4 +205,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `users.resource_policy` 와 `projects.resource_policy` 는 옛 이름 column 이다. `0054_nullable_legacy_policy_columns.sql` 이 둘을 nullable 로 변경했으므로 v2 store 는 채우지 않는다(`users.sudo_session_enabled`, `projects.total_resource_slots`, `projects.allowed_vfolder_hosts` 는 상수로 채운다). 두 column 을 삭제하는 일은 정책 area 의 마지막 migration 이 한다.
 - 한 row 의 실패나 거부가 묶음의 나머지를 되돌리면 안 되는 worker store 쓰기(artifact revision 쓰기, replica 와 그 session 생성, artifact registry scan 보고, session 예약과 이동)는 savepoint 안에서 실행한다. 실패한 row 는 되돌리고 실패 내용은 부모나 failure row 에 기록하며 나머지는 커밋한다.
 - [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md) 은 replica session 을 Deployment 의 Pod 로 대체합니다. 이 문서는 지금 코드를 설명합니다.
-- actor 는 요청자와 실행할 사용자를 가진다. 둘은 `X-BackendAI-Act-As` 가 있는 요청(`api/middleware.ActAs`)에서 다르다. history 는 요청자를 기록하고 gate 는 실행할 사용자로 판정한다.
+- actor 는 요청자와 실행할 사용자를 가진다. 둘은 `X-BackendAI-Act-As` 가 있는 요청(`api/middleware.ActAs`)에서 다르다. history 는 요청자를 기록하고 gate 는 실행할 사용자로 판정한다. user update 는 그런 요청의 비밀번호를 거부한다.

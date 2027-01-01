@@ -107,9 +107,9 @@
 // Options.GatewayNamespace), and each network has `np-<network id>`, which allows the kernel Pods
 // with the same network label, and for the allowed scope `project` the kernel Pods of the same
 // project. CreateKernel ensures the two namespace policies before it makes the Pod, the watch
-// routine ensures them again, and RepairNetwork converges the policy of a ready network.
-// PurgeNetwork deletes it. A session of more than one kernel has `ss-<session id>`, which lets its
-// kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
+// routine ensures them again. Networks.Apply creates the Service and the policy of a network and
+// restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
+// than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
 // cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
 // policy is absent, the isolated policy of each existing network is made before it. A Forbidden
 // request for a policy names the networkpolicies RBAC and the isolation switch. The sessions that

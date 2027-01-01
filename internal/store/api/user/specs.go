@@ -156,6 +156,10 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 	if !ok {
 		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.Unauthorized)
 	}
+	if _, ok := u.in.Password.Get(); ok && requestctx.ActsAsAnother(ctx) {
+		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.Forbidden).
+			WithMsg("a password is not changed while acting as another user")
+	}
 	if err := user.CheckPolicyAccess(errcode.Update, acting.Role, u.in.SetsPolicy()); err != nil {
 		return row.Updated[user.User]{}, err
 	}

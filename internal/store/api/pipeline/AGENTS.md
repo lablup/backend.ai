@@ -23,7 +23,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | A top-level search of the entities the acting user may read, with no parent scope (the registries a user may read) | `ReadReadable` with `ReadableReader[T]` |
 | A read of rows before the login | `ReadPublicSearch` with `PublicSearch[T]` |
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
-| A read of the server with no acting user (the check of a login block, the credential of a user token, the entity extension states) | `ReadPublic` with `PublicReader[T]` |
+| A read of the server with no acting user (the check of a login block, the credential of a user token, the entity extension states, the metric targets a collector reads with its component token) | `ReadPublic` with `PublicReader[T]` |
 | A read before the operation that names its requirement or references, and the check of a manager command before its seed | `ReadPublic` with `PublicReader[T]` |
 | A write of the login path before the requester is known (the count of failed logins, the last use of a user token, the new hash of a v1 password, which writes no history row) | `WriteAsWorker` with `WorkerWriter[T]` |
 | A read of a catalog with no permission, for every signed-in user (metric presets, the names of data sources) | `ReadSignedIn` with `SignedInReader[T]`, `ReadSignedInBulk` with `SignedInBulkReader[K, T]`. A standard operation uses `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch` |
@@ -105,6 +105,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - An entity store implements `PublicReader` itself only for a read that is not a search of rows.
 - A reader that answers the request returns the rows of `Public.Scope` only: no condition comes from the request.
 - A reader of the server (the table above) reads by the keys it is given; its rows are not the answer of the request.
+  - Exception: the metric targets a collector reads with its component token answer agents and kernels outside the public scope.
 - A read of those rows declares `ReadPrimary`.
 - `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions.
 - A `ReadPublic` that an HTTP route calls without authentication lists the route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.

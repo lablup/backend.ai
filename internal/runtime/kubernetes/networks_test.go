@@ -23,8 +23,8 @@ func TestANetworkIsAHeadlessService(t *testing.T) {
 	e := newEnv(t, nil)
 	id := newID[entity.NetworkKind]()
 	for range 2 {
-		if reply, err := e.rt.Networks().CreateNetwork(t.Context(), networkRequest(id)); err != nil || reply.Rejected {
-			t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+		if reply, err := e.rt.Networks().Apply(t.Context(), networkRequest(id)); err != nil || reply.Rejected {
+			t.Fatalf("Apply = %+v, %v", reply, err)
 		}
 	}
 	svcs, err := e.client.CoreV1().Services(testNamespace).List(t.Context(), metav1.ListOptions{})
@@ -42,15 +42,15 @@ func TestANetworkIsAHeadlessService(t *testing.T) {
 	}
 }
 
-func TestPurgeNetworkDeletesTheServiceAndToleratesAbsence(t *testing.T) {
+func TestDeleteOfANetworkDeletesTheServiceAndToleratesAbsence(t *testing.T) {
 	e := newEnv(t, nil)
 	id := newID[entity.NetworkKind]()
-	if _, err := e.rt.Networks().CreateNetwork(t.Context(), networkRequest(id)); err != nil {
+	if _, err := e.rt.Networks().Apply(t.Context(), networkRequest(id)); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := e.rt.Networks().PurgeNetwork(t.Context(), id.String()); err != nil {
-			t.Fatalf("PurgeNetwork = %v", err)
+		if err := e.rt.Networks().Delete(t.Context(), id.String()); err != nil {
+			t.Fatalf("Delete = %v", err)
 		}
 	}
 	if svcs, _ := e.client.CoreV1().Services(testNamespace).List(t.Context(), metav1.ListOptions{}); len(svcs.Items) != 0 {
@@ -60,11 +60,11 @@ func TestPurgeNetworkDeletesTheServiceAndToleratesAbsence(t *testing.T) {
 
 func TestNetworkErrorsAreSplit(t *testing.T) {
 	forbidden := newRemoteEnv(t, statusHandler(403, metav1.StatusReasonForbidden, "denied"))
-	if reply, err := forbidden.rt.Networks().CreateNetwork(t.Context(), networkRequest(newID[entity.NetworkKind]())); err != nil || !reply.Rejected {
+	if reply, err := forbidden.rt.Networks().Apply(t.Context(), networkRequest(newID[entity.NetworkKind]())); err != nil || !reply.Rejected {
 		t.Fatalf("Forbidden = %+v, %v, want Rejected", reply, err)
 	}
 	slow := newRemoteEnv(t, statusHandler(429, metav1.StatusReasonTooManyRequests, "slow down"))
-	if reply, err := slow.rt.Networks().CreateNetwork(t.Context(), networkRequest(newID[entity.NetworkKind]())); err == nil || reply.Rejected {
+	if reply, err := slow.rt.Networks().Apply(t.Context(), networkRequest(newID[entity.NetworkKind]())); err == nil || reply.Rejected {
 		t.Fatalf("429 = %+v, %v, want an error to retry", reply, err)
 	}
 }
