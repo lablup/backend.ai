@@ -14,8 +14,10 @@ import (
 
 // testFile is what a test file declares and uses.
 type testFile struct {
-	path  string
-	tests []string
+	path string
+	// external reports a file of the external test package.
+	external bool
+	tests    []string
 	// declares is the other package level names, and the receiver types of its methods.
 	declares []string
 	// uses is the names the file does not declare itself.
@@ -23,10 +25,74 @@ type testFile struct {
 	testMain bool
 }
 
-// selection is the tests of migrateDir to run: all of them, or names. Both empty is none.
+// selection is the tests of a package to run: all of them, or names. Both empty is none.
 type selection struct {
 	all   string
 	names []string
+}
+
+// run returns the arguments of `go test` for the names of the package of dir.
+func (s selection) run(dir string) []string {
+	return []string{"-run", "^(" + strings.Join(s.names, "|") + ")$", module + dir}
+}
+
+// selectSlowTests returns the tests of the slow package of dir that its changes ask for: those of
+// the changed test files and of the files that use what these declare, directly or through another
+// file. A change of the code of the package asks for none.
+func selectSlowTests(root, dir string, changes []change) (selection, error) {
+	affected := map[string]bool{}
+	for _, c := range changes {
+		switch {
+		case !strings.HasSuffix(c.path, ".go") || strings.Contains(c.path, "/testdata/"):
+			return selection{all: "the tests may read " + c.path}, nil
+		case !strings.HasSuffix(c.path, "_test.go"):
+		case c.status == deleted:
+			return selection{all: "a test file is deleted: " + c.path}, nil
+		default:
+			affected[c.path] = true
+		}
+	}
+	if len(affected) == 0 {
+		return selection{}, nil
+	}
+	files, err := parseTests(root, dir)
+	if err != nil {
+		return selection{}, err
+	}
+	for _, f := range files {
+		if affected[f.path] && f.testMain {
+			return selection{all: "TestMain of " + f.path + " is changed"}, nil
+		}
+	}
+	for grew := true; grew; {
+		grew = false
+		for _, f := range files {
+			if !affected[f.path] && usesAny(f, files, affected) {
+				affected[f.path], grew = true, true
+			}
+		}
+	}
+	var names []string
+	for _, f := range files {
+		if affected[f.path] {
+			names = append(names, f.tests...)
+		}
+	}
+	slices.Sort(names)
+	return selection{names: names}, nil
+}
+
+// usesAny reports whether user uses a declaration of one of the files of of. A method is not
+// matched by its name, which many types share: a file that calls it gets the value from a use of
+// the receiver type, which the declarations of the method's file hold.
+func usesAny(user testFile, files []testFile, of map[string]bool) bool {
+	return slices.ContainsFunc(files, func(f testFile) bool {
+		return of[f.path] && slices.ContainsFunc(f.declares, func(name string) bool {
+			// An external test package reaches an exported name of the package through a selector.
+			return !strings.HasPrefix(name, ".") && (slices.Contains(user.uses, name) ||
+				(user.external && !f.external && token.IsExported(name) && slices.Contains(user.uses, "."+name)))
+		})
+	})
 }
 
 // selectTests reads the test files of the checkout of root. It fails when a new migration has no
@@ -121,7 +187,7 @@ func parseTests(root, dir string) ([]testFile, error) {
 }
 
 func read(file string, parsed *ast.File) testFile {
-	f := testFile{path: file}
+	f := testFile{path: file, external: strings.HasSuffix(parsed.Name.Name, "_test")}
 	for _, decl := range parsed.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
@@ -132,7 +198,8 @@ func read(file string, parsed *ast.File) testFile {
 				f.declares = append(f.declares, receiver(d), "."+d.Name.Name)
 			case d.Name.Name == "TestMain":
 				f.testMain = true
-			case strings.HasPrefix(d.Name.Name, "Test"):
+			case strings.HasPrefix(d.Name.Name, "Test"), strings.HasPrefix(d.Name.Name, "Fuzz"),
+				strings.HasPrefix(d.Name.Name, "Example"):
 				f.tests = append(f.tests, d.Name.Name)
 			default:
 				f.declares = append(f.declares, d.Name.Name)

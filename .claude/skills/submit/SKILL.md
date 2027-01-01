@@ -108,8 +108,10 @@ A draft PR skips this step.
    - `test-db` is skipped on a PR whose changed paths, a rename's old path included, are all under `proposals/` or `changes/unreleased/` with no Go file (`docs-only`). `ci-gate` accepts that skip and no other.
    - `test-db` runs the tests with Postgres, without `-short` and `-race`, and `sql-check` runs the SQL tests.
    - On a PR `test-db` runs what `tools/prtests` picks; a push to `v2` runs every package (`.github/AGENTS.md`).
-     - `internal/worker/app`, `internal/manager/app` and `tools/v1db` run only when their test files changed.
+     - It runs the packages with a changed file, not the packages that import them.
+     - `internal/worker/app`, `internal/manager/app` and `tools/v1db` run only the tests their changed test files ask for.
      - `internal/store/common/migrate` runs only what the migrations and tests the PR changes need.
+     - `go.mod`, `go.sum` and the code of `internal/dbtest` run every database test but those of the three packages.
      - A new migration without a test `TestMigration<number>...` fails it.
    - In `test-db` a package the change does not affect is `(cached)`, except a package that reads module files (such as `tools/dbschema`, `tools/doclint` and `tools/lint`), which runs every time.
    - The `-race` run (Postgres) runs on a push to `v2` and on a release and does not block a PR (`.github/AGENTS.md`).

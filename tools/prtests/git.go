@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -58,6 +59,28 @@ func listPackages(ctx context.Context, root string) ([]string, error) {
 		return nil, err
 	}
 	return strings.Fields(out), nil
+}
+
+// listDBPackages returns the import paths of the packages of the module whose tests depend on the
+// package that makes the test databases.
+func listDBPackages(ctx context.Context, root string) ([]string, error) {
+	out, err := command(ctx, root, "go", "list", "-test", "-f", `{{.ImportPath}} {{join .Deps " "}}`, "./...")
+	if err != nil {
+		return nil, err
+	}
+	var pkgs []string
+	for line := range strings.Lines(out) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		// The test binary of a package is listed as `<import path>.test`.
+		pkg, isTest := strings.CutSuffix(fields[0], ".test")
+		if isTest && slices.Contains(fields[1:], module+testdbDir) {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	return pkgs, nil
 }
 
 func command(ctx context.Context, root, name string, args ...string) (string, error) {

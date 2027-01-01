@@ -238,7 +238,7 @@ jobs:
         run: |
           go run ./tools/prtests HEAD > "$RUNNER_TEMP/prtests"
           cat "$RUNNER_TEMP/prtests"
-          xargs -L1 go test < "$RUNNER_TEMP/prtests"
+          xargs -r -L1 go test < "$RUNNER_TEMP/prtests"
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/go-build-cache-save
