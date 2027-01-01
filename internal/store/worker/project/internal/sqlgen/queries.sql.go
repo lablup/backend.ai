@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
@@ -175,6 +176,41 @@ func (q *Queries) BeginPurgeOwnedCandidates(ctx context.Context, db DBTX, arg Be
 	return items, nil
 }
 
+const childDeployments = `-- name: ChildDeployments :many
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = $1 AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id
+`
+
+// The components of an unfinished group are left to the group, which ends them in the reverse
+// order of their dependencies.
+func (q *Queries) ChildDeployments(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, childDeployments, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const current = `-- name: Current :many
 SELECT p.id, p.state, COALESCE(p.desired_state, '')::text AS desired_state
 FROM projects p
@@ -272,6 +308,33 @@ func (q *Queries) DeleteProjectAutoMounts(ctx context.Context, db DBTX, projectI
 	return items, nil
 }
 
+const deleteProjectModelCards = `-- name: DeleteProjectModelCards :many
+DELETE FROM model_cards m
+WHERE m.project_id = $1
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = m.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING m.id
+`
+
+func (q *Queries) DeleteProjectModelCards(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.ModelCardID, error) {
+	rows, err := db.Query(ctx, deleteProjectModelCards, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ModelCardID{}
+	for rows.Next() {
+		var id entity.ModelCardID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteProjectRecipes = `-- name: DeleteProjectRecipes :many
 DELETE FROM recipes
 WHERE project_id = $1
@@ -339,6 +402,80 @@ func (q *Queries) DeleteProjectSessionTemplates(ctx context.Context, db DBTX, pr
 	items := []entity.SessionTemplateID{}
 	for rows.Next() {
 		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockChildDeployment = `-- name: LockChildDeployment :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = $1 AND d.project_id = $2 AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF d
+`
+
+type LockChildDeploymentParams struct {
+	ID        entity.DeploymentID
+	ProjectID entity.ProjectID
+}
+
+// The condition of ChildDeployments, read again under the lock of the row.
+func (q *Queries) LockChildDeployment(ctx context.Context, db DBTX, arg LockChildDeploymentParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockChildDeployment, arg.ID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockChildSessions = `-- name: LockChildSessions :many
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = $1 AND s.state NOT IN ('terminated', 'cancelled') AND s.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM replicas r
+        JOIN deployments d ON d.id = r.deployment_id
+        WHERE r.id = s.replica_id AND d.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+FOR UPDATE OF s
+`
+
+// The session of a replica of an unfinished deployment is left to the deployment.
+func (q *Queries) LockChildSessions(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, lockChildSessions, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -429,6 +566,175 @@ func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandida
 	items := []entity.ProjectID{}
 	for rows.Next() {
 		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestChildrenCandidates = `-- name: RequestChildrenCandidates :many
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (SELECT 1 FROM deployment_groups g WHERE g.project_id = p.id AND g.state <> 'terminated' AND g.desired_state <> 'terminated')
+        OR EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+                AND NOT EXISTS (
+                    SELECT 1 FROM deployment_group_components c
+                    JOIN deployment_groups g ON g.id = c.deployment_group_id
+                    WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+                )
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id AND s.state NOT IN ('terminated', 'cancelled') AND s.desired_state <> 'terminated'
+                AND NOT EXISTS (
+                    SELECT 1 FROM replicas r
+                    JOIN deployments d ON d.id = r.deployment_id
+                    WHERE r.id = s.replica_id AND d.state <> 'terminated'
+                )
+        )
+        OR EXISTS (SELECT 1 FROM networks n WHERE n.project_id = p.id AND n.desired_state IS NULL)
+        OR EXISTS (SELECT 1 FROM model_cards m WHERE m.project_id = p.id)
+        OR EXISTS (
+            SELECT 1 FROM vfolders v
+            WHERE v.project_id = p.id AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
+                AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'request_children')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT $4
+`
+
+type RequestChildrenCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The conditions on the children are those of the writes below: a project one of them would
+// not change is not returned.
+func (q *Queries) RequestChildrenCandidates(ctx context.Context, db DBTX, arg RequestChildrenCandidatesParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, requestChildrenCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestGroupsTermination = `-- name: RequestGroupsTermination :many
+UPDATE deployment_groups g
+SET desired_state = 'terminated', updated_at = now()
+WHERE g.project_id = $1 AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING g.id
+`
+
+func (q *Queries) RequestGroupsTermination(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]deploymentgroup.DeploymentGroupID, error) {
+	rows, err := db.Query(ctx, requestGroupsTermination, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []deploymentgroup.DeploymentGroupID{}
+	for rows.Next() {
+		var id deploymentgroup.DeploymentGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestNetworksPurge = `-- name: RequestNetworksPurge :many
+UPDATE networks n
+SET desired_state = 'purged', updated_at = now()
+WHERE n.project_id = $1 AND n.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING n.id
+`
+
+func (q *Queries) RequestNetworksPurge(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, requestNetworksPurge, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestVFoldersPurge = `-- name: RequestVFoldersPurge :many
+UPDATE vfolders v
+SET desired_state = 'purged', updated_at = now()
+WHERE v.project_id = $1 AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
+    AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING v.id
+`
+
+// A creating vfolder takes no request, and one a model card names is not purged.
+func (q *Queries) RequestVFoldersPurge(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.VFolderID, error) {
+	rows, err := db.Query(ctx, requestVFoldersPurge, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.VFolderID{}
+	for rows.Next() {
+		var id entity.VFolderID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
