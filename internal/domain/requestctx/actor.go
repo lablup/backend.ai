@@ -56,6 +56,12 @@ func ActorFrom(ctx context.Context) (Actor, bool) {
 	return a, ok && a.Kind != ""
 }
 
+// ActsAsAnother reports whether the request of a user runs as another user than its requester.
+func ActsAsAnother(ctx context.Context) bool {
+	a, ok := ActorFrom(ctx)
+	return ok && a.Kind == ActorKindUser && a.Requester.ID != a.ActedAs.ID
+}
+
 // ActingUser returns the user a request runs as. The bool is false when ctx has no actor,
 // the actor is the worker, or the user has no role.
 func ActingUser(ctx context.Context) (ActorUser, bool) {

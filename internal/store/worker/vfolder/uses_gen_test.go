@@ -12,6 +12,7 @@ func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
+		"deployment_revision_mounts a7177089e3660e4f897ddac28766a696ed89797731fddcdf20a16d153e96d0df",
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
 		"entity_labels b677d64de48a644d33bb4e042acbdbe00a30be5e6cf0d12e02265a1d857cc8f9",
 		"entity_membership_caps 28f6b3196b34151abe6e0aab79ef510c29ee4f111ab0c1d183a87c41bcd52430",
@@ -24,6 +25,7 @@ func TestMain(m *testing.M) {
 		"kernels b002b9c21fec175bfdfa96d5e2faf1244aab973a95ed224df2cea30407897c1e",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
 		"model_cards 862a95914d5d2e46edccd1784fc0a65d246dfb2642ba5e32f285502b63e9a797",
+		"model_revisions cffa0800432c03e7a197995481fdf46b6de662bf3f7a106db482a57b00be4ace",
 		"permissions acc98f4fd9e6b631582ff7d3b4a7a3b7dea9dd111ed0c2114b5559798a7a9330",
 		"project_resource_policies 089fb01e711a7705819620f9af1e6bfb06f60161d592ae83606f54ea958940a1",
 		"projects 4c8d8beee1d508c8dc86942328fe3bb791c401ae5f01b3e9b041707d330e78bd",
@@ -32,6 +34,7 @@ func TestMain(m *testing.M) {
 		"recipe_references 3e9daf4baab94012c6c01ea9740810b376fa01432e04f3df8e4ee23dbf8811e7",
 		"recipe_revisions e2af03928c9243c283f4255c0fd34260b7efb49f44efb198f387bf6aca4f7dc0",
 		"recipes 9dcd09075027ea9938c668fb52b2b1566c53968e4d35c8ea825f8864b6dbc423",
+		"replicas 5fa860de4a64eb9dbd2c0e58fdec5a7415885a0b77615d0483a049d12c6ac8f6",
 		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
 		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",
 		"roles 9018ee29c4e6e93719b9b9af39565f36c20a72e54824993b02410da395b8b872",
