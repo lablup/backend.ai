@@ -36,7 +36,7 @@ func (e OrderDirection) Valid() bool {
 
 // CreateIngressAccessTokenInput Input for creating an access token of an ingress.
 type CreateIngressAccessTokenInput struct {
-	// ExpiresAt Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+	// ExpiresAt Time the token expires: after now and at most `max_access_token_lifetime_days` of the global settings days from now. Leave it out for the shorter of 90 days and that maximum.
 	ExpiresAt *time.Time `json:"expires_at"`
 }
 
