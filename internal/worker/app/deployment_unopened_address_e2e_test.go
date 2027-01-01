@@ -243,7 +243,6 @@ func TestAWaitingAddressOpensWithThePresentRatio(t *testing.T) {
 
 func TestAnUnsyncedEnvironmentLeavesAnUnopenedAddressAsItIs(t *testing.T) {
 	u := newUnopened(t, true, deployment.StrategyCanary, hourlyCanary)
-	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
 	u.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE id = $1`, u.frontend)
 	u.due(u.frontend)
 	row := func() string {
@@ -265,10 +264,18 @@ func TestAnUnsyncedEnvironmentLeavesAnUnopenedAddressAsItIs(t *testing.T) {
 	if got := failures(); got != failed {
 		t.Fatalf("failed attempts = %s, want %s", got, failed)
 	}
+	u.wantWeight(0, "before the step interval")
+
+	// The step interval passes, so the rollout moves on and pends the frontend.
+	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
 	u.round(true)
 	u.wantWeight(25, "with the environment not synced")
+	u.pass()
+	u.wantAddress(u.frontend, "pending", "", "")
 
 	u.env.SetSynced(true)
+	u.pass()
+	u.wantAddress(u.frontend, "pending", "", appaddress.ReasonNoRouteStatus)
 	u.silent = false
 	u.answer()
 	u.wantState(u.frontend, "applied")
