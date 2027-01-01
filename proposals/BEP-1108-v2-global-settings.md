@@ -61,7 +61,7 @@ A global setting is neither an entity nor a field and has no permission type, li
 | REST | `GET /v2/global-settings`, `PATCH /v2/global-settings` |
 | Permission | Every logged-in user reads, a superadmin updates |
 | Rejection | An out-of-range value is 400 by input validation and the DB rejects it with `CHECK`. An update by a non-superadmin is 403 |
-| Change record | Present. The audit log records a success, a refusal and a failure of an update (`internal/store/api/globalsettings`) | The audit log shows who made an update and what value was set | BAI-3472 |
+| Change record | `update_global_settings` in the audit log, with the input values in the description. Success, denial and failure are recorded; reads are not |
 
 ### When values are read
 

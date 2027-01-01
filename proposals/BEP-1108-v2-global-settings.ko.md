@@ -52,7 +52,7 @@ superadmin 이 설치 전체에 적용되는 값을 API 로 수정하고, 서버
 | REST | `GET /v2/global-settings`, `PATCH /v2/global-settings` |
 | 권한 | 조회는 로그인한 모든 사용자, 수정은 superadmin |
 | 거부 | 범위 밖 값은 입력 검증의 400 이고 DB 는 `CHECK` 로 거부. superadmin 이 아닌 수정은 403 |
-| 변경 기록 | 감사 로그의 `update_global_settings`. 설명에 입력한 값을 적고 성공, 권한 거부, 실패를 기록. 조회는 기록하지 않음 |
+| 변경 기록 | 감사 로그의 `update_global_settings`. 설명에 입력한 값을 남기고 성공, 권한 거부, 실패를 기록. 조회는 기록하지 않음 |
 
 ### 값을 읽는 시점
 
