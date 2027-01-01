@@ -1,6 +1,7 @@
 package fake_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -27,10 +28,22 @@ func appAddress() appaddress.Address {
 	}
 }
 
+// write applies the endpoints of the address and then its route, as the worker does.
+func write(ctx context.Context, apps *fake.AppAddresses, address appaddress.Address) (appaddress.Reply, error) {
+	for _, endpoint := range address.Endpoints() {
+		if reply, err := apps.ApplyEndpoint(ctx, endpoint); err != nil || reply.Rejected {
+			return reply, err
+		}
+	}
+	return apps.ApplyRoute(ctx, address.Route())
+}
+
+func newKernelName() string { return uuid.Must(uuid.NewV7()).String() }
+
 // applied writes the address and makes the cluster accept it.
 func applied(t *testing.T, apps *fake.AppAddresses, address appaddress.Address) {
 	t.Helper()
-	if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+	if reply, err := write(t.Context(), apps, address); err != nil || reply.Rejected {
 		t.Fatalf("apply = %+v, %v", reply, err)
 	}
 	if err := apps.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
@@ -40,8 +53,8 @@ func applied(t *testing.T, apps *fake.AppAddresses, address appaddress.Address) 
 
 func wantState(t *testing.T, apps *fake.AppAddresses, frontend ingressfrontend.FrontendID, want appaddress.State) {
 	t.Helper()
-	got, err := apps.ObserveAppAddress(t.Context(), frontend)
-	if err != nil || got.State != want || (got.Reason == "") != (want == appaddress.StateApplied) {
+	got, err := apps.ObserveRoutes(t.Context(), []appaddress.RouteKey{{Frontend: frontend}})
+	if err != nil || got[0].State != appaddress.RouteState(want) || (got[0].Reason == "") != (want == appaddress.StateApplied) {
 		t.Errorf("status = %+v, %v, want %s", got, err, want)
 	}
 }
@@ -58,7 +71,7 @@ func TestAChangedRouteIsPendingAgain(t *testing.T) {
 			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
 			applied(t, apps, address)
 			change(&address)
-			if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+			if reply, err := write(t.Context(), apps, address); err != nil || reply.Rejected {
 				t.Fatalf("apply = %+v, %v", reply, err)
 			}
 			wantState(t, apps, address.Frontend, appaddress.StatePending)
@@ -80,7 +93,7 @@ func TestAChangeOfTheServicesAloneKeepsTheRouteApplied(t *testing.T) {
 			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
 			applied(t, apps, address)
 			change(&address)
-			if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+			if reply, err := write(t.Context(), apps, address); err != nil || reply.Rejected {
 				t.Fatalf("apply = %+v, %v", reply, err)
 			}
 			wantState(t, apps, address.Frontend, appaddress.StateApplied)
@@ -118,7 +131,7 @@ func TestARouteWhoseServiceLostTheBackendIsRefused(t *testing.T) {
 
 	applied(t, apps, first)
 	wantState(t, apps, second.Frontend, appaddress.StateApplied)
-	if err := apps.DeleteAppServices(t.Context(), first.Groups); err != nil {
+	if err := apps.DeleteEndpoint(t.Context(), first.Endpoints()[0].Target); err != nil {
 		t.Fatal(err)
 	}
 	wantState(t, apps, first.Frontend, appaddress.StateRefused)
@@ -171,7 +184,7 @@ func TestAnAppAddressCallFailsOnce(t *testing.T) {
 	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
 	unreachable := errors.New("unreachable")
 	apps.FailNext(unreachable)
-	if _, err := apps.ApplyAppAddress(t.Context(), address); !errors.Is(err, unreachable) {
+	if _, err := write(t.Context(), apps, address); !errors.Is(err, unreachable) {
 		t.Fatalf("apply = %v, want the failure", err)
 	}
 	if _, ok := apps.Address(address.Frontend); ok {
@@ -193,7 +206,7 @@ func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
 	previous.Previous = true
 	applied := func() {
 		t.Helper()
-		if reply, err := apps.ApplyAppAddress(t.Context(), previous); err != nil || reply.Rejected {
+		if reply, err := write(t.Context(), apps, previous); err != nil || reply.Rejected {
 			t.Fatalf("apply: %+v, %v", reply, err)
 		}
 	}
@@ -204,7 +217,7 @@ func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
 	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {
 		t.Fatalf("removal = %+v, %v, want %s kept", removal, err, name)
 	}
-	if err := apps.DeleteAppPreviousRoute(t.Context(), previous.Frontend); err != nil {
+	if err := apps.DeleteRoute(t.Context(), appaddress.RouteKey{Frontend: previous.Frontend, Previous: true}); err != nil {
 		t.Fatal(err)
 	}
 	if removal, err = auths.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
@@ -215,18 +228,19 @@ func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
 func TestAnotherMainKernelChangesTheServiceOfTheSessionAlone(t *testing.T) {
 	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
 	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
-	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "first"}
+	first, second := newKernelName(), newKernelName()
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: first}
 	address.Backends[0].Port, address.Backends[1].Port = new(int32(8000)), new(int32(9000))
 	applied(t, apps, address)
 
-	address.Session = &appaddress.Session{ID: session, Kernel: "second"}
-	if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+	address.Session = &appaddress.Session{ID: session, Kernel: second}
+	if reply, err := write(t.Context(), apps, address); err != nil || reply.Rejected {
 		t.Fatalf("apply = %+v, %v", reply, err)
 	}
 
 	wantState(t, apps, address.Frontend, appaddress.StateApplied)
 	service, ok := apps.SessionService(session)
-	if !ok || service.Kernel != "second" || len(service.Backends) != len(address.Backends) {
+	if !ok || service.Kernel != second || len(service.Backends) != len(address.Backends) {
 		t.Fatalf("Service = %+v, %t, want it to select the second kernel", service, ok)
 	}
 }
@@ -234,10 +248,10 @@ func TestAnotherMainKernelChangesTheServiceOfTheSessionAlone(t *testing.T) {
 func TestABackendOfASessionWithNoPortIsRejected(t *testing.T) {
 	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
 	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
-	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "main"}
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: newKernelName()}
 	address.Backends[0].Port = new(int32(8000))
 
-	reply, err := apps.ApplyAppAddress(t.Context(), address)
+	reply, err := write(t.Context(), apps, address)
 
 	if _, ok := apps.SessionService(session); err != nil || !reply.Rejected || ok {
 		t.Fatalf("apply = %+v, %v, Service %t, want a rejection that writes nothing", reply, err, ok)

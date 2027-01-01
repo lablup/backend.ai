@@ -67,7 +67,7 @@ func (a *AppAddresses) ApplyRoute(_ context.Context, r appaddress.Route) (appadd
 		return invalidApp("the protocol " + string(r.Protocol) + " is not supported"), nil
 	}
 	namespace, name, ok := strings.Cut(string(r.Gateway), "/")
-	if !ok || name == "" {
+	if !ok || name == "" || strings.Contains(name, "/") {
 		return invalidApp("the Gateway is not <namespace>/<name>"), nil
 	}
 	address := appaddress.Address{
@@ -85,18 +85,11 @@ func (a *AppAddresses) ApplyRoute(_ context.Context, r appaddress.Route) (appadd
 	if !a.served(address) {
 		return appaddress.Reply{}, fmt.Errorf("an endpoint has no port of the backend %s yet", r.Backend)
 	}
-	if r.Key.Previous {
-		if cur, ok := a.previous[r.Key.Frontend]; !ok || !sameRoute(cur, address) {
-			delete(a.previousStatus, r.Key.Frontend)
-		}
-		a.previous[r.Key.Frontend] = address
-		return appaddress.Reply{}, nil
-	}
 	status := appaddress.Status{State: appaddress.StatePending, Reason: "not accepted yet"}
-	if cur, ok := a.routes[r.Key.Frontend]; ok && sameRoute(cur.address, address) {
+	if cur, ok := a.routes[r.Key]; ok && sameRoute(cur.address, address) {
 		status = cur.status
 	}
-	a.routes[r.Key.Frontend] = appRoute{address: address, status: status}
+	a.routes[r.Key] = appRoute{address: address, status: status}
 	return appaddress.Reply{}, nil
 }
 
@@ -107,17 +100,13 @@ func (a *AppAddresses) DeleteRoute(_ context.Context, route appaddress.RouteKey)
 	if err := a.takeFailure(); err != nil {
 		return err
 	}
-	if route.Previous {
-		delete(a.previous, route.Frontend)
-		delete(a.previousStatus, route.Frontend)
-		return nil
-	}
-	delete(a.routes, route.Frontend)
+	delete(a.routes, route)
 	return nil
 }
 
-// ObserveRoutes returns the status of each route as ObserveAppAddress does, but absent for one
-// that is not there.
+// ObserveRoutes returns the status of each route: pending until SetRouteStatus gives another, and
+// absent for one that is not there. An applied route whose Service lost the backend is refused, as
+// Envoy Gateway answers for a Service or a port that is not there.
 func (a *AppAddresses) ObserveRoutes(_ context.Context, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -126,7 +115,7 @@ func (a *AppAddresses) ObserveRoutes(_ context.Context, routes []appaddress.Rout
 	}
 	out := make([]appaddress.RouteReport, 0, len(routes))
 	for _, key := range routes {
-		cur, ok := a.route(key)
+		cur, ok := a.routes[key]
 		status := cur.status
 		switch {
 		case !ok:
@@ -142,30 +131,15 @@ func (a *AppAddresses) ObserveRoutes(_ context.Context, routes []appaddress.Rout
 
 // SetRouteStatus is SetStatus for the route of the key, one of a previous address too.
 func (a *AppAddresses) SetRouteStatus(key appaddress.RouteKey, status appaddress.Status) error {
-	if !key.Previous {
-		return a.SetStatus(key.Frontend, status)
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, ok := a.previous[key.Frontend]; !ok {
-		return fmt.Errorf("fake runtime: no previous route of the frontend %s", key.Frontend)
+	cur, ok := a.routes[key]
+	if !ok {
+		return fmt.Errorf("fake runtime: no route of the frontend %s, previous %t", key.Frontend, key.Previous)
 	}
-	a.previousStatus[key.Frontend] = status
+	cur.status = status
+	a.routes[key] = cur
 	return nil
-}
-
-// route returns what is recorded for the key, false when there is no route.
-func (a *AppAddresses) route(key appaddress.RouteKey) (appRoute, bool) {
-	if !key.Previous {
-		cur, ok := a.routes[key.Frontend]
-		return cur, ok
-	}
-	address, ok := a.previous[key.Frontend]
-	status, set := a.previousStatus[key.Frontend]
-	if !set {
-		status = appaddress.Status{State: appaddress.StatePending, Reason: "not accepted yet"}
-	}
-	return appRoute{address: address, status: status}, ok
 }
 
 func compareBackends(a, b ingressfrontend.BackendID) int {

@@ -135,28 +135,55 @@ func appAddress() appaddress.Address {
 	}
 }
 
-func apply(t *testing.T, apps environment.AppAddressRuntime, address appaddress.Address) appaddress.Reply {
+// apply applies the endpoints of the address and then its route, as the worker does.
+func apply(t *testing.T, addresses environment.AddressRuntime, address appaddress.Address) appaddress.Reply {
 	t.Helper()
-	reply, err := apps.ApplyAppAddress(t.Context(), address)
+	for _, endpoint := range address.Endpoints() {
+		reply, err := addresses.ApplyEndpoint(t.Context(), endpoint)
+		if err != nil {
+			t.Fatalf("ApplyEndpoint: %v", err)
+		}
+		if reply.Rejected {
+			return reply
+		}
+	}
+	reply, err := addresses.ApplyRoute(t.Context(), address.Route())
 	if err != nil {
-		t.Fatalf("ApplyAppAddress: %v", err)
+		t.Fatalf("ApplyRoute: %v", err)
 	}
 	return reply
 }
 
-func wantState(t *testing.T, apps environment.AppAddressRuntime, frontend ingressfrontend.FrontendID, want appaddress.State) {
+func wantState(t *testing.T, addresses environment.AddressRuntime, frontend ingressfrontend.FrontendID, want appaddress.RouteState) {
 	t.Helper()
-	got, err := apps.ObserveAppAddress(t.Context(), frontend)
-	if err != nil || got.State != want || (got.Reason == "") != (want == appaddress.StateApplied) {
-		t.Fatalf("ObserveAppAddress = %+v, %v, want %s", got, err, want)
+	got, err := addresses.ObserveRoutes(t.Context(), []appaddress.RouteKey{{Frontend: frontend}})
+	// An applied route and an absent one have no reason.
+	noReason := want == appaddress.RouteApplied || want == appaddress.RouteAbsent
+	if err != nil || got[0].State != want || (got[0].Reason == "") != noReason {
+		t.Fatalf("ObserveRoutes = %+v, %v, want %s", got, err, want)
+	}
+}
+
+func deleteObjects(t *testing.T, addresses environment.AddressRuntime, address appaddress.Address) {
+	t.Helper()
+	if err := addresses.DeleteRoute(t.Context(), appaddress.RouteKey{Frontend: address.Frontend}); err != nil {
+		t.Fatalf("delete the route: %v", err)
+	}
+	for _, endpoint := range address.Endpoints() {
+		if err := addresses.DeleteEndpoint(t.Context(), endpoint.Target); err != nil {
+			t.Fatalf("delete the endpoint: %v", err)
+		}
 	}
 }
 
 // The Kubernetes runtime and the fake one keep the same rules.
 func TestAppAddressRuntimesKeepTheSameRules(t *testing.T) {
 	clusters := map[string]func(t *testing.T) cluster{
-		"fake":       func(*testing.T) cluster { return fakeCluster() },
-		"kubernetes": kubernetesCluster,
+		"fake": func(*testing.T) cluster { return fakeCluster() },
+		// The fake cluster serves no PodGroup API, which the watch asks for.
+		"kubernetes": func(t *testing.T) cluster {
+			return synced(t, kubernetesClusterWith(t, func(o *kubernetes.Options) { o.DisablePodGroups = true }))
+		},
 	}
 	for name, build := range clusters {
 		t.Run(name, func(t *testing.T) {
@@ -167,47 +194,32 @@ func TestAppAddressRuntimesKeepTheSameRules(t *testing.T) {
 }
 
 func testAddressRules(t *testing.T, c cluster) {
-	apps, address := c.env.AppAddresses(), appAddress()
-	wantState(t, apps, address.Frontend, appaddress.StatePending)
-	if err := apps.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
-		t.Fatalf("delete an absent route: %v", err)
-	}
-	if err := apps.DeleteAppServices(t.Context(), address.Groups); err != nil {
-		t.Fatalf("delete absent Services: %v", err)
-	}
-	unknown := address
-	unknown.Backend = entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
-	if reply := apply(t, apps, unknown); !reply.Rejected || reply.Code != kubernetes.CodeInvalid {
-		t.Fatalf("a backend that is not listed: %+v, want a rejection", reply)
-	}
-	if reply := apply(t, apps, address); reply.Rejected {
+	addresses, address := c.env.Addresses(), appAddress()
+	wantState(t, addresses, address.Frontend, appaddress.RouteAbsent)
+	deleteObjects(t, addresses, address)
+	if reply := apply(t, addresses, address); reply.Rejected {
 		t.Fatalf("reply = %+v", reply)
 	}
-	wantState(t, apps, address.Frontend, appaddress.StatePending)
+	wantState(t, addresses, address.Frontend, appaddress.RoutePending)
 	c.decide(t, address.Frontend, true)
-	if reply := apply(t, apps, address); reply.Rejected {
+	if reply := apply(t, addresses, address); reply.Rejected {
 		t.Fatalf("the same input: %+v", reply)
 	}
-	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+	wantState(t, addresses, address.Frontend, appaddress.RouteApplied)
 	// A change of a backend port changes the Services alone, so the route stays applied.
 	moved := address
 	moved.Backends = slices.Clone(address.Backends)
 	moved.Backends[0].Port = new(int32(9100))
-	if reply := apply(t, apps, moved); reply.Rejected {
+	if reply := apply(t, addresses, moved); reply.Rejected {
 		t.Fatalf("a changed backend port: %+v", reply)
 	}
-	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+	wantState(t, addresses, address.Frontend, appaddress.RouteApplied)
 	c.decide(t, address.Frontend, false)
-	wantState(t, apps, address.Frontend, appaddress.StateRefused)
+	wantState(t, addresses, address.Frontend, appaddress.RouteRefused)
 	for range 2 {
-		if err := apps.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
-			t.Fatal(err)
-		}
-		if err := apps.DeleteAppServices(t.Context(), address.Groups); err != nil {
-			t.Fatal(err)
-		}
+		deleteObjects(t, addresses, address)
 	}
-	wantState(t, apps, address.Frontend, appaddress.StatePending)
+	wantState(t, addresses, address.Frontend, appaddress.RouteAbsent)
 }
 
 func testReplicaRules(t *testing.T, c cluster) {
@@ -235,9 +247,10 @@ func testReplicaRules(t *testing.T, c cluster) {
 
 // The addresses go to the cluster of the environment only.
 func TestAppAddressesGoToTheClusterOfTheEnvironment(t *testing.T) {
-	a, b := kubernetesCluster(t), kubernetesCluster(t)
+	a := synced(t, kubernetesClusterWith(t, func(o *kubernetes.Options) { o.DisablePodGroups = true }))
+	b := kubernetesCluster(t)
 	address := appAddress()
-	if reply := apply(t, a.env.AppAddresses(), address); reply.Rejected {
+	if reply := apply(t, a.env.Addresses(), address); reply.Rejected {
 		t.Fatalf("reply = %+v", reply)
 	}
 	if a.requests() == 0 || b.requests() != 0 {
@@ -245,5 +258,5 @@ func TestAppAddressesGoToTheClusterOfTheEnvironment(t *testing.T) {
 	}
 	// The route is in the namespace of the environment.
 	a.decide(t, address.Frontend, true)
-	wantState(t, a.env.AppAddresses(), address.Frontend, appaddress.StateApplied)
+	wantState(t, a.env.Addresses(), address.Frontend, appaddress.RouteApplied)
 }

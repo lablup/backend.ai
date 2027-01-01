@@ -65,7 +65,7 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ba
 		return "", err
 	}
 	writes := make([]appaddress.Write, 0, len(frontends))
-	unreached := false
+	unreached, deferred := false, false
 	for _, frontend := range frontends {
 		target, ok, err := a.store.AddressTarget(ctx, frontend)
 		if err != nil {
@@ -75,10 +75,18 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ba
 			continue
 		}
 		w := batch.Write(ctx, target.Plan())
+		if w.Deferred {
+			deferred = true
+			continue
+		}
 		unreached = unreached || w.Unreached
 		writes = append(writes, w)
 	}
 	if len(writes) == 0 {
+		// A deferred write is tried again at the next wake-up or poll, with no failure row.
+		if deferred {
+			return reconcile.Wait, nil
+		}
 		return reconcile.Stale, nil
 	}
 	if err := a.store.RecordAddresses(ctx, a.from, id, writes); err != nil {

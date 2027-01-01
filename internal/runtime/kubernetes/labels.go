@@ -32,6 +32,9 @@ const (
 	AnnotationHash    = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
+	// AnnotationAppPorts is the JSON of the number of the Service port of each backend, on a
+	// Service of apps.
+	AnnotationAppPorts = "backend.ai/app-ports"
 	// AnnotationAgent is the agent the last PrepareKernel of the kernel named. It is not part of
 	// the hash of the environ Secret.
 	AnnotationAgent = "backend.ai/agent"

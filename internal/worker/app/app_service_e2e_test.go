@@ -32,7 +32,7 @@ type serviceCluster struct {
 	asked  []uuid.UUID
 }
 
-func (c *serviceCluster) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+func (c *serviceCluster) DeleteEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, target appaddress.EndpointTarget) error {
 	var at uuid.UUID
 	if env != nil {
 		at = env.UUID()
@@ -46,7 +46,7 @@ func (c *serviceCluster) DeleteAppServices(ctx context.Context, env *entity.Exec
 		c.fail = false
 		return errors.New("no answer")
 	}
-	return c.a.env.AppAddress.DeleteAppServices(ctx, groups)
+	return c.a.env.AppAddress.DeleteEndpoint(ctx, target)
 }
 
 func (a *addressed) serviceJob() (*serviceCluster, func()) {
