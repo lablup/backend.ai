@@ -13,7 +13,11 @@
 # `cuda.mem` runs on it without a GPU. `up` pulls the driver image
 # registry.k8s.io/dra-example-driver/dra-example-driver. It also installs Envoy Gateway (the
 # pinned release manifest, with the Gateway API CRDs, checked by its SHA-256) and the
-# GatewayClass `eg` (deploy/k8s/local/envoy-gateway.yaml).
+# GatewayClass `eg` (deploy/k8s/local/envoy-gateway.yaml). It also collects the logs of kernels
+# (BEP-1103) in the namespace bai-logs: VictoriaLogs (deploy/k8s/local/victorialogs.yaml) and an
+# OpenTelemetry Collector on every node (deploy/k8s/local/otel-collector.yaml). VictoriaLogs
+# accepts connections from the Collector alone; query it from the host with
+#   kubectl port-forward -n bai-logs service/victorialogs 9428:9428
 #
 # Subcommands:
 #   up          create the cluster and install the manifests
@@ -224,9 +228,14 @@ up() {
 	# The taint goes before the DRA driver, so that its DaemonSet runs on the node from the start.
 	kc taint nodes "$cluster-control-plane" node-role.kubernetes.io/control-plane:NoSchedule-
 	kc apply -f "$manifests/local/dra-example-driver.yaml"
+	# Applied before the waits below, so that the images are pulled side by side.
+	kc apply -f "$manifests/local/victorialogs.yaml"
+	kc apply -f "$manifests/local/otel-collector.yaml"
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
 	install_envoy_gateway
+	kc rollout status deployment/victorialogs -n bai-logs --timeout=180s
+	kc rollout status daemonset/otel-collector -n bai-logs --timeout=180s
 	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
 	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"

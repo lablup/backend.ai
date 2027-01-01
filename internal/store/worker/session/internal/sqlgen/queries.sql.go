@@ -3826,38 +3826,54 @@ FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY($1::uuid[]))
     AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
+    AND NOT COALESCE(
+        k.terminated_at + $2::float8 * interval '1 second' > now()
+        AND (s.force_requested_at IS NULL OR s.force_requested_at > k.terminated_at)
+        AND EXISTS (SELECT 1 FROM data_sources d WHERE d.signal = 'log')
+        AND (s.desired_state = 'running' OR EXISTS (
+            SELECT 1 FROM transition_history e
+            WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
+                AND e.from_state IN ('creating', 'running') AND e.to_state = 'terminated'
+        )), false)
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
     )
 ORDER BY k.id
-LIMIT $6
+LIMIT $7
 `
 
 type ReleaseCandidatesParams struct {
-	Skip        []uuid.UUID
-	Phase       pgtype.Text
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	Skip         []uuid.UUID
+	GraceSeconds float64
+	Phase        pgtype.Text
+	BaseSeconds  float64
+	MaxExponent  int32
+	MaxSeconds   float64
+	Lim          int32
 }
 
 // The terminated kernels whose release is not recorded: the runtime may still hold what the kernel
 // left (a finished Pod or Job, its claim and its environ Secret), because no termination request
-// reached it. A current kernel is released once its session ends.
+// reached it. A current kernel is released once its session ends. While a log data source is
+// registered, a kernel that ended on its own is left out until grace_seconds after it ended, so the
+// collector reads the last lines of its Pod. It ended on its own when its session still desires
+// running (a sibling that ended moved it to terminating, and no request was sent as it was observed
+// terminated) or its history row moves it from creating or running, and no force termination was
+// requested before it ended.
 func (q *Queries) ReleaseCandidates(ctx context.Context, db DBTX, arg ReleaseCandidatesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, releaseCandidates,
 		arg.Skip,
+		arg.GraceSeconds,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,

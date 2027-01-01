@@ -373,12 +373,14 @@ func (s *Store) ObserveCandidates(ctx context.Context, o session.ObserveScan) ([
 }
 
 // ReleaseCandidates returns at most o.Limit current kernels in the state terminated whose
-// runtime object may still hold what the kernel left, leaving out the kernels in o.Skip and those
-// within the backoff of a failure of the release.
+// runtime object may still hold what the kernel left, leaving out the kernels in o.Skip, those
+// within the backoff of a failure of the release and those that ended on their own less than
+// Options.ReleaseGrace ago while a log data source is registered.
 func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error) {
 	rows, err := s.q.ReleaseCandidates(ctx, s.pool, sqlgen.ReleaseCandidatesParams{
 		Skip: kernelUUIDs(o.Skip), Phase: phaseOf(session.PhaseRelease),
 		BaseSeconds: o.Base.Seconds(), MaxSeconds: o.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(o.Limit),
+		GraceSeconds: s.releaseGrace.Seconds(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("find the kernels to release: %w", err)
