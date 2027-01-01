@@ -50,7 +50,8 @@ func EncodeCursor(scope Scope, in Input, state CursorState) (string, error) {
 
 // DecodeCursor returns the state of the cursor of in, the zero value when it has none. A text that is
 // no cursor, and a cursor of a query with another scope, time range, kernels, stream, contained
-// text or order, is InvalidInput. The number of lines may change between the pages.
+// text or order, and a cursor whose upper bound is outside the years a query reads, is
+// InvalidInput. The number of lines may change between the pages.
 func DecodeCursor(scope Scope, in Input) (CursorState, error) {
 	var none CursorState
 	if in.Cursor == "" {
@@ -71,6 +72,9 @@ func DecodeCursor(scope Scope, in Input) (CursorState, error) {
 	}
 	if !bytes.Equal(c.Conditions, hash) {
 		return none, Invalid("the cursor is of a query with other conditions")
+	}
+	if !storable(c.State.UpperBound) {
+		return none, invalid
 	}
 	return c.State, nil
 }

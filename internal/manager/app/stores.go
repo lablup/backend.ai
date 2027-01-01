@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -70,6 +71,8 @@ type storeDeps struct {
 	sessionMetricMaxSessions int
 	// sessionMetricMaxRewrittenBytes is Options.SessionMetricMaxRewrittenBytes.
 	sessionMetricMaxRewrittenBytes int
+	// logIngestDelay is Options.LogIngestDelay.
+	logIngestDelay time.Duration
 	// registry calls the container registries.
 	registry registryclient.Client
 	// storageProxies are the Storage Proxies a file token is issued for.
