@@ -25,6 +25,9 @@ type fakeStore struct {
 	purge      project.PurgeResult
 	err        error
 
+	children []entity.ProjectID
+	limit    int
+
 	applied []entity.ProjectID
 	called  string
 }
@@ -61,6 +64,29 @@ func (f *fakeStore) BeginPurgeOwned(_ context.Context, ids []entity.ProjectID) (
 func (f *fakeStore) Purge(_ context.Context, ids []entity.ProjectID) (project.PurgeResult, error) {
 	f.applied = ids
 	return f.purge, f.err
+}
+
+func (f *fakeStore) RequestChildrenCandidates(_ context.Context, _, _ time.Duration, limit int) ([]entity.ProjectID, error) {
+	f.called, f.limit = "request_children", limit
+	return f.candidates, f.err
+}
+
+func (f *fakeStore) RequestChildren(_ context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
+	f.applied, f.called = ids, "request_children"
+	return f.children, f.err
+}
+
+func childrenAction(t *testing.T, s *fakeStore) reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
+	t.Helper()
+	m, err := projectmachine.New(s)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	actions := m.Actions()
+	if len(actions) != 1 || actions[0].Phase() != "request_children" || actions[0].State() != lifecycle.StatePurging {
+		t.Fatalf("actions = %v, want request_children of purging", actions)
+	}
+	return actions[0]
 }
 
 func stepFrom(t *testing.T, s *fakeStore, phase string, from lifecycle.State) reconcile.Step[lifecycle.State, lifecycle.DesiredState] {
@@ -164,5 +190,29 @@ func TestAStoreErrorIsReturned(t *testing.T) {
 	s := &fakeStore{err: boom}
 	if _, err := stepFrom(t, s, "purge", lifecycle.StatePurging).Apply(context.Background(), rows(lifecycle.StatePurging, newID())); !errors.Is(err, boom) {
 		t.Fatalf("error = %v, want %v", err, boom)
+	}
+}
+
+func TestRequestChildrenLeavesOutTheSkippedProjects(t *testing.T) {
+	a, b, c := newID(), newID(), newID()
+	s := &fakeStore{candidates: []entity.ProjectID{a, b, c}}
+	got, err := childrenAction(t, s).Candidates(context.Background(), reconcile.Backoff{}, []entity.RuntimeID{a.Runtime()}, 1)
+	if err != nil {
+		t.Fatalf("Candidates: %v", err)
+	}
+	if want := []entity.RuntimeID{b.Runtime()}; !slices.Equal(got, want) || s.limit != 2 {
+		t.Fatalf("candidates = %v, limit asked %d, want %v and 2", got, s.limit, want)
+	}
+}
+
+func TestRequestChildrenIsAppliedForAChangedProjectAndStaleForTheOthers(t *testing.T) {
+	a, b := newID(), newID()
+	s := &fakeStore{children: []entity.ProjectID{a}}
+	got, err := childrenAction(t, s).Apply(context.Background(), rows(lifecycle.StatePurging, a, b))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Stale}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
 	}
 }

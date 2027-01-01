@@ -2,6 +2,7 @@ package workerproject_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -10,7 +11,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 )
 
 func tail() string {
@@ -32,6 +36,21 @@ func scan(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) uuid.UUID {
 		t.Fatalf("%s: %v", sql, err)
 	}
 	return id
+}
+
+// newStore returns the store with the deployment and session operations the worker gives it.
+func newStore(t *testing.T, pool *pgxpool.Pool) (*workerproject.Store, error) {
+	t.Helper()
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wake, err := wakeup.New(pool, wakeup.Options{Interval: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workerproject.New(workerproject.Deps{
+		Pool: pool, Wake: wake, Deployments: deployments, Sessions: workersession.NewReplicaSessions()})
 }
 
 func newDomain(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
@@ -66,7 +85,7 @@ func newProject(t *testing.T, pool *pgxpool.Pool, domain uuid.UUID, purging bool
 
 func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workerproject.New(pool)
+	s, err := newStore(t, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +110,7 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 
 func TestPurgeWaitsForADeploymentGroup(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workerproject.New(pool)
+	s, err := newStore(t, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +130,7 @@ func TestPurgeWaitsForADeploymentGroup(t *testing.T) {
 
 func TestPurgeDeletesTheSessionGroupsOfAProject(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workerproject.New(pool)
+	s, err := newStore(t, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +170,7 @@ const recipeRows = `SELECT (SELECT count(*) FROM recipes WHERE id = $1), (SELECT
 
 func TestPurgeDeletesTheRecipesOfAProject(t *testing.T) {
 	pool := dbtest.New(t)
-	s, err := workerproject.New(pool)
+	s, err := newStore(t, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
