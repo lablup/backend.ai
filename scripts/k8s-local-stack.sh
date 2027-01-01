@@ -18,9 +18,13 @@
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
 #                sessions, a deployment of two
 #                replicas (scaled to one and terminated), the public addresses of sessions and the
-#                apps Jupyter and ttyd started through the API, with curl and the token; exit
-#                non-zero on a failure
+#                apps Jupyter and ttyd started through the API, and the session logs (smoke-logs), with
+#                curl and the token; exit non-zero on a failure
 #   smoke-address  run the public addresses of sessions alone
+#   smoke-logs   run the session logs alone: the lines of ended batch sessions read through REST and
+#                GraphQL after their Pods are deleted, the refusal of a plain user and the share of a
+#                session to it, the text of the lines, the paging and the release of the GPU during the
+#                grace time
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
 #   logs <name>  print a log: manager, worker, logs-forward
@@ -42,13 +46,14 @@
 #      the ones named default, and the slot types cpu and mem), the
 #      credential and the execution environment of the cluster, the resource groups default and
 #      kernel-b (the nodes of one node label value each), the project, the user admin@example.com (a
-#      superadmin), the container registry and its global namespace; by SQL
+#      superadmin), the user viewer@example.com (a plain user in no project), the log data source of
+#      VictoriaLogs, the container registry and its global namespace; by SQL
 #      the storage volume and the image rows of the kernel and the Jupyter image (no API registers
 #      them)
-#   8. the worker, and `manager token issue` for admin@example.com
+#   8. the worker, and `manager token issue` for admin@example.com and viewer@example.com
 # A plain user cannot create a session: the image row made by SQL has no node in the permission
 # graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
-# API calls of that user, not the permission paths of plain users.
+# API calls of that user; the permission paths of plain users it checks are those of session logs.
 #
 # The kernel entrypoint checks the group of each vfolder. A file share between the host and the
 # nodes that does not keep the group (macOS: OrbStack shows each file as owned by the process that
@@ -125,7 +130,9 @@ jupyter_cpu=1
 jupyter_mem=536870912
 setup_email=setup@example.com
 user_email=admin@example.com
+viewer_email=viewer@example.com
 api=http://127.0.0.1:$manager_port/api/v2
+gql_api=http://127.0.0.1:$manager_port/api/admin/gql
 # The database user is the superuser of the container, which listens on 127.0.0.1 only.
 db_password=bai-local
 db_url="postgres://postgres:$db_password@127.0.0.1:$db_port/backend?sslmode=disable"
@@ -138,7 +145,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-terminal|logs <manager|worker|logs-forward>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-terminal|logs <manager|worker|logs-forward>" >&2
 	exit 2
 }
 
@@ -441,7 +448,7 @@ EOF
 
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy environment group group_b linked project user volume cred arch k8s_api k8s_ca registry namespace_id image_id jupyter_image_id data_gid
+	local token=$1 domain policy storage_policy environment group group_b linked project user viewer volume cred arch k8s_api k8s_ca registry namespace_id image_id jupyter_image_id data_gid
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
@@ -472,6 +479,13 @@ configure() {
 		call_api "$token" POST /user-resource-groups/link 200 "$(jq -n --arg u "$user" --arg g "$linked" '{user_id: $u, resource_group_id: $g}')" >/dev/null
 	done
 
+	# A plain user in no project: it reads no session until one is shared with it.
+	viewer=$(call_api "$token" POST /users 201 "$(jq -n --arg d "$domain" --arg r "$policy" --arg e "$viewer_email" --arg s "$storage_policy" \
+		'{domain_id: $d, username: "viewer", email: $e, password: "Passw0rd!x", resource_policy_id: $r, storage_policy_id: $s}')" | id_of)
+	# The Manager queries VictoriaLogs through logs-forward.
+	call_api "$token" POST /data-sources 201 "$(jq -n --arg u "http://127.0.0.1:$logs_port" \
+		'{name: "local", signal: "log", kind: "victorialogs", config: {query_urls: [$u]}}')" >/dev/null
+
 	# A service declares a volume; the row stands for the volume of the Storage Proxy. Its id names
 	# the PVC of the cluster.
 	volume=$BAI_STORAGE_VOLUME_ID
@@ -492,6 +506,7 @@ configure() {
 	{
 		printf 'BAI_LOCAL_PROJECT_ID=%s\n' "$project"
 		printf 'BAI_LOCAL_USER_ID=%s\n' "$user"
+		printf 'BAI_LOCAL_VIEWER_ID=%s\n' "$viewer"
 		printf 'BAI_LOCAL_RESOURCE_GROUP_ID=%s\n' "$group"
 		printf 'BAI_LOCAL_RESOURCE_GROUP_B_ID=%s\n' "$group_b"
 		printf 'BAI_LOCAL_IMAGE_ID=%s\n' "$image_id"
@@ -542,7 +557,7 @@ start_worker() {
 }
 
 up() {
-	local admin_token user_token
+	local admin_token user_token viewer_token
 	require docker
 	require kind
 	require kubectl
@@ -586,6 +601,8 @@ up() {
 
 	user_token=$(issue_token "$user_email" local)
 	(umask 077 && printf '%s\n' "$user_token" >"$stack_dir/user.token")
+	viewer_token=$(issue_token "$viewer_email" viewer)
+	(umask 077 && printf '%s\n' "$viewer_token" >"$stack_dir/viewer.token")
 	echo "the stack is up"
 	echo "  api:   $api"
 	echo "  user:  $user_email"
@@ -915,6 +932,7 @@ smoke() {
 	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 "$(to_bytes "$(device_memory)")"
 	smoke_batch "batch-ok-$sfx" 0
 	smoke_batch "batch-fail-$sfx" 3
+	smoke_session_logs "$sfx"
 	smoke_environment_settings
 	smoke_isolation "$sfx"
 	smoke_cluster "cluster-$sfx" size
@@ -922,7 +940,7 @@ smoke() {
 	smoke_deployment "deploy-$sfx"
 	smoke_session_address "$sfx"
 	smoke_apps "apps-$sfx"
-	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
+	echo "smoke: ok (the API calls are those of the stack user; of the permission paths of plain users, those of session logs are checked)"
 }
 
 # curl_files sends a request to the client listener of the Storage Proxy with the file token, keeps
@@ -1352,8 +1370,241 @@ smoke_batch() {
 	[ "$(jq -r .result "$stack_dir/last.json")" = "$result" ] || smoke_fail "the batch session $session has the result $(jq -r .result "$stack_dir/last.json"), want $result"
 	created=$(kc get events -n "$namespace" --field-selector "involvedObject.name=$kernel,reason=SuccessfulCreate" -o json | jq '.items | length')
 	[ "$created" = 1 ] || smoke_fail "the Job $kernel made $created Pods, want 1 (no retry)"
-	poll_until "the Job, the Pod, the claim and the Secret of $session to be gone" 60 nothing_left_of "$session" "$kernel"
+	# The Pod of a kernel that ended on its own stays for the release grace of the worker (1 minute).
+	poll_until "the Job, the Pod, the claim and the Secret of $session to be gone" 150 nothing_left_of "$session" "$kernel"
 	echo "batch session $session: exit code $code, result $result, one Pod, nothing left"
+}
+
+# --- smoke: the logs of sessions ---
+
+# The limit of a page of the paging check, far below the 250 lines of its session.
+log_page=17
+
+# batch_session creates a batch session of the command ($2), with the bootstrap script ($3, none when
+# empty) and the slot ($4, none when empty) with the quantity ($5), and sets created_id.
+batch_session() {
+	local name=$1 command=$2 bootstrap=${3:-} slot=${4:-} quantity=${5:-} body id
+	body=$(session_body "$name" "" "$slot" "$quantity" | jq --arg c "$command" --arg b "$bootstrap" \
+		'. + {session_type: "batch", batch: {startup_command: $c}} + (if $b == "" then {} else {bootstrap_script: $b} end)')
+	id=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the batch session $name"
+	smoke_sessions="$smoke_sessions $id"
+	created_id=$id
+}
+
+# end_batch waits until the batch session ($1) ends successfully on its own.
+end_batch() {
+	poll_until "the batch session $1 to be terminated" 90 state_is "/sessions/$1" terminated
+	smoke_sessions=${smoke_sessions/ $1/}
+	curl_api "$token" GET "/sessions/$1" >/dev/null
+	[ "$(jq -r .result "$stack_dir/last.json")" = success ] || smoke_fail "the batch session $1 has the result $(jq -r .result "$stack_dir/last.json"), want success"
+}
+
+# gql_call sends a GraphQL request with the token ($1), the query ($2) and the variables ($3), keeps
+# the body in $stack_dir/last.json and prints it.
+gql_call() {
+	local body
+	body=$(jq -n --arg q "$2" --argjson v "$3" '{query: $q, variables: $v}')
+	curl -sS --connect-timeout 5 --max-time 30 -o "$stack_dir/last.json" -H "Authorization: Bearer $1" \
+		-H 'Content-Type: application/json' --data "$body" "$gql_api" || return 1
+	cat "$stack_dir/last.json"
+}
+
+# shellcheck disable=SC2016 # the variables are those of GraphQL
+log_query='query($scope: SessionLogScope!, $stream: SessionLogStream, $contains: String, $order: SessionLogOrder, $first: Int, $after: String) {
+  scopedSessionLogConnection(scope: $scope, stream: $stream, contains: $contains, order: $order, first: $first, after: $after) {
+    edges { cursor node { sessionId kernelId stream time body } }
+    pageInfo { hasNextPage }
+  }
+}'
+
+# log_page_of reads one page of the session logs with the API ($1: rest or gql), the token ($2), the
+# scope of REST ($3, such as {"session_id":"..."}) and the conditions ($4: stream, contains, order,
+# limit and after). It prints {lines: [{session_id, kernel_id, stream, time, body, cursor}], more}.
+log_page_of() {
+	local kind=$1 token_=$2 scope=$3 cond=$4 out
+	if [ "$kind" = rest ]; then
+		out=$(call_api "$token_" POST /session-logs/scoped/search/cursor 200 "$(jq -n --argjson s "$scope" --argjson c "$cond" '{scope: $s} + $c')") || return 1
+		jq -c '{lines: [.edges[] | .node + {cursor}], more: .page_info.has_next_page}' <<<"$out"
+		return
+	fi
+	out=$(gql_call "$token_" "$log_query" "$(jq -n --argjson s "$scope" --argjson c "$cond" '
+		{scope: ($s | with_entries(.key |= sub("_id$"; "Id"))), contains: $c.contains, after: $c.after, first: $c.limit,
+		 stream: ($c.stream | if . then ascii_upcase else null end), order: ($c.order | if . then ascii_upcase else null end)}
+		| with_entries(select(.value != null))')") || return 1
+	if jq -e '.errors' >/dev/null <<<"$out"; then
+		echo "GraphQL: $out" >&2
+		return 1
+	fi
+	jq -c '.data.scopedSessionLogConnection | {lines: [.edges[] | {session_id: .node.sessionId, kernel_id: .node.kernelId,
+		stream: (.node.stream | ascii_downcase), time: .node.time, body: .node.body, cursor}], more: .pageInfo.hasNextPage}' <<<"$out"
+}
+
+# log_lines reads every page of log_page_of, with the same arguments, and prints the lines as
+# [[session_id, kernel_id, stream, time, body]].
+log_lines() {
+	local kind=$1 token_=$2 scope=$3 cond=$4 page all='[]' after=
+	while :; do
+		page=$(log_page_of "$kind" "$token_" "$scope" "$(jq -c --arg a "$after" '. + (if $a == "" then {} else {after: $a} end)' <<<"$cond")") || return 1
+		all=$(jq -c --argjson p "$page" '. + [$p.lines[] | [.session_id, .kernel_id, .stream, .time, .body]]' <<<"$all")
+		[ "$(jq -r .more <<<"$page")" = true ] || break
+		after=$(jq -er '.lines[-1].cursor' <<<"$page") || return 1
+	done
+	printf '%s\n' "$all"
+}
+
+# same_lines reads the lines through REST and GraphQL, with the same arguments as log_page_of without
+# the API, checks that the two are the same and sets read_lines.
+read_lines=
+same_lines() {
+	local rest gql
+	rest=$(log_lines rest "$@") || smoke_fail "read the session logs through REST"
+	gql=$(log_lines gql "$@") || smoke_fail "read the session logs through GraphQL"
+	[ "$rest" = "$gql" ] || smoke_fail "REST and GraphQL differ: $(head -c 600 <<<"$rest") / $(head -c 600 <<<"$gql")"
+	read_lines=$rest
+}
+
+# bodies prints the bodies of the stream ($2) of read_lines ($1) as a JSON array.
+bodies() {
+	jq -c --arg s "$2" '[.[] | select(.[2] == $s) | .[4]]' <<<"$1"
+}
+
+# log_status prints the status of the REST query of the session logs of the scope ($2) with the token ($1).
+log_status() {
+	curl_api "$1" POST /session-logs/scoped/search/cursor "$(jq -n --argjson s "$2" '{scope: $s}')"
+}
+
+# smoke_session_logs checks the logs of ended sessions. Args: the suffix of the run.
+smoke_session_logs() {
+	local sfx=$1 viewer_token one mixed long next one_kernel mixed_kernel long_kernel pod claim node next_pod next_claim from ended took
+	local scope_one scope_mixed scope_long line out err want long_line injected share lines order i expected got reversed
+	echo "session logs:"
+	viewer_token=$(cat "$stack_dir/viewer.token")
+	[ -n "${BAI_LOCAL_VIEWER_ID:-}" ] || smoke_fail "the stack has no viewer user: run down and up"
+
+	line=one-line-$sfx
+	# The session of one line holds the whole device of the fake GPU.
+	batch_session "log-one-$sfx" "echo $line" "" cuda.device 1
+	one=$created_id
+	injected="{\"backendai_user_id\":\"$BAI_LOCAL_VIEWER_ID\",\"backendai_session_id\":\"$one\"}"
+	long_line="long-$sfx-$(printf '%040000d' 0 | tr 0 x)-end"
+	# The first line of the bootstrap script and of the command are written before the kernel is ready.
+	# The long line comes last: the parts of a line over 16KB are mixed when the other stream writes.
+	batch_session "log-mixed-$sfx" "echo first-$sfx
+echo err-$sfx >&2
+echo
+printf '%s\\n' '한글 로그 \"quote\" \\back \$dollar \`tick\` <>&| 100% ✓'
+printf 'tab\\there-$sfx\\n'
+echo '$injected'
+printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot-$sfx"
+	mixed=$created_id
+	batch_session "log-long-$sfx" "i=1; while [ \$i -le 250 ]; do echo page-$sfx-\$i; i=\$((i+1)); done"
+	long=$created_id
+	echo "batch sessions: one line $one, text $mixed, 250 lines $long"
+
+	end_batch "$one"
+	ended=$SECONDS
+	one_kernel=$(kernel_ids "$one")
+	pod=$(kernel_pod "$one")
+	[ -n "$pod" ] || smoke_fail "the Pod of $one is gone right after its end: the release grace did not apply"
+	node=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.spec.nodeName}')
+	claim=$(kc get pod "$pod" -n "$namespace" -o json | jq -r '.spec.resourceClaims[] | select(.name == "devices") | .resourceClaimName')
+	out=$(kc get resourceclaim "$claim" -n "$namespace" -o json)
+	echo "  ended: Pod $pod ($(kc get pod "$pod" -n "$namespace" -o jsonpath='{.status.phase}')) stays on $node, claim $claim allocated=$(jq -r '.status.allocation != null' <<<"$out") reservedFor=$(jq -c '.status.reservedFor // []' <<<"$out")"
+
+	# The next session asks for the same device while the Pod of the ended kernel is there.
+	from=$SECONDS
+	next=$(call_api "$token" POST /sessions 201 "$(session_body "log-next-$sfx" "" cuda.device 1)" | id_of) || smoke_fail "create the next GPU session"
+	smoke_sessions="$smoke_sessions $next"
+	poll_until "the next session of the device to be running while the ended kernel holds its Pod" 40 state_is "/sessions/$next" running
+	[ -n "$(kernel_pod "$one")" ] || smoke_fail "the Pod of $one was gone before the next session ran: the check is not conclusive"
+	next_pod=$(kernel_pod "$next")
+	[ "$(kc get pod "$next_pod" -n "$namespace" -o jsonpath='{.spec.nodeName}')" = "$node" ] || smoke_fail "the next session runs on another node than $node"
+	next_claim=$(kc get pod "$next_pod" -n "$namespace" -o json | jq -r '.spec.resourceClaims[] | select(.name == "devices") | .resourceClaimName')
+	echo "  the next session of the whole device runs after $((SECONDS - from))s while $pod is there: claim $next_claim $(kc get resourceclaim "$next_claim" -n "$namespace" -o json | jq -c '[.status.allocation.devices.results[] | {driver, device}]')"
+	call_api "$token" POST "/sessions/$next/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the next GPU session"
+	poll_until "the next GPU session to be terminated" 90 state_is "/sessions/$next" terminated
+	smoke_sessions=${smoke_sessions/ $next/}
+
+	end_batch "$mixed"
+	end_batch "$long"
+	mixed_kernel=$(kernel_ids "$mixed")
+	long_kernel=$(kernel_ids "$long")
+	poll_until "the Pod and the claim of $one to be gone" 150 nothing_left_of "$one" "$one_kernel"
+	took=$((SECONDS - ended))
+	[ "$took" -ge 50 ] || smoke_fail "the Pod of $one was gone ${took}s after its end, before the release grace"
+	echo "  the Pod of $one is deleted ${took}s after its end"
+	poll_until "the Pods of $mixed to be gone" 150 nothing_left_of "$mixed" "$mixed_kernel"
+	poll_until "the Pods of $long to be gone" 150 nothing_left_of "$long" "$long_kernel"
+
+	echo "1. the line of a session of one line, after its Pod is deleted"
+	scope_one="{\"session_id\":\"$one\"}"
+	same_lines "$token" "$scope_one" '{}'
+	[ "$(bodies "$read_lines" stdout)" = "$(jq -nc --arg l "$line" '[$l]')" ] || smoke_fail "the stdout of $one is $(bodies "$read_lines" stdout)"
+	jq -e --arg s "$one" --arg k "$one_kernel" 'all(.[]; .[0] == $s and .[1] == $k and .[3] != null)' <<<"$read_lines" >/dev/null ||
+		smoke_fail "a line of $one has another session or kernel, or no time: $read_lines"
+	echo "  REST and GraphQL: $(jq -c --arg l "$line" '.[] | select(.[4] == $l)' <<<"$read_lines")"
+
+	echo "2. a plain user with no read of the session is refused, and reads it after a share"
+	got=$(log_status "$viewer_token" "$scope_one")
+	[ "$got" = 403 ] || smoke_fail "the REST query of the viewer got $got, want 403: $(cat "$stack_dir/last.json")"
+	echo "  REST: 403 $(jq -c '{title, detail}' "$stack_dir/last.json")"
+	out=$(gql_call "$viewer_token" "$log_query" "{\"scope\":{\"sessionId\":\"$one\"}}")
+	jq -e '.errors and (.data == null or .data.scopedSessionLogConnection == null)' <<<"$out" >/dev/null || smoke_fail "the GraphQL query of the viewer is not refused: $out"
+	echo "  GraphQL: $(jq -c '.errors[0] | {message, extensions}' <<<"$out")"
+	share=$(call_api "$token" POST /entity-shares 201 "$(jq -n --arg t "$one" --arg u "$BAI_LOCAL_VIEWER_ID" \
+		'{target_entity_type: "session", target_entity_id: $t, recipient: {user_id: $u}, permissions: ["read"]}')" | id_of) || smoke_fail "share the session"
+	call_api "$viewer_token" POST "/entity-shares/$share/accept" 200 >/dev/null || smoke_fail "accept the share"
+	same_lines "$viewer_token" "$scope_one" '{}'
+	[ "$(bodies "$read_lines" stdout)" = "$(jq -nc --arg l "$line" '[$l]')" ] || smoke_fail "the viewer reads $(bodies "$read_lines" stdout) after the share"
+	echo "  after the share $share of read: $(bodies "$read_lines" stdout)"
+
+	echo "3. the lines as they were written, both streams"
+	scope_mixed="{\"session_id\":\"$mixed\"}"
+	same_lines "$token" "$scope_mixed" '{}'
+	want=$(jq -nc --arg b "boot-$sfx" --arg f "first-$sfx" --arg k '한글 로그 "quote" \back $dollar `tick` <>&| 100% ✓' \
+		--arg t "$(printf 'tab\there-%s' "$sfx")" --arg j "$injected" --arg l "$long_line" '[$b, $f, "", $k, $t, $j, $l]')
+	out=$(bodies "$read_lines" stdout)
+	[ "$out" = "$want" ] || smoke_fail "the stdout of $mixed differs: $(jq -c 'map(if length > 100 then .[:60] + "..(\(length))" else . end)' <<<"$out")"
+	echo "  stdout: $(jq -c 'map(if length > 100 then .[:20] + "..(\(length) characters)" else . end)' <<<"$out")"
+	err=$(bodies "$read_lines" stderr)
+	jq -e --arg e "err-$sfx" --arg f "first-$sfx" '(index($e) != null) and (index($f) == null)' <<<"$err" >/dev/null || smoke_fail "the stderr of $mixed is $err"
+	jq -e --arg s "$mixed" --arg k "$mixed_kernel" 'all(.[]; .[0] == $s and .[1] == $k)' <<<"$read_lines" >/dev/null || smoke_fail "a line of $mixed has another session or kernel"
+	echo "  stderr: $err"
+	for i in stdout stderr; do
+		same_lines "$token" "$scope_mixed" "{\"stream\":\"$i\"}"
+		jq -e --arg s "$i" 'length > 0 and all(.[]; .[2] == $s)' <<<"$read_lines" >/dev/null || smoke_fail "the stream condition $i gave other lines"
+	done
+	echo "  the stream condition gives the lines of one stream"
+	same_lines "$token" "$scope_one" '{}'
+	jq -e --arg j "$injected" 'all(.[]; .[4] != $j)' <<<"$read_lines" >/dev/null || smoke_fail "the line with the ids of $one is in the logs of $one"
+	same_lines "$token" "{\"user_id\":\"$BAI_LOCAL_VIEWER_ID\"}" '{}'
+	[ "$read_lines" = '[]' ] || smoke_fail "the lines with the user id of the viewer are in the logs of the viewer: $read_lines"
+	echo "  the line $injected stays in the session that wrote it"
+
+	echo "4. pages of $log_page lines in both orders"
+	scope_long="{\"session_id\":\"$long\"}"
+	expected=$(jq -nc --arg p "page-$sfx-" '[range(1; 251) | $p + tostring]')
+	reversed=$(jq -c reverse <<<"$expected")
+	for order in oldest_first newest_first; do
+		same_lines "$token" "$scope_long" "{\"contains\":\"page-$sfx-\",\"order\":\"$order\",\"limit\":$log_page}"
+		lines=$(jq -c '[.[] | .[4]]' <<<"$read_lines")
+		want=$expected
+		[ "$order" = oldest_first ] || want=$reversed
+		[ "$lines" = "$want" ] || smoke_fail "$order: $(jq length <<<"$lines") lines, missing $(jq -c --argjson w "$want" '$w - . | length' <<<"$lines"), repeated $(jq -c 'length - (unique | length)' <<<"$lines")"
+		echo "  $order: 250 lines by pages of $log_page, none missing or repeated, in order, the same through REST and GraphQL"
+	done
+
+	echo "5. the output before the kernel was ready is in the default query"
+	same_lines "$token" "$scope_mixed" '{}'
+	jq -e --arg b "boot-$sfx" --arg f "first-$sfx" '[.[] | .[4]] | index($b) != null and index($f) != null' <<<"$read_lines" >/dev/null ||
+		smoke_fail "the first lines of the bootstrap script and of the command are not read"
+	echo "  boot-$sfx (bootstrap script) and first-$sfx (command) are read"
+	echo "session logs: ok"
+}
+
+smoke_logs() {
+	smoke_setup
+	smoke_session_logs "$(date +%s)-$RANDOM"
 }
 
 # pod_names prints the names of the Pods of a session.
@@ -1905,6 +2156,7 @@ env) print_env ;;
 token) new_token ;;
 smoke) smoke ;;
 smoke-address) smoke_address ;;
+smoke-logs) smoke_logs ;;
 smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
