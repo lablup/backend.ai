@@ -102,6 +102,15 @@ panels:
         label: {en: "User token", ko: "사용자 토큰"}
         note: {en: "In the REST API only", ko: "REST API 에만 있음"}
         tables: [user_tokens]
+      - id: chat_connection
+        type: ChatConnection
+        state: exists
+        in: domain
+        kind: field
+        owner: user
+        label: {en: "Chat connection", ko: "채팅 연결"}
+        note: {en: "Only the user reaches it", ko: "본인만 사용"}
+        tables: [chat_connections]
       - id: login_session
         type: LoginSession
         state: exists

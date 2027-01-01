@@ -1,0 +1,132 @@
+"""
+Added in 27.01.0. The connection of the chat of a user to an OpenAI compatible endpoint, a field of the user. Only that user reaches it.
+"""
+type ChatConnection {
+  """
+  UUID of the connection.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user the connection belongs to.
+  """
+  userId: UUID!
+  """
+  The name, unique within the user.
+  """
+  name: String!
+  """
+  The address of the endpoint, with no trailing `/`.
+  """
+  baseUrl: String!
+  """
+  Whether an API key is stored. The key is never returned.
+  """
+  hasApiKey: Boolean!
+  """
+  The model to use. `null` when the connection names none.
+  """
+  model: String
+  """
+  Time the connection was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the connection was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of chat connections.
+"""
+type ChatConnectionPage {
+  """
+  The chat connections of the page.
+  """
+  items: [ChatConnection!]!
+  """
+  Number of chat connections that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a chat connection. The conditions that are set apply together.
+"""
+input ChatConnectionFilter {
+  fieldId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of chat connections: the fields of `ChatConnectionFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedChatConnectionFilter {
+  fieldId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedChatConnectionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedChatConnectionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedChatConnectionFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the chat connection search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ChatConnectionOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for saving a chat connection of the caller.
+"""
+input CreateMyChatConnectionInput {
+  """
+  The name, 1 to 64 characters, unique within the caller.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
+  """
+  baseUrl: String! @goTag(key: "validate", value: "min=1,max=2048")
+  """
+  The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with `bai-enc:`.
+  """
+  apiKey: String = null @goTag(key: "validate", value: "omitnil,min=1,max=8192")
+  """
+  The model to use, at most 256 characters. An empty one is no model.
+  """
+  model: String = null @goTag(key: "validate", value: "omitnil,max=256")
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a chat connection of the caller by its UUID. A missing id and the connection of another user answer alike: not found for a superadmin, invalid input for any other user.
+  """
+  chatConnection(id: UUID!): ChatConnection
+  """
+  Added in 27.01.0. Search the chat connections of the caller. With no `limit` the page has 10 rows.
+  """
+  myChatConnections(filter: ScopedChatConnectionFilter = null, orderBy: [ChatConnectionOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ChatConnectionPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Save a chat connection of the caller. A name the caller has used is a conflict.
+  """
+  createMyChatConnection(input: CreateMyChatConnectionInput!): ChatConnection!
+}

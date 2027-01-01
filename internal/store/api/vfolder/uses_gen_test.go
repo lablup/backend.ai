@@ -78,7 +78,7 @@ func TestMain(m *testing.M) {
 		"user_resource_policies 893e7f7e394aa2f1dd1baea3633bec3882d68c4474dd010c1d3f3901e6a25a1a",
 		"user_storage_group_assignments d63ebd0a2fd31434c787bf7026ef275a5d688b083f3239ec6ecab085d1ffce54",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"vfolder_auto_mounts 6207260877c76d89f0f42fd2ed074d2baf6d0c792b5937199df829d87f261fb5",
 		"vfolder_user_mount_policies 23859effdea4fbce0a93046520dde3441247a6876ff5d9789e56cbfb63b03bea",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",

@@ -47,7 +47,7 @@ func TestMain(m *testing.M) {
 		"user_fair_shares 2cc698232d6891f87fc8efcf3d006dcd344ff306a2d17a1ec5e2778788565551",
 		"user_resource_policies 893e7f7e394aa2f1dd1baea3633bec3882d68c4474dd010c1d3f3901e6a25a1a",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
 		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)

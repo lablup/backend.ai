@@ -21,6 +21,7 @@ import (
 // After the fake environment applies the address of a moved frontend, a token made before the
 // move opens the new address: the reads of the ext_authz check take it.
 func TestAnExistingTokenOpensTheAppliedAddressOfAMovedFrontend(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, _ := a.served("public", "k.example.com")
 	next := a.group("authenticated", "l.example.com")
