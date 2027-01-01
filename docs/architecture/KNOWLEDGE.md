@@ -288,6 +288,8 @@ A permission every request is checked for that only such code checks is declared
 
 ![Workloads](work.svg)
 
+[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the session of a replica with a Pod of a Deployment. The figure changes with the implementation.
+
 ### Catalog
 
 ![Catalog](catalog.svg)
