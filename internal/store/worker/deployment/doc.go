@@ -58,7 +58,9 @@
 //   - While an ingress frontend of a deployment is pending, its ratio does not move on and the
 //     replica group a rollout dropped, after a switch or a rollback, does not begin to
 //     terminate. A failed or releasing frontend is not waited for, nor is a terminating
-//     deployment. The first write of the ratio, record of an address or release of a frontend that
+//     deployment, nor a pending frontend that has no URL and that, written again
+//     Options.AddressRecheck after it was pended, still has no ext_authz settings or no status
+//     of Envoy Gateway. The first write of the ratio, record of an address or release of a frontend that
 //     leaves none pending sets traffic_applied_at; the step interval of canary counts from it. Rolling moves no ratio and waits
 //     for the traffic labels alone. deploying_timeout_seconds does not roll back a deployment
 //     whose target group became the primary one, and a rollback waits for the frontends too.

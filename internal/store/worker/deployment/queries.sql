@@ -354,10 +354,14 @@ CROSS JOIN LATERAL (
 ) since
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
     AND (tg.traffic_weight = 100
-        -- The ratio does not move on while an ingress frontend waits to apply.
+        -- The ratio does not move on while an ingress frontend waits to apply. One never
+        -- applied, whose write past the recheck time still says it cannot open, is not waited for.
         OR (NOT EXISTS (
                 SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id
+                    AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+                        OR f.failure_reason NOT IN (@no_ext_authz_reason::text, @no_route_status_reason::text)
+                        OR f.updated_at < f.changed_at + make_interval(secs => @recheck_secs::float8)))
             AND ((d.strategy = 'canary'
                     AND since.at + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
                 OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
@@ -561,11 +565,14 @@ JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text
     AND (d.state IN ('terminating', 'terminated')
         -- A group the rollout dropped keeps its replicas while an ingress frontend waits to
-        -- apply the ratio that took its requests.
+        -- apply the ratio that took its requests, by the rule of TrafficTargets.
         OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id
             AND NOT EXISTS (
                 SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)))
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id
+                    AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+                        OR f.failure_reason NOT IN (@no_ext_authz_reason::text, @no_route_status_reason::text)
+                        OR f.updated_at < f.changed_at + make_interval(secs => @recheck_secs::float8)))))
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -1346,12 +1353,17 @@ FROM deployments d
 WHERE d.id = @id
 FOR NO KEY UPDATE;
 
--- name: HasPendingFrontends :one
+-- name: HasWaitedFrontends :one
+-- Whether a rollout of the deployment waits for a pending frontend, by the rule of
+-- TrafficTargets.
 SELECT EXISTS (
     SELECT 1
     FROM ingress_backends b
     JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
     WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid
+        AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+            OR f.failure_reason NOT IN (@no_ext_authz_reason::text, @no_route_status_reason::text)
+            OR f.updated_at < f.changed_at + make_interval(secs => @recheck_secs::float8))
 );
 
 -- name: HasUntriedAddresses :one
