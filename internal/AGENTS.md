@@ -96,6 +96,7 @@ Read the `AGENTS.md` of a package before you work in it.
 | Package | Content |
 |---|---|
 | `store/AGENTS.md` | Store layout guardrails and the index of the store package guides (store generation and query rules: `store/common/sql/AGENTS.md`) |
+| `clients/AGENTS.md` | What a client of an outside system does and its import rules (BEP-1107) |
 | `reconcile/AGENTS.md` | How to attach an entity to the reconcile layer and how to change its contract |
 | `domain/AGENTS.md` | Where the kind and the ID type of an entity live (`domain/entity`, `domain/entity/<entity>`) |
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
