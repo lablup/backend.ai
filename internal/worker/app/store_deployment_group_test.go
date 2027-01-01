@@ -18,7 +18,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
@@ -968,37 +967,52 @@ func (w *groupWorker) expire(t *testing.T, id deploymentgroup.DeploymentGroupID)
 	w.e.exec(t, `UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1`, id.UUID())
 }
 
+// The marks sentWakeUps makes of its own.
+const firstTickMark, laterTickMark = "test-first-tick", "test-later-tick"
+
 // sentWakeUps runs wake and returns the payloads conn receives for the marks made so far. It
 // reads up to a second mark of its own, made once the first one arrived: that one is sent by a
 // later tick, so every earlier payload has arrived, however slow the machine is.
 func sentWakeUps(t *testing.T, conn *pgxpool.Conn, wake *wakeup.Notifier) []string {
 	t.Helper()
-	const first, last = "test-first-tick", "test-later-tick"
 	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
 	defer cancel()
-	wake.NotifyPayload(first)
+	wake.NotifyPayload(firstTickMark)
 	g, _ := routine.NewGroup(ctx)
 	g.Go(createRoutine{name: "wake", run: wake.Run})
-	var payloads []string
-	var err error
-	for {
-		var note *pgconn.Notification
-		if note, err = conn.Conn().WaitForNotification(ctx); err != nil || note.Payload == last {
-			break
-		}
-		if note.Payload == first {
-			wake.NotifyPayload(last)
-			continue
-		}
-		payloads = append(payloads, note.Payload)
-	}
-	// The notifier ends with ctx.
-	cancel()
+	payloads, err := readWakeUps(wakeReader{ctx: ctx, stop: cancel, conn: conn, wake: wake})
 	_ = g.Wait()
 	if err != nil {
 		t.Fatalf("read the wake-ups: %v", err)
 	}
 	return payloads
+}
+
+// wakeReader is what readWakeUps reads with.
+type wakeReader struct {
+	ctx  context.Context
+	stop context.CancelFunc
+	conn *pgxpool.Conn
+	wake *wakeup.Notifier
+}
+
+// readWakeUps reads the payloads up to laterTickMark and then ends the notifier.
+func readWakeUps(r wakeReader) ([]string, error) {
+	defer r.stop()
+	var payloads []string
+	for {
+		note, err := r.conn.Conn().WaitForNotification(r.ctx)
+		switch {
+		case err != nil:
+			return nil, err
+		case note.Payload == laterTickMark:
+			return payloads, nil
+		case note.Payload == firstTickMark:
+			r.wake.NotifyPayload(laterTickMark)
+		default:
+			payloads = append(payloads, note.Payload)
+		}
+	}
 }
 
 // wakeUps runs the notifier of the worker and returns the next payload it sends, "" for none.

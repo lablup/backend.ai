@@ -238,8 +238,10 @@ func TestAnUnconfirmedWriteHoldsAStoppedReplicaUntilItTimesOut(t *testing.T) {
 	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
-	// A write that has not timed out however slow the machine is.
-	l.exec(`UPDATE runtime_objects SET observed_state = 'writing', observed_at = now() + interval '1 hour' WHERE external_kind = 'traffic_label'`)
+	l.exec(`UPDATE runtime_objects SET observed_state = 'writing', observed_at = now() WHERE external_kind = 'traffic_label'`)
+	// The write of the stopped replica has not timed out however slow the machine is. A report
+	// not newer than observed_at is dropped, so the running replica keeps the time of now.
+	l.exec(`UPDATE runtime_objects SET observed_at = now() + interval '1 hour' WHERE external_kind = 'traffic_label' AND external_id = $1::text`, l.replicas[0])
 	l.stop(0)
 	l.pass()
 	l.wantLabel(0, true, "writing")

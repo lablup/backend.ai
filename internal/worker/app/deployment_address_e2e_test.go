@@ -591,7 +591,7 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 	a := newAddressed(t)
 	waiting, group := a.publish("public", "p.example.com")
 	a.ingressGateway(group)
-	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now()
+	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now() + interval '1 hour'
 		WHERE id = $1`, waiting)
 	read := func() string {
 		return a.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, waiting)
