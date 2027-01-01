@@ -55,7 +55,8 @@ LIMIT @lim;
 -- The sessions that can be placed now, apart from their GPU: a session whose owner, project or
 -- domain is at its limit of concurrent sessions, or whose resource group has no alive agent that can
 -- take it, waits and is left out. The cuda.mem of whole devices follows the device the placement
--- chooses; the store leaves out the sessions whose GPU no agent has room for. A page follows the
+-- chooses; the store leaves out the sessions whose GPU no agent has room for. A session with a
+-- dependency that has not terminated in success waits and is left out. A page follows the
 -- session of after_id, all from the first with NULL. The count of the sessions that hold resources
 -- is read once for every scope.
 WITH held AS (
@@ -75,6 +76,12 @@ FROM sessions s
 JOIN projects sp ON sp.id = s.project_id
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now())
+    AND NOT EXISTS (
+        SELECT 1
+        FROM session_dependencies dep
+        JOIN sessions ds ON ds.id = dep.depends_on
+        WHERE dep.session_id = s.id AND (ds.state <> 'terminated' OR ds.result <> 'success')
+    )
     AND (
         sqlc.narg(after_id)::uuid IS NULL
         OR s.tier < @after_tier::integer
@@ -291,6 +298,18 @@ WHERE s.id = ANY(@ids::uuid[]) AND s.state = @from_state AND s.desired_state = @
     AND ((@forced::bool AND s.force_requested_at IS NOT NULL) OR (NOT @forced::bool AND s.force_requested_at IS NULL))
 ORDER BY s.id
 FOR UPDATE OF s;
+
+-- name: DependenciesSucceeded :many
+-- The sessions of ids whose dependencies have all terminated in success, one with none included.
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[])
+    AND NOT EXISTS (
+        SELECT 1
+        FROM session_dependencies dep
+        JOIN sessions ds ON ds.id = dep.depends_on
+        WHERE dep.session_id = s.id AND (ds.state <> 'terminated' OR ds.result <> 'success')
+    );
 
 -- name: AllKernelsHold :many
 SELECT s.id
