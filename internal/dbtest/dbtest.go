@@ -58,10 +58,22 @@ func requireUses(t *testing.T) {
 // dbtest/seed/minimum. The test is skipped
 // under `-short` or without TEST_DATABASE_URL (a failure when CI is set). The pool is
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
+//
+// In a package that registers tables, a test that passes fails on cleanup when it accessed a
+// table the package does not register (usage.unregistered names the tables left out). The
+// statements of the pool, and of a pool or connection made from its Config, are seen by name;
+// a connection a test opens by URL is seen by the statistics of the database only.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	requireUses(t)
-	return testdb.New(t, template(t))
+	if _, ok := registeredTables(); !ok {
+		return testdb.New(t, template(t))
+	}
+	sql := newStatements()
+	pool := testdb.New(t, template(t), func(c *pgxpool.Config) { c.ConnConfig.Tracer = sql })
+	u := watch(t, pool, sql)
+	t.Cleanup(func() { u.check(t) })
+	return pool
 }
 
 // InTx runs fn in a transaction on pool. It commits when fn returns nil and rolls back
