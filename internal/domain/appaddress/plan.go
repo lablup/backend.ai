@@ -221,3 +221,7 @@ func (w Write) Record(now Plan) Record {
 // ReasonUnreached is the reason of a frontend whose cluster could not be asked. The backoff of
 // its deployment decides when it is written again, not the recheck time.
 const ReasonUnreached = "the request to the cluster failed"
+
+// ReasonNoRouteStatus is the reason of a frontend whose route Envoy Gateway has written no status
+// of for its Gateway: the cluster has no controller of it, or it has not answered yet.
+const ReasonNoRouteStatus = "no status of Envoy Gateway for the Gateway yet"
