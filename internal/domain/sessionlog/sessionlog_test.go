@@ -40,9 +40,9 @@ func TestInputRejectsTimeOutsideTheStorableYears(t *testing.T) {
 func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 	since := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	until := since.Add(time.Hour)
-	kernel := entity.NewFieldID[entity.KernelKind](uuid.New())
-	source := entity.NewID[datasourceentity.Kind](uuid.New())
-	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.New()}
+	kernel := entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
+	source := entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))
+	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
 	in := sessionlog.Input{Filter: logquery.Filter{
 		Since: &since, Until: &until, Kernels: []entity.KernelID{kernel}, Stream: logquery.StreamStdout, Contains: "error",
 	}}
@@ -66,7 +66,7 @@ func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 	other := until.Add(time.Second)
 	changes := map[string]func(*sessionlog.Scope, *sessionlog.Input){
 		"scope kind": func(s *sessionlog.Scope, _ *sessionlog.Input) { s.Kind = sessionlog.ScopeDomain },
-		"scope id":   func(s *sessionlog.Scope, _ *sessionlog.Input) { s.ID = uuid.New() },
+		"scope id":   func(s *sessionlog.Scope, _ *sessionlog.Input) { s.ID = uuid.Must(uuid.NewV7()) },
 		"since":      func(_ *sessionlog.Scope, in *sessionlog.Input) { in.Filter.Since = nil },
 		"until":      func(_ *sessionlog.Scope, in *sessionlog.Input) { in.Filter.Until = &other },
 		"kernels":    func(_ *sessionlog.Scope, in *sessionlog.Input) { in.Filter.Kernels = nil },
@@ -86,7 +86,7 @@ func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 }
 
 func TestConditionsOfAUserThatReadsNoSession(t *testing.T) {
-	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.New()}
+	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
 	got := sessionlog.Conditions(scope, sessionlog.Grant{Partial: true})
 	want := []logquery.Condition{
 		{Label: logquery.LabelProject, Values: []string{scope.ID.String()}},

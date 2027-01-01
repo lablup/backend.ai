@@ -20,7 +20,7 @@ func (allow) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasour
 }
 
 func TestFirstImplementations(t *testing.T) {
-	scope := sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: uuid.New()}
+	scope := sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: uuid.Must(uuid.NewV7())}
 	for _, c := range []struct {
 		name       string
 		authorizer logqueryservice.Authorizer

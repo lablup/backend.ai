@@ -145,7 +145,7 @@ type Request struct {
 type SessionDefaults struct {
 	// MainKernels are the ids of the main kernels of the session.
 	MainKernels []entity.KernelID
-	// StartedAt is nil for a session that has not started (`sessions.starts_at` is NULL).
+	// StartedAt is nil for a session that has not started (`sessions.started_at` is NULL).
 	StartedAt *time.Time
 	// EndedAt is nil for a session that has not ended.
 	EndedAt *time.Time

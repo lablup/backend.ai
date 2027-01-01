@@ -1,21 +1,3 @@
----
-name: v2-session-log-decisions
-type: decision-table
-description: "Decisions of the session log query: the cursor, the store position, the session scope defaults"
-scope: internal/domain/sessionlog
-keywords: [session log, cursor, log data source, LogSource, logquery]
-sources:
-  - internal/domain/logquery
-  - internal/service/logquery
-generated:
-  by: claude-code/sonnet-5.6
-  at: 2027-01-01
-updated:
-  by: claude-code/sonnet-5.6
-  at: 2027-01-01
-status: stable
----
-
 # 세션 로그 조회의 결정
 
 조회의 설계는 [BEP-1103](../../../proposals/BEP-1103-v2-logs.ko.md) 에 있습니다. 이 문서는 조회 계약에 관한 결정입니다.
