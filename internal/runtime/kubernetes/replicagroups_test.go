@@ -83,6 +83,16 @@ func serveScale(client *k8sfake.Clientset) clienttesting.ReactionFunc {
 	return fn.Interface().(clienttesting.ReactionFunc)
 }
 
+// runFirst runs change and leaves the request to the next reactor.
+func runFirst(change func()) clienttesting.ReactionFunc {
+	reaction := reflect.TypeOf(clienttesting.ReactionFunc(nil))
+	fn := reflect.MakeFunc(reaction, func([]reflect.Value) []reflect.Value {
+		change()
+		return []reflect.Value{reflect.ValueOf(false), reflect.Zero(reaction.Out(1)), reflect.Zero(reaction.Out(2))}
+	})
+	return fn.Interface().(clienttesting.ReactionFunc)
+}
+
 // updateScale writes the number of a Scale to its Deployment. It returns nil for another update.
 func updateScale(client *k8sfake.Clientset, a clienttesting.Action) (k8sruntime.Object, error) {
 	if a.GetSubresource() != "scale" {
@@ -292,16 +302,13 @@ func TestAScaleDoesNotChangeAnotherDeploymentOfTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Another Deployment takes the name after the read, before the write.
-	replaced := false
-	e.client.PrependReactor("get", "deployments", func(clienttesting.Action) (bool, k8sruntime.Object, error) {
-		if replaced {
-			return false, nil, nil
-		}
-		replaced = true
+	e.client.PrependReactor("update", "deployments", runFirst(func() {
 		other := d.DeepCopy()
 		other.UID = "other"
-		return true, d.DeepCopy(), e.client.Tracker().Update(deployments, other, testNamespace)
-	})
+		if err := e.client.Tracker().Update(deployments, other, testNamespace); err != nil {
+			t.Error(err)
+		}
+	}))
 	if reply, err := e.rt.ReplicaGroups().Scale(t.Context(), spec.Group, fixedScale(2)); err == nil || reply.Rejected {
 		t.Errorf("Scale = %+v, %v, want an error to retry", reply, err)
 	}
