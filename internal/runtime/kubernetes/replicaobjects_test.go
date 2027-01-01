@@ -68,6 +68,12 @@ func TestTheObjectsOfAReplicaGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The cache takes only the claims with the managed label, and a generated claim is not one of
+	// a kernel.
+	claimLabels := template.Spec.ObjectMeta.Labels
+	if claimLabels["backend.ai/managed"] != "true" || claimLabels[kubernetes.LabelKind] != "" || claimLabels[kubernetes.LabelKernel] != "" || claimLabels[kubernetes.LabelSession] != "" {
+		t.Errorf("labels of the claims = %v", claimLabels)
+	}
 	reqs := template.Spec.Spec.Devices.Requests
 	if len(reqs) != 1 || reqs[0].Exactly.Count != 2 || reqs[0].Exactly.AllocationMode != resourcev1.DeviceAllocationModeExactCount {
 		t.Fatalf("requests = %+v, want two devices", reqs)
