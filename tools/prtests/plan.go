@@ -79,7 +79,7 @@ func aroundTheTests(file string) bool {
 		// The tests read the constants of the recipes from their source.
 		"internal/domain/recipe",
 		migrationsDir, "internal/dbtest", migrationTestDir, "internal/dbtest/templatedb",
-		"internal/dbtest/testdb", "internal/dbtest/ruletest",
+		"internal/dbtest/testdb", "internal/dbtest/ruletest", "internal/dbtest/presettest",
 	}
 	return strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go") && slices.Contains(dirs, path.Dir(file))
 }

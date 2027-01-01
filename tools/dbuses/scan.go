@@ -162,11 +162,11 @@ type fileImports struct {
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
 	// schema.Table, which the compiler checks.
 	frame    bool
-	assigned map[string][]ast.Expr  // of the declaration that is read
-	escaped  map[string]bool        // of the declaration that is read
-	selected map[string]bool        // of the declaration that is read
-	verified map[*ast.BasicLit]bool // literals cut before a name, followed by one that is spelled
-	inner    map[ast.Expr]bool      // sums that are a part of a longer chain
+	assigned map[string][]ast.Expr          // of the declaration that is read
+	escaped  map[string]bool                // of the declaration that is read
+	selected map[string][]*ast.SelectorExpr // of the declaration that is read
+	verified map[*ast.BasicLit]bool         // literals cut before a name, followed by one that is spelled
+	inner    map[ast.Expr]bool              // sums that are a part of a longer chain
 }
 
 func (r *reader) frame(path string) bool {

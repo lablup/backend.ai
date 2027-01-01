@@ -322,6 +322,27 @@ func TestWriteTables(t *testing.T) {
 	for _, r := range rows {
 		q("SELECT 1 FROM " + r[0])
 	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "method value of an element of a slice", body: `rows := [][1]string{{"users"}}
+	set := rows[0].set
+	set(name)
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "method of an array field of a struct", body: `c := struct{ tables list }{[1]string{"users"}}
+	c.tables.set(name)
+	for _, table := range c.tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "method of a named struct", body: `for _, c := range []row{struct{ table string }{"users"}} {
+		c.set(name)
+		q("SELECT 1 FROM " + c.table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "method of a named string", body: `var table label = "users"
+	table.set(name)
+	q("SELECT 1 FROM " + table)
+	q("SELECT 1 FROM users")`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "field of a field of a struct literal", body: `rows := []struct{ c struct{ table string } }{{c: struct{ table string }{"users"}}}
+	q("SELECT 1 FROM " + rows[0].c.table)`, want: []string{`"users u"`}},
 		{name: "value after an opening parenthesis", body: `sub := "(" + name
 	q("SELECT 1 FROM " + sub)
 	q("SELECT 1 FROM users")`, want: []string{`"schema all"`, "builds the name"}},

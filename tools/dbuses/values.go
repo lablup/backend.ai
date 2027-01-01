@@ -63,9 +63,10 @@ func (r *reader) variableValues(name string, names fileImports, active map[ast.E
 	if names.escaped[name] && slices.ContainsFunc(out, composite) {
 		return nil, false
 	}
-	// A slice, a map or an array has no field, so what is selected of it is a method, which may
-	// change it.
-	if names.selected[name] && slices.ContainsFunc(out, indexed) {
+	// A method may change what it is called on.
+	if slices.ContainsFunc(names.selected[name], func(sel *ast.SelectorExpr) bool {
+		return slices.ContainsFunc(out, func(value ast.Expr) bool { return !readsField(value, sel) })
+	}) {
 		return nil, false
 	}
 	return out, true
@@ -103,17 +104,49 @@ func composite(expr ast.Expr) bool {
 	return ok
 }
 
-// indexed reports whether expr is a composite literal of a slice, an array or a map type.
-func indexed(expr ast.Expr) bool {
-	lit, ok := expr.(*ast.CompositeLit)
+// readsField reports whether sel is proven to read a field of value: value is a composite
+// literal, and every selector of sel names a field that its type spells. Any other selector may
+// be a method.
+func readsField(value ast.Expr, sel *ast.SelectorExpr) bool {
+	lit, ok := value.(*ast.CompositeLit)
 	if !ok {
 		return false
 	}
-	switch lit.Type.(type) {
-	case *ast.ArrayType, *ast.MapType:
-		return true
+	_, ok = typeAt(lit.Type, sel)
+	return ok
+}
+
+// typeAt returns the type of expr when the variable it starts with has the type root, as far as
+// the types written in place tell it.
+func typeAt(root ast.Expr, expr ast.Expr) (ast.Expr, bool) {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return root, true
+	case *ast.ParenExpr:
+		return typeAt(root, e.X)
+	case *ast.IndexExpr:
+		switch t := outerType(root, e.X).(type) {
+		case *ast.ArrayType:
+			return t.Elt, true
+		case *ast.MapType:
+			return t.Value, true
+		}
+	case *ast.SelectorExpr:
+		if t, ok := outerType(root, e.X).(*ast.StructType); ok {
+			for _, f := range t.Fields.List {
+				if slices.ContainsFunc(f.Names, func(n *ast.Ident) bool { return n.Name == e.Sel.Name }) {
+					return f.Type, true
+				}
+			}
+		}
 	}
-	return false
+	return nil, false
+}
+
+// outerType is typeAt, nil when the type is not told.
+func outerType(root ast.Expr, expr ast.Expr) ast.Expr {
+	t, _ := typeAt(root, expr)
+	return t
 }
 
 // reference reports whether expr is a composite literal that is not copied when it is taken
@@ -262,22 +295,13 @@ func escapes(decl ast.Decl) map[string]bool {
 	return out
 }
 
-// selections returns the names of the declaration that something is selected of, and those a
-// method is called on through an element.
-func selections(decl ast.Decl) map[string]bool {
-	out := map[string]bool{}
-	mark := func(e ast.Expr) {
-		if id, ok := e.(*ast.Ident); ok {
-			out[id.Name] = true
-		}
-	}
+// selections returns the selectors of the declaration by the variable they start with.
+func selections(decl ast.Decl) map[string][]*ast.SelectorExpr {
+	out := map[string][]*ast.SelectorExpr{}
 	ast.Inspect(decl, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			mark(n.X)
-		case *ast.CallExpr:
-			if fn, ok := n.Fun.(*ast.SelectorExpr); ok {
-				mark(root(fn.X))
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := root(sel.X).(*ast.Ident); ok {
+				out[id.Name] = append(out[id.Name], sel)
 			}
 		}
 		return true
