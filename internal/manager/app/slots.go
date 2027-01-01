@@ -170,6 +170,7 @@ func newSlots() []slot {
 		&managerSlot{info: buildinfo.Read()},
 		&metricChartSlot{},
 		&metricPresetSlot{},
+		&metricTargetSlot{},
 		&modelCardSlot{},
 		&networkSlot{},
 		&notificationChannelSlot{},

@@ -22,17 +22,18 @@ const MaxPassSlices = 24 * 3600 / SliceSeconds
 // SliceBoundary is the last slice boundary at or before t.
 func SliceBoundary(t time.Time) time.Time { return t.Truncate(slice) }
 
-// Observation is what one run of the observation recorded: the kernels it observed and the
-// resource groups they run in.
+// Observation is what one run of the observation recorded: the number of kernels and replicas
+// it observed and the resource groups they run in.
 type Observation struct {
 	Kernels        int
 	ResourceGroups []entity.ResourceGroupID
 }
 
-// ObservedKernel is a kernel whose usage the observation records.
+// ObservedKernel is a kernel, or a replica that runs without a session, whose usage the
+// observation records. A kernel has Kernel and Session, a replica has Replica.
 type ObservedKernel struct {
-	Kernel, Session, User, Project, Domain, ResourceGroup uuid.UUID
-	StartedAt                                             time.Time
+	Kernel, Session, Replica, User, Project, Domain, ResourceGroup uuid.UUID
+	StartedAt                                                      time.Time
 	// LastObservedAt is nil before the first observation.
 	LastObservedAt *time.Time
 	// TerminatedAt is nil while the kernel runs.
@@ -45,11 +46,11 @@ type ObservedKernel struct {
 	Allocated map[string]float64
 }
 
-// UsageRecord is the usage of one kernel in one slice, in the amount times seconds.
+// UsageRecord is the usage of one kernel or replica in one slice, in the amount times seconds.
 type UsageRecord struct {
-	Kernel, Session, User, Project, Domain, ResourceGroup uuid.UUID
-	PeriodStart, PeriodEnd                                time.Time
-	Usage                                                 map[string]float64
+	Kernel, Session, Replica, User, Project, Domain, ResourceGroup uuid.UUID
+	PeriodStart, PeriodEnd                                         time.Time
+	Usage                                                          map[string]float64
 }
 
 func later(a, b time.Time) time.Time {
@@ -94,7 +95,7 @@ func (k ObservedKernel) Plan(now time.Time) ([]UsageRecord, time.Time) {
 			usage[name] = amount * seconds
 		}
 		out = append(out, UsageRecord{
-			Kernel: k.Kernel, Session: k.Session, User: k.User, Project: k.Project, Domain: k.Domain,
+			Kernel: k.Kernel, Session: k.Session, Replica: k.Replica, User: k.User, Project: k.Project, Domain: k.Domain,
 			ResourceGroup: k.ResourceGroup, PeriodStart: start, PeriodEnd: end, Usage: usage,
 		})
 		start = end

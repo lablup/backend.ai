@@ -1,0 +1,73 @@
+# Prometheus agent of a bare-metal installation (BEP-1097). Run it with
+# `prometheus --agent --config.file=agent.yaml`.
+#
+# Replace before use:
+#   backendai-manager:8091        the address of the Manager
+#   /etc/prometheus/manager-token the file of the component token (-metric-target-token-file)
+#   remote_write                  one block per metric data source: the id of the data source in
+#                                 `regex` and its send address in `url`
+#
+# The two jobs read their targets from the Manager, which sets the backendai_* labels. A label a
+# metric already has loses to that of the target (honor_labels: false) and is deleted. A target of
+# a data source with no remote_write block is scraped and not stored.
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  # The metrics of each agent node.
+  - job_name: backendai-agent
+    honor_labels: false
+    http_sd_configs:
+      - url: http://backendai-manager:8091/api/v2/agent-metrics/targets
+        authorization:
+          type: Bearer
+          credentials_file: /etc/prometheus/manager-token
+    relabel_configs:
+      - source_labels: [__meta_backendai_data_source_id]
+        target_label: tmp_data_source_id
+    metric_relabel_configs:
+      # The series of a kernel belong to the session job.
+      - source_labels: [kernel_id]
+        regex: .+
+        action: drop
+      # A node series has no scope of a session, and no id label of the old names.
+      - regex: exported_backendai_.*|backendai_(domain|project|user|deployment|session|kernel)_id|agent_id|session_id|user_id|project_id
+        action: labeldrop
+
+  # The metrics of each running kernel. An agent serves the series of all of its kernels on one
+  # address, so each target keeps those of its kernel alone.
+  - job_name: backendai-session
+    honor_labels: false
+    http_sd_configs:
+      - url: http://backendai-manager:8091/api/v2/session-metrics/targets
+        authorization:
+          type: Bearer
+          credentials_file: /etc/prometheus/manager-token
+    relabel_configs:
+      - source_labels: [__meta_backendai_data_source_id]
+        target_label: tmp_data_source_id
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: backendai_container_utilization
+        action: keep
+      - source_labels: [kernel_id]
+        target_label: backendai_kernel_id
+        action: keepequal
+      - regex: exported_backendai_.*|agent_id|kernel_id|session_id|user_id|project_id
+        action: labeldrop
+
+remote_write:
+  - url: http://victoriametrics-a:8428/api/v1/write
+    write_relabel_configs:
+      - source_labels: [tmp_data_source_id]
+        regex: 00000000-0000-0000-0000-00000000000a
+        action: keep
+      - regex: tmp_data_source_id
+        action: labeldrop
+  - url: http://victoriametrics-b:8428/api/v1/write
+    write_relabel_configs:
+      - source_labels: [tmp_data_source_id]
+        regex: 00000000-0000-0000-0000-00000000000b
+        action: keep
+      - regex: tmp_data_source_id
+        action: labeldrop

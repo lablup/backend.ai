@@ -38,6 +38,9 @@
 // (middleware.BearerAuthenticator over the store of userTokenSlot) when Options.Authenticator
 // is nil.
 //
+// metrictarget.go serves the metric targets of bare-metal agents (api/rest/metrictargets): the
+// token of -metric-target-token-file, read by Complete, and the port of -agent-metric-port.
+//
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
 // registration covers answers 404. The write positions middleware reads the positions of
 // the acting user on the primary pool, and only when a standby is configured.
