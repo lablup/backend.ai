@@ -136,17 +136,17 @@ INSERT INTO session_agent_relations (session_id, agent_id)
 SELECT @session_id, a FROM unnest(@agent_ids::uuid[]) AS x(a);
 
 -- name: GetCreateProject :one
-SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+SELECT p.state, p.domain_id, p.resource_policy_id
 FROM projects p
 WHERE p.id = @id;
 
 -- name: GetCreateUser :one
-SELECT u.state, u.role, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.role, u.domain_id, u.resource_policy_id
 FROM users u
 WHERE u.id = @id;
 
 -- name: GetCreateDomain :one
-SELECT d.resource_policy_id, d.session_profile_id
+SELECT d.resource_policy_id
 FROM domains d
 WHERE d.id = @id;
 
@@ -163,7 +163,7 @@ ORDER BY rg.is_default DESC, rg.name
 LIMIT 1;
 
 -- name: GetCreateResourceGroup :one
-SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
     sp.cuda_share_unit_memory
 FROM resource_groups rg
@@ -177,34 +177,6 @@ SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.proj
                JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
                JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
-
--- name: GetProjectGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM project_resource_group_assignments
-WHERE project_id = @project_id AND resource_group_id = @resource_group_id;
-
--- name: GetUserGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM user_resource_group_assignments
-WHERE user_id = @user_id AND resource_group_id = @resource_group_id;
-
--- name: GetDomainGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM domain_resource_group_assignments
-WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id;
-
--- name: GetSessionProfile :one
-SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
-    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
-FROM session_profiles
-WHERE id = @id;
-
--- name: ListSessionProfileSlots :many
-SELECT t.slot_name, p.quantity::text AS quantity
-FROM session_profile_kernel_slots p
-JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
-WHERE p.session_profile_id = @session_profile_id
-ORDER BY t.slot_name;
 
 -- name: GetResourcePolicy :one
 SELECT id, has_pending_resource_limit, max_containers_per_session, max_pending_session_count, max_tier,
@@ -245,12 +217,6 @@ GROUP BY t.slot_name;
 -- name: LockCreateOwners :exec
 SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
 FROM (SELECT DISTINCT unnest(@owner_ids::uuid[]) AS id ORDER BY 1) AS x;
-
--- name: ListSessionProfileMounts :many
-SELECT vfolder_id, subpath, mount_destination, mount_permission
-FROM session_profile_mounts
-WHERE session_profile_id = @session_profile_id
-ORDER BY id;
 
 -- name: ListResourceSlotTypes :many
 SELECT id, slot_name

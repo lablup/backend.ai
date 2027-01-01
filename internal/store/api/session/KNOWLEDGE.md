@@ -39,7 +39,7 @@ The create, reads and app requests of sessions on the API server. Background acr
 
 ## A session create fills and locks its rows
 
-- `kernels.id` and `kernel_groups.id` of a session are field ids, read as `entity.KernelID` and `entity.KernelGroupID`. A session create fills the values it settles in the order of the request, the session profiles and the resource group defaults.
+- `kernels.id` and `kernel_groups.id` of a session are field ids, read as `entity.KernelID` and `entity.KernelGroupID`. A session create fills the values it settles in the order of the request, the session profiles (read in order by `common/sessionprofile`) and the resource group defaults.
 - The apps of a session (`session_apps`) are a field of the session. Both session create paths write them in the create transaction from the image label and the `preopenPorts` of the main kernel, so a later label change or image purge changes none of them.
 - A kernel group that runs the command of its image (`runs_image_command`) keeps the ENTRYPOINT and CMD of the image in `image_command`, written when the session is created, so a later scan changes nothing. A replica group with no startup command runs it, and a session group when its create request chose it, which is rejected with a Conflict when the command is not saved. NULL is a command that is not saved; an empty array is an image that has none.
 - A kernel of a session create has `cluster_idx` from 1 in its role and the hostname `<role><cluster_idx>`, as in the `expand_kernel_groups_rule` of main. A mount with no destination is mounted at `/home/work/<vfolder name>`.

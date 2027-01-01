@@ -583,21 +583,16 @@ func (q *Queries) ForgetUserDirectoryOperations(ctx context.Context, db DBTX, id
 }
 
 const getCreateDomain = `-- name: GetCreateDomain :one
-SELECT d.resource_policy_id, d.session_profile_id
+SELECT d.resource_policy_id
 FROM domains d
 WHERE d.id = $1
 `
 
-type GetCreateDomainRow struct {
-	ResourcePolicyID *entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
-}
-
-func (q *Queries) GetCreateDomain(ctx context.Context, db DBTX, id entity.DomainID) (GetCreateDomainRow, error) {
+func (q *Queries) GetCreateDomain(ctx context.Context, db DBTX, id entity.DomainID) (*entity.ResourcePolicyID, error) {
 	row := db.QueryRow(ctx, getCreateDomain, id)
-	var i GetCreateDomainRow
-	err := row.Scan(&i.ResourcePolicyID, &i.SessionProfileID)
-	return i, err
+	var resource_policy_id *entity.ResourcePolicyID
+	err := row.Scan(&resource_policy_id)
+	return resource_policy_id, err
 }
 
 const getCreateImage = `-- name: GetCreateImage :one
@@ -666,7 +661,7 @@ func (q *Queries) GetCreateNetwork(ctx context.Context, db DBTX, id entity.Netwo
 }
 
 const getCreateProject = `-- name: GetCreateProject :one
-SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+SELECT p.state, p.domain_id, p.resource_policy_id
 FROM projects p
 WHERE p.id = $1
 `
@@ -675,23 +670,17 @@ type GetCreateProjectRow struct {
 	State            string
 	DomainID         entity.DomainID
 	ResourcePolicyID *entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
 }
 
 func (q *Queries) GetCreateProject(ctx context.Context, db DBTX, id entity.ProjectID) (GetCreateProjectRow, error) {
 	row := db.QueryRow(ctx, getCreateProject, id)
 	var i GetCreateProjectRow
-	err := row.Scan(
-		&i.State,
-		&i.DomainID,
-		&i.ResourcePolicyID,
-		&i.SessionProfileID,
-	)
+	err := row.Scan(&i.State, &i.DomainID, &i.ResourcePolicyID)
 	return i, err
 }
 
 const getCreateResourceGroup = `-- name: GetCreateResourceGroup :one
-SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
     sp.cuda_share_unit_memory
 FROM resource_groups rg
@@ -705,7 +694,6 @@ type GetCreateResourceGroupRow struct {
 	UseHostNetwork              bool
 	NetworkDriver               pgtype.Text
 	AllowedSessionTypes         []string
-	SessionProfileID            *entity.SessionProfileID
 	DefaultTier                 pgtype.Int4
 	DefaultPriority             pgtype.Int4
 	DefaultIsPreemptible        pgtype.Bool
@@ -723,7 +711,6 @@ func (q *Queries) GetCreateResourceGroup(ctx context.Context, db DBTX, id entity
 		&i.UseHostNetwork,
 		&i.NetworkDriver,
 		&i.AllowedSessionTypes,
-		&i.SessionProfileID,
 		&i.DefaultTier,
 		&i.DefaultPriority,
 		&i.DefaultIsPreemptible,
@@ -760,7 +747,7 @@ func (q *Queries) GetCreateSessionGroup(ctx context.Context, db DBTX, id entity.
 }
 
 const getCreateUser = `-- name: GetCreateUser :one
-SELECT u.state, u.role, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.role, u.domain_id, u.resource_policy_id
 FROM users u
 WHERE u.id = $1
 `
@@ -770,10 +757,6 @@ type GetCreateUserRow struct {
 	Role             string
 	DomainID         entity.DomainID
 	ResourcePolicyID entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
-	ContainerUid     pgtype.Int4
-	ContainerMainGid pgtype.Int4
-	ContainerGids    []int32
 }
 
 func (q *Queries) GetCreateUser(ctx context.Context, db DBTX, id entity.UserID) (GetCreateUserRow, error) {
@@ -784,34 +767,7 @@ func (q *Queries) GetCreateUser(ctx context.Context, db DBTX, id entity.UserID) 
 		&i.Role,
 		&i.DomainID,
 		&i.ResourcePolicyID,
-		&i.SessionProfileID,
-		&i.ContainerUid,
-		&i.ContainerMainGid,
-		&i.ContainerGids,
 	)
-	return i, err
-}
-
-const getDomainGroupProfile = `-- name: GetDomainGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM domain_resource_group_assignments
-WHERE domain_id = $1 AND resource_group_id = $2
-`
-
-type GetDomainGroupProfileParams struct {
-	DomainID        entity.DomainID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetDomainGroupProfileRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetDomainGroupProfile(ctx context.Context, db DBTX, arg GetDomainGroupProfileParams) (GetDomainGroupProfileRow, error) {
-	row := db.QueryRow(ctx, getDomainGroupProfile, arg.DomainID, arg.ResourceGroupID)
-	var i GetDomainGroupProfileRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
 }
 
@@ -829,29 +785,6 @@ func (q *Queries) GetMainKernel(ctx context.Context, db DBTX, sessionID entity.S
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
-}
-
-const getProjectGroupProfile = `-- name: GetProjectGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM project_resource_group_assignments
-WHERE project_id = $1 AND resource_group_id = $2
-`
-
-type GetProjectGroupProfileParams struct {
-	ProjectID       entity.ProjectID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetProjectGroupProfileRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetProjectGroupProfile(ctx context.Context, db DBTX, arg GetProjectGroupProfileParams) (GetProjectGroupProfileRow, error) {
-	row := db.QueryRow(ctx, getProjectGroupProfile, arg.ProjectID, arg.ResourceGroupID)
-	var i GetProjectGroupProfileRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
-	return i, err
 }
 
 const getResourcePolicy = `-- name: GetResourcePolicy :one
@@ -1031,73 +964,6 @@ func (q *Queries) GetSessionDomain(ctx context.Context, db DBTX, id entity.Sessi
 	var domain_id entity.DomainID
 	err := row.Scan(&domain_id)
 	return domain_id, err
-}
-
-const getSessionProfile = `-- name: GetSessionProfile :one
-SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
-    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
-FROM session_profiles
-WHERE id = $1
-`
-
-type GetSessionProfileRow struct {
-	ID                        entity.SessionProfileID
-	ContainerUid              pgtype.Int4
-	ContainerMainGid          pgtype.Int4
-	UseSudo                   pgtype.Bool
-	ClusterMode               pgtype.Text
-	InterpolationDelimiters   []byte
-	KernelImageID             *entity.ImageID
-	SupplementaryGids         []int32
-	KernelEnviron             []byte
-	KernelSharedMemory        pgtype.Int8
-	KernelStartupCommand      pgtype.Text
-	KernelBootstrapScript     pgtype.Text
-	KernelBatchTimeoutSeconds pgtype.Int4
-}
-
-func (q *Queries) GetSessionProfile(ctx context.Context, db DBTX, id entity.SessionProfileID) (GetSessionProfileRow, error) {
-	row := db.QueryRow(ctx, getSessionProfile, id)
-	var i GetSessionProfileRow
-	err := row.Scan(
-		&i.ID,
-		&i.ContainerUid,
-		&i.ContainerMainGid,
-		&i.UseSudo,
-		&i.ClusterMode,
-		&i.InterpolationDelimiters,
-		&i.KernelImageID,
-		&i.SupplementaryGids,
-		&i.KernelEnviron,
-		&i.KernelSharedMemory,
-		&i.KernelStartupCommand,
-		&i.KernelBootstrapScript,
-		&i.KernelBatchTimeoutSeconds,
-	)
-	return i, err
-}
-
-const getUserGroupProfile = `-- name: GetUserGroupProfile :one
-SELECT session_profile_id, resource_policy_id
-FROM user_resource_group_assignments
-WHERE user_id = $1 AND resource_group_id = $2
-`
-
-type GetUserGroupProfileParams struct {
-	UserID          entity.UserID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetUserGroupProfileRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetUserGroupProfile(ctx context.Context, db DBTX, arg GetUserGroupProfileParams) (GetUserGroupProfileRow, error) {
-	row := db.QueryRow(ctx, getUserGroupProfile, arg.UserID, arg.ResourceGroupID)
-	var i GetUserGroupProfileRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
-	return i, err
 }
 
 const insertSessionNetwork = `-- name: InsertSessionNetwork :one
@@ -1840,78 +1706,6 @@ func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []
 			&i.RecipeConfigurationID,
 			&i.RecipeChangedFields,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionProfileMounts = `-- name: ListSessionProfileMounts :many
-SELECT vfolder_id, subpath, mount_destination, mount_permission
-FROM session_profile_mounts
-WHERE session_profile_id = $1
-ORDER BY id
-`
-
-type ListSessionProfileMountsRow struct {
-	VfolderID        entity.VFolderID
-	Subpath          pgtype.Text
-	MountDestination pgtype.Text
-	MountPermission  pgtype.Text
-}
-
-func (q *Queries) ListSessionProfileMounts(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListSessionProfileMountsRow, error) {
-	rows, err := db.Query(ctx, listSessionProfileMounts, sessionProfileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionProfileMountsRow{}
-	for rows.Next() {
-		var i ListSessionProfileMountsRow
-		if err := rows.Scan(
-			&i.VfolderID,
-			&i.Subpath,
-			&i.MountDestination,
-			&i.MountPermission,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionProfileSlots = `-- name: ListSessionProfileSlots :many
-SELECT t.slot_name, p.quantity::text AS quantity
-FROM session_profile_kernel_slots p
-JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
-WHERE p.session_profile_id = $1
-ORDER BY t.slot_name
-`
-
-type ListSessionProfileSlotsRow struct {
-	SlotName string
-	Quantity string
-}
-
-func (q *Queries) ListSessionProfileSlots(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListSessionProfileSlotsRow, error) {
-	rows, err := db.Query(ctx, listSessionProfileSlots, sessionProfileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionProfileSlotsRow{}
-	for rows.Next() {
-		var i ListSessionProfileSlotsRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

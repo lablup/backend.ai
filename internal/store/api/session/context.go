@@ -2,10 +2,8 @@ package sessionstore
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"math/big"
 	"slices"
 
@@ -20,10 +18,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
@@ -56,7 +56,7 @@ type created struct {
 	images      map[entity.ImageID]sqlgen.GetCreateImageRow
 	// assigns and own are the resource group assignments and the own resource policies of the
 	// three owners, which the policy check reads.
-	assigns groupAssignments
+	assigns sessionprofile.Policies
 	own     ownPolicies
 }
 
@@ -118,23 +118,10 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 		return c, bad(session.KindRefusal(kind))
 	}
 
-	assigns, err := s.assignments(ctx, tx, c)
+	profiles, err := s.profiles.Read(ctx, tx, sessionprofile.Targets{
+		Project: c.projectID, User: user, Domain: c.domainID, ResourceGroup: c.resourceGroup})
 	if err != nil {
-		return c, err
-	}
-	personal := session.Profile{SupplementaryGIDs: owner.ContainerGids}
-	if owner.ContainerUid.Valid {
-		personal.UID = &owner.ContainerUid.Int32
-	}
-	if owner.ContainerMainGid.Valid {
-		personal.MainGID = &owner.ContainerMainGid.Int32
-	}
-	profiles, err := s.profiles(ctx, tx, []*entity.SessionProfileID{
-		targetProfile(assigns.profiles.project, project.SessionProfileID), targetProfile(assigns.profiles.user, owner.SessionProfileID),
-		targetProfile(assigns.profiles.domain, domain.SessionProfileID), rg.SessionProfileID,
-	}, personal)
-	if err != nil {
-		return c, err
+		return c, db.TranslateError(err, session.Type(), op)
 	}
 	defaults := groupDefaults(rg)
 	c.hostNetwork = rg.UseHostNetwork
@@ -147,7 +134,7 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	if err != nil {
 		return c, err
 	}
-	c.plan, err = in.Resolve(defaults, profiles, generated.String())
+	c.plan, err = in.Resolve(defaults, profiles.Profiles, generated.String())
 	if err != nil {
 		return c, err
 	}
@@ -164,8 +151,8 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	if err := s.settleImages(ctx, tx, &c); err != nil {
 		return c, err
 	}
-	c.assigns = assigns
-	c.own = ownPolicies{user: owner.ResourcePolicyID, project: project.ResourcePolicyID, domain: domain.ResourcePolicyID}
+	c.assigns = profiles.AssignedPolicies
+	c.own = ownPolicies{user: owner.ResourcePolicyID, project: project.ResourcePolicyID, domain: domain}
 	return c, nil
 }
 
@@ -273,18 +260,6 @@ func (s *Store) resourceGroup(ctx context.Context, tx pgx.Tx, in session.CreateI
 	return ids[0], nil
 }
 
-// assigned are the profile (or policy) of the resource group assignment of each owner.
-type assigned[T any] struct{ project, user, domain *T }
-
-// groupAssignments are the profiles and policies the resource group assigns to the project,
-// the user and the domain.
-type groupAssignments struct {
-	profiles assigned[entity.SessionProfileID]
-	policies policySet
-}
-
-type policySet struct{ project, user, domain *entity.ResourcePolicyID }
-
 // policyRef is a place a resource policy is read from: the policy of an owner counts the
 // pending sessions of the owner in every resource group, and the policy of the assignment of the
 // resource group only those in that group.
@@ -298,7 +273,7 @@ type policyRef struct {
 
 // refs lists the places of the policies of the three owners: the own policy of each and the
 // policy of its assignment of the resource group.
-func (c created) refs(own ownPolicies, as groupAssignments) []policyRef {
+func (c created) refs(own ownPolicies, as sessionprofile.Policies) []policyRef {
 	var out []policyRef
 	g := c.resourceGroup
 	add := func(id *entity.ResourcePolicyID, r policyRef) {
@@ -308,145 +283,12 @@ func (c created) refs(own ownPolicies, as groupAssignments) []policyRef {
 		}
 	}
 	add(own.project, policyRef{proj: &c.projectID})
-	add(as.policies.project, policyRef{proj: &c.projectID, group: &g})
+	add(as.Project, policyRef{proj: &c.projectID, group: &g})
 	add(&own.user, policyRef{user: &c.userID})
-	add(as.policies.user, policyRef{user: &c.userID, group: &g})
+	add(as.User, policyRef{user: &c.userID, group: &g})
 	add(own.domain, policyRef{dom: &c.domainID})
-	add(as.policies.domain, policyRef{dom: &c.domainID, group: &g})
+	add(as.Domain, policyRef{dom: &c.domainID, group: &g})
 	return out
-}
-
-func (s *Store) assignments(ctx context.Context, tx pgx.Tx, c created) (groupAssignments, error) {
-	var out groupAssignments
-	profiles, policies := &out.profiles, &out.policies
-	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
-	p, found, err := db.Optional(s.q.GetProjectGroupProfile(ctx, tx, sqlgen.GetProjectGroupProfileParams{ProjectID: c.projectID, ResourceGroupID: c.resourceGroup}))
-	if err != nil {
-		return out, wrap(err)
-	}
-	if found {
-		profiles.project, policies.project = p.SessionProfileID, p.ResourcePolicyID
-	}
-	u, found, err := db.Optional(s.q.GetUserGroupProfile(ctx, tx, sqlgen.GetUserGroupProfileParams{UserID: c.userID, ResourceGroupID: c.resourceGroup}))
-	if err != nil {
-		return out, wrap(err)
-	}
-	if found {
-		profiles.user, policies.user = u.SessionProfileID, u.ResourcePolicyID
-	}
-	d, found, err := db.Optional(s.q.GetDomainGroupProfile(ctx, tx, sqlgen.GetDomainGroupProfileParams{DomainID: c.domainID, ResourceGroupID: c.resourceGroup}))
-	if err != nil {
-		return out, wrap(err)
-	}
-	if found {
-		profiles.domain, policies.domain = d.SessionProfileID, d.ResourcePolicyID
-	}
-	return out, nil
-}
-
-// targetProfile is the profile of a target: the one linked to the resource group when there is
-// one, else the profile of the target itself.
-func targetProfile(assigned, own *entity.SessionProfileID) *entity.SessionProfileID {
-	if assigned != nil {
-		return assigned
-	}
-	return own
-}
-
-// profile reads one session profile with its slots and mounts.
-func (s *Store) profile(ctx context.Context, tx pgx.Tx, id *entity.SessionProfileID) ([]session.Profile, error) {
-	if id == nil {
-		return nil, nil
-	}
-	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
-	r, err := s.q.GetSessionProfile(ctx, tx, *id)
-	if err != nil {
-		return nil, wrap(err)
-	}
-	p := session.Profile{ImageID: r.KernelImageID, SupplementaryGIDs: r.SupplementaryGids}
-	if r.ContainerUid.Valid {
-		p.UID = &r.ContainerUid.Int32
-	}
-	if r.ContainerMainGid.Valid {
-		p.MainGID = &r.ContainerMainGid.Int32
-	}
-	if r.UseSudo.Valid {
-		p.UseSudo = &r.UseSudo.Bool
-	}
-	if r.ClusterMode.Valid {
-		m := session.ClusterMode(r.ClusterMode.String)
-		p.ClusterMode = &m
-	}
-	if r.InterpolationDelimiters != nil {
-		var delims []session.Delimiter
-		if err := json.Unmarshal(r.InterpolationDelimiters, &delims); err != nil {
-			return nil, err
-		}
-		p.Interpolation = &session.Interpolation{Delimiters: delims}
-	}
-	if r.KernelSharedMemory.Valid {
-		p.Shmem = &r.KernelSharedMemory.Int64
-	}
-	if r.KernelStartupCommand.Valid {
-		p.StartupCommand = &r.KernelStartupCommand.String
-	}
-	if r.KernelBootstrapScript.Valid {
-		p.BootstrapScript = &r.KernelBootstrapScript.String
-	}
-	if r.KernelBatchTimeoutSeconds.Valid {
-		p.BatchTimeoutSec = &r.KernelBatchTimeoutSeconds.Int32
-	}
-	var environ map[string]string
-	if len(r.KernelEnviron) > 0 {
-		if err := json.Unmarshal(r.KernelEnviron, &environ); err != nil {
-			return nil, err
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(environ)) {
-		p.Environ = append(p.Environ, session.EnvironInput{Key: k, Value: environ[k]})
-	}
-	slots, err := s.q.ListSessionProfileSlots(ctx, tx, *id)
-	if err != nil {
-		return nil, wrap(err)
-	}
-	for _, sl := range slots {
-		p.Slots = append(p.Slots, session.SlotInput{SlotName: sl.SlotName, Quantity: sl.Quantity})
-	}
-	mounts, err := s.q.ListSessionProfileMounts(ctx, tx, *id)
-	if err != nil {
-		return nil, wrap(err)
-	}
-	for _, m := range mounts {
-		mi := session.MountInput{VFolderID: m.VfolderID}
-		if m.Subpath.Valid {
-			mi.Subpath = &m.Subpath.String
-		}
-		if m.MountDestination.Valid {
-			mi.MountDestination = &m.MountDestination.String
-		}
-		if m.MountPermission.Valid {
-			mi.Permission = &m.MountPermission.String
-		}
-		p.Mounts = append(p.Mounts, mi)
-	}
-	return []session.Profile{p}, nil
-}
-
-// profiles lists the profiles in the order the values are taken: the project, the personal
-// values of the user, the user, the domain, then the resource group.
-func (s *Store) profiles(ctx context.Context, tx pgx.Tx, ids []*entity.SessionProfileID, personal session.Profile) ([]session.Profile, error) {
-	var out []session.Profile
-	for i, id := range ids {
-		if i == 1 {
-			out = append(out, personal)
-		}
-		p, err := s.profile(ctx, tx, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p...)
-	}
-	return out, nil
 }
 
 // settleSlots resolves the names of the slots of the plan, and checks that every group asks
@@ -683,12 +525,8 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		for _, r := range rows {
 			names[r.ID] = r.Name
 		}
-		for gi := range c.plan.Groups {
-			mounts := c.plan.Groups[gi].Mounts
-			for mi := range mounts {
-				mounts[mi] = mounts[mi].WithDefaultDestination(names[mounts[mi].VFolderID])
-			}
-			if err := session.CheckMountDestinations(mounts); err != nil {
+		for _, g := range c.plan.Groups {
+			if err := sessionvalues.SettleMountDestinations(g.Mounts, names); err != nil {
 				return err
 			}
 		}
