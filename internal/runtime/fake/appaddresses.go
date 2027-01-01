@@ -29,6 +29,8 @@ type AppAddresses struct {
 	routes map[ingressfrontend.FrontendID]appRoute
 	// previous holds the route of the previous address of each frontend.
 	previous map[ingressfrontend.FrontendID]appaddress.Address
+	// previousStatus holds what SetRouteStatus said of a route of a previous address.
+	previousStatus map[ingressfrontend.FrontendID]appaddress.Status
 	// services holds the backends of the Service of each replica group.
 	services map[string][]appaddress.Backend
 	// sessions holds the Service of the apps of each session.
@@ -48,7 +50,7 @@ func NewAppAddresses(kernels *Kernels) *AppAddresses {
 	return &AppAddresses{
 		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{},
 		previous: map[ingressfrontend.FrontendID]appaddress.Address{}, services: map[string][]appaddress.Backend{},
-		sessions: map[entity.SessionID]SessionService{},
+		sessions: map[entity.SessionID]SessionService{}, previousStatus: map[ingressfrontend.FrontendID]appaddress.Status{},
 	}
 }
 
@@ -101,6 +103,7 @@ func (a *AppAddresses) DeleteAppRoute(_ context.Context, frontend ingressfronten
 	}
 	delete(a.routes, frontend)
 	delete(a.previous, frontend)
+	delete(a.previousStatus, frontend)
 	return nil
 }
 
@@ -112,6 +115,7 @@ func (a *AppAddresses) DeleteAppPreviousRoute(_ context.Context, frontend ingres
 		return err
 	}
 	delete(a.previous, frontend)
+	delete(a.previousStatus, frontend)
 	return nil
 }
 

@@ -2,11 +2,13 @@ package environment
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"sync"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -72,6 +74,25 @@ func (e *FakeEnvironment) Networks() NetworkRuntime { return e.Network }
 
 // AppAddresses returns the fake runtime of the app addresses.
 func (e *FakeEnvironment) AppAddresses() AppAddressRuntime { return e.AppAddress }
+
+// Addresses returns the fake runtime of the app addresses with the endpoint and the route apart,
+// on the objects of AppAddress.
+func (e *FakeEnvironment) Addresses() AddressRuntime {
+	return fakeAddresses{AppAddresses: e.AppAddress, synced: e.Synced}
+}
+
+// fakeAddresses holds back an observation while the environment is not synced.
+type fakeAddresses struct {
+	*fake.AppAddresses
+	synced func() bool
+}
+
+func (a fakeAddresses) ObserveRoutes(ctx context.Context, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
+	if !a.synced() {
+		return nil, errors.New("the fake environment is not synced")
+	}
+	return a.AppAddresses.ObserveRoutes(ctx, routes)
+}
 
 // GatewayAuths returns the fake runtime of the Gateway authentication.
 func (e *FakeEnvironment) GatewayAuths() GatewayAuthRuntime { return e.GatewayAuth }

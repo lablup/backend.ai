@@ -175,6 +175,14 @@
 // is pending, as it may read the route before the new Service. DeleteAppRoute, both routes,
 // DeleteAppServices and DeleteSessionAppService delete the objects.
 //
+// Addresses writes the same objects apart (BEP-1110): ApplyEndpoint the Service and ApplyRoute the
+// HTTPRoute, which writes no Service and is an error to retry until each Service has the port of the
+// backend. A route finds that port by the number the id of the backend gives, so ApplyEndpoint
+// rejects two backends that would take one number, which ApplyAppAddress takes. A GatewayRef is
+// `<namespace>/<name>`, an empty namespace the kernel namespace. Only HTTP routes are taken.
+// ObserveRoutes fails until the cache is synchronized and answers absent for a route that is not
+// there.
+//
 // The container receives the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID and
 // BACKENDAI_CLUSTER_*, the variables of the kernel entrypoint (domain/kernelentrypoint), and the
 // user environ by reference to the environ Secret. A name of the entrypoint in the user environ

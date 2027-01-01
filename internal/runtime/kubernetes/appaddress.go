@@ -93,15 +93,20 @@ func servicePorts(backends []appaddress.Backend) map[ingressfrontend.BackendID]i
 	ports := make(map[ingressfrontend.BackendID]int32, len(backends))
 	used := map[int32]bool{}
 	for _, b := range sortedByID(backends) {
-		// The last bytes of a UUIDv7 are random.
-		id := b.ID.UUID()
-		number := int32(binary.BigEndian.Uint16(id[len(id)-2:]))%math.MaxUint16 + 1
+		number := portNumber(b.ID)
 		for used[number] {
 			number = number%math.MaxUint16 + 1
 		}
 		ports[b.ID], used[number] = number, true
 	}
 	return ports
+}
+
+// portNumber is the number of the Service port of the backend when no other backend takes it.
+func portNumber(backend ingressfrontend.BackendID) int32 {
+	// The last bytes of a UUIDv7 are random.
+	id := backend.UUID()
+	return int32(binary.BigEndian.Uint16(id[len(id)-2:]))%math.MaxUint16 + 1
 }
 
 func sortedByID(backends []appaddress.Backend) []appaddress.Backend {
@@ -197,25 +202,43 @@ func (r *Runtime) writeAppService(ctx context.Context, want *corev1.Service) err
 	return replace(ctx, r.limit, services, next)
 }
 
-// appRoute is the HTTPRoute of the frontend. Every field the API would fill is set, so that the
+// routeOf is what differs between the HTTPRoutes of apps.
+type routeOf struct {
+	frontend ingressfrontend.FrontendID
+	previous bool
+	gateway  appaddress.Gateway
+	hostname string
+	origins  []string
+	backends []routeBackend
+}
+
+// appRoute is the HTTPRoute of the frontend of the address.
+func (r *Runtime) appRoute(address appaddress.Address, port int32) *gwapiv1.HTTPRoute {
+	return r.httpRoute(routeOf{
+		frontend: address.Frontend, previous: address.Previous, gateway: address.Gateway,
+		hostname: address.Hostname, origins: address.AllowedOrigins, backends: routeBackends(address),
+	}, port)
+}
+
+// httpRoute is an HTTPRoute of apps. Every field the API would fill is set, so that the
 // spec of the cluster compares with it. Each rule removes the header of the component token, so
 // that it does not reach the app on a route the ext_authz settings do not apply to.
-func (r *Runtime) appRoute(address appaddress.Address, port int32) *gwapiv1.HTTPRoute {
+func (r *Runtime) httpRoute(of routeOf, port int32) *gwapiv1.HTTPRoute {
 	group, kind := gwapiv1.Group(gwapiv1.GroupName), gwapiv1.Kind("Gateway")
-	namespace := gwapiv1.Namespace(orDefault(address.Gateway.Namespace, r.opts.Namespace))
-	listener := gwapiv1.PortNumber(address.Gateway.Port)
-	rules := []gwapiv1.HTTPRouteRule{appRule(routeBackends(address), port)}
-	if len(address.AllowedOrigins) > 0 {
-		rules = slices.Insert(rules, 0, corsRule(appRule(routeBackends(address), port), address.AllowedOrigins))
+	namespace := gwapiv1.Namespace(orDefault(of.gateway.Namespace, r.opts.Namespace))
+	listener := gwapiv1.PortNumber(of.gateway.Port)
+	rules := []gwapiv1.HTTPRouteRule{appRule(of.backends, port)}
+	if len(of.origins) > 0 {
+		rules = slices.Insert(rules, 0, corsRule(appRule(of.backends, port), of.origins))
 	}
 	return &gwapiv1.HTTPRoute{
 		TypeMeta:   metav1.TypeMeta{APIVersion: gwapiv1.GroupVersion.String(), Kind: "HTTPRoute"},
-		ObjectMeta: r.addressRouteMeta(address.Frontend, address.Previous),
+		ObjectMeta: r.addressRouteMeta(of.frontend, of.previous),
 		Spec: gwapiv1.HTTPRouteSpec{
 			CommonRouteSpec: gwapiv1.CommonRouteSpec{ParentRefs: []gwapiv1.ParentReference{{
-				Group: &group, Kind: &kind, Namespace: &namespace, Name: gwapiv1.ObjectName(address.Gateway.Name), Port: &listener,
+				Group: &group, Kind: &kind, Namespace: &namespace, Name: gwapiv1.ObjectName(of.gateway.Name), Port: &listener,
 			}}},
-			Hostnames: []gwapiv1.Hostname{gwapiv1.Hostname(address.Hostname)},
+			Hostnames: []gwapiv1.Hostname{gwapiv1.Hostname(of.hostname)},
 			Rules:     rules,
 		},
 	}
@@ -396,22 +419,27 @@ func (r *Runtime) ObserveAppAddress(ctx context.Context, frontend ingressfronten
 	if r.opts.DynamicClient == nil {
 		return appaddress.Status{}, ErrNoDynamicClient
 	}
-	meta := r.appRouteMeta(frontend)
-	obj, found, err := find[*unstructured.Unstructured](ctx, r.limit, r.httpRoutes(), meta.Name)
-	if err != nil {
-		return appaddress.Status{}, err
-	}
-	if !found {
+	status, found, err := r.observeRoute(ctx, r.appRouteMeta(frontend))
+	if err == nil && !found {
 		return appaddress.Status{State: appaddress.StatePending, Reason: "HTTPRoute is absent"}, nil
 	}
+	return status, err
+}
+
+// observeRoute reads the status of the HTTPRoute of meta, false when there is none.
+func (r *Runtime) observeRoute(ctx context.Context, meta metav1.ObjectMeta) (appaddress.Status, bool, error) {
+	obj, found, err := find[*unstructured.Unstructured](ctx, r.limit, r.httpRoutes(), meta.Name)
+	if err != nil || !found {
+		return appaddress.Status{}, false, err
+	}
 	if !madeAs(obj, &meta) {
-		return appaddress.Status{State: appaddress.StateRefused, Reason: foreignObject(meta.Name).Error()}, nil
+		return appaddress.Status{State: appaddress.StateRefused, Reason: foreignObject(meta.Name).Error()}, true, nil
 	}
 	route, err := decodeRoute(obj)
 	if err != nil {
-		return appaddress.Status{}, err
+		return appaddress.Status{}, false, err
 	}
-	return routeStatus(route), nil
+	return routeStatus(route), true, nil
 }
 
 func routeStatus(route gwapiv1.HTTPRoute) appaddress.Status {
