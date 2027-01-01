@@ -62,25 +62,26 @@ func TestActAs(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		requester requestctx.ActorUser
-		method    requestctx.AuthMethod
-		header    []string
-		readErr   error
-		roleErr   error
-		noPort    bool
-		status    int
-		reads     int
+		// method is the login session when nil.
+		method  *requestctx.AuthMethod
+		header  []string
+		readErr error
+		roleErr error
+		noPort  bool
+		status  int
+		reads   int
 	}{
-		{name: "no header", requester: plain, method: requestctx.AuthMethodPersonalToken, status: http.StatusOK},
+		{name: "no header", requester: plain, method: new(requestctx.AuthMethodPersonalToken), status: http.StatusOK},
 		{name: "no header and no port", requester: admin, noPort: true, status: http.StatusOK},
 		{name: "acts", requester: admin, header: []string{id}, status: http.StatusOK, reads: 1},
 		{name: "no port", requester: admin, header: []string{id}, noPort: true, status: http.StatusForbidden},
-		{name: "personal token", requester: admin, method: requestctx.AuthMethodPersonalToken, header: []string{id}, status: http.StatusForbidden},
-		{name: "cli token", requester: admin, method: requestctx.AuthMethodCLIToken, header: []string{id}, status: http.StatusForbidden},
-		{name: "unknown method", requester: admin, method: "unknown", header: []string{id}, status: http.StatusForbidden},
+		{name: "personal token", requester: admin, method: new(requestctx.AuthMethodPersonalToken), header: []string{id}, status: http.StatusForbidden},
+		{name: "cli token", requester: admin, method: new(requestctx.AuthMethodCLIToken), header: []string{id}, status: http.StatusForbidden},
+		{name: "unknown method", requester: admin, method: new(requestctx.AuthMethodUnknown), header: []string{id}, status: http.StatusForbidden},
 		{name: "user", requester: plain, header: []string{id}, status: http.StatusForbidden},
 		{name: "monitor", requester: monitor, header: []string{id}, status: http.StatusForbidden},
 		{name: "user with a bad value", requester: plain, header: []string{"x"}, status: http.StatusForbidden},
-		{name: "token with a bad value", requester: admin, method: requestctx.AuthMethodPersonalToken, header: []string{"x"}, status: http.StatusForbidden},
+		{name: "token with a bad value", requester: admin, method: new(requestctx.AuthMethodPersonalToken), header: []string{"x"}, status: http.StatusForbidden},
 		{name: "empty", requester: admin, header: []string{""}, status: http.StatusBadRequest},
 		{name: "not a UUID", requester: admin, header: []string{"alice"}, status: http.StatusBadRequest},
 		{name: "36 characters", requester: admin, header: []string{"zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz"}, status: http.StatusBadRequest},
@@ -98,15 +99,11 @@ func TestActAs(t *testing.T) {
 			if c.noPort {
 				port = nil
 			}
-			method := c.method
-			switch method {
-			case "":
-				method = requestctx.AuthMethodLoginSession
-			case "unknown":
-				method = requestctx.AuthMethodUnknown
-			}
 			actor := requestctx.UserActor(c.requester, c.requester)
-			actor.Method = method
+			actor.Method = requestctx.AuthMethodLoginSession
+			if c.method != nil {
+				actor.Method = *c.method
+			}
 			var got requestctx.Actor
 			served := false
 			h := middleware.ActAs(port)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
