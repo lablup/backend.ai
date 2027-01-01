@@ -1,0 +1,17 @@
+# TYPE node_cpu_seconds_total counter
+node_cpu_seconds_total{cpu="0",mode="idle"} 100.5
+node_cpu_seconds_total{cpu="0",mode="user"} 7
+# TYPE node_memory_MemAvailable_bytes gauge
+node_memory_MemAvailable_bytes 1048576
+# TYPE node_filesystem_avail_bytes gauge
+node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",mountpoint="/"} 2097152
+# TYPE node_disk_read_bytes_total counter
+node_disk_read_bytes_total{device="vda"} 4096
+# TYPE node_load1 gauge
+node_load1{backendai_agent_id="spoof",backendai_resource_group_id="spoof",backendai_session_id="spoof",exported_backendai_user_id="spoof",bai_node_agent_id="spoof"} 1
+# TYPE go_goroutines gauge
+go_goroutines 9
+# TYPE process_open_fds gauge
+process_open_fds 3
+# TYPE promhttp_metric_handler_requests_total counter
+promhttp_metric_handler_requests_total{code="200"} 1
