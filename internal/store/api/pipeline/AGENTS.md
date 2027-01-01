@@ -105,6 +105,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - An entity store implements `PublicReader` itself only for a read that is not a search of rows.
 - A reader that answers the request returns the rows of `Public.Scope` only: no condition comes from the request.
 - A reader of the server (the table above) reads by the keys it is given; its rows are not the answer of the request.
+  - Exception: the metric targets a collector reads with its component token answer agents and kernels outside the public scope.
 - A read of those rows declares `ReadPrimary`.
 - `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions.
 - A `ReadPublic` that an HTTP route calls without authentication lists the route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.

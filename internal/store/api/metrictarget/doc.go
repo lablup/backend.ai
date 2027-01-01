@@ -4,6 +4,6 @@
 // component token.
 //
 // A target is of an agent of no kubernetes execution environment, one with no environment
-// included. A kernel target is a current kernel in the running state. The data source of both is
+// included, and an agent target is not of an agent observed terminated. A kernel target is a current kernel in the running state. The data source of both is
 // the metric data source of the agent, else the default metric one.
 package metrictargetstore

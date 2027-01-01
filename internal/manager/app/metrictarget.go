@@ -24,8 +24,6 @@ const (
 // metricTargetSlot is the slot of the metric targets of a bare-metal installation (BEP-1097). It
 // has no GraphQL field.
 type metricTargetSlot struct {
-	emptySlot
-
 	store   *metrictargetstore.Store
 	options metrictargetsrest.Options
 }

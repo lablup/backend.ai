@@ -54,7 +54,7 @@ type agentsRead struct{ q *sqlgen.Queries }
 
 func (agentsRead) Operation() rbac.Operation { return metrictarget.ListAgentsOperation() }
 
-func (agentsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (agentsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r agentsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]metrictarget.Agent, error) {
 	rows, err := r.q.ListMetricTargetAgents(ctx, tx)
@@ -75,7 +75,7 @@ type kernelsRead struct{ q *sqlgen.Queries }
 
 func (kernelsRead) Operation() rbac.Operation { return metrictarget.ListKernelsOperation() }
 
-func (kernelsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+func (kernelsRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r kernelsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]metrictarget.Kernel, error) {
 	rows, err := r.q.ListMetricTargetKernels(ctx, tx)

@@ -22,6 +22,16 @@ type env struct {
 	domain, project, group, user uuid.UUID
 }
 
+// newID is an id of a row no statement returns.
+func newID(t *testing.T) uuid.UUID {
+	t.Helper()
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // insert runs one INSERT ... RETURNING id with the foreign keys off.
 func (e *env) insert(sql string, args ...any) uuid.UUID {
 	e.t.Helper()
@@ -51,7 +61,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, pool: pool, store: store, group: uuid.New(), user: uuid.New()}
+	e := &env{t: t, pool: pool, store: store, group: newID(t), user: newID(t)}
 	e.domain = e.insert(`INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id`)
 	e.project = e.insert(`INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id) VALUES ('p', '{}', '{}', 'pp', 'general', $1) RETURNING id`, e.domain)
 	return e
@@ -64,15 +74,14 @@ func (e *env) agent(name, addr string, environment *uuid.UUID) uuid.UUID {
 
 func (e *env) session(replica *uuid.UUID) uuid.UUID {
 	e.t.Helper()
-	id := uuid.New()
-	return e.insert(`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, state_changed_at, updated_at, replica_id)
-		VALUES ($1, $2, 'interactive', 0, 1, $3, $4, $5, 'running', 'strict', '{}', now(), now(), $6) RETURNING id`, id, id.String(), e.group, e.project, e.user, replica)
+	return e.insert(`INSERT INTO sessions (name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, replica_id)
+		VALUES ($1, 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now(), $5) RETURNING id`, newID(e.t).String(), e.group, e.project, e.user, replica)
 }
 
 func (e *env) kernel(session, agent uuid.UUID, state string, current bool) uuid.UUID {
 	e.t.Helper()
-	return e.insert(`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, 0, 0, 'main', $4, $5, now(), now()) RETURNING id`, session, uuid.New(), agent, state, current)
+	return e.insert(`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, terminated_at, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, 0, 0, 'main', $4, $5, CASE WHEN $4 = 'terminated' THEN now() END, now(), now()) RETURNING id`, session, newID(e.t), agent, state, current)
 }
 
 func (e *env) dataSource(name string, isDefault bool) uuid.UUID {
@@ -84,6 +93,13 @@ func (e *env) link(agent, source uuid.UUID) {
 	e.t.Helper()
 	e.insert(`INSERT INTO agent_data_sources (agent_id, signal, data_source_id) VALUES ($1, 'metric', $2)
 		ON CONFLICT (agent_id, signal) DO UPDATE SET data_source_id = EXCLUDED.data_source_id RETURNING agent_id`, agent, source)
+}
+
+// observe records the observed state of an agent.
+func (e *env) observe(agent uuid.UUID, state string) {
+	e.t.Helper()
+	e.insert(`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state)
+		VALUES ('agent', $1, 'agent', $2, $3) RETURNING id`, agent.String(), agent, state)
 }
 
 // sources are the names of the data sources of the agents, empty for none.
@@ -110,12 +126,15 @@ func name(s *metrictarget.DataSource) string {
 func TestTargetsOfBareMetalAgents(t *testing.T) {
 	e := newEnv(t)
 	fake := e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('plain', 'fake') RETURNING id`)
-	cluster := e.insert(`INSERT INTO execution_environments (name, kind, api_address, credential_id, namespace) VALUES ('cluster', 'kubernetes', 'https://kube.example.com', $1, 'ns') RETURNING id`, uuid.New())
+	cluster := e.insert(`INSERT INTO execution_environments (name, kind, api_address, credential_id, namespace) VALUES ('cluster', 'kubernetes', 'https://kube.example.com', $1, 'ns') RETURNING id`, newID(t))
 	bare, reported := e.agent("bare", "tcp://host-a:6001", nil), e.agent("reported", "tcp://host-b:6001", &fake)
 	kubernetes := e.agent("kubernetes", "tcp://host-c:6001", &cluster)
+	// The terminated agent has the address of bare, as one replaced on its host.
+	e.observe(e.agent("terminated", "tcp://host-a:6001", nil), "terminated")
+	e.observe(reported, "lost")
 
 	if got := e.sources(); len(got) != 2 || got[bare] != "" || got[reported] != "" {
-		t.Fatalf("with no data source: %v, want the two bare-metal agents with none", got)
+		t.Fatalf("with no data source: %v, want the two bare-metal agents with none, the lost one and not the terminated one", got)
 	}
 	e.dataSource("default", true)
 	other := e.dataSource("other", false)
@@ -127,9 +146,9 @@ func TestTargetsOfBareMetalAgents(t *testing.T) {
 		t.Fatalf("after the link of one agent: %v", got)
 	}
 
-	deployment, replica := uuid.New(), uuid.New()
-	e.insert(`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-		VALUES ($1, $2, $3, $4, 'running', now(), 'active') RETURNING id`, replica, deployment, uuid.New(), uuid.New())
+	deployment := newID(t)
+	replica := e.insert(`INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+		VALUES ($1, $2, $3, 'running', now(), 'active') RETURNING id`, deployment, newID(t), newID(t))
 	plain, served := e.session(nil), e.session(&replica)
 	first := e.kernel(plain, bare, "running", true)
 	second := e.kernel(served, reported, "running", true)
