@@ -160,7 +160,7 @@ func (s *Store) prepare(ctx context.Context, tx pgx.Tx, r sqlgen.PrepareTargetsR
 		return fmt.Errorf("create the session group of %s: %w", r.ID, err)
 	}
 	group, err := s.q.InsertTargetReplicaGroup(ctx, tx, sqlgen.InsertTargetReplicaGroupParams{
-		DeploymentID: r.ID, TargetRevisionID: r.TargetRevisionID, Replicas: r.Replicas, SessionGroupID: sg})
+		DeploymentID: r.ID, TargetRevisionID: r.TargetRevisionID, Replicas: r.Replicas, SessionGroupID: &sg})
 	if err != nil {
 		return fmt.Errorf("create the replica group of %s: %w", r.ID, err)
 	}

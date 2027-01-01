@@ -74,7 +74,7 @@ func TestMain(m *testing.M) {
 		"recipe_configurations 0ecfefa696cf8634e2dcfd0706ad5f157f2f5e31da13f3aa241cf4314595d20b",
 		"recipe_revisions e2af03928c9243c283f4255c0fd34260b7efb49f44efb198f387bf6aca4f7dc0",
 		"recipes 9dcd09075027ea9938c668fb52b2b1566c53968e4d35c8ea825f8864b6dbc423",
-		"replica_groups ac6e40fb9a3b024601e0ac742f2fd120ccad4ca729e8460c305e92948ba3f332",
+		"replica_groups d22c20c14a45f2f49f5a09366f81f71c8adae81b66f56df0859ca2649d63e984",
 		"replicas fd921ec19b6380a13097d186273b3f0cbdfe4bec3ca537ca26d6b5bf122c3194",
 		"resource_allocations cca1832102dbf982a6f67ca38d3411136006a8490e26767346645502c8049ed6",
 		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",

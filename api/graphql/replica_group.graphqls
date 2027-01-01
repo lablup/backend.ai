@@ -61,9 +61,9 @@ type ReplicaGroup implements Node {
   """
   trafficWeight: Int!
   """
-  UUID of the session group the replicas' sessions belong to.
+  UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
   """
-  sessionGroupId: UUID!
+  sessionGroupId: UUID
   """
   State of the replica group. Read only.
   """

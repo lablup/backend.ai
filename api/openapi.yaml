@@ -27564,6 +27564,11 @@ components:
     Replica:
       description: One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
       properties:
+        agent_id:
+          description: UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
+          format: uuid
+          nullable: true
+          type: string
         created_at:
           description: Time the replica was created.
           format: date-time
@@ -27580,6 +27585,10 @@ components:
           description: UUID of the replica.
           format: uuid
           type: string
+        reason:
+          description: Why the replica is in its state. `null` when there is no reason to report and for a replica that runs as a session.
+          nullable: true
+          type: string
         replica_group_id:
           description: UUID of the replica group.
           format: uuid
@@ -27594,8 +27603,18 @@ components:
           format: uuid
           nullable: true
           type: string
+        started_at:
+          description: Time the replica started running. `null` before that and for a replica that runs as a session.
+          format: date-time
+          nullable: true
+          type: string
         state:
           $ref: '#/components/schemas/ReplicaState'
+        terminated_at:
+          description: Time the replica ended. `null` before that and for a replica that runs as a session.
+          format: date-time
+          nullable: true
+          type: string
         traffic:
           $ref: '#/components/schemas/ReplicaTraffic'
         updated_at:
@@ -27662,8 +27681,9 @@ components:
           format: uuid
           type: string
         session_group_id:
-          description: UUID of the session group the replicas' sessions belong to.
+          description: UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
           format: uuid
+          nullable: true
           type: string
         state:
           $ref: '#/components/schemas/ReplicaGroupState'
@@ -27685,7 +27705,6 @@ components:
         - desired_current_replica_count
         - desired_target_replica_count
         - traffic_weight
-        - session_group_id
         - state
         - created_at
         - updated_at

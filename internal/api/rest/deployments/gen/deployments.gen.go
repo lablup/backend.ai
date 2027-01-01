@@ -1829,6 +1829,9 @@ type RecipeStartInput struct {
 
 // Replica One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
 type Replica struct {
+	// AgentId UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
+	AgentId *openapi_types.UUID `json:"agent_id"`
+
 	// CreatedAt Time the replica was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -1841,6 +1844,9 @@ type Replica struct {
 	// Id UUID of the replica.
 	Id openapi_types.UUID `json:"id"`
 
+	// Reason Why the replica is in its state. `null` when there is no reason to report and for a replica that runs as a session.
+	Reason *string `json:"reason"`
+
 	// ReplicaGroupId UUID of the replica group.
 	ReplicaGroupId openapi_types.UUID `json:"replica_group_id"`
 
@@ -1850,8 +1856,14 @@ type Replica struct {
 	// SessionId UUID of the session.
 	SessionId *openapi_types.UUID `json:"session_id"`
 
+	// StartedAt Time the replica started running. `null` before that and for a replica that runs as a session.
+	StartedAt *time.Time `json:"started_at"`
+
 	// State The state of a replica: `CREATING`, `RUNNING`, `TERMINATING` or `TERMINATED`. Read only.
 	State ReplicaState `json:"state"`
+
+	// TerminatedAt Time the replica ended. `null` before that and for a replica that runs as a session.
+	TerminatedAt *time.Time `json:"terminated_at"`
 
 	// Traffic Whether the replica gets traffic: `ACTIVE` or `INACTIVE`. It is the value the worker aims for.
 	Traffic ReplicaTraffic `json:"traffic"`
@@ -1927,8 +1939,8 @@ type ReplicaGroup struct {
 	// Id UUID of the replica group.
 	Id openapi_types.UUID `json:"id"`
 
-	// SessionGroupId UUID of the session group the replicas' sessions belong to.
-	SessionGroupId openapi_types.UUID `json:"session_group_id"`
+	// SessionGroupId UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
+	SessionGroupId *openapi_types.UUID `json:"session_group_id"`
 
 	// State The state of a replica group: `DEPLOYING`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
 	State ReplicaGroupState `json:"state"`

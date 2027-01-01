@@ -23321,9 +23321,17 @@ type Replica implements Node {
   """
   sessionId: UUID
   """
+  UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
+  """
+  agentId: UUID
+  """
   State of the replica. Read only.
   """
   state: ReplicaState!
+  """
+  Why the replica is in its state. `null` when there is no reason to report and for a replica that runs as a session.
+  """
+  reason: String
   """
   Whether the replica gets traffic. Read only.
   """
@@ -23332,6 +23340,14 @@ type Replica implements Node {
   The observed health state of the replica. `null` before the first check or when no check runs.
   """
   healthState: String
+  """
+  Time the replica started running. `null` before that and for a replica that runs as a session.
+  """
+  startedAt: DateTime
+  """
+  Time the replica ended. `null` before that and for a replica that runs as a session.
+  """
+  terminatedAt: DateTime
   """
   Time the replica was created.
   """
@@ -23352,6 +23368,10 @@ type Replica implements Node {
   The session.
   """
   session: Session
+  """
+  The agent the replica runs on. `null` when the replica has no agent and when the caller may not read the agent.
+  """
+  agent: Agent
 }
 
 """
@@ -23407,9 +23427,9 @@ type ReplicaGroup implements Node {
   """
   trafficWeight: Int!
   """
-  UUID of the session group the replicas' sessions belong to.
+  UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
   """
-  sessionGroupId: UUID!
+  sessionGroupId: UUID
   """
   State of the replica group. Read only.
   """

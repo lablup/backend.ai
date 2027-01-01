@@ -84,11 +84,16 @@ func newServer(t *testing.T) (*httptest.Server, *fakeOps) {
 		CreatedAt:            time.Unix(1, 0).UTC(),
 		UpdatedAt:            time.Unix(2, 0).UTC(),
 	}}
+	return serve(t, ops), ops
+}
+
+func serve(t *testing.T, ops deploymentapi.Ops) *httptest.Server {
+	t.Helper()
 	mux := http.NewServeMux()
 	deploymentsrest.Mount(mux, "/api", deploymentsrest.Stores{Deployments: ops}, validate.New())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv, ops
+	return srv
 }
 
 func do(t *testing.T, method, url string, body any) (int, map[string]any) {

@@ -4133,18 +4133,23 @@ type ComplexityRoot struct {
 	}
 
 	Replica struct {
+		Agent          func(childComplexity int) int
+		AgentID        func(childComplexity int) int
 		CreatedAt      func(childComplexity int) int
 		DeploymentID   func(childComplexity int) int
 		FieldID        func(childComplexity int) int
 		HealthState    func(childComplexity int) int
 		ID             func(childComplexity int) int
+		Reason         func(childComplexity int) int
 		ReplicaGroup   func(childComplexity int) int
 		ReplicaGroupID func(childComplexity int) int
 		Revision       func(childComplexity int) int
 		RevisionID     func(childComplexity int) int
 		Session        func(childComplexity int) int
 		SessionID      func(childComplexity int) int
+		StartedAt      func(childComplexity int) int
 		State          func(childComplexity int) int
+		TerminatedAt   func(childComplexity int) int
 		Traffic        func(childComplexity int) int
 		UpdatedAt      func(childComplexity int) int
 	}
@@ -27031,6 +27036,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RemovedImageAlias.PurgedID(childComplexity), true
 
+	case "Replica.agent":
+		if e.ComplexityRoot.Replica.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.Agent(childComplexity), true
+	case "Replica.agentId":
+		if e.ComplexityRoot.Replica.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.AgentID(childComplexity), true
 	case "Replica.createdAt":
 		if e.ComplexityRoot.Replica.CreatedAt == nil {
 			break
@@ -27061,6 +27078,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Replica.ID(childComplexity), true
+	case "Replica.reason":
+		if e.ComplexityRoot.Replica.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.Reason(childComplexity), true
 	case "Replica.replicaGroup":
 		if e.ComplexityRoot.Replica.ReplicaGroup == nil {
 			break
@@ -27097,12 +27120,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Replica.SessionID(childComplexity), true
+	case "Replica.startedAt":
+		if e.ComplexityRoot.Replica.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.StartedAt(childComplexity), true
 	case "Replica.state":
 		if e.ComplexityRoot.Replica.State == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Replica.State(childComplexity), true
+	case "Replica.terminatedAt":
+		if e.ComplexityRoot.Replica.TerminatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.TerminatedAt(childComplexity), true
 	case "Replica.traffic":
 		if e.ComplexityRoot.Replica.Traffic == nil {
 			break
@@ -58752,9 +58787,17 @@ type Replica implements Node {
   """
   sessionId: UUID
   """
+  UUID of the agent the replica runs on. ` + "`" + `null` + "`" + ` before it is placed and for a replica that runs as a session.
+  """
+  agentId: UUID
+  """
   State of the replica. Read only.
   """
   state: ReplicaState!
+  """
+  Why the replica is in its state. ` + "`" + `null` + "`" + ` when there is no reason to report and for a replica that runs as a session.
+  """
+  reason: String
   """
   Whether the replica gets traffic. Read only.
   """
@@ -58763,6 +58806,14 @@ type Replica implements Node {
   The observed health state of the replica. ` + "`" + `null` + "`" + ` before the first check or when no check runs.
   """
   healthState: String
+  """
+  Time the replica started running. ` + "`" + `null` + "`" + ` before that and for a replica that runs as a session.
+  """
+  startedAt: DateTime
+  """
+  Time the replica ended. ` + "`" + `null` + "`" + ` before that and for a replica that runs as a session.
+  """
+  terminatedAt: DateTime
   """
   Time the replica was created.
   """
@@ -58783,6 +58834,10 @@ type Replica implements Node {
   The session.
   """
   session: Session
+  """
+  The agent the replica runs on. ` + "`" + `null` + "`" + ` when the replica has no agent and when the caller may not read the agent.
+  """
+  agent: Agent
 }
 
 """
@@ -58925,9 +58980,9 @@ type ReplicaGroup implements Node {
   """
   trafficWeight: Int!
   """
-  UUID of the session group the replicas' sessions belong to.
+  UUID of the session group the replicas' sessions belong to. ` + "`" + `null` + "`" + ` for a replica group whose replicas do not run as sessions.
   """
-  sessionGroupId: UUID!
+  sessionGroupId: UUID
   """
   State of the replica group. Read only.
   """
@@ -80435,12 +80490,20 @@ func (ec *executionContext) childFields_Replica(ctx context.Context, field graph
 		return ec.fieldContext_Replica_revisionId(ctx, field)
 	case "sessionId":
 		return ec.fieldContext_Replica_sessionId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_Replica_agentId(ctx, field)
 	case "state":
 		return ec.fieldContext_Replica_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_Replica_reason(ctx, field)
 	case "traffic":
 		return ec.fieldContext_Replica_traffic(ctx, field)
 	case "healthState":
 		return ec.fieldContext_Replica_healthState(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_Replica_startedAt(ctx, field)
+	case "terminatedAt":
+		return ec.fieldContext_Replica_terminatedAt(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Replica_createdAt(ctx, field)
 	case "updatedAt":
@@ -80451,6 +80514,8 @@ func (ec *executionContext) childFields_Replica(ctx context.Context, field graph
 		return ec.fieldContext_Replica_revision(ctx, field)
 	case "session":
 		return ec.fieldContext_Replica_session(ctx, field)
+	case "agent":
+		return ec.fieldContext_Replica_agent(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Replica", field.Name)
 }

@@ -209,7 +209,7 @@ const sessionGroupOwned = `-- name: SessionGroupOwned :one
 SELECT EXISTS (SELECT 1 FROM replica_groups WHERE session_group_id = $1) AS owned
 `
 
-func (q *Queries) SessionGroupOwned(ctx context.Context, db DBTX, id entity.SessionGroupID) (bool, error) {
+func (q *Queries) SessionGroupOwned(ctx context.Context, db DBTX, id *entity.SessionGroupID) (bool, error) {
 	row := db.QueryRow(ctx, sessionGroupOwned, id)
 	var owned bool
 	err := row.Scan(&owned)

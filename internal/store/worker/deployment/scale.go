@@ -110,7 +110,8 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		var stopped []uuid.UUID
 		for i, f := range facts {
 			// A replacement that waits for its new replicas to serve has nothing to do yet.
-			if plans[i].IsEmpty() {
+			// A group without a session group does not run its replicas as sessions.
+			if plans[i].IsEmpty() || f.SessionGroupID == nil {
 				continue
 			}
 			made, err := s.scaleGroup(ctx, tx, f, plans[i])
@@ -418,7 +419,7 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 			"deployment", f.DeploymentID, "revision", revision, "names", refused)
 	}
 	in := deployment.ReplicaSession{
-		SessionGroupID: f.SessionGroupID, DomainID: f.DomainID, ProjectID: f.ProjectID, OwnerID: f.OwnerID,
+		SessionGroupID: *f.SessionGroupID, DomainID: f.DomainID, ProjectID: f.ProjectID, OwnerID: f.OwnerID,
 		ResourceGroupID: f.ResourceGroupID, RevisionID: revision, ImageID: rev.ImageID,
 		ClusterMode: rev.ClusterMode, ClusterSize: rev.ClusterSize, Environ: environ, ResourceOpts: rev.ResourceOpts,
 		StartupCommand: textPointer(rev.StartupCommand), BootstrapScript: textPointer(rev.BootstrapScript),
