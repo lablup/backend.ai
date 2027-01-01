@@ -37,6 +37,8 @@ spec:
           args:
             - -storageDataPath=/data
             - -httpListenAddr=:9428
+            # An empty line of a kernel stays empty instead of taking the default text.
+            - -defaultMsgValue=
           ports:
             - name: http
               containerPort: 9428

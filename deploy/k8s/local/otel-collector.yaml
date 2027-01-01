@@ -59,6 +59,7 @@ data:
           max_elapsed_time: 0
         operators:
           # Time, stream (log.iostream) and partial lines of the CRI format.
+          # The parts of a line over 16KB are mixed if a line of the other stream comes between.
           - type: container
             format: containerd
     processors:
@@ -135,6 +136,9 @@ spec:
           image: otel/opentelemetry-collector-contrib:0.167.0
           args:
             - --config=/etc/otelcol/config.yaml
+            # Without it, lines wait in memory after their read position is saved, and a killed
+            # Collector loses them.
+            - --feature-gates=+stanza.synchronousLogEmitter
           env:
             - name: KUBE_NODE_NAME
               valueFrom:
