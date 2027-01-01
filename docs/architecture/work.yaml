@@ -49,9 +49,8 @@ panels:
     boxes:
       - id: deployment
         type: Deployment
-        state: partial
+        state: exists
         label: {en: "Deployment", ko: "배포"}
-        note: {en: "The route to it is planned", ko: "접속 경로는 예정"}
       - id: deployment_revision
         type: DeploymentRevision
         state: exists
