@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 		"vfolder_auto_mounts 6207260877c76d89f0f42fd2ed074d2baf6d0c792b5937199df829d87f261fb5",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

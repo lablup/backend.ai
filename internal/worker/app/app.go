@@ -56,6 +56,7 @@ const (
 	defaultPollInterval    = time.Minute
 	defaultScanGap         = 100 * time.Millisecond
 	defaultDataSourceRetry = 30 * time.Second
+	defaultReleaseGrace    = time.Minute
 
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
@@ -94,6 +95,9 @@ type Options struct {
 	// fails, unless its current kernels are all in the next state. Zero means the default of the
 	// session Machine (10m).
 	SessionWaitTimeout time.Duration
+	// ReleaseGrace is how long the Pod or Job of a kernel that ended on its own stays before its
+	// release while a log data source is registered. Nil means 60s, and zero no wait.
+	ReleaseGrace *time.Duration
 	// NetworkCreateTimeout is how long a network may stay in creating before it fails with the
 	// code create_timeout. Zero means the default of the network Machine (10m).
 	NetworkCreateTimeout time.Duration
@@ -184,6 +188,7 @@ type Completed struct {
 	reconcile       reconcile.Config
 	machine         reconcile.Options
 	sessionWait     time.Duration
+	releaseGrace    time.Duration
 	networkCreate   time.Duration
 	listen          listenstore.Options
 	secrets         *secret.Pool
@@ -224,6 +229,13 @@ func (o Options) Complete() (Completed, error) {
 	}
 	if o.SessionWaitTimeout < 0 {
 		return Completed{}, fmt.Errorf("session wait timeout must not be negative: %s", o.SessionWaitTimeout)
+	}
+	releaseGrace := defaultReleaseGrace
+	if o.ReleaseGrace != nil {
+		releaseGrace = *o.ReleaseGrace
+	}
+	if releaseGrace < 0 {
+		return Completed{}, fmt.Errorf("release grace must not be negative: %s", releaseGrace)
 	}
 	if o.LeaseTTL < 0 || o.AcquireDelay < 0 {
 		return Completed{}, fmt.Errorf("lease ttl and acquire delay must not be negative: %s, %s", o.LeaseTTL, o.AcquireDelay)
@@ -368,6 +380,7 @@ func (o Options) Complete() (Completed, error) {
 			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
 		},
 		sessionWait:   o.SessionWaitTimeout,
+		releaseGrace:  releaseGrace,
 		networkCreate: o.NetworkCreateTimeout,
 		listen:        o.Listen,
 		agentLost: agentlost.Options{
@@ -460,6 +473,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		wake:          wake,
 		opts:          c.machine,
 		sessionWait:   c.sessionWait,
+		releaseGrace:  c.releaseGrace,
 		networkCreate: c.networkCreate,
 		secrets:       c.secrets,
 		metricStore:   sources.metrics,

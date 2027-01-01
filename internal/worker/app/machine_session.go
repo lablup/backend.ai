@@ -25,7 +25,7 @@ func (sessionMachineSlot) fieldTypes() []entity.Type {
 }
 
 func (sessionMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
-	sessions, err := workersession.New(d.pool, d.wake, d.secrets, workersession.Options{})
+	sessions, err := workersession.New(d.pool, d.wake, d.secrets, workersession.Options{ReleaseGrace: d.releaseGrace})
 	if err != nil {
 		return err
 	}

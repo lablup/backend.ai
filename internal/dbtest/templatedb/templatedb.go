@@ -196,9 +196,9 @@ func createTemplate(ctx context.Context, admin *pgx.Conn, tmpl templateDB) error
 			return err
 		}
 		from := templateDB{name: templateName(list), files: base}
-		// The lock of the base is held until the copy is made: CREATE DATABASE fails while another
-		// session copies it. The locks are always taken from a template of WithRows to that of its
-		// files, and from more files to fewer.
+		// The base is built under its lock, as testdb.Template builds any template. The locks are
+		// always taken from a template of WithRows to that of its files, and from more files to
+		// fewer.
 		if err := testdb.Lock(ctx, admin, from.name); err != nil {
 			return err
 		}
