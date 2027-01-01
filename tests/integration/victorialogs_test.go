@@ -66,6 +66,13 @@ func TestVictoriaLogsQuery(t *testing.T) {
 		add(session, at.Add(time.Duration(3+i)*time.Second), 1300+i, body)
 		add(other, at.Add(time.Duration(3+i)*time.Second), 2+i, body)
 	}
+	// Lines at the ends of a second, a millisecond and a microsecond, and one nanosecond after.
+	exact := uuid.Must(uuid.NewV7()).String()
+	base := at.Truncate(time.Second).Add(time.Minute)
+	offsets := []time.Duration{0, 1, 2 * time.Microsecond, 2*time.Microsecond + 1, time.Millisecond, time.Millisecond + 1, time.Second - 1}
+	for i, offset := range offsets {
+		add(exact, base.Add(offset), i, offset.String())
+	}
 	resp, err := http.Post(address+"/insert/jsonline?_stream_fields="+logquery.LabelSession, "application/stream+json", &rows)
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +115,46 @@ func TestVictoriaLogsQuery(t *testing.T) {
 	query.Conditions = append(query.Conditions, logquery.Condition{Label: logquery.LabelSession, Present: true})
 	if got := readAll(t, source, query); len(got) != 7 {
 		t.Errorf("one time: %q", got)
+	}
+	checkBounds(t, source, exact, base, offsets)
+}
+
+// checkBounds reads the lines of session one a page with each of their times as the first and
+// as the last time, in both orders.
+func checkBounds(t *testing.T, source datasourceplugin.LogSource, session string, base time.Time, offsets []time.Duration) {
+	t.Helper()
+	names := make([]string, len(offsets))
+	for i, offset := range offsets {
+		names[i] = offset.String()
+	}
+	beyond := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	before := time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i, offset := range offsets {
+		bound := base.Add(offset)
+		for _, c := range []struct {
+			name         string
+			since, until time.Time
+			want         []string
+		}{
+			{"until", before, bound, names[:i+1]},
+			{"since", bound, beyond, names[i:]},
+		} {
+			for _, order := range []logquery.Order{logquery.OldestFirst, logquery.NewestFirst} {
+				got := readAll(t, source, logquery.Query{
+					Conditions: []logquery.Condition{{Label: logquery.LabelSession, Values: []string{session}}},
+					Filter:     logquery.Filter{Since: &c.since, Until: &c.until},
+					Order:      order,
+					Limit:      1,
+				})
+				want := slices.Clone(c.want)
+				if order == logquery.NewestFirst {
+					slices.Reverse(want)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s %s, %s: %q, want %q", c.name, offset, order, got, want)
+				}
+			}
+		}
 	}
 }
 

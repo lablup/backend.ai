@@ -14,5 +14,7 @@
 // matches anywhere in the body, case-sensitive.
 //
 // Lines are ordered by time, stream, record offset, output and body. A Position holds the time of
-// its line and the number of lines of that time read so far, which the next page skips.
+// its line and the number of lines of that time read so far, which the next page skips. A line
+// that arrives late with a time already read can so be left out or repeated: the query service
+// is to read no line newer than its limit of the ingest delay, which this relies on.
 package victorialogs

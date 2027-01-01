@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,6 +20,10 @@ const (
 	fieldStream = "log.iostream"
 	fieldOffset = "log.file.record_offset"
 )
+
+// timeLayout writes all nine digits of the second: the store widens the upper bound of a time to
+// the last digit written.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 // Query reads one page of the lines of q from one instance.
 func (s *source) Query(ctx context.Context, q logquery.Query) (logquery.Result, error) {
@@ -50,18 +55,29 @@ func (s *source) Query(ctx context.Context, q logquery.Query) (logquery.Result, 
 	return res, err
 }
 
-// readFirst reads the first page from the first address that can be read.
+// readFirst reads the first page from the first address that can be read. Each address gets its
+// share of the time left, so that one that does not answer leaves time for the next.
 func (s *source) readFirst(ctx context.Context, q logquery.Query) (logquery.Result, error) {
 	var res logquery.Result
 	var lost bool
 	var err error
-	for _, address := range s.addresses {
-		res, lost, err = s.read(ctx, page{query: q, address: address})
+	for i, address := range s.addresses {
+		res, lost, err = s.readShare(ctx, page{query: q, address: address}, len(s.addresses)-i)
 		if !lost {
 			break
 		}
 	}
 	return res, err
+}
+
+// readShare reads p in one of the shares of the time left of ctx.
+func (s *source) readShare(ctx context.Context, p page, shares int) (logquery.Result, bool, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		share, cancel := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(shares))
+		defer cancel()
+		return s.read(share, p)
+	}
+	return s.read(ctx, p)
 }
 
 func outside(t time.Time, f logquery.Filter) bool {
@@ -132,10 +148,10 @@ func queryText(p page) string {
 	}
 	var filters []string
 	if since != nil {
-		filters = append(filters, "_time:>="+since.UTC().Format(time.RFC3339Nano))
+		filters = append(filters, "_time:>="+storeTime(*since))
 	}
 	if until != nil {
-		filters = append(filters, "_time:<="+until.UTC().Format(time.RFC3339Nano))
+		filters = append(filters, "_time:<="+storeTime(*until))
 	}
 	if f.Stream != "" {
 		filters = append(filters, strconv.Quote(fieldStream)+":="+strconv.Quote(string(f.Stream)))
@@ -164,6 +180,18 @@ func queryText(p page) string {
 		" | sort by (" + strings.Join(keys, ", ") + ")" +
 		" offset " + strconv.Itoa(p.after.Skip) + " limit " + strconv.Itoa(p.query.Limit+1) +
 		" | fields _time, _msg, " + logquery.LabelSession + ", " + logquery.LabelKernel + ", " + strconv.Quote(fieldStream)
+}
+
+// storeTime writes t as a bound of a query. The store keeps a time as int64 nanoseconds and
+// answers no line to a bound outside them, so t is cut to their ends.
+func storeTime(t time.Time) string {
+	if first := time.Unix(0, math.MinInt64); t.Before(first) {
+		t = first
+	}
+	if last := time.Unix(0, math.MaxInt64); t.After(last) {
+		t = last
+	}
+	return t.UTC().Format(timeLayout)
 }
 
 // record is one line of an answer. The store leaves out an empty field.

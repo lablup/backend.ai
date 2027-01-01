@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/victorialogs"
@@ -17,7 +19,12 @@ import (
 
 func configure(t *testing.T, addresses ...string) datasourceplugin.LogSource {
 	t.Helper()
-	p, err := victorialogs.NewProvider(victorialogs.Options{})
+	return configureWith(t, victorialogs.Options{}, addresses...)
+}
+
+func configureWith(t *testing.T, o victorialogs.Options, addresses ...string) datasourceplugin.LogSource {
+	t.Helper()
+	p, err := victorialogs.NewProvider(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +112,7 @@ func TestQueryReadsALineWithNoBodyAndSkipsTheLinesOfItsTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.form["query"]; !strings.HasPrefix(got, "_time:>=2027-01-01T10:00:00Z | ") || !strings.Contains(got, " offset 1 limit 2 ") {
+	if got := s.form["query"]; !strings.HasPrefix(got, "_time:>=2027-01-01T10:00:00.000000000Z | ") || !strings.Contains(got, " offset 1 limit 2 ") {
 		t.Errorf("query = %s", got)
 	}
 }
@@ -165,6 +172,31 @@ func TestQueryRejectsAPositionTheClientBroke(t *testing.T) {
 			t.Errorf("%q: got %v, want InvalidInput", after, err)
 		}
 	}
+}
+
+// hung is a transport whose host `hung` answers nothing until the request is given up.
+type hung struct{}
+
+func (hung) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == "hung" {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(twoLines))}, nil
+}
+
+func TestQueryLeavesTimeForTheAddressAfterOneThatDoesNotAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source := configureWith(t, victorialogs.Options{Client: &http.Client{Transport: hung{}}}, "http://hung", "http://answers")
+		start := time.Now()
+		res, err := source.Query(t.Context(), logquery.Query{Limit: 1, Timeout: 10 * time.Second})
+		if err != nil || len(res.Lines) != 1 {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		if took := time.Since(start); took != 5*time.Second {
+			t.Errorf("took %s, want the share of the first address", took)
+		}
+	})
 }
 
 func TestConfigureRejectsAnAddressWithAQueryString(t *testing.T) {

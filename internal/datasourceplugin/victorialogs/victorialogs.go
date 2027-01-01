@@ -35,11 +35,12 @@ const causeBytes = 512
 
 // Options are the settings of every data source of the kind.
 type Options struct {
-	// Timeout limits a call whose query has none. Zero means DefaultTimeout.
+	// Timeout limits a call whose query has none, Check included. Zero means DefaultTimeout.
 	Timeout time.Duration
 	// MaxResponseBytes limits what one answer holds. Zero means DefaultMaxResponseBytes.
 	MaxResponseBytes int64
-	// Client is the HTTP client. Nil builds one with Timeout. The data sources share it.
+	// Client is the HTTP client. Nil builds one with no timeout of its own, as every
+	// request has the deadline of its context. The data sources share it.
 	Client *http.Client
 }
 
@@ -69,7 +70,7 @@ func NewProvider(o Options) (*Provider, error) {
 		o.MaxResponseBytes = DefaultMaxResponseBytes
 	}
 	if o.Client == nil {
-		o.Client = &http.Client{Timeout: o.Timeout}
+		o.Client = &http.Client{}
 	}
 	settings, err := entityext.NewShape[Settings](checkSettings)
 	if err != nil {
