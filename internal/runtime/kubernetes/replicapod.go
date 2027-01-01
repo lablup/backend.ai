@@ -1,8 +1,6 @@
 package kubernetes
 
 import (
-	"context"
-	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -11,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/container"
@@ -27,45 +26,28 @@ const (
 	replicaIdx      = 1
 )
 
-// unsupportedContent rejects the content of a revision the runtime does not apply yet. An error
-// of another type is to be retried.
-func (r *Runtime) unsupportedContent(ctx context.Context, c container.ContainerSpec) error {
-	if c.Devices != nil {
-		return rejected(CodeNoReplicaGPU, "a replica with a GPU is not supported yet")
-	}
-	for _, res := range c.Resources {
-		if _, isDevice := r.opts.DeviceClasses[res.SlotName]; isDevice && strings.Trim(res.Quantity, "0.") != "" {
-			return rejected(CodeNoReplicaGPU, "a replica with a GPU is not supported yet")
-		}
-	}
-	if len(c.SecretEnv) > 0 || c.Start.Bootstrap != "" {
-		return rejected(CodeNoReplicaSecret, "a replica with secrets or a bootstrap script is not supported yet")
-	}
-	if c.Image.Registry == nil || r.opts.Registries == nil {
-		return nil
-	}
-	_, needed, err := r.opts.Registries.Login(ctx, *c.Image.Registry)
-	if err != nil {
-		return fmt.Errorf("read the credential of the registry %s: %w", c.Image.Registry, err)
-	}
-	if needed {
-		return rejected(CodeNoReplicaRegistryKey, "a replica of an image that needs a registry credential is not supported yet")
-	}
-	return nil
-}
-
 // replicaPlan is resolve for the container of a replica.
 func (r *Runtime) replicaPlan(c container.ContainerSpec) (plan, error) {
 	var p plan
+	var devices int32
+	if c.Devices != nil {
+		devices = c.Devices.Count
+	}
 	for _, res := range c.Resources {
-		if err := r.addSlot(&p, session.Slot{SlotName: res.SlotName, Quantity: res.Quantity}, 0); err != nil {
+		if err := r.addSlot(&p, session.Slot{SlotName: res.SlotName, Quantity: res.Quantity}, devices); err != nil {
 			return plan{}, err
 		}
+	}
+	if c.Devices != nil && len(p.devices) == 0 {
+		return plan{}, rejected(CodeBadResource, "the request of a GPU has no device slot")
 	}
 	if c.SharedMem > 0 {
 		p.addShmem(c.SharedMem)
 	}
 	if err := checkEnvironNames(c.Env); err != nil {
+		return plan{}, err
+	}
+	if err := checkEnvironNames(c.SecretEnv); err != nil {
 		return plan{}, err
 	}
 	for _, m := range c.Mounts {
@@ -101,13 +83,55 @@ func replicaLabels(spec replicagroup.ReplicaGroupSpec, owner container.Owner, ki
 	return l
 }
 
-// replicaTemplate is the Pod template of the revision rev of the group.
-func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, rev replicagroup.RevisionSpec) (corev1.PodTemplateSpec, error) {
-	c := rev.Container
-	p, err := r.replicaPlan(c)
-	if err != nil {
-		return corev1.PodTemplateSpec{}, err
+// replicaClaimSpec is the claim of the GPUs of one replica, with the conditions of the request.
+func (r *Runtime) replicaClaimSpec(req *container.DeviceRequest, p plan) (resourcev1.ResourceClaimSpec, error) {
+	var settled []string
+	var memory int64
+	if req != nil {
+		memory = req.MemoryBytes
+		if memory > 0 {
+			settled = append(settled, r.memoryCondition(memory))
+		}
+		if m := req.Model; m != nil {
+			condition, err := r.modelCondition(*m)
+			if err != nil {
+				return resourcev1.ResourceClaimSpec{}, err
+			}
+			settled = append(settled, condition)
+		}
 	}
+	return r.claimSpec(p.devices, settled, memory)
+}
+
+// modelCondition matches the devices of the model: one of its names, or, with Unnamed, no name.
+func (r *Runtime) modelCondition(m container.DeviceModel) (string, error) {
+	var models []session.DeviceModelName
+	for _, n := range m.Names {
+		models = append(models, session.DeviceModelName{Driver: n.Driver, Name: n.Name})
+	}
+	named, ok := r.namedCondition(models)
+	switch {
+	case ok && m.Unnamed:
+		return "((" + named + ") || " + r.unnamedCondition() + ")", nil
+	case ok:
+		return named, nil
+	case m.Unnamed:
+		return r.unnamedCondition(), nil
+	}
+	return "", rejected(CodeBadResource, "the device model has no model name of the driver "+r.opts.GPUDriver)
+}
+
+// templateContent is what the Pod template of a revision is made from, besides the group.
+type templateContent struct {
+	revision replicagroup.RevisionSpec
+	plan     plan
+	hasPull  bool
+}
+
+// replicaTemplate is the Pod template of the revision of the group.
+func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t templateContent) (corev1.PodTemplateSpec, error) {
+	rev, p := t.revision, t.plan
+	c := rev.Container
 	if r.opts.EntrypointImage != "" && c.Start.Script == "" && c.Start.ImageCommand != nil && len(c.Start.ImageCommand) == 0 {
 		return corev1.PodTemplateSpec{}, rejected(CodeNoImageCommand, "the image has no ENTRYPOINT and no CMD: give a startup command")
 	}
@@ -147,7 +171,22 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, rev replic
 	if o.DataGID != 0 && len(c.Mounts) > 0 {
 		pod.SecurityContext.SupplementalGroups = []int64{int64(o.DataGID)}
 	}
-	main := r.newContainer(p, r.replicaContent(c, p))
+	secret := replicaSecretName(spec.Group.String(), rev.Revision.String())
+	if t.hasPull {
+		pod.ImagePullSecrets = []corev1.LocalObjectReference{{Name: pullName(c.Image.Registry.String())}}
+	}
+	if len(p.devices) > 0 {
+		claim := claimTemplateName(spec.Group.String(), rev.Revision.String())
+		pod.ResourceClaims = []corev1.PodResourceClaim{{Name: devicesClaim, ResourceClaimTemplateName: &claim}}
+	}
+	content := r.replicaContent(c, p, secret)
+	if c.Start.Bootstrap != "" {
+		pod.Volumes = append(pod.Volumes, corev1.Volume{Name: bootstrapVol, VolumeSource: corev1.VolumeSource{
+			Secret: &corev1.SecretVolumeSource{SecretName: secret, Items: []corev1.KeyToPath{{Key: bootstrapKey, Path: bootstrapKey}}},
+		}})
+		content.mounts = []corev1.VolumeMount{{Name: bootstrapVol, MountPath: o.BootstrapDir, ReadOnly: true}}
+	}
+	main := r.newContainer(p, content)
 	if drain > 0 {
 		main.Lifecycle = &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: drain}}}
 	}
@@ -156,16 +195,28 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, rev replic
 }
 
 // replicaContent is the containerContent of a replica: the user environ is in the template as
-// text, and the variables of a kernel and a session id are not set.
-func (r *Runtime) replicaContent(c container.ContainerSpec, p plan) containerContent {
+// text, the secret environ by reference to the Secret, and the variables of a kernel and a
+// session id are not set. A reference is optional, so that a variable taken out of SecretEnv does
+// not stop the next container.
+func (r *Runtime) replicaContent(c container.ContainerSpec, p plan, secret string) containerContent {
 	var env []corev1.EnvVar
 	var userNames []string
-	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
+	names := slices.Collect(maps.Keys(c.Env))
+	names = slices.AppendSeq(names, maps.Keys(c.SecretEnv))
+	slices.Sort(names)
+	optional := true
+	for _, k := range slices.Compact(names) {
 		if slices.Contains(kernelentrypoint.EnvNames(), k) {
 			continue
 		}
 		userNames = append(userNames, k)
-		env = append(env, corev1.EnvVar{Name: k, Value: literal(c.Env[k])})
+		if _, isSecret := c.SecretEnv[k]; !isSecret {
+			env = append(env, corev1.EnvVar{Name: k, Value: literal(c.Env[k])})
+			continue
+		}
+		env = append(env, corev1.EnvVar{Name: k, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: k, Optional: &optional,
+		}}})
 	}
 	dataGID := ""
 	if r.opts.DataGID != 0 && len(c.Mounts) > 0 {

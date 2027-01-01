@@ -57,9 +57,7 @@ func (r *Runtime) basePolicies() ([]*networkingv1.NetworkPolicy, error) {
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: kernelPods(),
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
-			Ingress: []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{
-				NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{namespaceNameLabel: r.opts.GatewayNamespace}},
-			}}}},
+			Ingress:     r.gatewayIngress(),
 		},
 	}
 	var out []*networkingv1.NetworkPolicy
@@ -71,6 +69,28 @@ func (r *Runtime) basePolicies() ([]*networkingv1.NetworkPolicy, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// gatewayIngress lets the Pods of Envoy Gateway connect.
+func (r *Runtime) gatewayIngress() []networkingv1.NetworkPolicyIngressRule {
+	return []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{
+		NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{namespaceNameLabel: r.opts.GatewayNamespace}},
+	}}}}
+}
+
+// replicaPolicy is the NetworkPolicy of the replica Pods of a group: they accept the connections
+// the base policies let a kernel Pod accept, those of Envoy Gateway.
+func (r *Runtime) replicaPolicy(group string) (*networkingv1.NetworkPolicy, error) {
+	l := policyLabels("")
+	l[LabelReplicaGroup] = group
+	return stamp(&networkingv1.NetworkPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: deploymentName(group), Namespace: r.opts.Namespace, Labels: l},
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{LabelManaged: "true", LabelReplicaGroup: group}},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+			Ingress:     r.gatewayIngress(),
+		},
+	})
 }
 
 // networkPolicy is the NetworkPolicy of a network: its Pods accept the connections of the Pods of

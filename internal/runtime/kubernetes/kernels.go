@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
@@ -35,19 +36,25 @@ type prepared struct {
 
 // pullSecret returns whether the registry of the request has a credential.
 func (r *Runtime) pullSecret(ctx context.Context, req session.KernelRequest) ([]byte, bool, error) {
-	if r.opts.Registries == nil || req.RegistryID == nil {
+	return r.registryAuth(ctx, req.RegistryID)
+}
+
+// registryAuth returns the data of the pull Secret of the registry, and false for a registry with
+// no credential.
+func (r *Runtime) registryAuth(ctx context.Context, registry *entity.ContainerRegistryID) ([]byte, bool, error) {
+	if r.opts.Registries == nil || registry == nil {
 		return nil, false, nil
 	}
-	l, ok, err := r.opts.Registries.Login(ctx, *req.RegistryID)
+	l, ok, err := r.opts.Registries.Login(ctx, *registry)
 	if err != nil {
-		return nil, false, fmt.Errorf("get the credential of the registry %s: %w", req.RegistryID, err)
+		return nil, false, fmt.Errorf("get the credential of the registry %s: %w", registry, err)
 	}
 	if !ok {
 		return nil, false, nil
 	}
 	data, err := dockerConfigJSON(l)
 	if err != nil {
-		return nil, false, fmt.Errorf("the credential of the registry %s: %w", req.RegistryID, err)
+		return nil, false, fmt.Errorf("the credential of the registry %s: %w", registry, err)
 	}
 	return data, true, nil
 }
@@ -257,22 +264,39 @@ func (r *Runtime) memoryCondition(bytes int64) string {
 // the node report reads it). A model without such a name is rejected, not left unlimited. %q writes a string literal CEL reads back as the same string.
 // The type is checked with `in [string]`: the cost estimate of `== string` is over the limit of the cluster.
 func (r *Runtime) deviceConditions(dev session.KernelDevice) ([]string, error) {
+	if dev.Model == nil {
+		return []string{r.memoryCondition(dev.Memory), r.unnamedCondition()}, nil
+	}
+	named, ok := r.namedCondition(dev.Model.Names)
+	if !ok {
+		return nil, rejected(CodeBadResource, "the device model of the kernel has no model name of the driver "+r.opts.GPUDriver)
+	}
+	return []string{r.memoryCondition(dev.Memory), named}, nil
+}
+
+// unnamedCondition matches the devices with no model name.
+func (r *Runtime) unnamedCondition() string {
 	d, n := r.opts.qualify(r.opts.GPUModelAttribute)
 	has := fmt.Sprintf("%[1]q in device.attributes && %[2]q in device.attributes[%[1]q]", d, n)
-	if dev.Model == nil {
-		named := fmt.Sprintf(`%[1]s && type(device.attributes[%[2]q][%[3]q]) in [string] && device.attributes[%[2]q][%[3]q] != ""`, has, d, n)
-		return []string{r.memoryCondition(dev.Memory), "!(" + named + ")"}, nil
-	}
+	named := fmt.Sprintf(`%[1]s && type(device.attributes[%[2]q][%[3]q]) in [string] && device.attributes[%[2]q][%[3]q] != ""`, has, d, n)
+	return "!(" + named + ")"
+}
+
+// namedCondition matches the devices with one of the names GPUDriver reports. ok is false when
+// names has none of the driver.
+func (r *Runtime) namedCondition(models []session.DeviceModelName) (string, bool) {
+	d, n := r.opts.qualify(r.opts.GPUModelAttribute)
+	has := fmt.Sprintf("%[1]q in device.attributes && %[2]q in device.attributes[%[1]q]", d, n)
 	var names []string
-	for _, m := range dev.Model.Names {
+	for _, m := range models {
 		if m.Driver == r.opts.GPUDriver {
 			names = append(names, strconv.Quote(m.Name))
 		}
 	}
 	if len(names) == 0 {
-		return nil, rejected(CodeBadResource, "the device model of the kernel has no model name of the driver "+r.opts.GPUDriver)
+		return "", false
 	}
-	return []string{r.memoryCondition(dev.Memory), fmt.Sprintf("%s && device.attributes[%q][%q] in [%s]", has, d, n, strings.Join(names, ", "))}, nil
+	return fmt.Sprintf("%s && device.attributes[%q][%q] in [%s]", has, d, n, strings.Join(names, ", ")), true
 }
 
 // claim makes the ResourceClaim of the devices of a kernel. With KernelRequest.Device every
@@ -291,25 +315,40 @@ func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.Resource
 		}
 		settled, deviceMemory = conditions, req.Device.Memory
 	}
+	spec, err := r.claimSpec(p.devices, settled, deviceMemory)
+	if err != nil {
+		return nil, err
+	}
+	claim := &resourcev1.ResourceClaim{
+		ObjectMeta: metav1.ObjectMeta{Name: claimName(req.Kernel.String()), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindClaim)},
+		Spec:       spec,
+	}
+	return stamp(claim)
+}
+
+// claimSpec asks for the devices. settled are the conditions of the GPU of the request, nil for
+// none: a request of whole devices then takes the devices of the memory deviceMemory.
+func (r *Runtime) claimSpec(devices []device, settled []string, deviceMemory int64) (resourcev1.ResourceClaimSpec, error) {
+	var none resourcev1.ResourceClaimSpec
 	var reqs []resourcev1.DeviceRequest
-	for _, d := range p.devices {
+	for _, d := range devices {
 		exact := &resourcev1.ExactDeviceRequest{
 			DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
 		}
 		memory, selector := d.memory, r.shareSelector(settled...)
 		if memory == nil {
 			if deviceMemory <= 0 {
-				return nil, rejected(CodeBadResource, "the request of whole devices of the slot "+d.slot+" has no memory of the device of the agent")
+				return none, rejected(CodeBadResource, "the request of whole devices of the slot "+d.slot+" has no memory of the device of the agent")
 			}
 			memory = resource.NewQuantity(deviceMemory, resource.BinarySI)
 			conditions := settled
-			if req.Device == nil {
+			if settled == nil {
 				conditions = []string{r.memoryCondition(deviceMemory)}
 			}
 			selector = r.selector(conditions...)
 		}
 		if len(selector) > resourcev1.CELSelectorExpressionMaxLength {
-			return nil, rejected(CodeBadResource, "the model names of the device of the slot "+d.slot+" make a selector over the length the cluster takes")
+			return none, rejected(CodeBadResource, "the model names of the device of the slot "+d.slot+" make a selector over the length the cluster takes")
 		}
 		exact.Selectors = []resourcev1.DeviceSelector{{CEL: &resourcev1.CELDeviceSelector{Expression: selector}}}
 		exact.Capacity = &resourcev1.CapacityRequirements{
@@ -317,11 +356,7 @@ func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.Resource
 		}
 		reqs = append(reqs, resourcev1.DeviceRequest{Name: sanitize(d.slot), Exactly: exact})
 	}
-	claim := &resourcev1.ResourceClaim{
-		ObjectMeta: metav1.ObjectMeta{Name: claimName(req.Kernel.String()), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindClaim)},
-		Spec:       resourcev1.ResourceClaimSpec{Devices: resourcev1.DeviceClaim{Requests: reqs}},
-	}
-	return stamp(claim)
+	return resourcev1.ResourceClaimSpec{Devices: resourcev1.DeviceClaim{Requests: reqs}}, nil
 }
 
 func (r *Runtime) podGroup(req session.KernelRequest) (*schedulingv1beta1.PodGroup, error) {
