@@ -105,14 +105,18 @@ func TestUnregisteredTables(t *testing.T) {
 			pool: "SELECT reg.id FROM reg JOIN other ON other.id = reg.id WHERE false", want: []string{"other"},
 		},
 		{name: "a connection of its own", registered: []string{"reg"}, direct: "SELECT id FROM other", want: []string{"other"}},
+		{
+			name: "a join that does not run with a table a foreign key links", registered: []string{"reg"},
+			pool: "SELECT reg.id FROM reg JOIN parent ON parent.id = reg.parent_id WHERE false", want: []string{"parent"},
+		},
 		{name: "the parent of a foreign key check", registered: []string{"reg"}, pool: "INSERT INTO reg VALUES (2, 1)"},
 		{name: "the tables a cascading delete reaches", registered: []string{"reg"}, pool: "DELETE FROM reg"},
 		{
 			name: "the neighbors by foreign key", registered: []string{"reg"},
-			pool: "SELECT 1 FROM parent, cascaded, deeper, restricted",
+			direct: "SELECT 1 FROM parent, cascaded, deeper, restricted",
 		},
-		{name: "the parent of a parent", registered: []string{"reg"}, pool: "SELECT 1 FROM above", want: []string{"above"}},
-		{name: "the child of a child that does not cascade", registered: []string{"reg"}, pool: "SELECT 1 FROM below", want: []string{"below"}},
+		{name: "the parent of a parent", registered: []string{"reg"}, direct: "SELECT 1 FROM above", want: []string{"above"}},
+		{name: "the child of a child that does not cascade", registered: []string{"reg"}, direct: "SELECT 1 FROM below", want: []string{"below"}},
 		{
 			name: "a table the test makes", registered: []string{"reg"},
 			pool: "CREATE TABLE made (id int); INSERT INTO made VALUES (1); SELECT id FROM made",

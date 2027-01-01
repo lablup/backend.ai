@@ -3,6 +3,7 @@ package dbtest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -152,9 +153,11 @@ func (u *usage) check(t *testing.T) {
 
 // unregistered returns, in order, the tables the test accessed that its stored result does not
 // depend on: those the statistics of the database count and those the SQL of the pool names.
-// Left out are the registered tables, the ones a foreign key links to them (linkedTables), the
-// ones the test made and the ones of the rows of dbtest/seed/minimum, which the `template`
-// line of Uses stands for. A connection a test opens itself is seen by the statistics only.
+// Left out are the registered tables, the ones the test made and the ones of the rows of
+// dbtest/seed/minimum, which the `template` line of Uses stands for. Of the tables the
+// statistics count, also the ones a foreign key links to a registered table are left out
+// (linkedTables): PostgreSQL accesses them itself. A table the SQL names is not. A connection
+// a test opens itself is seen by the statistics only.
 // It closes the pool: a session stores its statistics when it ends.
 func (u *usage) unregistered(ctx context.Context) ([]string, error) {
 	u.endSessions()
@@ -170,27 +173,31 @@ func (u *usage) unregistered(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for word := range u.sql.words() {
-		accessed = append(accessed, word)
+	out := u.missing(slices.Collect(maps.Keys(u.sql.words())))
+	if counted := u.missing(accessed); len(counted) > 0 {
+		keys, err := foreignKeys(ctx, conn)
+		if err != nil {
+			return nil, err
+		}
+		linked := linkedTables(u.registered, keys)
+		out = append(out, slices.DeleteFunc(counted, func(name string) bool { return linked[name] })...)
 	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// missing returns the tables among names, a partition taken as its table, that the test did not
+// make and that are neither registered nor of the rows of dbtest/seed/minimum. A name that is
+// no table is left out.
+func (u *usage) missing(names []string) []string {
 	known := minimumTables()
 	var out []string
-	for _, name := range accessed {
+	for _, name := range names {
 		if root, ok := u.roots[name]; ok && !u.registered[root] && !known[root] {
 			out = append(out, root)
 		}
 	}
-	if len(out) == 0 {
-		return nil, nil
-	}
-	keys, err := foreignKeys(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	linked := linkedTables(u.registered, keys)
-	out = slices.DeleteFunc(out, func(name string) bool { return linked[name] })
-	slices.Sort(out)
-	return slices.Compact(out), nil
+	return out
 }
 
 // endSessions closes the pool of the test.

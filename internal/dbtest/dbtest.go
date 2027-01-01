@@ -60,7 +60,7 @@ func requireUses(t *testing.T) {
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
 //
 // In a package that registers tables, a test that passes fails on cleanup when it accessed a
-// table the package does not register (usage.unregistered names the tables left out). The
+// table the package does not register (usage.unregistered says which tables are left out). The
 // statements of the pool, and of a pool or connection made from its Config, are seen by name;
 // a connection a test opens by URL is seen by the statistics of the database only.
 func New(t *testing.T) *pgxpool.Pool {
