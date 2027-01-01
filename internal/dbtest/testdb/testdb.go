@@ -175,7 +175,9 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 		// No lock for the copy: CREATE DATABASE takes a shared lock on its template, so copies of
 		// one template run at the same time. It fails when a session stays connected to the
 		// template, which only its build does.
-		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize()
+		// file_copy copies the files of the template instead of writing every block to the WAL,
+		// which takes less time for a database of the size of a template.
+		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize() + " STRATEGY file_copy"
 	}
 	if _, err := admin.Exec(ctx, query); err != nil {
 		return "", fmt.Errorf("create database: %w", err)

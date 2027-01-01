@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 958358ed221bf637776107a450ce1c970a52107d16cbede10a4749d8c50b701a",
+		"template 9e183764a19a9299cfa0d6e71e06deb668b3f40363f21b8adab77ca9b78d0b40",
 		allmigrations.Line(),
 	)
 	m.Run()
