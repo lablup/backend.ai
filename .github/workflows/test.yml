@@ -37,23 +37,10 @@ jobs:
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       - name: Set up Go
-        id: go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test
       - name: Test
-        id: test
         # `internal/manager/app` and `internal/worker/app` take up to 10 minutes with the race
         # detector, which is the default limit of a package.
         run: go test -race -timeout 20m ./...
-      - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/v2' }}
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-          # After a step before the save did not succeed, nothing is deleted when fewer than 30 percent
-          # of the action entries were used. A Go version change replaces about half of them, so the
-          # limit is below 50.
-          min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}

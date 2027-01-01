@@ -204,7 +204,7 @@ jobs:
   # changes; the rest does not run on it and runs on the push to `v2`. The same flags and
   # environment in both let the push save the Go test result cache that a pull request restores, so
   # a picked package whose inputs did not change is taken from it. The push saves the cache after a
-  # failed test too, as `test.yml` does.
+  # failed test too.
   # `internal/store/common/sql` is left out: `sql-check` runs it, and it reads files of the module,
   # so it is never taken from the cache.
   # A pull request that changes only documents skips it (`docs-only`). A push always runs it.
@@ -262,8 +262,9 @@ jobs:
           path: ${{ steps.go.outputs.build-cache-path }}
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
-          # As in `test.yml`: after a test step that did not succeed, nothing is deleted when fewer
-          # than 30 percent of the action entries were used.
+          # After a test step that did not succeed, nothing is deleted when fewer than 30 percent of
+          # the action entries were used. A Go version change replaces about half of them, so the
+          # limit is below 50.
           min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
 
   # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
