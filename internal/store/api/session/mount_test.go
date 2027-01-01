@@ -74,6 +74,8 @@ func TestCreateDecidesTheMounts(t *testing.T) {
 		"rw for a user with the UPDATE":       {vfolder: write, forUser: true, permission: &rw, stored: rw},
 		"profile rw for a user with the READ": {vfolder: read, forUser: true, permission: &rw, fromProfile: true, refused: noUpdate},
 		"rw for a monitor":                    {forUser: true, role: "monitor", permission: &rw, refused: noUpdate},
+		"rw for a monitor with the UPDATE":    {vfolder: write, forUser: true, role: "monitor", permission: &rw, stored: rw},
+		"rw for a superadmin without a grant": {forUser: true, role: "superadmin", permission: &rw, stored: rw},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) { runMountCase(t, c) })
