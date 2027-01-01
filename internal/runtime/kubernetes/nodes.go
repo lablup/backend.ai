@@ -11,9 +11,12 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // milliPerCore is the milli-CPUs of a core.
@@ -83,6 +86,56 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 		return 0
 	})
 	return out, nil
+}
+
+// nodeLabelPatch is the merge patch of the labels of a Node.
+type nodeLabelPatch struct {
+	Metadata struct {
+		Labels map[string]string `json:"labels"`
+	} `json:"metadata"`
+}
+
+// LabelNode sets the labels LabelAgent and LabelResourceGroup of the node of the agent. It writes
+// nothing when the cached Node has both values, and nothing for an agent that is not a node of the
+// cluster or whose node is gone. It fails with an error to retry until the cache is synchronized.
+func (r *Runtime) LabelNode(ctx context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
+	if r.opts.Directory == nil {
+		return nil
+	}
+	l, err := r.cache.view()
+	if err != nil {
+		return err
+	}
+	name, ok, err := r.opts.Directory.NodeName(ctx, id)
+	if err != nil {
+		return fmt.Errorf("find the node of the agent %s: %w", id, err)
+	}
+	if !ok {
+		return nil
+	}
+	node, err := l.nodes.Get(name)
+	if err != nil {
+		return ignoreNotFound(err)
+	}
+	want := map[string]string{LabelAgent: id.String(), LabelResourceGroup: group.String()}
+	if node.Labels[LabelAgent] == want[LabelAgent] && node.Labels[LabelResourceGroup] == want[LabelResourceGroup] {
+		return nil
+	}
+	var body nodeLabelPatch
+	body.Metadata.Labels = want
+	patch, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("encode the patch of the node: %w", err)
+	}
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := r.client.CoreV1().Nodes().Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
 }
 
 // gpuMemoryTotals sums the memory in bytes of the devices of the ResourceSlices of the GPU driver

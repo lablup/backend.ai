@@ -121,6 +121,13 @@ func TestOneOfTwoWorkersHoldsTheLeaseOfAnEnvironmentAndItsWriteSetsTheEnvironmen
 	if err := f.pool.QueryRow(t.Context(), `SELECT execution_environment_id, resource_group_id FROM agents WHERE name = $1`, f.report(time.Now()).Name).Scan(&env, &group); err != nil {
 		t.Fatal(err)
 	}
+	var id uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if res.AgentID.UUID() != id || res.ResourceGroupID != f.group {
+		t.Fatalf("result = %+v, want the agent %s and the group %s", res, id, f.group)
+	}
 	if env != f.id.UUID() || group != f.group.UUID() {
 		t.Fatalf("agent environment = %s, group = %s, want %s and %s", env, group, f.id.UUID(), f.group.UUID())
 	}
@@ -173,8 +180,9 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 	f.join(t, other)
 	w := f.write(l)
 	w.ResourceGroup = &other
-	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second))); err != nil {
-		t.Fatal(err)
+	res, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second)))
+	if err != nil || res.ResourceGroupID != other {
+		t.Fatalf("ReportFromEnvironment = %+v, %v, want the group %s", res, err, other)
 	}
 	var group uuid.UUID
 	if err := f.pool.QueryRow(t.Context(), `SELECT resource_group_id FROM agents WHERE name = $1`, f.report(now).Name).Scan(&group); err != nil {
@@ -233,13 +241,17 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 		t.Helper()
 		r := f.report(at)
 		r.Version = "v2"
-		if res, err := f.agents.ReportFromEnvironment(t.Context(), w, r); err != nil || !res.Applied {
+		res, err := f.agents.ReportFromEnvironment(t.Context(), w, r)
+		if err != nil || !res.Applied {
 			t.Fatalf("ReportFromEnvironment = %+v, %v", res, err)
 		}
 		var got uuid.UUID
 		var version string
 		if err := f.pool.QueryRow(t.Context(), `SELECT resource_group_id, version FROM agents WHERE id = $1`, agentID).Scan(&got, &version); err != nil {
 			t.Fatal(err)
+		}
+		if res.AgentID.UUID() != agentID || res.ResourceGroupID.UUID() != got {
+			t.Fatalf("result = %+v, want the agent %s and the stored group %s", res, agentID, got)
 		}
 		return got, version
 	}

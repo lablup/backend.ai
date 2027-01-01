@@ -194,4 +194,7 @@
 // generation of the attributes of the Options and every attribute as published. Only the newest
 // generation of a pool is listed, and a pool with fewer or more slices of that generation than its
 // resourceSliceCount is reported as unknown instead.
+//
+// LabelNode writes LabelAgent and LabelResourceGroup on the Node of an agent with a merge patch of
+// those two labels, and only when the cached Node differs. It needs the patch verb on nodes.
 package kubernetes
