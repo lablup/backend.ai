@@ -266,8 +266,16 @@ func TestPartialBulkBindings(t *testing.T) {
 
 func count(t *testing.T, e *env, table string) int {
 	t.Helper()
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"idle_checker_bindings": "SELECT count(*) FROM idle_checker_bindings",
+		"session_idle_checks":   "SELECT count(*) FROM session_idle_checks",
+	}[table]
+	if !ok {
+		t.Fatalf("no count of %s", table)
+	}
 	var n int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+	if err := e.pool.QueryRow(t.Context(), query).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

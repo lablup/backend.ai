@@ -537,7 +537,9 @@ func TestCreateHoldsTheResourceGroupOfTheTarget(t *testing.T) {
 			if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
 				return err
 			}
-			_, err := tx.Exec(t.Context(), `UPDATE `+string(kind)+`s SET resource_group_id = $1 WHERE id = $2`, resourceGroup, in.Target.UUID)
+			_, err := tx.Exec(t.Context(), `UPDATE `+map[entity.Type]string{
+				entity.DeploymentKind{}.Type(): "deployments", entity.SessionKind{}.Type(): "sessions",
+			}[kind]+` SET resource_group_id = $1 WHERE id = $2`, resourceGroup, in.Target.UUID)
 			return err
 		})
 		if err != nil {

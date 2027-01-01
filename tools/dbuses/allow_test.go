@@ -52,3 +52,14 @@ func TestGenerateRefusesChangedReasons(t *testing.T) {
 		"internal/store/api/x/x_test.go:11: internal/store/api/x: its reason is not in the list: the DB function run reads tables that cannot be decided\n"+
 		"internal/store/api/x/x_test.go:10: internal/store/api/x: the list has a reason that no longer holds: the code builds the name of a relation")
 }
+
+// A package whose tests make no database is named once.
+func TestGenerateNamesADirectoryOnce(t *testing.T) {
+	f := newFixture(t)
+	f.file(storePackage, "x.go", `package x`)
+	err := f.scanner().generate(map[string][]reason{storePackage: {buildsName}})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	checkError(t, err.Error(), listHeader+"internal/store/api/x: in the list, and does not need the whole schema")
+}
