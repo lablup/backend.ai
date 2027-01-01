@@ -42,6 +42,8 @@ func TestActAsOverRESTAndGraphQL(t *testing.T) {
 	f.Session(sessionstoretest.SessionSpec{Project: project, User: admin, Group: group, Name: "of-admin"})
 	f.Session(sessionstoretest.SessionSpec{Project: project, User: alice, Group: group, Name: "of-alice"})
 	f.Grant(alice, alice.Runtime(), session.Type(), rbac.PermissionRead)
+	// Fixture.Session puts a session in its project only, and the list reads each session.
+	f.Grant(alice, project.Runtime(), session.Type(), rbac.PermissionRead)
 	// A permission row holds one bit.
 	f.Grant(alice, alice.Runtime(), entity.UserKind{}.Type(), rbac.PermissionRead)
 	f.Grant(alice, alice.Runtime(), entity.UserKind{}.Type(), rbac.PermissionUpdate)
