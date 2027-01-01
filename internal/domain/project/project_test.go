@@ -81,3 +81,19 @@ func TestPersonalName(t *testing.T) {
 		t.Fatalf("long name = %q", got)
 	}
 }
+
+func TestCreateInputTakesGeneralAndModelStore(t *testing.T) {
+	for in, want := range map[project.Kind]project.Kind{
+		"":                     project.KindGeneral,
+		project.KindGeneral:    project.KindGeneral,
+		project.KindModelStore: project.KindModelStore,
+	} {
+		c := project.CreateInput{Name: "p", Type: in}
+		if err := c.Validate(); err != nil || c.Kind() != want {
+			t.Errorf("type %q: kind = %q, err = %v, want %q", in, c.Kind(), err, want)
+		}
+	}
+	for _, k := range []project.Kind{project.KindPersonal, "other"} {
+		wantCode(t, project.CreateInput{Name: "p", Type: k}.Validate(), "project_create_bad-request")
+	}
+}

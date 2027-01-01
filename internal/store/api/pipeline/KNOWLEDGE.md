@@ -93,6 +93,7 @@ type Writer[T any] interface {
 
 - `Join`, `Leave` and `Roster.Enroll` on a project read the members with `graph.DirectMembers`. A project governs its resource groups and a group holds the users linked to it, so `graph.Reached` counts those users although they did not join.
 - `Roster.Enroll` on another scope reads with `graph.Reached`: a user that a project of a domain holds is a member of the domain.
+- `Roster.EnrollMembers` reads no member: it is for a scope the transaction just created, which reaches no user yet that it has to keep.
 
 ## A write names the targets of its audit entry
 

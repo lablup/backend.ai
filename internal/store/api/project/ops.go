@@ -16,14 +16,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Create makes a general project in a domain with its permission graph node and the preset
-// roles of its entity type. The project may use the default authenticated ingress gateway group. The
-// gate is the CREATE of the project type in the domain. A policy or a profile is set by a
-// superadmin only; a policy left out is the default policy of the kind, or none.
+// Create makes a general or model-store project in a domain with its permission graph node and
+// the preset roles of its entity type. The project may use the default authenticated ingress
+// gateway group. A model-store project takes the users of the domain that are not deleted as its
+// members. The gate is the CREATE of the project type in the domain. A policy or a profile is set
+// by a superadmin only; a policy left out is the default policy of the kind, or none.
 func (s *Store) Create(ctx context.Context, in project.CreateInput) (project.Project, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
@@ -91,7 +93,23 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 			return project.Project{}, err
 		}
 	}
+	if p.Type == project.KindModelStore {
+		if err := w.enrollDomainUsers(ctx, tx, p); err != nil {
+			return project.Project{}, err
+		}
+	}
 	return p, nil
+}
+
+// enrollDomainUsers puts the users of the domain of p that are not deleted on p. The
+// precondition of the create holds the lock of the domain row, so the statement sees every user
+// a create committed before it, and a later user create waits and joins p itself.
+func (w createWrite) enrollDomainUsers(ctx context.Context, tx pgx.Tx, p project.Project) error {
+	users, err := w.s.q.ListLiveUsersOfDomain(ctx, tx, p.DomainID)
+	if err != nil {
+		return db.TranslateError(err, project.Type(), errcode.Create)
+	}
+	return w.s.roster.EnrollMembers(ctx, tx, p.ID.Runtime(), users)
 }
 
 // policyNodes returns the nodes of the policies that are set.

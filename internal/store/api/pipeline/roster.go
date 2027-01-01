@@ -53,6 +53,28 @@ func (r *Roster) Enroll(ctx context.Context, tx pgx.Tx, l graph.Link, owner bool
 	return r.grant(ctx, tx, l, owner)
 }
 
+// EnrollMembers is Enroll without owner of every user of users on one scope, in a fixed number
+// of statements. It is for a scope the transaction just created, so it does not read who the
+// scope reaches already: a share a user holds on it is replaced. The scope and the users need a
+// node. With no user it does nothing.
+func (r *Roster) EnrollMembers(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, users []entity.UserID) error {
+	if len(users) == 0 {
+		return nil
+	}
+	members := make([]entity.RuntimeID, len(users))
+	ids := make([]uuid.UUID, len(users))
+	for i, u := range users {
+		members[i], ids[i] = u.Runtime(), u.UUID()
+	}
+	if err := r.g.ResetShares(ctx, tx, graph.Shares{Scope: scope, Entities: members, Cap: rbac.PermissionRead}); err != nil {
+		return err
+	}
+	err := r.q.GrantAutoAssignRoles(ctx, tx, sqlgen.GrantAutoAssignRolesParams{
+		UserIds: ids, ScopeType: string(scope.Type), ScopeID: scope.UUID, Owner: false,
+	})
+	return translateRoster(err, members[0], errcode.Update)
+}
+
 // Withdraw takes the user of l.Entity off the scope of l.Scope as Leave does: the scope stops
 // holding the user, as own or as a share, and every role scoped to it the user holds is taken
 // back. It does nothing where the scope never held the user.

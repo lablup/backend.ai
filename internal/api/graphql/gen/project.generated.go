@@ -2999,7 +2999,7 @@ func (ec *executionContext) unmarshalInputCreateProjectInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"domainId", "name", "description", "integrationName", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId"}
+	fieldsInOrder := [...]string{"domainId", "name", "type", "description", "integrationName", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3020,6 +3020,13 @@ func (ec *executionContext) unmarshalInputCreateProjectInput(ctx context.Context
 				return it, err
 			}
 			it.Name = data
+		case "type":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("type"))
+			data, err := ec.unmarshalOProjectType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Type = data
 		case "description":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("description"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)

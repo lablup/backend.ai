@@ -78,7 +78,12 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 }
 
 func createInput(b gen.CreateProjectInput) project.CreateInput {
+	var kind project.Kind
+	if b.Type != nil {
+		kind = storedKind(project.Kind(*b.Type))
+	}
 	return project.CreateInput{
+		Type:             kind,
 		DomainID:         entity.NewID[entity.DomainKind](b.DomainId),
 		Name:             b.Name,
 		Description:      b.Description,
@@ -731,25 +736,29 @@ func baseFilter(f gen.AdminProjectFilter) (project.Filter, error) {
 	return out, nil
 }
 
-// kindNames changes the model_store of the enum to the model-store of project.Kind.
+// storedKind changes the model_store of the enum to the model-store of project.Kind.
+func storedKind(k project.Kind) project.Kind {
+	return project.Kind(strings.ReplaceAll(string(k), "_", "-"))
+}
+
+// kindNames is storedKind for each value of a filter.
 func kindNames(f *query.EnumFilter[project.Kind]) {
 	if f == nil {
 		return
 	}
-	fix := func(k project.Kind) project.Kind { return project.Kind(strings.ReplaceAll(string(k), "_", "-")) }
 	if f.Equals != nil {
-		v := fix(*f.Equals)
+		v := storedKind(*f.Equals)
 		f.Equals = &v
 	}
 	if f.NotEquals != nil {
-		v := fix(*f.NotEquals)
+		v := storedKind(*f.NotEquals)
 		f.NotEquals = &v
 	}
 	for i := range f.In {
-		f.In[i] = fix(f.In[i])
+		f.In[i] = storedKind(f.In[i])
 	}
 	for i := range f.NotIn {
-		f.NotIn[i] = fix(f.NotIn[i])
+		f.NotIn[i] = storedKind(f.NotIn[i])
 	}
 }
 

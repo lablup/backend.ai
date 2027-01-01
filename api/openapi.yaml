@@ -10228,7 +10228,7 @@ components:
         - message_template
       type: object
     CreateProjectInput:
-      description: Input for creating a project. The project is a GENERAL project.
+      description: Input for creating a project.
       properties:
         description:
           description: Description, at most 512 characters.
@@ -10263,6 +10263,9 @@ components:
           description: UUID of the storage profile. Only a superadmin gives it.
           format: uuid
           type: string
+        type:
+          $ref: '#/components/schemas/ProjectType'
+          description: Type of the project. Left out or null, general. personal is rejected. A model_store project takes the users of the domain that are not deleted as its members.
       required:
         - domain_id
         - name
@@ -60120,7 +60123,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Create a GENERAL project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+      summary: Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
       tags:
         - projects
   /v2/projects/{project_id}:

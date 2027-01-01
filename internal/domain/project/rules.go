@@ -23,11 +23,13 @@ const (
 // MaxBulkItems is the number of items a partial bulk operation takes at most.
 const MaxBulkItems = 100
 
-// CreateInput is the input of a create. The type is not an input: a created project is
-// general. A policy or profile id left out takes the default policy of the kind, or none.
+// CreateInput is the input of a create. A Type left empty makes a general project, and a
+// personal one is not created here. A policy or profile id left out takes the default policy of
+// the kind, or none.
 type CreateInput struct {
 	DomainID         entity.DomainID
 	Name             string
+	Type             Kind
 	Description      *string
 	IntegrationName  *string
 	ResourcePolicyID *entity.ResourcePolicyID
@@ -41,8 +43,19 @@ func (in CreateInput) SetsPolicy() bool {
 	return in.ResourcePolicyID != nil || in.StoragePolicyID != nil || in.StorageProfileID != nil || in.SessionProfileID != nil
 }
 
+// Kind returns the type of the project the input makes: Type, or general when it is empty.
+func (in CreateInput) Kind() Kind {
+	if in.Type == "" {
+		return KindGeneral
+	}
+	return in.Type
+}
+
 // Validate checks the input.
 func (in CreateInput) Validate() error {
+	if k := in.Kind(); k != KindGeneral && k != KindModelStore {
+		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("type is general or model-store")
+	}
 	if err := checkText(errcode.Create, textField{"name", MaxNameLength, true}, &in.Name); err != nil {
 		return err
 	}

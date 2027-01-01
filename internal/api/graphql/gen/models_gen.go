@@ -4812,12 +4812,14 @@ type CreateNotificationRuleInput struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating a project. The project is a `GENERAL` project.
+// Added in 27.01.0. Input for creating a project.
 type CreateProjectInput struct {
 	// UUID of the domain the project belongs to.
 	DomainID uuid.UUID `json:"domainId" validate:"required"`
 	// Project name, unique within the domain.
 	Name string `json:"name" validate:"min=1,max=64"`
+	// Type of the project. Left out or `null`, `GENERAL`. `PERSONAL` is rejected. A `MODEL_STORE` project takes the users of the domain that are not deleted as its members.
+	Type *ProjectType `json:"type,omitempty"`
 	// Description, at most 512 characters.
 	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
 	// Name of the external group, at most 512 characters.

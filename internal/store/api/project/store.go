@@ -33,6 +33,7 @@ type Store struct {
 	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
+	roster   *pipeline.Roster
 	uses     *ingressuse.Writer
 	q        *sqlgen.Queries
 	spec     *search.Spec
@@ -87,6 +88,7 @@ func New(d Deps) (*Store, error) {
 		global:    d.Pipeline.Gate.GlobalID(),
 		graph:     d.Graph,
 		history:   d.History,
+		roster:    pipeline.NewRoster(d.Graph),
 		q:         sqlgen.New(),
 		addresses: ingressaddress.New(),
 		uses:      ingressuse.New(),

@@ -89,7 +89,12 @@ func projectPayload(res query.Partial[entity.ProjectID, project.Project]) *gen.P
 }
 
 func projectCreateInput(in gen.CreateProjectInput) project.CreateInput {
+	var kind project.Kind
+	if in.Type != nil {
+		kind = storedKind(project.Kind(strings.ToLower(string(*in.Type))))
+	}
 	return project.CreateInput{
+		Type:             kind,
 		DomainID:         entity.NewID[entity.DomainKind](in.DomainID),
 		Name:             in.Name,
 		Description:      in.Description,
@@ -433,22 +438,27 @@ func projectSearchInput(ctx context.Context, filter project.Filter, orderBy []*g
 // projectKindFilter converts a filter on the type of a project: MODEL_STORE is model-store.
 func projectKindFilter(equals, notEquals *gen.ProjectType, in, notIn []gen.ProjectType) *query.EnumFilter[project.Kind] {
 	f := enumFilter[gen.ProjectType, project.Kind](equals, notEquals, in, notIn)
-	fix := func(k project.Kind) project.Kind { return project.Kind(strings.ReplaceAll(string(k), "_", "-")) }
 	if f.Equals != nil {
-		v := fix(*f.Equals)
+		v := storedKind(*f.Equals)
 		f.Equals = &v
 	}
 	if f.NotEquals != nil {
-		v := fix(*f.NotEquals)
+		v := storedKind(*f.NotEquals)
 		f.NotEquals = &v
 	}
 	for i := range f.In {
-		f.In[i] = fix(f.In[i])
+		f.In[i] = storedKind(f.In[i])
 	}
 	for i := range f.NotIn {
-		f.NotIn[i] = fix(f.NotIn[i])
+		f.NotIn[i] = storedKind(f.NotIn[i])
 	}
 	return f
+}
+
+// storedKind changes the model_store of a lower-cased enum value to the model-store of
+// project.Kind.
+func storedKind(k project.Kind) project.Kind {
+	return project.Kind(strings.ReplaceAll(string(k), "_", "-"))
 }
 
 func nestedProjectFilters(list []*gen.AdminProjectFilter) ([]project.Filter, error) {
