@@ -147,7 +147,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 
 | 권한 | 대상 |
 |---|---|
-| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` 은 secrets, clienttrafficpolicies 제외. clienttrafficpolicies 는 get, create, update, delete. replica 의 readinessGates 는 [BEP-1110](BEP-1110-v2-runtime-interface.ko.md) 이 preStop 으로 대체 |
+| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, deployments/scale(update, replica group 의 replica 수), services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, clienttrafficpolicies, networkpolicies, secrets. `deletecollection` 은 secrets, clienttrafficpolicies 제외. clienttrafficpolicies 는 get, create, update, delete. replica 의 readinessGates 는 [BEP-1110](BEP-1110-v2-runtime-interface.ko.md) 이 preStop 으로 대체 |
 | namespace 범위, 조회 | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | 클러스터 범위, 조회 | nodes, resourceslices, deviceclasses |
 | 클러스터 범위, 변경 | nodes 의 patch(label, BEP-1097) |

@@ -2,29 +2,57 @@ package kubernetes
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv1 "k8s.io/api/autoscaling/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
-// ReplicaGroups is the runtime of the replica groups. Get it from Runtime.ReplicaGroups. The
-// runtime does not run replica groups yet: it rejects an apply and a scale and makes no object.
+// ReplicaGroups is the runtime of the replica groups. Get it from Runtime.ReplicaGroups. A
+// replica group is the Deployment `rg-<replica group id>`. Apply never writes its number of
+// replicas, and Scale writes it through the `scale` subresource. The Pod template is replaced
+// only when the Target differs from its revision.
+//
+// A replica with a GPU, secrets, a bootstrap script or a registry credential, a cluster of
+// several containers and auto scaling are rejected. Observe does not read the Deployments yet.
 type ReplicaGroups struct{ rt *Runtime }
 
 // ReplicaGroups is the runtime of the replica groups.
 func (r *Runtime) ReplicaGroups() *ReplicaGroups { return &ReplicaGroups{rt: r} }
 
-// Apply rejects the spec.
-func (*ReplicaGroups) Apply(context.Context, replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
-	return unsupportedReplicaGroup(), nil
+// Apply creates the Deployment of the group with no replica, or patches the one that exists.
+func (g *ReplicaGroups) Apply(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
+	return replicaGroupReply(g.rt.applyGroup(ctx, spec))
 }
 
-// Scale rejects the scale.
-func (*ReplicaGroups) Scale(context.Context, replicagroup.ReplicaGroupID, replicagroup.Scale) (replicagroup.Reply, error) {
-	return unsupportedReplicaGroup(), nil
+// Scale sets the number of replicas. A group with no Deployment is an error to retry.
+func (g *ReplicaGroups) Scale(ctx context.Context, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error) {
+	return replicaGroupReply(g.rt.scaleGroup(ctx, group, scale))
 }
 
-// Delete succeeds: no group exists.
-func (*ReplicaGroups) Delete(context.Context, replicagroup.ReplicaGroupID) error { return nil }
+// Delete deletes the Deployment of the group with its ReplicaSets and Pods. An absent group is
+// success, and a Deployment of another maker is left.
+func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGroupID) error {
+	r := g.rt
+	c := r.client.AppsV1().Deployments(r.opts.Namespace)
+	cur, ok, err := find[*appsv1.Deployment](ctx, r.limit, c, deploymentName(group.String()))
+	if err != nil || !ok || !ownDeployment(cur, group) {
+		return err
+	}
+	propagation := metav1.DeletePropagationBackground
+	opts := metav1.DeleteOptions{PropagationPolicy: &propagation, Preconditions: &metav1.Preconditions{UID: &cur.UID}}
+	return remove(ctx, r.limit, drop(c, cur.Name).with(opts))
+}
 
 // Observe reports each group as absent. It fails with ErrNotSynced until the cache is
 // synchronized.
@@ -39,8 +67,227 @@ func (g *ReplicaGroups) Observe(_ context.Context, groups []replicagroup.Replica
 	return out, nil
 }
 
-func unsupportedReplicaGroup() replicagroup.Reply {
-	return replicagroup.Reply{
-		Rejected: true, Code: "replica_group_unsupported", Message: "the kubernetes environment does not support replica groups yet",
+// replicaGroupReply splits err into the reply of a replica group request and the error to retry.
+func replicaGroupReply(err error) (replicagroup.Reply, error) {
+	if err == nil {
+		return replicagroup.Reply{}, nil
 	}
+	if r, ok := err.(*rejectedError); ok {
+		return replicagroup.Reply{Rejected: true, Code: r.code, Message: r.message}, nil
+	}
+	return replicagroup.Reply{}, err
+}
+
+// ownDeployment reports whether the runtime made the Deployment for the group.
+func ownDeployment(d *appsv1.Deployment, group replicagroup.ReplicaGroupID) bool {
+	return hasLabels(d.Labels, map[string]string{
+		LabelManaged: "true", LabelKind: KindDeployment, LabelReplicaGroup: group.String(),
+	})
+}
+
+// targetOf is the revision of Target, checked for what the runtime applies.
+func (r *Runtime) targetOf(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.RevisionSpec, error) {
+	var none replicagroup.RevisionSpec
+	i := slices.IndexFunc(spec.Revisions, func(s replicagroup.RevisionSpec) bool { return s.Revision == spec.Target })
+	if i < 0 {
+		return none, rejected(CodeInvalid, "the revisions do not have the target")
+	}
+	rev := spec.Revisions[i]
+	switch {
+	case spec.MaxSurge < 0 || spec.MaxUnavailable < 0 || spec.MaxSurge == 0 && spec.MaxUnavailable == 0:
+		return none, rejected(CodeInvalid, "max surge and max unavailable are 0 or more, and not both 0")
+	case rev.Drain < 0:
+		return none, rejected(CodeInvalid, "the drain time is negative")
+	case rev.Cluster.Size > 1:
+		return none, rejected(CodeNoMultiContainer, "a replica of several containers is not supported")
+	}
+	return rev, r.unsupportedContent(ctx, rev.Container)
+}
+
+func rollingUpdate(spec replicagroup.ReplicaGroupSpec) appsv1.DeploymentStrategy {
+	surge, unavailable := intstr.FromInt32(spec.MaxSurge), intstr.FromInt32(spec.MaxUnavailable)
+	return appsv1.DeploymentStrategy{
+		Type:          appsv1.RollingUpdateDeploymentStrategyType,
+		RollingUpdate: &appsv1.RollingUpdateDeployment{MaxSurge: &surge, MaxUnavailable: &unavailable},
+	}
+}
+
+func sameStrategy(cur, want appsv1.DeploymentStrategy) bool {
+	u, w := cur.RollingUpdate, want.RollingUpdate
+	return cur.Type == want.Type && u != nil && u.MaxSurge != nil && u.MaxUnavailable != nil &&
+		*u.MaxSurge == *w.MaxSurge && *u.MaxUnavailable == *w.MaxUnavailable
+}
+
+func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroupSpec) error {
+	rev, err := r.targetOf(ctx, spec)
+	if err != nil {
+		return err
+	}
+	c := r.client.AppsV1().Deployments(r.opts.Namespace)
+	name := deploymentName(spec.Group.String())
+	cur, ok, err := find[*appsv1.Deployment](ctx, r.limit, c, name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return r.createGroup(ctx, spec, rev)
+	}
+	if !ownDeployment(cur, spec.Group) {
+		return foreignObject(name)
+	}
+	if cur.DeletionTimestamp != nil {
+		return fmt.Errorf("the Deployment %s is being deleted", name)
+	}
+	patch := groupPatch{resourceVersion: cur.ResourceVersion, labels: map[string]string{}}
+	if strategy := rollingUpdate(spec); !sameStrategy(cur.Spec.Strategy, strategy) {
+		patch.strategy = &strategy
+	}
+	if cur.Spec.Template.Labels[LabelRevision] != spec.Target.String() {
+		template, err := r.replicaTemplate(spec, rev)
+		if err != nil {
+			return err
+		}
+		patch.template = &template
+		for k, v := range replicaLabels(spec, rev.Container.Owner, KindDeployment) {
+			if cur.Labels[k] != v {
+				patch.labels[k] = v
+			}
+		}
+	}
+	if patch.strategy == nil && patch.template == nil {
+		return nil
+	}
+	return r.patchGroup(ctx, name, patch)
+}
+
+func (r *Runtime) createGroup(ctx context.Context, spec replicagroup.ReplicaGroupSpec, rev replicagroup.RevisionSpec) error {
+	template, err := r.replicaTemplate(spec, rev)
+	if err != nil {
+		return err
+	}
+	var none int32
+	d := &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: deploymentName(spec.Group.String()), Namespace: r.opts.Namespace,
+			Labels: replicaLabels(spec, rev.Container.Owner, KindDeployment),
+		},
+		Spec: appsv1.DeploymentSpec{
+			Replicas: &none,
+			// The selector cannot be changed, so it has no revision.
+			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{LabelManaged: "true", LabelReplicaGroup: spec.Group.String()}},
+			Template: template,
+			Strategy: rollingUpdate(spec),
+		},
+	}
+	return add(ctx, r.limit, r.client.AppsV1().Deployments(r.opts.Namespace), d)
+}
+
+// groupPatch is what an apply changes of a Deployment; a nil field is left.
+type groupPatch struct {
+	resourceVersion string
+	template        *corev1.PodTemplateSpec
+	strategy        *appsv1.DeploymentStrategy
+	labels          map[string]string
+}
+
+// patchOp is an operation of a JSON patch.
+type patchOp struct {
+	Op    string          `json:"op"`
+	Path  string          `json:"path"`
+	Value json.RawMessage `json:"value"`
+}
+
+// body is the JSON patch. `add` replaces a member that exists, and the resourceVersion makes the
+// patch of a Deployment that changed since the read, or of another one of the name, a conflict, an
+// error to retry.
+func (p groupPatch) body() ([]byte, error) {
+	version, err := json.Marshal(p.resourceVersion)
+	if err != nil {
+		return nil, fmt.Errorf("encode the resourceVersion: %w", err)
+	}
+	ops := []patchOp{{Op: "add", Path: "/metadata/resourceVersion", Value: version}}
+	if p.template != nil {
+		b, err := json.Marshal(p.template)
+		if err != nil {
+			return nil, fmt.Errorf("encode the template: %w", err)
+		}
+		ops = append(ops, patchOp{Op: "add", Path: "/spec/template", Value: b})
+	}
+	if p.strategy != nil {
+		b, err := json.Marshal(p.strategy)
+		if err != nil {
+			return nil, fmt.Errorf("encode the strategy: %w", err)
+		}
+		ops = append(ops, patchOp{Op: "add", Path: "/spec/strategy", Value: b})
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.labels)) {
+		b, err := json.Marshal(p.labels[k])
+		if err != nil {
+			return nil, fmt.Errorf("encode the label %s: %w", k, err)
+		}
+		// `/` is `~1` in a JSON pointer.
+		ops = append(ops, patchOp{Op: "add", Path: "/metadata/labels/" + strings.ReplaceAll(k, "/", "~1"), Value: b})
+	}
+	b, err := json.Marshal(ops)
+	if err != nil {
+		return nil, fmt.Errorf("encode the patch: %w", err)
+	}
+	return b, nil
+}
+
+func (r *Runtime) patchGroup(ctx context.Context, name string, p groupPatch) error {
+	body, err := p.body()
+	if err != nil {
+		return fmt.Errorf("encode the patch of the Deployment %s: %w", name, err)
+	}
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := r.client.AppsV1().Deployments(r.opts.Namespace).Patch(ctx, name, types.JSONPatchType, body, metav1.PatchOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
+}
+
+func (r *Runtime) scaleGroup(ctx context.Context, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) error {
+	switch {
+	case (scale.Fixed == nil) == (scale.Auto == nil):
+		return rejected(CodeInvalid, "a scale has one of a fixed number and auto scaling")
+	case scale.Auto != nil:
+		return rejected(CodeNoAutoScale, "auto scaling is not supported")
+	case scale.Fixed.Replicas < 0:
+		return rejected(CodeInvalid, "the number of replicas is negative")
+	case len(scale.Fixed.Slots) > 0:
+		return rejected(CodeInvalid, "the environment chooses the nodes, so a scale has no slot")
+	}
+	c := r.client.AppsV1().Deployments(r.opts.Namespace)
+	name := deploymentName(group.String())
+	cur, ok, err := find[*appsv1.Deployment](ctx, r.limit, c, name)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return fmt.Errorf("the Deployment %s does not exist yet", name)
+	case !ownDeployment(cur, group):
+		return foreignObject(name)
+	case cur.DeletionTimestamp != nil:
+		return fmt.Errorf("the Deployment %s is being deleted", name)
+	case cur.Spec.Replicas != nil && *cur.Spec.Replicas == scale.Fixed.Replicas:
+		return nil
+	}
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	want := &autoscalingv1.Scale{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: r.opts.Namespace},
+		Spec:       autoscalingv1.ScaleSpec{Replicas: scale.Fixed.Replicas},
+	}
+	if _, err := c.UpdateScale(ctx, name, want, metav1.UpdateOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
 }
