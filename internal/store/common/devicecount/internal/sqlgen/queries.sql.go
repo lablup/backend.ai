@@ -26,7 +26,7 @@ JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN kernel_devices kd ON kd.kernel_id = k.id
 WHERE k.agent_id = ANY($1::uuid[])
 UNION ALL
-SELECT r.agent_id, r.id, (count(kd.id) OVER (PARTITION BY r.id))::integer,
+SELECT r.agent_id, r.id, (count(kd.id) FILTER (WHERE kd.memory >= d.memory) OVER (PARTITION BY r.id))::integer,
     (al.reserved + COALESCE(al.used, 0))::text,
     '00000000-0000-0000-0000-000000000000'::uuid,
     ''::text,
@@ -36,6 +36,7 @@ FROM replicas r
 JOIN resource_allocations al ON al.replica_id = r.id AND al.freed_at IS NULL AND (al.reserved > 0 OR COALESCE(al.used, 0) > 0)
 JOIN resource_slot_types t ON t.id = al.resource_slot_type_id AND t.slot_name = 'cuda.mem'
 LEFT JOIN kernel_devices kd ON kd.replica_id = r.id
+LEFT JOIN agent_devices d ON d.id = kd.agent_device_id
 WHERE r.agent_id = ANY($1::uuid[])
 ORDER BY agent_id, subject_id, received_device_id
 `
@@ -52,8 +53,8 @@ type ListAgentDeviceHoldsRow struct {
 }
 
 // The kernels and replicas of the agents that reserved or use cuda.mem and did not free it, with
-// one row for each device one got, gone ones included, and one row for one with none. A replica
-// asks for the whole devices recorded for it. A missing value is the nil id or ”.
+// one row for each device one got, gone ones included, and one row for one with none. The whole
+// devices of a replica are those it got all the memory of. A missing value is the nil id or ”.
 func (q *Queries) ListAgentDeviceHolds(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ListAgentDeviceHoldsRow, error) {
 	rows, err := db.Query(ctx, listAgentDeviceHolds, agentIds)
 	if err != nil {

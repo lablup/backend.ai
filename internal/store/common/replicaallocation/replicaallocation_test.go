@@ -3,6 +3,7 @@ package replicaallocation_test
 import (
 	"context"
 	"errors"
+	"math/big"
 	"testing"
 	"time"
 
@@ -156,6 +157,35 @@ func TestAReplicaIsCountedOnceUntilItIsFreed(t *testing.T) {
 	}
 	if cpu, cuda := f.used(); cpu != "0" || cuda != "0" {
 		t.Fatalf("used after a record of a freed replica = %s cpu, %s cuda.mem", cpu, cuda)
+	}
+}
+
+// A replica that got part of a device takes that much of its shared memory and no whole device.
+func TestAReplicaWithPartOfADeviceLeavesTheRestShared(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE agent_devices SET shareable = true WHERE id = $1`, f.device); err != nil {
+		t.Fatal(err)
+	}
+	const got = "10737418240"
+	p := f.placement()
+	p.Slots = []replicaallocation.Slot{{Name: "cuda.mem", Quantity: got}}
+	p.Devices = []replicaallocation.Device{{AgentDeviceID: f.device, Memory: got}}
+	if err := f.record(p); err != nil {
+		t.Fatal(err)
+	}
+	holds := f.holds()
+	if len(holds) != 1 || holds[0].Devices != 0 {
+		t.Fatalf("holds = %+v, want a share", holds)
+	}
+	agents, err := dbtest.InTxValue(t, f.pool, func(tx pgx.Tx) ([]devicecount.Agent, error) {
+		return devicecount.New().Agents(t.Context(), tx, []entity.AgentID{entity.NewID[entity.AgentKind](f.agent)})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := ruletest.GPUNode(agents[0])
+	if node.Unrecorded || len(node.Groups) != 1 || node.Groups[0].Whole != 0 || node.Groups[0].ShareableFree.Cmp(big.NewRat(70<<30, 1)) != 0 {
+		t.Fatalf("node = %+v, want no whole device and 70 GiB of shared memory", node)
 	}
 }
 

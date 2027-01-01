@@ -34,7 +34,7 @@ type Device struct {
 // Hold is the GPU one kernel or replica holds: it reserved or uses cuda.mem and did not free it.
 type Hold struct {
 	// Devices is the number of whole devices the kernel asked for, 0 for a memory share, or the
-	// number of devices recorded for the replica.
+	// number of devices the replica got whole.
 	Devices int32
 	// Memory is the cuda.mem it holds.
 	Memory *big.Rat

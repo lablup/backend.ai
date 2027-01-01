@@ -28,7 +28,7 @@ type Placement struct {
 	Replica uuid.UUID
 	// Slots are the quantities the replica holds. A GPU counts as held only with its cuda.mem.
 	Slots []Slot
-	// Devices are the GPU devices the replica got, whole ones.
+	// Devices are the GPU devices the replica got, whole or in part.
 	Devices []Device
 }
 
@@ -38,7 +38,8 @@ type Slot struct {
 	Quantity string
 }
 
-// Device is a device of the agent and the memory in bytes the replica got of it, a decimal text.
+// Device is a device of the agent and the memory in bytes the replica got of it, a decimal text:
+// the memory of the device for a whole one, the part it got for a shared one.
 type Device struct {
 	AgentDeviceID uuid.UUID
 	Memory        string
@@ -71,7 +72,8 @@ func invalid(msg string) error {
 // (replicas.agent_id) and adds the quantities to the used quantity of that agent. A slot or a
 // device the replica has a record of is left as it is. It fails for a replica that does not exist
 // or has no agent, a slot or a device named twice, an unknown slot name and a device that is not
-// of the agent; the caller rolls back then.
+// of the agent; the caller rolls back then. A transaction calls it for one replica only and does
+// not Free another replica (see the package comment).
 func (w *Writer) Record(ctx context.Context, tx pgx.Tx, p Placement) error {
 	if err := p.check(); err != nil {
 		return err
