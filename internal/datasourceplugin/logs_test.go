@@ -84,6 +84,10 @@ func TestLogsRejectsAConditionWithNoValue(t *testing.T) {
 	if _, err := logs.Query(t.Context(), conn, empty); !errors.Is(err, errcode.Internal) || calls != 0 {
 		t.Fatalf("got %v and %d calls, want Internal and no call", err, calls)
 	}
+	blank := logquery.Query{Conditions: []logquery.Condition{{Label: logquery.LabelSession, Values: []string{""}}}}
+	if _, err := logs.Query(t.Context(), conn, blank); !errors.Is(err, errcode.Internal) || calls != 0 {
+		t.Fatalf("got %v and %d calls, want Internal and no call", err, calls)
+	}
 	present := logquery.Query{Conditions: []logquery.Condition{{Label: logquery.LabelSession, Present: true}}}
 	if _, err := logs.Query(t.Context(), conn, present); err != nil || calls != 1 {
 		t.Fatalf("got %v and %d calls, want one call", err, calls)

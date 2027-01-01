@@ -1,6 +1,7 @@
 package logquery
 
 import (
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -56,7 +57,9 @@ type Query struct {
 	// from Filter, so that no text of Filter widens them.
 	Conditions []Condition
 	Filter     Filter
-	Order      Order
+	// Order is the order of the lines of the answer. A line with no time comes before the lines
+	// with a time in both orders.
+	Order Order
 	// After is where to read on, nil to read from the start of Order.
 	After Position
 	// Limit is the most lines returned.
@@ -67,11 +70,12 @@ type Query struct {
 	MaxResponseBytes int64
 }
 
-// Validate rejects a Condition with no Values and no Present, which would widen the scope. It
-// is a fault of the server, not of the input of a client.
+// Validate rejects a Condition with no Present and no Values or an empty one among them, which
+// would widen the scope: a store reads an empty value as a line without the label. It is a fault
+// of the server, not of the input of a client.
 func (q Query) Validate() error {
 	for _, c := range q.Conditions {
-		if !c.Present && len(c.Values) == 0 {
+		if !c.Present && (len(c.Values) == 0 || slices.Contains(c.Values, "")) {
 			return invalidCondition(c.Label)
 		}
 	}
