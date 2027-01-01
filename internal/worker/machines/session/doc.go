@@ -36,7 +36,12 @@
 //     (`kernels.released_at`) deletes, through `ReleaseKernel`, what the kernel left (the Job,
 //     the Pod, the Secret, the claim) once its session ends or the kernel is of an earlier
 //     generation, and records the release. A termination request that succeeded records it too
-//     (`terminate_kernels`); the transition that ends a kernel does not. The PodGroup of the
+//     (`terminate_kernels`); the transition that ends a kernel does not. While a log data source
+//     is registered, a kernel that ended on its own (from creating or running, or with its session
+//     still desiring running, and no force termination requested before it ended) is released only
+//     after the release grace of the worker, counted from `kernels.terminated_at`, so the
+//     collector reads the last lines of its Pod. The allocations of a kernel are freed by the transition that ends it, whatever the
+//     release. The PodGroup of the
 //     session goes only with a current-generation kernel of an ending session
 //     (`KernelTarget.DeleteGroup`). The request succeeds for an object that is absent, and a
 //     kernel that was never placed on an agent (`KernelTarget.NoAgent`) is recorded with no request.
