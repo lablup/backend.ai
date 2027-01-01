@@ -26,8 +26,8 @@ const (
 	replicaIdx      = 1
 )
 
-// replicaPlan is resolve for the container of a replica.
-func (r *Runtime) replicaPlan(c container.ContainerSpec) (plan, error) {
+// resourcePlan is the plan of the resources of the container of a replica.
+func (r *Runtime) resourcePlan(c container.ContainerSpec) (plan, error) {
 	var p plan
 	var devices int32
 	if c.Devices != nil {
@@ -40,6 +40,15 @@ func (r *Runtime) replicaPlan(c container.ContainerSpec) (plan, error) {
 	}
 	if c.Devices != nil && len(p.devices) == 0 {
 		return plan{}, rejected(CodeBadResource, "the request of a GPU has no device slot")
+	}
+	return p, nil
+}
+
+// replicaPlan is resolve for the container of a replica.
+func (r *Runtime) replicaPlan(c container.ContainerSpec) (plan, error) {
+	p, err := r.resourcePlan(c)
+	if err != nil {
+		return plan{}, err
 	}
 	if c.SharedMem > 0 {
 		p.addShmem(c.SharedMem)

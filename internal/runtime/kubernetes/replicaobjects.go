@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -30,42 +31,77 @@ type groupObjects struct {
 }
 
 // groupObjects builds the objects of the spec, where target is the revision of its Target. It
-// writes nothing.
+// writes nothing. Only Target is rejected: an earlier revision the options of now refuse gets no
+// object, so that a revision without the problem can replace it. Its mounts are not checked.
 func (r *Runtime) groupObjects(ctx context.Context, spec replicagroup.ReplicaGroupSpec, target replicagroup.RevisionSpec) (groupObjects, error) {
 	var none, out groupObjects
 	for _, rev := range spec.Revisions {
-		p, err := r.replicaPlan(rev.Container)
+		isTarget := rev.Revision == target.Revision
+		planOf := r.resourcePlan
+		if isTarget {
+			planOf = r.replicaPlan
+		}
+		p, err := planOf(rev.Container)
+		var objects revisionObjects
+		if err == nil {
+			objects, err = r.revisionObjects(ctx, spec, revisionPlan{revision: rev, plan: p})
+		}
+		if refusal, ok := err.(*rejectedError); ok && !isTarget {
+			slog.Warn("skip the objects of an earlier revision of a replica group", "group", spec.Group.String(),
+				"revision", rev.Revision.String(), "code", refusal.code, "reason", refusal.message)
+			continue
+		}
 		if err != nil {
 			return none, err
 		}
-		registry := rev.Container.Image.Registry
-		auth, hasPull, err := r.registryAuth(ctx, registry)
-		if err != nil {
-			return none, err
+		if objects.pull != nil {
+			out.pulls = append(out.pulls, objects.pull)
 		}
-		if hasPull {
-			pull, err := pullSecretObject(r.opts.Namespace, registry.String(), auth)
-			if err != nil {
-				return none, err
-			}
-			out.pulls = append(out.pulls, pull)
+		if objects.claim != nil {
+			out.claims = append(out.claims, objects.claim)
 		}
-		if len(p.devices) > 0 {
-			claim, err := r.claimTemplate(spec, rev, p)
-			if err != nil {
-				return none, err
-			}
-			out.claims = append(out.claims, claim)
-		}
-		secret, err := r.replicaSecret(spec, rev)
-		if err != nil {
-			return none, err
-		}
-		out.secrets = append(out.secrets, secret)
-		if rev.Revision == target.Revision {
+		out.secrets = append(out.secrets, objects.secret)
+		if isTarget {
 			if out.template, err = r.replicaTemplate(spec, templateContent{revision: rev, plan: p}); err != nil {
 				return none, err
 			}
+		}
+	}
+	return out, nil
+}
+
+// revisionPlan is a revision and its plan.
+type revisionPlan struct {
+	revision replicagroup.RevisionSpec
+	plan     plan
+}
+
+// revisionObjects are the objects of one revision. pull and claim are nil for none.
+type revisionObjects struct {
+	pull   *corev1.Secret
+	claim  *resourcev1.ResourceClaimTemplate
+	secret *corev1.Secret
+}
+
+func (r *Runtime) revisionObjects(ctx context.Context, spec replicagroup.ReplicaGroupSpec, t revisionPlan) (revisionObjects, error) {
+	var none, out revisionObjects
+	var err error
+	if len(t.plan.devices) > 0 {
+		if out.claim, err = r.claimTemplate(spec, t.revision, t.plan); err != nil {
+			return none, err
+		}
+	}
+	if out.secret, err = r.replicaSecret(spec, t.revision); err != nil {
+		return none, err
+	}
+	registry := t.revision.Container.Image.Registry
+	auth, hasPull, err := r.registryAuth(ctx, registry)
+	if err != nil {
+		return none, err
+	}
+	if hasPull {
+		if out.pull, err = pullSecretObject(r.opts.Namespace, registry.String(), auth); err != nil {
+			return none, err
 		}
 	}
 	return out, nil

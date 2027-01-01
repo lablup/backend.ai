@@ -185,6 +185,11 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 			return err
 		}
 	}
+	// Until the controller has seen the template, it may still make the ReplicaSet of the one
+	// before, so nothing is deleted.
+	if patch.template != nil || cur.Status.ObservedGeneration < cur.Generation {
+		return nil
+	}
 	return r.dropUnusedRevisions(ctx, spec)
 }
 

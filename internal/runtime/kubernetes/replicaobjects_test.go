@@ -306,7 +306,9 @@ func TestTheObjectsOfAnUnusedRevisionAreDeleted(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		applyGroup(t, e, retarget(first))
+		next := retarget(first)
+		applyGroup(t, e, next)
+		applyGroup(t, e, next)
 		secret, claim := objectsOf(first)
 		_, secretErr := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), secret, metav1.GetOptions{})
 		_, claimErr := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claim, metav1.GetOptions{})
@@ -407,5 +409,92 @@ func TestARejectedApplyWritesNothing(t *testing.T) {
 				t.Errorf("%s, applied %t: writes = %v, want none", name, applied, w)
 			}
 		}
+	}
+}
+
+func TestARefusedEarlierRevisionDoesNotStopTheTarget(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*container.ContainerSpec)
+		claim  bool
+	}{
+		"a mount":            {change: func(c *container.ContainerSpec) { c.Mounts = []container.Mount{{}} }, claim: true},
+		"a device condition": {change: func(c *container.ContainerSpec) { c.Devices = &container.DeviceRequest{Count: 1} }},
+	} {
+		e := groupEnv(t, nil)
+		first := newFullSpec()
+		next := retarget(first)
+		earlier := first.Revisions[0]
+		tc.change(&earlier.Container)
+		if !tc.claim {
+			earlier.Container.Resources = nil
+		}
+		next.Revisions = append(next.Revisions, earlier)
+		applyGroup(t, e, next)
+		if got := deploymentOf(t, e, next.Group).Spec.Template.Labels[kubernetes.LabelRevision]; got != next.Target.String() {
+			t.Errorf("%s: revision = %s, want %s", name, got, next.Target)
+		}
+		_, claim := objectsOf(first)
+		_, err := e.client.ResourceV1().ResourceClaimTemplates(testNamespace).Get(t.Context(), claim, metav1.GetOptions{})
+		if (err == nil) != tc.claim {
+			t.Errorf("%s: the claim template of the earlier revision: %v, want made %t", name, err, tc.claim)
+		}
+	}
+}
+
+func TestNothingIsDeletedBeforeTheControllerSawTheTemplate(t *testing.T) {
+	e := groupEnv(t, nil)
+	first := newFullSpec()
+	applyGroup(t, e, first)
+	next := retarget(first)
+	applyGroup(t, e, next)
+	if del := e.deletes(); len(del) != 0 {
+		t.Errorf("deletes of the apply that patched = %v, want none", del)
+	}
+	d := deploymentOf(t, e, next.Group)
+	d.Generation, d.Status.ObservedGeneration = 2, 1
+	if _, err := e.client.AppsV1().Deployments(testNamespace).Update(t.Context(), d, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	applyGroup(t, e, next)
+	if del := e.deletes(); len(del) != 0 {
+		t.Errorf("deletes with an unseen template = %v, want none", del)
+	}
+	d.Status.ObservedGeneration = 2
+	if _, err := e.client.AppsV1().Deployments(testNamespace).Update(t.Context(), d, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	applyGroup(t, e, next)
+	if del := e.deletes(); len(del) != 2 {
+		t.Errorf("deletes = %v, want the Secret and the claim template", del)
+	}
+}
+
+func TestAFailedPolicyLeavesNoDeployment(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	e.client.PrependReactor("create", "networkpolicies", failWith(errors.New("stopped")))
+	if reply, err := e.rt.ReplicaGroups().Apply(t.Context(), spec); err == nil {
+		t.Fatalf("Apply = %+v, want an error to retry", reply)
+	}
+	_, err := e.client.AppsV1().Deployments(testNamespace).Get(t.Context(), "rg-"+spec.Group.String(), metav1.GetOptions{})
+	if !apierrors.IsNotFound(err) {
+		t.Errorf("the Deployment: %v, want absent", err)
+	}
+}
+
+func TestAChangedValueOfTheAppliedRevisionUpdatesTheSecretOnly(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newFullSpec()
+	applyGroup(t, e, spec)
+	template := encoded(t, deploymentOf(t, e, spec.Group))
+	spec.Revisions[0].Container.SecretEnv = map[string]string{"TOKEN": "rotated"}
+	applyGroup(t, e, spec)
+	name, _ := objectsOf(spec)
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil || string(secret.Data["TOKEN"]) != "rotated" {
+		t.Errorf("the Secret is not updated: %v", err)
+	}
+	if encoded(t, deploymentOf(t, e, spec.Group)) != template {
+		t.Error("the Deployment changed")
 	}
 }
