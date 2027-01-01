@@ -302,6 +302,76 @@ func TestIssueTokenExpiry(t *testing.T) {
 	}
 }
 
+// setMaxDays changes the global value of the longest lifetime.
+func (e *env) setMaxDays(days int) {
+	e.f.T.Helper()
+	e.exec(`UPDATE global_settings SET max_access_token_lifetime_days = @days`, pgx.NamedArgs{"days": days})
+}
+
+// The longest lifetime is the one each issue reads: one store follows every change.
+func TestIssueTokenFollowsTheStoredMaximum(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionUpdate)
+	for _, days := range []int{1, 3650, 30} {
+		e.setMaxDays(days)
+		at := e.now.AddDate(0, 0, days)
+		issued, err := e.issue(e.user, &at)
+		if err != nil || !issued.AccessToken.ExpiresAt.Equal(at) {
+			t.Errorf("maximum of %d days: %v", days, err)
+		}
+		before := e.count(t)
+		over := at.Add(time.Second)
+		if _, err := e.issue(e.user, &over); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("over %d days: %v, want invalid input", days, err)
+		}
+		if n := e.count(t); n != before {
+			t.Errorf("over %d days: %d tokens, want %d", days, n, before)
+		}
+	}
+}
+
+func TestIssueTokenWithoutExpiryTakesTheShorterLifetime(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionUpdate)
+	for _, c := range []struct{ maxDays, want int }{{1, 1}, {30, 30}, {3650, 90}} {
+		e.setMaxDays(c.maxDays)
+		issued, err := e.issue(e.user, nil)
+		if err != nil || !issued.AccessToken.ExpiresAt.Equal(e.now.AddDate(0, 0, c.want)) {
+			t.Errorf("maximum of %d days: %+v, %v, want %d days", c.maxDays, issued.AccessToken, err, c.want)
+		}
+	}
+}
+
+func TestLoweringTheMaximumKeepsTheExpiryOfIssuedTokens(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionRead, rbac.PermissionUpdate)
+	at := e.now.AddDate(0, 0, 365)
+	issued, err := e.issue(e.user, &at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.setMaxDays(1)
+	if _, err := e.issue(e.user, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.GetToken(e.user, issued.AccessToken.ID)
+	if err != nil || !got.ExpiresAt.Equal(at) {
+		t.Errorf("get = %+v, %v, want the expiry %v", got, err, at)
+	}
+}
+
+// The personal token of one day, the shortest maximum, is taken.
+func TestIssueMyTokenOfOneDayUnderTheShortestMaximum(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionUpdate)
+	e.setMaxDays(1)
+	at := e.now.Add(24 * time.Hour)
+	issued, err := e.store.IssueMyToken(e.user, ingressfrontend.IssueTokenInput{IngressID: e.ingress, ExpiresAt: &at})
+	if err != nil || !issued.AccessToken.ExpiresAt.Equal(at) {
+		t.Errorf("issue = %+v, %v", issued.AccessToken, err)
+	}
+}
+
 // endings are the requests after which an ingress takes no token: each changes one row.
 func (e *env) endings() map[string]string {
 	return map[string]string{

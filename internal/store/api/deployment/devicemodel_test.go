@@ -109,7 +109,15 @@ func TestModelRevisionsKeepTheDeviceModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept := func(table string, model devicemodelentity.DeviceModelID) int {
-		return e.count(t, `SELECT count(*) FROM `+table+` WHERE device_model_id = $1`, model.UUID())
+		// The queries are spelled for tools/dbuses to read the tables.
+		query, ok := map[string]string{
+			"deployment_revisions": `SELECT count(*) FROM deployment_revisions WHERE device_model_id = $1`,
+			"model_revisions":      `SELECT count(*) FROM model_revisions WHERE device_model_id = $1`,
+		}[table]
+		if !ok {
+			t.Fatalf("no count of %s", table)
+		}
+		return e.count(t, query, model.UUID())
 	}
 	if kept("model_revisions", here) != 1 || kept("deployment_revisions", here) != 1 {
 		t.Fatal("the first model revision and its deployment revision keep the device model")

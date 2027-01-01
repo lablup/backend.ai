@@ -4507,7 +4507,7 @@ type CreateIdleCheckerInput struct {
 
 // Added in 27.01.0. Input for creating an access token of an ingress.
 type CreateIngressAccessTokenInput struct {
-	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+	// Time the token expires: after now and at most `maxAccessTokenLifetimeDays` of `globalSettings` days from now. Leave it out for the shorter of 90 days and that maximum.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 

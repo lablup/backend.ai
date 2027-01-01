@@ -162,26 +162,26 @@ func (w world) ctx() context.Context {
 
 // assignee is the user, the project or the domain that holds a storage group assignment.
 type assignee struct {
-	table, column string
-	id            uuid.UUID
+	insert string // of the assignment: the holder, the group and the policy
+	id     uuid.UUID
 }
 
 func (w world) asUser() assignee {
-	return assignee{"user_storage_group_assignments", "user_id", w.user}
+	return assignee{"INSERT INTO user_storage_group_assignments (user_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)", w.user}
 }
 
 func (w world) asProject() assignee {
-	return assignee{"project_storage_group_assignments", "project_id", w.project}
+	return assignee{"INSERT INTO project_storage_group_assignments (project_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)", w.project}
 }
 
 func (w world) asDomain() assignee {
-	return assignee{"domain_storage_group_assignments", "domain_id", w.domain}
+	return assignee{"INSERT INTO domain_storage_group_assignments (domain_id, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)", w.domain}
 }
 
 func (e env) assign(t *testing.T, to assignee, group, policy uuid.UUID) {
 	t.Helper()
 	e.inReplica(t, func(tx pgx.Tx) {
-		mustExec(t, tx, `INSERT INTO `+to.table+` (`+to.column+`, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)`, to.id, group, policy)
+		mustExec(t, tx, to.insert, to.id, group, policy)
 	})
 }
 

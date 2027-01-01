@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
-	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 )
 
 const v1AccessTokensStep = "v1_access_tokens"
@@ -203,7 +202,7 @@ func TestMigration0127V1AccessTokensAreMovedAndCounted(t *testing.T) {
 	}
 	// The clocks of the database and of the test may differ.
 	const skew = time.Minute
-	longest := ruletest.MaxTokenLifetime
+	const longest = 365 * 24 * time.Hour // the lifetime 0127 writes
 	if expiry[1].Before(before.Add(longest-skew)) || expiry[1].After(after.Add(longest+skew)) {
 		t.Errorf("lasting: expires_at = %v, want %v from now", expiry[1], longest)
 	}

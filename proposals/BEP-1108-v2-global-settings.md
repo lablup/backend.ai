@@ -15,10 +15,10 @@ A superadmin changes values that apply to the whole installation through the API
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Read and update global settings | Present. The table, the read API and the update API (`migrations/0155_global_settings.sql`, `api/graphql/global-settings.graphqls`) | A superadmin updates them and a logged-in user reads them | BAI-3472 |
-| Apply without a restart | Partly. The read API reads the DB on each request; no operation uses a value (`internal/store/common/globalsettings`) | Operations that start after an update use the new value on every server | BAI-3472 |
-| Longest expiry of access tokens | Partly. A constant of 365 days (`internal/domain/ingressfrontend/token.go`) | An issue with an expiry beyond the stored maximum is rejected | BAI-3472 |
-| Change record | Present. The audit log records a success, a refusal and a failure of an update (`internal/store/api/globalsettings`) | The audit log shows who made an update and what value was set | BAI-3472 |
+| Read and update global settings | Done. The table, the read API and the update API (`migrations/0155_global_settings.sql`, `api/graphql/global-settings.graphqls`) | A superadmin updates them and a logged-in user reads them | BAI-3472 |
+| Apply without a restart | Done. The read API reads the DB on each request and the issue of an access token in its transaction (`internal/store/common/globalsettings`) | Operations that start after an update use the new value on every server | BAI-3472 |
+| Longest expiry of access tokens | Done. An issue rejects an expiry beyond the stored maximum (`internal/store/api/ingressaccesstoken/write.go`) | An issue with an expiry beyond the stored maximum is rejected | BAI-3472 |
+| Change record | Done. The audit log records a success, a refusal and a failure of an update (`internal/store/api/globalsettings`) | The audit log shows who made an update and what value was set | BAI-3472 |
 
 ## Non-goals
 

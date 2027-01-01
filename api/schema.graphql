@@ -7471,7 +7471,7 @@ Added in 27.01.0. Input for creating an access token of an ingress.
 """
 input CreateIngressAccessTokenInput {
   """
-  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  Time the token expires: after now and at most `maxAccessTokenLifetimeDays` of `globalSettings` days from now. Leave it out for the shorter of 90 days and that maximum.
   """
   expiresAt: DateTime = null
 }
@@ -36045,7 +36045,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress being deleted and one whose session or deployment is terminated or being terminated answer a conflict.
+  Added in 27.01.0. Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once. A time that is not after now or is more than `maxAccessTokenLifetimeDays` of `globalSettings` days from now answers a bad request. An ingress being deleted and one whose session or deployment is terminated or being terminated answer a conflict.
   """
   createIngressAccessToken(ingressId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
