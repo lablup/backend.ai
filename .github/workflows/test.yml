@@ -1,6 +1,6 @@
 name: test
 
-# The full Go test: `go test -race ./...` against a Postgres service container.
+# The full Go test: `go test -race -timeout 20m ./...` against a Postgres service container.
 # Called by `ci.yml` (push to `v2`) and `release.yml`.
 
 on:
@@ -43,7 +43,9 @@ jobs:
           cache-prefix: test
       - name: Test
         id: test
-        run: go test -race ./...
+        # `internal/manager/app` and `internal/worker/app` take up to 10 minutes with the race
+        # detector, which is the default limit of a package.
+        run: go test -race -timeout 20m ./...
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/v2' }}
         uses: ./.github/actions/go-build-cache-save
