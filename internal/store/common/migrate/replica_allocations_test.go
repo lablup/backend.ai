@@ -52,3 +52,41 @@ func TestMigration0157ARecordBelongsToOneSubject(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), `INSERT INTO public.kernel_devices (replica_id, agent_device_id, memory) VALUES ($1, $2, 1)`, rReplica, rDevice)
 	wantRefused(t, err, "uq_kernel_devices_replica_id_agent_device_id")
 }
+
+// The approved replica count of a group is 0 unless set, and is never negative.
+func TestMigration0157TheApprovedReplicaCountIsNotNegative(t *testing.T) {
+	t.Parallel()
+	db := openThrough(t, "replica_allocations")
+	db.SetMaxOpenConns(1)
+	// The group names a deployment and a session group that are not rows of the database.
+	mustExec(t, db, `SET session_replication_role = replica`)
+	const group = "0192a1b2-0157-7000-8000-000000000003"
+	mustExec(t, db, `INSERT INTO public.replica_groups (id, deployment_id, session_group_id, state, state_changed_at)
+		VALUES ($1, public.uuid_generate_v7(), public.uuid_generate_v7(), 'ready', now())`, group)
+	const count = `SELECT approved_replica_count::text FROM public.replica_groups WHERE id = '` + group + `'`
+	wantText(t, db, "0", count)
+	const update = `UPDATE public.replica_groups SET approved_replica_count = $2 WHERE id = $1`
+	mustExec(t, db, update, group, 3)
+	wantText(t, db, "3", count)
+	_, err := db.ExecContext(t.Context(), update, group, -1)
+	wantRefused(t, err, "ck_replica_groups_approved_replica_count")
+}
+
+// A runtime id is not empty and is taken once in a group; replicas may have none.
+func TestMigration0157ARuntimeIDIsUniqueInItsGroup(t *testing.T) {
+	t.Parallel()
+	db := openThrough(t, "replica_allocations")
+	db.SetMaxOpenConns(1)
+	// The replicas name a deployment, a group and a revision that are not rows of the database.
+	mustExec(t, db, `SET session_replication_role = replica`)
+	const group = "0192a1b2-0157-7000-8000-000000000004"
+	const insert = `INSERT INTO public.replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+		VALUES (public.uuid_generate_v7(), $1, public.uuid_generate_v7(), 'running', now(), 'active', $2)`
+	_, err := db.ExecContext(t.Context(), insert, group, "")
+	wantRefused(t, err, "ck_replicas_runtime_id")
+	mustExec(t, db, insert, group, "pod")
+	_, err = db.ExecContext(t.Context(), insert, group, "pod")
+	wantRefused(t, err, "uq_replicas_replica_group_id_runtime_id")
+	mustExec(t, db, insert, group, nil)
+	mustExec(t, db, insert, group, nil)
+}
