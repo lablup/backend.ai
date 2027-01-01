@@ -778,7 +778,7 @@ class BaseRunner(metaclass=ABCMeta):
             )
             started = result["status"] == "running" or result["status"] == "started"
         finally:
-            if not started:
+            if not started and not result.get("error"):
                 result = {"status": "failed", "error": "service failed to start"}
             await self.outsock.send_multipart([
                 b"model-service-result",

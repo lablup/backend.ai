@@ -698,10 +698,17 @@ class SchedulerRepository:
 
     @scheduler_repository_resilience.apply()
     async def update_kernel_status_terminated(
-        self, kernel_id: UUID, reason: str, exit_code: int | None = None
+        self,
+        kernel_id: UUID,
+        reason: str,
+        exit_code: int | None = None,
+        *,
+        model_service_error: str | None = None,
     ) -> bool:
         """Update kernel status to TERMINATED."""
-        return await self._db_source.update_kernel_status_terminated(kernel_id, reason, exit_code)
+        return await self._db_source.update_kernel_status_terminated(
+            kernel_id, reason, exit_code, model_service_error=model_service_error
+        )
 
     @scheduler_repository_resilience.apply()
     async def get_agent_ids_for_sessions(

@@ -1502,7 +1502,9 @@ class TestNegativeValueGuard:
             await db_sess.flush()
 
         # First terminate - should free resources normally
-        result1 = await db_source.update_kernel_status_terminated(kernel_id, "first-terminate")
+        result1 = await db_source.update_kernel_status_terminated(
+            kernel_id, "first-terminate", exit_code=1, model_service_error="missing model directory"
+        )
         assert result1 is True
 
         # Second terminate - blocked by the terminal-status guard, and free_at is
@@ -1511,6 +1513,10 @@ class TestNegativeValueGuard:
         assert result2 is False
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
+            kernel = await db_sess.get(KernelRow, kernel_id)
+            assert kernel is not None and kernel.status_data is not None
+            assert kernel.status_data["kernel"]["model_service_error"] == "missing model directory"
+            assert kernel.status_data["kernel"]["exit_code"] == 1
             agent_resources = (
                 (
                     await db_sess.execute(
