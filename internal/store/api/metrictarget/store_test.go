@@ -81,7 +81,7 @@ func (e *env) session(replica *uuid.UUID) uuid.UUID {
 func (e *env) kernel(session, agent uuid.UUID, state string, current bool) uuid.UUID {
 	e.t.Helper()
 	return e.insert(`INSERT INTO kernels (session_id, kernel_group_id, agent_id, cluster_idx, local_rank, cluster_hostname, state, is_current, terminated_at, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, 0, 0, 'main', $4, $5, CASE WHEN $4 = 'terminated' THEN now() END, now(), now()) RETURNING id`, session, newID(e.t), agent, state, current)
+		VALUES ($1, $2, $3, 0, 0, 'main', $4::varchar, $5, CASE WHEN $4::varchar = 'terminated' THEN now() END, now(), now()) RETURNING id`, session, newID(e.t), agent, state, current)
 }
 
 func (e *env) dataSource(name string, isDefault bool) uuid.UUID {

@@ -40,7 +40,7 @@ func New(d Deps) (*Store, error) {
 	return &Store{env: d.Pipeline, q: sqlgen.New()}, nil
 }
 
-// ListAgentTargets returns every bare-metal agent in the order of the ids.
+// ListAgentTargets returns the bare-metal agents not observed terminated, in the order of the ids.
 func (s *Store) ListAgentTargets(ctx context.Context) ([]metrictarget.Agent, error) {
 	return pipeline.ReadPublic(ctx, s.env, agentsRead{q: s.q})
 }
