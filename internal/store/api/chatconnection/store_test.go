@@ -234,17 +234,15 @@ func TestNoOtherUserReachesAConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing := entity.NewFieldID[entity.ChatConnectionKind](uuid.Must(uuid.NewV7()))
+	// A superadmin gets the miss as it is, and any other role the answer of a key that cannot be
+	// resolved. Each answers the id of another user as an id of no row.
 	for _, c := range []struct {
 		role rbac.SystemRole
 		want errcode.Kind
-	}{{rbac.User, errcode.Forbidden}, {rbac.Superadmin, errcode.NotFound}, {rbac.Monitor, errcode.Forbidden}} {
+	}{{rbac.User, errcode.InvalidInput}, {rbac.Superadmin, errcode.NotFound}, {rbac.Monitor, errcode.InvalidInput}} {
 		ctx := actorCtx(other, c.role)
 		_, ofOther := e.store.Get(ctx, created.ID)
 		_, ofNone := e.store.Get(ctx, missing)
-		if c.role == rbac.Monitor {
-			// A monitor passes every global read, so its answer is that of the miss.
-			c.want = errcode.NotFound
-		}
 		wantKind(t, fmt.Sprintf("%v: Get of another user", c.role), ofOther, c.want)
 		wantKind(t, fmt.Sprintf("%v: Get of no row", c.role), ofNone, c.want)
 		res, err := e.store.MySearch(ctx, chatconnection.SearchInput{})

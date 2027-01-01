@@ -655,6 +655,20 @@ func (response GetChatConnection200JSONResponse) VisitGetChatConnectionResponse(
 	return err
 }
 
+type GetChatConnection400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetChatConnection400ApplicationProblemPlusJSONResponse) VisitGetChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetChatConnection403ApplicationProblemPlusJSONResponse Problem
 
 func (response GetChatConnection403ApplicationProblemPlusJSONResponse) VisitGetChatConnectionResponse(w http.ResponseWriter) error {

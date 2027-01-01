@@ -493,6 +493,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChatConnection'
           description: The chat connection.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'The id is malformed, or a caller who is not a superadmin gave an id of no connection of theirs: a missing one or that of another user.'
         "403":
           content:
             application/problem+json:
@@ -504,7 +510,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such row.
+          description: 'A superadmin gave an id of no connection of theirs: a missing one or that of another user.'
       summary: Get a chat connection of the caller.
       tags:
         - chat-connections

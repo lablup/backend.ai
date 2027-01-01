@@ -37745,7 +37745,7 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get a chat connection of the caller by its UUID. The connection of another user is not found.
+  Added in 27.01.0. Get a chat connection of the caller by its UUID. A missing id and the connection of another user answer alike: not found for a superadmin, invalid input for any other user.
   """
   chatConnection(id: UUID!): ChatConnection
   """

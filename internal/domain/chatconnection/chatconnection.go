@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -109,6 +111,10 @@ func parseBaseURL(s string) (string, error) {
 	if strings.Contains(s, "#") {
 		return "", invalid(errcode.Create, "the base URL has a fragment")
 	}
+	// Spaces are refused and not removed, as a name is not trimmed.
+	if strings.ContainsFunc(s, unicode.IsSpace) {
+		return "", invalid(errcode.Create, "the base URL has a space")
+	}
 	trimmed := strings.TrimRight(s, "/")
 	u, err := url.Parse(trimmed)
 	switch {
@@ -118,12 +124,24 @@ func parseBaseURL(s string) (string, error) {
 		return "", invalid(errcode.Create, "the base URL is not an http or https address")
 	case u.Hostname() == "":
 		return "", invalid(errcode.Create, "the base URL names no host")
+	case !validPort(u):
+		return "", invalid(errcode.Create, "the base URL has a port that is not between 1 and 65535")
 	case u.User != nil:
 		return "", invalid(errcode.Create, "the base URL has user information")
 	case u.RawQuery != "" || u.ForceQuery:
 		return "", invalid(errcode.Create, "the base URL has a query")
 	}
 	return trimmed, nil
+}
+
+// validPort reports whether u names no port, or one between 1 and 65535. A colon with no port
+// after it is not valid.
+func validPort(u *url.URL) bool {
+	if u.Port() == "" {
+		return !strings.HasSuffix(u.Host, ":")
+	}
+	_, err := strconv.ParseUint(u.Port(), 10, 16)
+	return err == nil && strings.Trim(u.Port(), "0") != ""
 }
 
 // NameTaken is the conflict of a name the user has used.
