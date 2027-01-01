@@ -449,7 +449,11 @@ func (s *Server) Start(ctx context.Context) error {
 			return fmt.Errorf("build the authenticator: %w", err)
 		}
 	}
-	s.handler, err = newHandler(s.stores, auth, serving{positions: s.reader, origin: s.origin}, resolver.Options{NodeWait: s.nodeWait})
+	users, err := s.stores.actAsUsers()
+	if err != nil {
+		return fmt.Errorf("build the act-as users: %w", err)
+	}
+	s.handler, err = newHandler(s.stores, auth, serving{positions: s.reader, origin: s.origin, users: users}, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
 		return fmt.Errorf("build the handler: %w", err)
 	}

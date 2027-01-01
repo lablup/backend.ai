@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -206,7 +207,9 @@ func (s *Store) TrafficCandidates(ctx context.Context, in deployment.Scan[entity
 
 func (s *Store) trafficScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]sqlgen.TrafficTargetsRow, error) {
 	return s.q.TrafficTargets(ctx, db, sqlgen.TrafficTargetsParams{
-		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim,
+		NoExtAuthzReason: appaddress.ReasonNoExtAuthz, NoRouteStatusReason: appaddress.ReasonNoRouteStatus,
+		RecheckSecs: s.addressRecheck.Seconds()})
 }
 
 // ShiftTraffic moves the traffic of the deployments of ids to the target replica group as the

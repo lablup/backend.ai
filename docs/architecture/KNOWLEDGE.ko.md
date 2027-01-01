@@ -210,7 +210,7 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 | 감사 로그 | 모든 엔티티 | Manager DB | 있음 |
 | 상태 변경 기록 | 상태가 있는 모든 엔티티 | Manager DB | 있음 |
 | 기간별 사용량 | 도메인, 프로젝트, 사용자, 자원 그룹 | Manager DB | 있음. 코드의 선언은 아직 field |
-| 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집은 로컬 스택에서 켠 경우의 세션 CPU, 메모리, 네트워크, 디스크와 노드 CPU, 메모리, 파일시스템, 디스크만 있음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
+| 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집은 로컬 스택에서 켠 경우의 세션 CPU, 메모리, 네트워크, 디스크, 노드 CPU, 메모리, 파일시스템, 디스크, kernel 이 OTLP 로 보낸 지표만 있음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
 | 세션 로그 | 세션과 deployment | 로그 저장소. v1 에서 이관한 세션은 DB 의 저장된 출력 | 있음([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 | 노드 로그 | agent | 로그 저장소 | 예정([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 
@@ -307,6 +307,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 커널 Pod 는 label 값이 맞아도 agent 의 자원 그룹이 다른 노드를 이름으로 제외합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
+| 네트워크의 생성과 복구는 실행 환경의 `Apply` 하나이고, 클러스터에서 변경한 것도 되돌립니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/contracttest` |
 | 앱의 시작과 중지는 `pods/exec` 로 커널 Pod 안에서 kernel entrypoint 의 명령을 실행합니다. 이 호출의 동시 실행 한도는 커널의 생성, 관측과 다르고, 커널의 답은 신뢰하지 않습니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `internal/worker/environment` |
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
@@ -353,6 +354,8 @@ kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernel
 로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다. 그 조회에 답하는 VictoriaLogs plugin 은 `internal/datasourceplugin/victorialogs` 이고, 이동할 종류별 구현 box 에 속하며, 조회의 포함 문자열을 substring filter 로 일치시킵니다.
 
 세션과 배포가 함께 쓰는 컨테이너 하나의 내용은 공용 domain 상자의 `internal/domain/container` 에 있다. 실행 환경이 받고 답하는 replica group 의 값은 공용 domain 상자의 `internal/domain/replicagroup` 에 있다.
+
+세션 프로필의 값과 mount 위치의 규칙은 `internal/domain/sessionvalues` 에 있고, `domain/session` 과 프로필을 읽는 공통 store `internal/store/common/sessionprofile` 이 함께 import 하도록 공용 domain box 에 속합니다.
 
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 

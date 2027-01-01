@@ -2,44 +2,52 @@ package fake
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/lablup/backend.ai/internal/domain/network"
 )
 
+// ErrNetworksNotSynced is the error of Observe while the runtime is not synced.
+var ErrNetworksNotSynced = errors.New("the fake runtime of networks is not synced")
+
 // Networks is the fake runtime of networks. Build it with NewNetworks.
 type Networks struct {
 	mu       sync.Mutex
-	networks map[string]network.ObservedState
-	creates  map[string]int
+	networks map[string]network.Request
+	writes   map[string]int
 	reject   map[string]network.Reply
+	unsynced bool
 	failNext error
 }
 
 // NewNetworks returns an empty runtime.
 func NewNetworks() *Networks {
-	return &Networks{networks: map[string]network.ObservedState{}, creates: map[string]int{}, reject: map[string]network.Reply{}}
+	return &Networks{networks: map[string]network.Request{}, writes: map[string]int{}, reject: map[string]network.Reply{}}
 }
 
-// CreateNetwork creates the network of the request, named by its id. A network that exists is
+// Apply holds the request as the network named by its id. A network held as the request says is
 // left as it is.
-func (n *Networks) CreateNetwork(_ context.Context, r network.Request) (network.Reply, error) {
+func (n *Networks) Apply(_ context.Context, r network.Request) (network.Reply, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.takeFailure(); err != nil {
 		return network.Reply{}, err
 	}
 	name := r.ID.UUID().String()
-	n.creates[name]++
+	if held, ok := n.networks[name]; ok && held == r {
+		return network.Reply{}, nil
+	}
+	n.writes[name]++
 	if reply, ok := n.reject[name]; ok {
 		return reply, nil
 	}
-	n.networks[name] = network.ObservedCreated
+	n.networks[name] = r
 	return network.Reply{}, nil
 }
 
-// PurgeNetwork deletes the network of the name.
-func (n *Networks) PurgeNetwork(_ context.Context, name string) error {
+// Delete deletes the network of the name.
+func (n *Networks) Delete(_ context.Context, name string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.takeFailure(); err != nil {
@@ -49,18 +57,6 @@ func (n *Networks) PurgeNetwork(_ context.Context, name string) error {
 	return nil
 }
 
-// RepairNetwork creates the network when the runtime lacks it.
-func (n *Networks) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
-	reports, err := n.Observe(ctx, []string{r.ID.UUID().String()})
-	if err != nil {
-		return network.Reply{}, err
-	}
-	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
-		return network.Reply{}, nil
-	}
-	return n.CreateNetwork(ctx, r)
-}
-
 // Observe returns the report of each network of names.
 func (n *Networks) Observe(_ context.Context, names []string) ([]network.Report, error) {
 	n.mu.Lock()
@@ -68,11 +64,14 @@ func (n *Networks) Observe(_ context.Context, names []string) ([]network.Report,
 	if err := n.takeFailure(); err != nil {
 		return nil, err
 	}
+	if n.unsynced {
+		return nil, ErrNetworksNotSynced
+	}
 	out := make([]network.Report, 0, len(names))
 	for _, name := range names {
-		state, ok := n.networks[name]
-		if !ok {
-			state = network.ObservedAbsent
+		state := network.ObservedAbsent
+		if _, ok := n.networks[name]; ok {
+			state = network.ObservedCreated
 		}
 		out = append(out, network.Report{Name: name, State: state})
 	}
@@ -92,11 +91,34 @@ func (n *Networks) FailNext(err error) {
 	n.failNext = err
 }
 
-// Creates returns the number of create requests the runtime got for the network name.
-func (n *Networks) Creates(name string) int {
+// SetSynced sets whether Observe answers.
+func (n *Networks) SetSynced(synced bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.creates[name]
+	n.unsynced = !synced
+}
+
+// Held returns the request the runtime holds for the network name.
+func (n *Networks) Held(name string) (network.Request, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	r, ok := n.networks[name]
+	return r, ok
+}
+
+// Change replaces what the runtime holds for the network of r, as a change made outside it.
+func (n *Networks) Change(r network.Request) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.networks[r.ID.UUID().String()] = r
+}
+
+// Writes returns the number of Apply calls for the network name that had something to write, the
+// rejected ones included.
+func (n *Networks) Writes(name string) int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.writes[name]
 }
 
 // Reject makes the requests for the network name answer with a rejection.
@@ -116,9 +138,9 @@ func NewTargetedNetworks() TargetedNetworks { return TargetedNetworks{NewNetwork
 // Loaded reports true: the fake has one runtime and nothing to load.
 func (n TargetedNetworks) Loaded() bool { return true }
 
-// PurgeNetwork deletes the network of the target.
-func (n TargetedNetworks) PurgeNetwork(ctx context.Context, t network.Target) error {
-	return n.Networks.PurgeNetwork(ctx, t.Name)
+// Delete deletes the network of the target.
+func (n TargetedNetworks) Delete(ctx context.Context, t network.Target) error {
+	return n.Networks.Delete(ctx, t.Name)
 }
 
 // Observe returns the report of each network of targets.
@@ -130,14 +152,7 @@ func (n TargetedNetworks) Observe(ctx context.Context, targets []network.Target)
 	return n.Networks.Observe(ctx, names)
 }
 
-// RepairNetwork creates the network again when the runtime lacks it.
-func (n TargetedNetworks) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
-	reports, err := n.Networks.Observe(ctx, []string{r.ID.UUID().String()})
-	if err != nil {
-		return network.Reply{}, err
-	}
-	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
-		return network.Reply{}, nil
-	}
-	return n.CreateNetwork(ctx, r)
+// Reapply applies the network again.
+func (n TargetedNetworks) Reapply(ctx context.Context, r network.Request) (network.Reply, error) {
+	return n.Apply(ctx, r)
 }

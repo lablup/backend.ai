@@ -524,6 +524,12 @@ sql:
         <<: *go
         out: internal/store/common/vfoldermount/internal/sqlgen
   - <<: *store
+    queries: internal/store/common/sessionprofile/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/sessionprofile/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/groupcluster/queries.sql
     gen:
       go:

@@ -11,7 +11,7 @@ generated:
   at: 2027-01-01
 updated:
   by: claude-code/sonnet-5.6
-  at: 2027-01-01
+  at: 2027-01-02
 status: draft
 ---
 
@@ -26,3 +26,4 @@ The store a login writes through. Background across packages is in the [store la
 - A link by email of an account with no verified ownership and no identity ends what lets its holder go on: the password, the TOTP key, the SSH keys, the login sessions, the CLI and personal tokens, the app access tokens and the login challenges. A password change ends the login sessions only and a recheck of an identity ends the sessions and the tokens, but here the holder may not be the user.
 - The audit entry of the take over names only what was removed, so the password and the TOTP key are read with the locked row before the update clears them.
 - The logins need no gate, so `New` does not require `Gate` of the `pipeline.Env`.
+- The membership sync adds a user that the project does not hold itself (`graph.DirectMembers`). A user that only shares a resource group with the project is added.

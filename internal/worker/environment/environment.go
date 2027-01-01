@@ -48,11 +48,11 @@ type KernelRuntime interface {
 
 // NetworkRuntime is the runtime of the networks of one execution environment.
 type NetworkRuntime interface {
-	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, name string) error
-	// RepairNetwork creates the network when the runtime does not know it, and otherwise makes the
-	// objects that follow its settings (the allowed scope) what the request says.
-	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	// Apply creates the network that is absent and makes the objects of one that exists what the
+	// request says. Applying the same request again changes nothing.
+	Apply(ctx context.Context, r network.Request) (network.Reply, error)
+	// Delete deletes the network of the name. An absent one is success.
+	Delete(ctx context.Context, name string) error
 	// Observe returns the report of each network of names; a network the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]network.Report, error)
@@ -86,6 +86,24 @@ type AppAddressRuntime interface {
 	// absent kernel is success for a replica that does not receive, and an error to retry for
 	// one that does.
 	LabelReplica(ctx context.Context, replica appaddress.Replica) (appaddress.Reply, error)
+}
+
+// AddressRuntime is the runtime of the app addresses of one execution environment with the
+// endpoint and the route apart (BEP-1110). Every request is idempotent.
+type AddressRuntime interface {
+	// ApplyEndpoint makes the point that reaches a session or a replica group and sets its ports.
+	// Adding or removing a port does not change the connection of a port already open.
+	ApplyEndpoint(ctx context.Context, e appaddress.Endpoint) (appaddress.Reply, error)
+	// DeleteEndpoint deletes the endpoint of the target. An absent one is success.
+	DeleteEndpoint(ctx context.Context, t appaddress.EndpointTarget) error
+	// ApplyRoute sends one address to endpoints by their weights. It changes no endpoint, and
+	// returns an error when an endpoint does not have the port yet.
+	ApplyRoute(ctx context.Context, r appaddress.Route) (appaddress.Reply, error)
+	// DeleteRoute deletes the route of the key. An absent one is success.
+	DeleteRoute(ctx context.Context, route appaddress.RouteKey) error
+	// ObserveRoutes returns a report for each route of routes; one the environment does not know
+	// is absent. While the Watcher of the environment is not synced, it returns an error.
+	ObserveRoutes(ctx context.Context, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error)
 }
 
 // GatewayAuthRuntime is the runtime of the authentication of the Gateways of one execution
@@ -138,6 +156,8 @@ type Environment interface {
 	Networks() NetworkRuntime
 	// AppAddresses is the runtime of the app addresses.
 	AppAddresses() AppAddressRuntime
+	// Addresses is the runtime of the app addresses with the endpoint and the route apart.
+	Addresses() AddressRuntime
 	// GatewayAuths is the runtime of the authentication of its Gateways.
 	GatewayAuths() GatewayAuthRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of

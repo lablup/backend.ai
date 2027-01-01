@@ -240,7 +240,7 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 | Audit log | Every entity | Manager DB | Exists |
 | Transition history | Every entity with a state | Manager DB | Exists |
 | Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
-| Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, Kubernetes collection only on the local stack when turned on (CPU, memory, network and disk of sessions, and CPU, memory, file system and disk of nodes) ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
+| Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, Kubernetes collection only on the local stack when turned on (CPU, memory, network and disk of sessions, and CPU, memory, file system and disk of nodes, and the metrics a kernel sends over OTLP) ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
 | Session log | Session and deployment | Log store. The stored output in the database for a session migrated from v1 | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 | Node log | Agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 
@@ -337,6 +337,7 @@ Agree in a BEP before a PR breaks one of these.
 | A kernel Pod excludes by name the nodes of its label values whose agent is of another resource group | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
+| A network is created and repaired by one `Apply` of the execution environment, which also reverts a change made in the cluster | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/contracttest` |
 | The start and stop of an app run the command of the kernel entrypoint in the kernel Pod through `pods/exec`. These calls have a limit apart from creating and observing kernels, and the answer of the kernel is not trusted | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `internal/worker/environment` |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
@@ -383,6 +384,8 @@ The parsing of service definitions that the kernel entrypoint uses is in `intern
 The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it. The VictoriaLogs plugin that answers it is `internal/datasourceplugin/victorialogs`, in the box of the implementations to move; it matches the contained text of a query with a substring filter.
 
 The content of one container that a session and a deployment share is in `internal/domain/container`, in the shared domain box. The values of a replica group that an execution environment takes and answers are in `internal/domain/replicagroup`, in the shared domain box.
+
+The values of a session profile and the rule of the mount destinations are in `internal/domain/sessionvalues`, in the shared domain box, so `domain/session` and the shared store `internal/store/common/sessionprofile`, which reads the profiles, both import them.
 
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 

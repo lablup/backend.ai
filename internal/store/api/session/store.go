@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
@@ -44,6 +45,7 @@ type Store struct {
 	objects *runtimeobject.Writer
 	// mounts reads what decides how a user mounts a vfolder.
 	mounts   *vfoldermount.Reader
+	profiles *sessionprofile.Reader
 	claim    *ingressclaim.Writer
 	devices  *devicecount.Store
 	q        *sqlgen.Queries
@@ -112,6 +114,7 @@ func New(d Deps) (*Store, error) {
 		devices:            devicecount.New(),
 		q:                  sqlgen.New(),
 		mounts:             vfoldermount.New(),
+		profiles:           sessionprofile.New(),
 		spec:               spec,
 		searcher:           search.New(spec, sessionScanner{}),
 		appRequestSpec:     appRequestSpec,

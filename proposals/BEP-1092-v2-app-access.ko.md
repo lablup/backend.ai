@@ -126,7 +126,7 @@ group 의 도메인은 와일드카드 DNS 로 ingress gateway 를 참조하고,
 | rolling | replica group 하나 안에서 replica 를 교체. 비율은 그대로이고 endpoint 만 변경 |
 | blue-green | 새 replica group(bai) 을 비율 0 으로 기록하고, 전환할 때 HTTPRoute(k8s) 를 한 번 변경해 0 과 100 을 교체 |
 | canary | 단계마다 두 replica group 의 비율을 변경. 다음 단계까지의 시간은 반영된 때부터 셈 |
-| 반영의 대기 | 반영 대기인 ingress frontend 가 있는 동안 다음 비율로 넘어가지 않고 이전 replica 를 종료하지 않음. 모두 반영된 뒤 종료 유예 시간을 셈. 실패 상태는 기다리지 않음 |
+| 반영의 대기 | 반영 대기인 ingress frontend 가 있는 동안 다음 비율로 넘어가지 않고 이전 replica 를 종료하지 않음. 모두 반영된 뒤 종료 유예 시간을 셈. 실패 상태는 기다리지 않음. 한 번도 반영되지 않았고 재확인 시간 뒤에 다시 기록해도 ext_authz 설정이 없거나 Envoy Gateway 의 status 가 없는 반영 대기도 기다리지 않음 |
 | 되돌리기 | 이전 replica group 의 비율을 100 으로 기록하고, 같은 대기를 거친 뒤 새 replica 를 종료 |
 | 받을 replica 가 없는 replica group | 다른 replica group 에 받을 replica 가 있으면 비율을 0 으로 기록. 모든 replica group 에 없으면 비율을 유지하고 503 |
 

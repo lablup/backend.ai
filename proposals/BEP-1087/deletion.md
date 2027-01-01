@@ -57,7 +57,7 @@ The worker transitions `state` to `purging`, and it does not delete unfinished c
 | Entity | Cleanup order |
 |---|---|
 | User | Deployments, sessions, session groups, owned vfolders, personal project, session templates, keypairs and error logs, link rows, own row |
-| project | Deployments, sessions and kernels, session groups, project vfolders, model cards and networks, session templates, link rows, own row |
+| project | Deployment groups, deployments, sessions and kernels, session groups, networks, model cards, project vfolders, session templates, link rows, own row |
 | domain | Projects, users, the deployments, sessions and kernels, session groups and session templates that reference the domain, link rows, own row |
 | vfolder | Waits until mounts end, then the files in storage, own row |
 
@@ -65,6 +65,8 @@ The worker transitions `state` to `purging`, and it does not delete unfinished c
 |---|---|
 | Failure of a child | The child retries and the parent waits |
 | Reference without FK | The worker checks directly the domain and project references of `vfolders` and `networks` and the user references of sessions and kernels, which are `ON DELETE SET NULL` |
+| project vfolder named by a model card | It is not purged while the card names it, so the model cards of the project are deleted first |
+| project vfolder in `creating` | The purge is requested after the creation succeeds or fails |
 
 Rejected: the api rejects with 409 when children exist. The worker must check again, and a child can appear between the check and the cleanup.
 

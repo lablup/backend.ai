@@ -81,6 +81,11 @@ func appLoginError(kind errcode.Kind, msg string) *errcode.Error {
 
 // location is where the login check sends the browser.
 func (h *AppLogin) location(r *http.Request) (string, error) {
+	// This path is outside ActAs and runs as the user of the cookie, so the header is refused
+	// and not ignored.
+	if len(r.Header.Values(ActAsHeader)) > 0 {
+		return "", appLoginError(errcode.Forbidden, "the login check does not act as another user")
+	}
 	// Another app of the site can send the session cookie with an image or a fetch, and the route
 	// of GET takes HEAD too: neither opens a page, and neither gets a code.
 	if !opensPage(r) {

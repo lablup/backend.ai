@@ -216,7 +216,7 @@ func TestObservationsListEveryManagedKernelAndNetwork(t *testing.T) {
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.rt.Networks().CreateNetwork(t.Context(), networkRequest(netID)); err != nil {
+	if _, err := e.rt.Networks().Apply(t.Context(), networkRequest(netID)); err != nil {
 		t.Fatal(err)
 	}
 	e.start(t)

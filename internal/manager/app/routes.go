@@ -75,10 +75,12 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 }
 
 // serving is what the server adds to the handler: the write positions the middleware reads (nil
-// without a standby) and the cross-origin protection of the write requests (nil trusts no origin).
+// without a standby), the cross-origin protection of the write requests (nil trusts no origin) and
+// the users a request may act as (nil refuses the act-as header).
 type serving struct {
 	positions middleware.PositionReader
 	origin    *http.CrossOriginProtection
+	users     middleware.ActAsUsers
 }
 
 // newHandler builds the handler of the server from the stores that are ready: the /api
@@ -102,6 +104,7 @@ func newHandler(st stores, auth middleware.Authenticator, sv serving, opts resol
 		validator: validate.New(),
 		positions: sv.positions,
 		origin:    sv.origin,
+		users:     sv.users,
 		open:      openPaths(st.slots),
 		authenticate: func(open []string) middleware.Middleware {
 			return middleware.Open(open...).Except(middleware.Authenticate(auth))
@@ -194,6 +197,8 @@ type apiParts struct {
 	positions middleware.PositionReader
 	// origin is the cross-origin protection of the write requests; nil trusts no origin.
 	origin *http.CrossOriginProtection
+	// users reads the user of the act-as header; nil refuses a request with the header.
+	users middleware.ActAsUsers
 	// open lists the requests that skip authentication, each "<METHOD> /api/...".
 	open []string
 	// authenticate returns the authentication middleware given open. Nil means
@@ -203,7 +208,7 @@ type apiParts struct {
 
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
 // p.mounts and the GraphQL endpoint of p.schema, behind the request id, client address,
-// log, panic recovery, authentication and write positions middleware. A nil p.auth rejects
+// log, panic recovery, authentication, act-as and write positions middleware. A nil p.auth rejects
 // every request with 401, except the open paths. A path no tag registered answers 404 to an
 // authenticated caller.
 func apiHandler(p apiParts) http.Handler {
@@ -218,7 +223,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck, p.origin), middleware.RequireJSON(skipsJSONCheck), p.authentication()}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck, p.origin), middleware.RequireJSON(skipsJSONCheck), p.authentication(), middleware.ActAs(p.users)}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

@@ -82,7 +82,11 @@ func checkPairs(sc *scope, changed map[string]bool) ([]string, error) {
 		if sc.restricted() && !changed[koPath] && !changed[enPath] {
 			continue
 		}
-		if !sc.has(enPath) {
+		found, err := sc.has(enPath)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
 			problems = append(problems, fmt.Sprintf("%s: %s is missing", koPath, enPath))
 			continue
 		}
@@ -142,23 +146,7 @@ func bodyAfterFrontMatter(doc string) (string, bool) {
 
 // frontMatterOnly reports whether a modified English document leaves nothing to translate: its
 // translation has no front matter, and the body after the front matter is the same byte for byte.
-func frontMatterOnly(sc *scope, path, partner string) (bool, error) {
-	before, after := "HEAD", ""
-	if !sc.staged {
-		base, err := git(sc.root, "merge-base", sc.base, "HEAD")
-		if err != nil {
-			return false, err
-		}
-		before, after = strings.TrimSpace(base), "HEAD"
-	}
-	old, err := git(sc.root, "show", before+":./"+path)
-	if err != nil {
-		return false, err
-	}
-	current, err := git(sc.root, "show", after+":./"+path)
-	if err != nil {
-		return false, err
-	}
+func frontMatterOnly(sc *scope, partner, old, current string) (bool, error) {
 	translation, err := sc.read(partner)
 	if err != nil {
 		return false, err
@@ -169,6 +157,54 @@ func frontMatterOnly(sc *scope, path, partner string) (bool, error) {
 	oldBody, _ := bodyAfterFrontMatter(old)
 	currentBody, _ := bodyAfterFrontMatter(current)
 	return oldBody == currentBody, nil
+}
+
+// oneSided is a changed document of a pair whose partner did not change.
+type oneSided struct {
+	path, partner string
+	// modifiedEnglish marks a change that may be in the front matter only.
+	modifiedEnglish bool
+}
+
+// frontMatterOnlyPaths returns the modified English documents among changes that
+// frontMatterOnly accepts.
+func frontMatterOnlyPaths(sc *scope, changes []oneSided) (map[string]bool, error) {
+	var english []oneSided
+	for _, change := range changes {
+		if change.modifiedEnglish {
+			english = append(english, change)
+		}
+	}
+	if len(english) == 0 {
+		return nil, nil
+	}
+	before, after := "HEAD", ""
+	if !sc.staged {
+		base, err := git(sc.root, "merge-base", sc.base, "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		before, after = strings.TrimSpace(base), "HEAD"
+	}
+	names := make([]string, 0, 2*len(english))
+	for _, change := range english {
+		names = append(names, before+":./"+change.path, after+":./"+change.path)
+	}
+	contents, err := gitObjects(sc.root, names)
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]bool{}
+	for i, change := range english {
+		same, err := frontMatterOnly(sc, change.partner, contents[2*i], contents[2*i+1])
+		if err != nil {
+			return nil, err
+		}
+		if same {
+			paths[change.path] = true
+		}
+	}
+	return paths, nil
 }
 
 // checkPairUpdates requires both files of a pair to change together. A newly added .ko.md is
@@ -201,7 +237,7 @@ func checkPairUpdates(sc *scope) ([]string, error) {
 		added[path] = true
 	}
 	sort.Strings(changedList)
-	var problems []string
+	var changes []oneSided
 	for _, path := range changedList {
 		var partner string
 		if strings.HasSuffix(path, sc.spec.Documents.TranslationSuffix) {
@@ -211,21 +247,27 @@ func checkPairUpdates(sc *scope) ([]string, error) {
 			partner = englishPath(sc, path)
 		} else {
 			partner = strings.TrimSuffix(path, sc.spec.Documents.Extension) + sc.spec.Documents.TranslationSuffix
-			if !sc.has(partner) {
+			found, err := sc.has(partner)
+			if err != nil {
+				return nil, err
+			}
+			if !found {
 				continue
 			}
 		}
 		if !changed[partner] {
-			if modified[path] && !strings.HasSuffix(path, sc.spec.Documents.TranslationSuffix) {
-				same, err := frontMatterOnly(sc, path, partner)
-				if err != nil {
-					return nil, err
-				}
-				if same {
-					continue
-				}
-			}
-			problems = append(problems, fmt.Sprintf("%s: changed without %s", path, partner))
+			english := !strings.HasSuffix(path, sc.spec.Documents.TranslationSuffix)
+			changes = append(changes, oneSided{path, partner, english && modified[path]})
+		}
+	}
+	frontMatter, err := frontMatterOnlyPaths(sc, changes)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, change := range changes {
+		if !frontMatter[change.path] {
+			problems = append(problems, fmt.Sprintf("%s: changed without %s", change.path, change.partner))
 		}
 	}
 	return problems, nil
