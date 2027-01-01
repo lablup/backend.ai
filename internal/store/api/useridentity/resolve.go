@@ -3,6 +3,7 @@ package useridentitystore
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -105,6 +106,14 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 		return outcome{}, useridentity.ErrConflict
 	}
 	owner := owners[0]
+	// The lock comes first: every read of the account below sees what is committed.
+	locked, found, err := db.Optional(s.q.LockEmailAccount(ctx, tx, sqlgen.LockEmailAccountParams{Email: id.Profile.Email, ID: owner}))
+	if err != nil {
+		return outcome{}, fail(err, user.Type(), errcode.Read)
+	}
+	if !found {
+		return outcome{}, useridentity.ErrDenied
+	}
 	acc, err := s.account(ctx, tx, p.ID, owner)
 	if err != nil {
 		return outcome{}, err
@@ -112,7 +121,24 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if err := acc.CheckLinkable(); err != nil {
 		return outcome{}, err
 	}
+	identified, err := s.q.HasExternalIdentity(ctx, tx, owner)
+	if err != nil {
+		return outcome{}, fail(err, identityType(), errcode.Read)
+	}
+	takeOver, err := useridentity.EmailAccount{
+		ID: owner, EmailMatches: locked.EmailMatches, OwnershipVerified: locked.EmailOwnershipVerified, HasExternalIdentity: identified,
+	}.LinkByEmail()
+	if err != nil {
+		return outcome{}, err
+	}
 	m := member{p: p, id: id, user: owner, domain: acc.DomainID}
+	var takenOver []pipeline.LoginAudit
+	if takeOver {
+		had := credentials{password: locked.HasPassword, totp: locked.HasTotp}
+		if takenOver, err = s.takeOver(ctx, tx, m, had); err != nil {
+			return outcome{}, err
+		}
+	}
 	row, err := s.link(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
@@ -125,8 +151,75 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if err != nil {
 		return outcome{}, err
 	}
-	audits := append([]pipeline.LoginAudit{linkAudit(m, row)}, confirmed...)
+	audits := append(append([]pipeline.LoginAudit{linkAudit(m, row)}, takenOver...), confirmed...)
 	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append(audits, synced...)}, nil
+}
+
+// credentials is what the row of the account held before the take over.
+type credentials struct{ password, totp bool }
+
+// takeOver removes what let anyone into the account before the link: the password, the TOTP key,
+// the SSH keys, the login sessions, the CLI and personal tokens, the app access tokens and the
+// logins in progress. The ownership of the email becomes verified. It returns the audit entry of the change,
+// which names only what was there to remove.
+func (s *Store) takeOver(ctx context.Context, tx pgx.Tx, m member, had credentials) ([]pipeline.LoginAudit, error) {
+	if err := s.q.TakeOverAccount(ctx, tx, m.user); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	sessions, err := s.q.RevokeAccountLoginSessions(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	tokens, err := s.q.RevokeAccountTokens(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	keys, err := s.q.DeleteAccountSSHKeys(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	appTokens, err := s.q.DeleteAccountAppAccessTokens(ctx, tx, &m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	challenges, err := s.q.DeleteAccountLoginChallenges(ctx, tx, &m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	if err := s.q.InsertAccountRevokedHistory(ctx, tx, sqlgen.InsertAccountRevokedHistoryParams{
+		UserID: m.user, DomainID: &m.domain, Reason: "ended by the first link of an external identity by email", Count: int32(sessions),
+	}); err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	done := []string{"verified the ownership of the email"}
+	if had.password {
+		done = append(done, "removed the password")
+	}
+	if had.totp {
+		done = append(done, "removed the TOTP key")
+	}
+	for _, c := range []struct {
+		what  string
+		count int64
+	}{
+		{"deleted SSH keys", keys},
+		{"revoked login sessions", sessions},
+		{"revoked tokens", tokens},
+		{"deleted logins in progress", challenges},
+	} {
+		if c.count > 0 {
+			done = append(done, fmt.Sprintf("%s: %d", c.what, c.count))
+		}
+	}
+	for _, id := range appTokens {
+		done = append(done, "deleted ingress access token "+id.String())
+	}
+	return []pipeline.LoginAudit{{
+		Operation: user.UpdateOperation().Operation,
+		Kind:      audit.KindSingleEntity,
+		Targets:   []entity.RuntimeID{m.user.Runtime()},
+		Detail:    "took over the account by the link of the login method instance " + m.p.Slug + ": " + strings.Join(done, ", "),
+	}}, nil
 }
 
 // create makes the user of a first login. A username or an email that belongs to a user is a

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 const confirmEmailOwnership = `-- name: ConfirmEmailOwnership :execrows
@@ -28,6 +29,60 @@ type ConfirmEmailOwnershipParams struct {
 // updated_at stays (awaits_approval of GetAccount reads it).
 func (q *Queries) ConfirmEmailOwnership(ctx context.Context, db DBTX, arg ConfirmEmailOwnershipParams) (int64, error) {
 	result, err := db.Exec(ctx, confirmEmailOwnership, arg.ID, arg.Email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAccountAppAccessTokens = `-- name: DeleteAccountAppAccessTokens :many
+DELETE FROM ingress_access_tokens
+WHERE user_id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteAccountAppAccessTokens(ctx context.Context, db DBTX, userID *entity.UserID) ([]ingressfrontend.AccessTokenID, error) {
+	rows, err := db.Query(ctx, deleteAccountAppAccessTokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressfrontend.AccessTokenID{}
+	for rows.Next() {
+		var id ingressfrontend.AccessTokenID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteAccountLoginChallenges = `-- name: DeleteAccountLoginChallenges :execrows
+DELETE FROM login_challenges
+WHERE user_id = $1
+`
+
+// A challenge of a login in progress would end in a session, or set a new password, after the
+// sessions were revoked.
+func (q *Queries) DeleteAccountLoginChallenges(ctx context.Context, db DBTX, userID *entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAccountLoginChallenges, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAccountSSHKeys = `-- name: DeleteAccountSSHKeys :execrows
+DELETE FROM ssh_keypairs
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteAccountSSHKeys(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAccountSSHKeys, userID)
 	if err != nil {
 		return 0, err
 	}
@@ -145,6 +200,40 @@ func (q *Queries) GetLoginProvider(ctx context.Context, db DBTX, id entity.AuthP
 	return i, err
 }
 
+const hasExternalIdentity = `-- name: HasExternalIdentity :one
+SELECT EXISTS (SELECT 1 FROM user_identities WHERE user_id = $1) AS found
+`
+
+func (q *Queries) HasExternalIdentity(ctx context.Context, db DBTX, userID entity.UserID) (bool, error) {
+	row := db.QueryRow(ctx, hasExternalIdentity, userID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const insertAccountRevokedHistory = `-- name: InsertAccountRevokedHistory :exec
+INSERT INTO login_history (user_id, domain_id, result, fail_reason)
+SELECT $1, $2, 'revoked_by_admin', $3::text
+FROM generate_series(1, $4::int)
+`
+
+type InsertAccountRevokedHistoryParams struct {
+	UserID   entity.UserID
+	DomainID *entity.DomainID
+	Reason   string
+	Count    int32
+}
+
+func (q *Queries) InsertAccountRevokedHistory(ctx context.Context, db DBTX, arg InsertAccountRevokedHistoryParams) error {
+	_, err := db.Exec(ctx, insertAccountRevokedHistory,
+		arg.UserID,
+		arg.DomainID,
+		arg.Reason,
+		arg.Count,
+	)
+	return err
+}
+
 const insertUserIdentity = `-- name: InsertUserIdentity :exec
 INSERT INTO user_identities (id, auth_provider_id, issuer, subject, user_id, refresh_token)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -242,6 +331,41 @@ func (q *Queries) ListSourceProjects(ctx context.Context, db DBTX, arg ListSourc
 	return items, nil
 }
 
+const lockEmailAccount = `-- name: LockEmailAccount :one
+SELECT (lower(email) = lower($1::text))::boolean AS email_matches, email_ownership_verified,
+       (password IS NOT NULL)::boolean AS has_password, (totp_key IS NOT NULL OR totp_activated)::boolean AS has_totp
+FROM users
+WHERE id = $2
+FOR UPDATE
+`
+
+type LockEmailAccountParams struct {
+	Email string
+	ID    entity.UserID
+}
+
+type LockEmailAccountRow struct {
+	EmailMatches           bool
+	EmailOwnershipVerified bool
+	HasPassword            bool
+	HasTotp                bool
+}
+
+// The row of the account of a link by email is locked before the decision reads it. FOR UPDATE,
+// not NO KEY UPDATE: it also blocks the insert of another identity of the user (its foreign key
+// check), so HasExternalIdentity reads what is committed.
+func (q *Queries) LockEmailAccount(ctx context.Context, db DBTX, arg LockEmailAccountParams) (LockEmailAccountRow, error) {
+	row := db.QueryRow(ctx, lockEmailAccount, arg.Email, arg.ID)
+	var i LockEmailAccountRow
+	err := row.Scan(
+		&i.EmailMatches,
+		&i.EmailOwnershipVerified,
+		&i.HasPassword,
+		&i.HasTotp,
+	)
+	return i, err
+}
+
 const lockKey = `-- name: LockKey :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -313,6 +437,47 @@ func (q *Queries) NameTaken(ctx context.Context, db DBTX, arg NameTakenParams) (
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
+}
+
+const revokeAccountLoginSessions = `-- name: RevokeAccountLoginSessions :execrows
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = $1 AND status = 'active'
+`
+
+func (q *Queries) RevokeAccountLoginSessions(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, revokeAccountLoginSessions, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeAccountTokens = `-- name: RevokeAccountTokens :execrows
+UPDATE user_tokens
+SET revoked_at = now()
+WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeAccountTokens(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, revokeAccountTokens, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const takeOverAccount = `-- name: TakeOverAccount :exec
+UPDATE users
+SET password = NULL, need_password_change = false, password_changed_at = now(),
+    totp_key = NULL, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL,
+    email_ownership_verified = true, updated_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) TakeOverAccount(ctx context.Context, db DBTX, id entity.UserID) error {
+	_, err := db.Exec(ctx, takeOverAccount, id)
+	return err
 }
 
 const touchUserIdentity = `-- name: TouchUserIdentity :exec

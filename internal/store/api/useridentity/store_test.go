@@ -1056,3 +1056,289 @@ func TestAVerifiedEmailOfALinkedUserConfirmsItsOwnershipOnce(t *testing.T) {
 		}
 	}
 }
+
+// heldAccount makes a user that has a password, an unverified ownership of its email, and one of
+// each thing that lets a holder of the account go on without the password.
+func (e env) heldAccount(t *testing.T, name, email string) entity.UserID {
+	t.Helper()
+	u := e.existingUser(t, name, email, "user")
+	provider := e.provider(t, spec{provisioning: "deny"})
+	deployment := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionGlobal(t.Context(), tx, deployment.Runtime())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE users SET password = 'hash', need_password_change = true, email_ownership_verified = false WHERE id = $1`, []any{u.UUID()}},
+		{`UPDATE users SET totp_key = 'key', totp_activated = true, totp_activated_at = now(), totp_last_step = 1 WHERE id = $1`, []any{u.UUID()}},
+		{`INSERT INTO ssh_keypairs (user_id, public_key, is_default) VALUES ($1, 'ssh-ed25519 key', true)`, []any{u.UUID()}},
+		{`INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("s-" + name)}},
+		{`INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, 'personal', 'p', sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("p-" + name)}},
+		{`INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, 'cli', 'c', sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("c-" + name)}},
+		{`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $3) RETURNING id)
+			INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id) SELECT id, sha256($2), now() + interval '1 day', $1 FROM i`,
+			[]any{u.UUID(), []byte("a-" + name), deployment.UUID()}},
+		{`INSERT INTO login_challenges (token_hash, start_cookie_hash, auth_provider_id, user_id, status, expires_at)
+			VALUES (sha256($2), sha256($2), $3, $1, 'password_change_required', now() + interval '1 hour')`,
+			[]any{u.UUID(), []byte("h-" + name), provider.UUID()}},
+	} {
+		if _, err := e.pool.Exec(t.Context(), q.sql, q.args...); err != nil {
+			t.Fatalf("%s: %v", q.sql, err)
+		}
+	}
+	return u
+}
+
+// held is what a holder of an account has.
+type held struct {
+	password, verified                      bool
+	sessions, tokens, appTokens, challenges int
+	// totp counts the values of the TOTP registration that are set, the activation included.
+	totp, sshKeys int
+}
+
+func (e env) held(t *testing.T, u entity.UserID) held {
+	t.Helper()
+	var h held
+	err := e.pool.QueryRow(t.Context(), `
+		SELECT password IS NOT NULL, email_ownership_verified,
+			(SELECT count(*) FROM login_sessions WHERE user_id = u.id AND status = 'active'),
+			(SELECT count(*) FROM user_tokens WHERE user_id = u.id AND revoked_at IS NULL),
+			(SELECT count(*) FROM ingress_access_tokens WHERE user_id = u.id),
+			(SELECT count(*) FROM login_challenges WHERE user_id = u.id),
+			num_nonnulls(totp_key, totp_activated_at, totp_last_step) + totp_activated::int,
+			(SELECT count(*) FROM ssh_keypairs WHERE user_id = u.id)
+		FROM users u WHERE u.id = $1`, u.UUID()).
+		Scan(&h.password, &h.verified, &h.sessions, &h.tokens, &h.appTokens, &h.challenges, &h.totp, &h.sshKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// untouched is what heldAccount makes.
+func untouched() held {
+	return held{password: true, sessions: 1, tokens: 2, appTokens: 1, challenges: 1, totp: 4, sshKeys: 1}
+}
+
+func TestATrustedEmailDoesNotLinkAnUnverifiedAccountThatHasAnIdentity(t *testing.T) {
+	e := newEnv(t)
+	first := e.provider(t, spec{provisioning: "create"})
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	name := "rhea" + suffix()
+	unverified := assertion(name)
+	unverified.Profile.EmailVerified = false
+	created, err := e.resolve(first, unverified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := created.UserID
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_key = 'key', totp_activated = true, totp_activated_at = now(), totp_last_step = 1 WHERE id = $1`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO ssh_keypairs (user_id, public_key, is_default) VALUES ($1, 'ssh-ed25519 key', true)`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256($2), now() + interval '1 day')`, u.UUID(), []byte(name)); err != nil {
+		t.Fatal(err)
+	}
+	row := func() string {
+		var s string
+		if err := e.pool.QueryRow(t.Context(), `SELECT u::text FROM users u WHERE id = $1`, u.UUID()).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before, beforeAudits := row(), e.count(t, `SELECT count(*) FROM audit_logs`)
+	other := assertion(name)
+	other.Subject = "other-" + name
+	_, err = e.resolve(p, other)
+	wantErr(t, err, useridentity.ErrOwnershipUnverified)
+	wantErr(t, err, useridentity.ErrDenied)
+	if after := row(); after != before {
+		t.Errorf("the user changed:\n%s\n%s", before, after)
+	}
+	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 1 {
+		t.Errorf("identities = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_sessions WHERE user_id = $1 AND status = 'active'`, u.UUID()); n != 1 {
+		t.Errorf("active sessions = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ssh_keypairs WHERE user_id = $1`, u.UUID()); n != 1 {
+		t.Errorf("ssh keys = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM audit_logs`); n != beforeAudits {
+		t.Errorf("audit entries = %d, want %d", n, beforeAudits)
+	}
+}
+
+func TestATrustedEmailTakesOverAnUnverifiedAccountWithNoIdentity(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("sia" + suffix())
+	u := e.heldAccount(t, "sia-existing"+suffix(), id.Profile.Email)
+	bystander := e.heldAccount(t, "sia-other"+suffix(), "sia-other"+suffix()+"@fake.example")
+	res, err := e.resolve(p, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != useridentity.KindLinked || res.UserID != u {
+		t.Fatalf("res = %+v, want linked to %v", res, u)
+	}
+	if got, want := e.held(t, u), (held{verified: true}); got != want {
+		t.Errorf("held = %+v, want %+v", got, want)
+	}
+	if got := e.held(t, bystander); got != untouched() {
+		t.Errorf("another user: held = %+v, want %+v", got, untouched())
+	}
+	if n := e.count(t, `SELECT count(*) FROM users WHERE id = $1 AND NOT need_password_change`, u.UUID()); n != 1 {
+		t.Error("the user is still asked for a new password")
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'revoked_by_admin'`, u.UUID()); n != 1 {
+		t.Errorf("history rows = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()); n != 1 {
+		t.Errorf("audit entries = %d, want 1", n)
+	}
+}
+
+func TestATrustedEmailLinkKeepsWhatAVerifiedAccountHas(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("tess" + suffix())
+	u := e.heldAccount(t, "tess-existing"+suffix(), id.Profile.Email)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET email_ownership_verified = true WHERE id = $1`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	want := untouched()
+	want.verified = true
+	if got := e.held(t, u); got != want {
+		t.Errorf("held = %+v, want %+v", got, want)
+	}
+}
+
+func TestConcurrentTrustedLinksOfTwoInstancesTakeOverAnAccountOnce(t *testing.T) {
+	e := newEnv(t)
+	trusted := spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}}
+	providers := []entity.AuthProviderID{e.provider(t, trusted), e.provider(t, trusted)}
+	id := assertion("ursa" + suffix())
+	u := e.heldAccount(t, "ursa-existing"+suffix(), id.Profile.Email)
+	errs := make([]error, len(providers))
+	var wg sync.WaitGroup
+	for i, p := range providers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.resolve(p, id)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("instance %d: %v", i, err)
+		}
+	}
+	if got, want := e.held(t, u), (held{verified: true}); got != want {
+		t.Errorf("held = %+v, want %+v", got, want)
+	}
+	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 2 {
+		t.Errorf("identities = %d, want 2", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()); n != 1 {
+		t.Errorf("take overs = %d, want 1", n)
+	}
+}
+
+func TestATrustedEmailLinkThatWaitsForAnEmailChangeIsDenied(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("vida" + suffix())
+	u := e.heldAccount(t, "vida-existing"+suffix(), id.Profile.Email)
+	change, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = change.Rollback(context.Background()) }()
+	if _, err := change.Exec(t.Context(), `UPDATE users SET email = $2 WHERE id = $1`, u.UUID(), "changed-"+suffix()+"@fake.example"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.resolve(p, id)
+		done <- err
+	}()
+	for e.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0 {
+		select {
+		case err := <-done:
+			t.Fatalf("the link did not wait for the change: %v", err)
+		default:
+		}
+	}
+	if err := change.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, <-done, useridentity.ErrDenied)
+	if got := e.held(t, u); got != untouched() {
+		t.Errorf("held = %+v, want %+v", got, untouched())
+	}
+	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 0 {
+		t.Errorf("identities = %d, want 0", n)
+	}
+}
+
+// takeOverDetail is the detail of the audit entry of the take over of u, without the names of the
+// instance.
+func (e env) takeOverDetail(t *testing.T, u entity.UserID) string {
+	t.Helper()
+	var description string
+	if err := e.pool.QueryRow(t.Context(), `SELECT description FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(took over the account%'`, u.UUID()).Scan(&description); err != nil {
+		t.Fatal(err)
+	}
+	_, detail, found := strings.Cut(description, ": ")
+	if !found {
+		t.Fatalf("description = %q, want the list of what was done", description)
+	}
+	return strings.TrimSuffix(detail, ")")
+}
+
+func TestTheAuditOfATakeOverNamesWhatWasRemoved(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("wren" + suffix())
+	u := e.heldAccount(t, "wren-existing"+suffix(), id.Profile.Email)
+	var token uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM ingress_access_tokens WHERE user_id = $1`, u.UUID()).Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	want := "verified the ownership of the email, removed the password, removed the TOTP key, deleted SSH keys: 1, " +
+		"revoked login sessions: 1, revoked tokens: 2, deleted logins in progress: 1, deleted ingress access token " + token.String()
+	if got := e.takeOverDetail(t, u); got != want {
+		t.Errorf("detail = %q, want %q", got, want)
+	}
+}
+
+func TestTheAuditOfATakeOverOfABareAccountNamesNoRemoval(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion("xena" + suffix())
+	u := e.existingUser(t, "xena-existing"+suffix(), id.Profile.Email, "user")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET email_ownership_verified = false WHERE id = $1`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(p, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := e.takeOverDetail(t, u), "verified the ownership of the email"; got != want {
+		t.Errorf("detail = %q, want %q", got, want)
+	}
+}

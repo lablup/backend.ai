@@ -138,11 +138,12 @@ func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
 		res  fakeResolver
 		want login.ResolvedKind
 	}{
-		"a linked user":       {fakeResolver{res: useridentity.Result{Kind: useridentity.KindExisting, UserID: user}}, login.ResolvedUser},
-		"a link to be asked":  {fakeResolver{res: useridentity.Result{Kind: useridentity.KindLinkRequired}}, login.ResolvedLinkRequired},
-		"a denied identity":   {fakeResolver{err: useridentity.ErrDenied}, login.ResolvedDenied},
-		"a conflict":          {fakeResolver{err: useridentity.ErrConflict}, login.ResolvedDenied},
-		"an invalid identity": {fakeResolver{err: fmt.Errorf("%w: the issuer is required", useridentity.ErrInvalidIdentity)}, login.ResolvedDenied},
+		"a linked user":                 {fakeResolver{res: useridentity.Result{Kind: useridentity.KindExisting, UserID: user}}, login.ResolvedUser},
+		"a link to be asked":            {fakeResolver{res: useridentity.Result{Kind: useridentity.KindLinkRequired}}, login.ResolvedLinkRequired},
+		"a denied identity":             {fakeResolver{err: useridentity.ErrDenied}, login.ResolvedDenied},
+		"a conflict":                    {fakeResolver{err: useridentity.ErrConflict}, login.ResolvedDenied},
+		"an unverified email ownership": {fakeResolver{err: &useridentity.UserError{Err: useridentity.ErrOwnershipUnverified, UserID: user}}, login.ResolvedDenied},
+		"an invalid identity":           {fakeResolver{err: fmt.Errorf("%w: the issuer is required", useridentity.ErrInvalidIdentity)}, login.ResolvedDenied},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

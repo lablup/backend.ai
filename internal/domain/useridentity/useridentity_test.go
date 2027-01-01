@@ -251,3 +251,21 @@ func TestTheSyncAddsAndRemovesOnlyTheDifference(t *testing.T) {
 		t.Errorf("a plan of equal sets = %+v, want none", same)
 	}
 }
+
+func TestLinkByEmail(t *testing.T) {
+	for name, c := range map[string]struct {
+		account  useridentity.EmailAccount
+		takeOver bool
+		want     error
+	}{
+		"verified":                    {useridentity.EmailAccount{EmailMatches: true, OwnershipVerified: true, HasExternalIdentity: true}, false, nil},
+		"unverified with no identity": {useridentity.EmailAccount{EmailMatches: true}, true, nil},
+		"unverified with an identity": {useridentity.EmailAccount{EmailMatches: true, HasExternalIdentity: true}, false, useridentity.ErrOwnershipUnverified},
+		"the email changed":           {useridentity.EmailAccount{OwnershipVerified: true}, false, useridentity.ErrDenied},
+	} {
+		takeOver, err := c.account.LinkByEmail()
+		if takeOver != c.takeOver || !errors.Is(err, c.want) {
+			t.Errorf("%s: LinkByEmail = %v, %v; want %v, %v", name, takeOver, err, c.takeOver, c.want)
+		}
+	}
+}
