@@ -5,7 +5,7 @@ BEP-1065. The status and the re-encryption of the stored secrets. The domain typ
 | Part | Rule |
 |---|---|
 | Columns | `targets.go` lists the secret columns the pass covers (`newTargets`). A column joins by being listed there and in `queries.sql` (a `List` and a `Replace` query) |
-| Associated data | `<table>.<column>` (`secretcol`). `refresh_token`, `carry`, `id_token` and `token` also have the row id (`secretcol.NewRowBound`), so the pass decrypts and encrypts them with the id of the row |
+| Associated data | `<table>.<column>` (`secretcol`). `refresh_token`, `carry`, `id_token`, `token` and `api_key` also have the row id (`secretcol.NewRowBound`), so the pass decrypts and encrypts them with the id of the row |
 | Column owner | The entity that owns a column reads and writes it with the same `secretcol.Column` |
 | `Status` | A `pipeline.Read` with the global READ (`secretreencrypt.StatusOperation`): a superadmin and a monitor pass it, any other role is `Forbidden`. It reads the primary and counts every non-NULL value per column, provider and key id; a plaintext value is `plain` with no key id |
 | `Reencrypt` | One `pipeline.Write` for each chunk of `chunkSize` rows, with `rbac.SuperadminRequirement` (`secretreencrypt.ReencryptOperation`): a monitor is `Forbidden` and the first chunk writes nothing |

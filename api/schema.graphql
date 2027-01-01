@@ -5965,6 +5965,77 @@ input BootstrapScriptScope {
 }
 
 """
+Added in 27.01.0. The connection of the chat of a user to an OpenAI compatible endpoint, a field of the user. Only that user reaches it.
+"""
+type ChatConnection {
+  """
+  UUID of the connection.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user the connection belongs to.
+  """
+  userId: UUID!
+  """
+  The name, unique within the user.
+  """
+  name: String!
+  """
+  The address of the endpoint, with no trailing `/`.
+  """
+  baseUrl: String!
+  """
+  Whether an API key is stored. The key is never returned.
+  """
+  hasApiKey: Boolean!
+  """
+  The model to use. `null` when the connection names none.
+  """
+  model: String
+  """
+  Time the connection was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the connection was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a chat connection. The conditions that are set apply together.
+"""
+input ChatConnectionFilter {
+  fieldId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the chat connection search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ChatConnectionOrderBy @oneOf {
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of chat connections.
+"""
+type ChatConnectionPage {
+  """
+  The chat connections of the page.
+  """
+  items: [ChatConnection!]!
+  """
+  Number of chat connections that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. How a client IP address is hidden: `NONE`, `TRUNCATE` (keep the prefix) or `DROP`.
 """
 enum ClientIPMaskingMode {
@@ -7810,6 +7881,28 @@ input CreateModelDeploymentInput {
   Added in 27.01.0. The recipe to start from, of a model deployment. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset.
   """
   recipe: RecipeStartInput = null
+}
+
+"""
+Added in 27.01.0. Input for saving a chat connection of the caller.
+"""
+input CreateMyChatConnectionInput {
+  """
+  The name, 1 to 64 characters, unique within the caller.
+  """
+  name: String!
+  """
+  An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
+  """
+  baseUrl: String!
+  """
+  The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with `bai-enc:`.
+  """
+  apiKey: String = null
+  """
+  The model to use, at most 256 characters. An empty one is no model.
+  """
+  model: String = null
 }
 
 """
@@ -26578,6 +26671,28 @@ input ScopedBootstrapScriptFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of chat connections: the fields of `ChatConnectionFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedChatConnectionFilter {
+  fieldId: UUIDFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedChatConnectionFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedChatConnectionFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedChatConnectionFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the scoped container registry namespace search: the fields of `ContainerRegistryNamespaceFilter`, `images`, `projects`, `labels`, and `AND`, `OR`, `NOT`.
 """
 input ScopedContainerRegistryNamespaceFilter {
@@ -35459,6 +35574,13 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Save a chat connection of the caller. A name the caller has used is a conflict.
+  """
+  createMyChatConnection(input: CreateMyChatConnectionInput!): ChatConnection!
+}
+
+extend type Mutation {
+  """
   Added in 27.01.0. Create a client IP masking policy (a superadmin, or a role with the global create permission).
   """
   adminCreateClientIpMaskingPolicy(input: CreateClientIPMaskingPolicyInput!): ClientIPMaskingPolicy!
@@ -37636,6 +37758,17 @@ extend type Query {
   Added in 27.01.0. Search bootstrap scripts of the caller. With no `limit` the page has 10 bootstrap scripts.
   """
   myBootstrapScripts(filter: ScopedBootstrapScriptFilter = null, orderBy: [BootstrapScriptOrderBy!] = null, limit: Int = null, offset: Int = null): BootstrapScriptPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a chat connection of the caller by its UUID. A missing id and the connection of another user answer alike: not found for a superadmin, invalid input for any other user.
+  """
+  chatConnection(id: UUID!): ChatConnection
+  """
+  Added in 27.01.0. Search the chat connections of the caller. With no `limit` the page has 10 rows.
+  """
+  myChatConnections(filter: ScopedChatConnectionFilter = null, orderBy: [ChatConnectionOrderBy!] = null, limit: Int = null, offset: Int = null): ChatConnectionPage!
 }
 
 extend type Query {
