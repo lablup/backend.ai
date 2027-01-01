@@ -110,6 +110,26 @@ func (q *Queries) CountKernelsOfAgent(ctx context.Context, db DBTX, agentID *ent
 	return count, err
 }
 
+const countReplicasOfAgent = `-- name: CountReplicasOfAgent :one
+SELECT count(*) FROM (
+    SELECT r.id FROM replicas r WHERE r.agent_id = $1
+    UNION
+    SELECT kd.replica_id
+    FROM agent_devices d
+    JOIN kernel_devices kd ON kd.agent_device_id = d.id
+    WHERE d.agent_id = $1 AND kd.replica_id IS NOT NULL
+) x
+`
+
+// The replicas that refer to the agent, ended ones included: those placed on it and those with
+// a record of one of its devices.
+func (q *Queries) CountReplicasOfAgent(ctx context.Context, db DBTX, agentID *entity.AgentID) (int64, error) {
+	row := db.QueryRow(ctx, countReplicasOfAgent, agentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAgent = `-- name: DeleteAgent :execrows
 DELETE FROM agents WHERE id = $1
 `
@@ -165,6 +185,34 @@ type DeploymentsDesignatingAgentParams struct {
 
 func (q *Queries) DeploymentsDesignatingAgent(ctx context.Context, db DBTX, arg DeploymentsDesignatingAgentParams) ([]entity.DeploymentID, error) {
 	rows, err := db.Query(ctx, deploymentsDesignatingAgent, arg.AgentID, arg.ResourceGroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deploymentsRunningReplicasOnAgent = `-- name: DeploymentsRunningReplicasOnAgent :many
+SELECT d.id
+FROM deployments d
+WHERE d.id IN (SELECT r.deployment_id FROM replicas r WHERE r.agent_id = $1 AND r.runtime_id IS NOT NULL AND r.state <> 'terminated')
+ORDER BY d.id
+`
+
+// The deployments with a replica without a session that has not ended on the agent.
+func (q *Queries) DeploymentsRunningReplicasOnAgent(ctx context.Context, db DBTX, agentID *entity.AgentID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, deploymentsRunningReplicasOnAgent, agentID)
 	if err != nil {
 		return nil, err
 	}
