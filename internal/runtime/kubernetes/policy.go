@@ -359,6 +359,10 @@ func (r *Runtime) ensurePolicy(ctx context.Context, want *networkingv1.NetworkPo
 	case cur.Annotations[AnnotationHash] == want.Annotations[AnnotationHash]:
 		return nil
 	default:
+		// The mark of the run of a session policy is not part of what is wanted.
+		if main, ok := cur.Labels[LabelMainKernel]; ok {
+			want.Labels[LabelMainKernel] = main
+		}
 		want.ResourceVersion = cur.ResourceVersion
 		err = replace(ctx, r.limit, c, want)
 	}
@@ -430,7 +434,10 @@ func (r *Runtime) ensureSessionPolicy(ctx context.Context, req session.KernelReq
 		return err
 	}
 	// The cache may still hold a policy that the sync deletes as idle: create, do not read it.
-	return r.createPolicy(ctx, policy)
+	if err := r.createPolicy(ctx, policy); err != nil || !isMainKernel(req) {
+		return err
+	}
+	return r.markSessionPolicy(ctx, req)
 }
 
 // deleteIdlePolicy deletes the policy as the cache saw it: with its UID and resourceVersion as

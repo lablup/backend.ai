@@ -297,8 +297,9 @@ func TestASessionOfSeveralKernelsHasAPolicyThatLivesWithTheSession(t *testing.T)
 	if err := e.rt.Kernels().TerminateKernel(t.Context(), multi.Kernel.String()); err != nil {
 		t.Fatal(err)
 	}
+	releaseRun(t, e, multi)
 	if _, ok := policies(t, e)["ss-"+multi.SessionID.String()]; ok {
-		t.Error("the session policy is left after the session was terminated")
+		t.Error("the session policy is left after the run was released")
 	}
 }
 
@@ -394,4 +395,20 @@ func TestCreateKernelMakesTheSessionPolicyEvenWhenTheCacheHoldsOne(t *testing.T)
 		}
 	}
 	t.Error("CreateKernel made no create request for the session policy that the cache holds")
+}
+
+func TestAReappliedSessionPolicyKeepsTheMarkOfItsRun(t *testing.T) {
+	live, main := newID[entity.SessionKind]().String(), "main-of-the-run"
+	stale := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+live, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: live,
+		kubernetes.LabelMainKernel: main,
+	})}
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod }, labelledPod(live, "k1"), labelledPod(live, "k2"), stale)
+	e.start(t)
+	eventually(t, "the policy is applied again", func() bool {
+		return policies(t, e)["ss-"+live].Annotations[kubernetes.AnnotationHash] != ""
+	})
+	if got := policies(t, e)["ss-"+live].Labels[kubernetes.LabelMainKernel]; got != main {
+		t.Errorf("mark = %q, want %q", got, main)
+	}
 }

@@ -20,3 +20,9 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 
 - release 유예(BEP-1103)는 `ReleaseCandidates` 가 판정한다. signal 이 `log` 인 data source 가 하나라도 등록된 동안 적용하며 노드의 data source 는 읽지 않는다. session 의 desired state 가 아직 `running` 이거나 이력 row 가 커널을 `creating` 이나 `running` 에서 `terminated` 로 전환했고, `terminated_at` 전에 요청된 강제 종료가 없으면 스스로 끝난 커널이다. 강제 전이도 같은 row 를 남기기 때문이다. 커널이 스스로 끝나도 `sessions.desired_state` 는 `running` 이므로, 거의 동시에 끝나 `terminating` 으로 전환된 후 요청 전에 `terminated` 로 관측된 다른 커널도 기다린다. 이 값은 종료, 정지, 시작 요청만 변경하며 시작 요청은 `running` 으로 되돌린다. 따라서 정지한 session 을 유예 안에 다시 시작하면 이전 커널의 release 가 유예만큼 늦어질 수 있고, 재시작은 이를 기다리지 않는다. 끝났지만 아직 관측되지 않은 다른 커널은 종료 요청을 받아 유예 없이 삭제된다. 유예는 `kernels.terminated_at` 부터 세므로 재시작한 worker 는 남은 시간만 기다린다. Machine 은 `-poll-interval` 이 지나거나 kernel Machine 이 깨워진 때 후보를 다시 읽으므로 삭제는 유예보다 그만큼 늦을 수 있다.
 - 유예 중인 끝난 Pod 는 GPU 를 잡지 않는다: Kubernetes 의 resourceclaim controller 가 terminal phase 인 Pod 의 reservation 을 삭제하고 claim 의 allocation 을 해제한다(Kubernetes 1.37, `pkg/controller/resourceclaim/controller.go`, `syncClaim` 의 `isPodDone`).
+
+## main 커널이 실행의 release 를 맡는다
+
+- 실행은 함께 만든 세션의 커널들입니다(생성, 또는 재시작이나 시작 한 번). 같은 `kernels.created_at` 을 가지므로 실행을 나타내는 column 이나 migration 이 필요 없습니다.
+- 실행이 함께 쓰는 것(세션의 PodGroup 과 NetworkPolicy)은 main 커널의 release 에서 삭제합니다. `ReleaseCandidates` 는 실행의 다른 커널이 release 되지 않은 동안 main 커널을 제외하고, 종료 요청은 main 커널의 release 를 기록하지 않습니다(`MarkTerminationReleased`). 실행의 release 가 성공하기 전까지 DB 에 main 커널이 release 되지 않은 것으로 남으므로 다시 시작한 worker 가 다시 요청합니다.
+- 세션이 아직 `running` 을 원하는 상태에서 `terminating` 으로 전환된 main 커널(재시작, 또는 먼저 끝난 다른 커널)은 종료 요청의 기록이 없으므로 위의 release 유예가 적용됩니다.

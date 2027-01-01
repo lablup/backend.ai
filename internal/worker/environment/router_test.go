@@ -495,12 +495,21 @@ func TestWithNoDefaultAKernelOfNoEnvironmentFailsToStartAndIsLeftOutOfObserve(t 
 	if err := router.TerminateKernel(t.Context(), target("k", nil)); !errors.Is(err, environment.ErrNoDefault) {
 		t.Fatalf("TerminateKernel with no environment = %v, want ErrNoDefault", err)
 	}
-	if err := router.ReleaseKernel(t.Context(), target("k", nil)); err != nil {
-		t.Fatalf("ReleaseKernel with no environment and no default runtime = %v, want success: nothing to release", err)
+	ended := target("k", nil)
+	ended.Ended, ended.Run = true, &entity.SessionRun{}
+	if err := router.TerminateKernel(t.Context(), ended); err != nil {
+		t.Fatalf("TerminateKernel of an ended kernel with no environment and no default runtime = %v, want success: nothing to delete", err)
+	}
+	if err := router.ReleaseSession(t.Context(), ended); err != nil {
+		t.Fatalf("ReleaseSession with no environment and no default runtime = %v, want success: nothing to release", err)
 	}
 	missing := newID()
-	if err := router.ReleaseKernel(t.Context(), target("k", &missing)); err == nil {
-		t.Fatal("ReleaseKernel in an environment that is not registered succeeded, want an error to retry")
+	ended.EnvironmentID = &missing
+	if err := router.TerminateKernel(t.Context(), ended); err == nil {
+		t.Fatal("TerminateKernel in an environment that is not registered succeeded, want an error to retry")
+	}
+	if err := router.ReleaseSession(t.Context(), ended); err == nil {
+		t.Fatal("ReleaseSession in an environment that is not registered succeeded, want an error to retry")
 	}
 	if _, err := router.PrepareKernel(t.Context(), request("k", &id)); err != nil {
 		t.Fatal(err)
