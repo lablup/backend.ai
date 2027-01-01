@@ -9,10 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/worker/environment"
@@ -81,11 +79,17 @@ type Runtimes interface {
 	Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool)
 }
 
+// Writers reads where a Collector sends the metrics of a data source, false when it names no
+// address; `datasourceplugin.RemoteWrites` implements it.
+type Writers interface {
+	RemoteWrite(conn datasource.Connection) (datasource.RemoteWrite, bool, error)
+}
+
 // Deps are what the job is built from.
 type Deps struct {
 	Store    Store
 	Runtimes Runtimes
-	Plugins  *datasourceplugin.Registry
+	Writers  Writers
 	Clock    reconcile.Clock
 }
 
@@ -99,8 +103,8 @@ type Job struct {
 
 // New returns a Job.
 func New(deps Deps, opts Options) (*Job, error) {
-	if deps.Store == nil || deps.Runtimes == nil || deps.Plugins == nil || deps.Clock == nil {
-		return nil, errors.New("metric routes job: store, runtimes, plugins and clock are required")
+	if deps.Store == nil || deps.Runtimes == nil || deps.Writers == nil || deps.Clock == nil {
+		return nil, errors.New("metric routes job: store, runtimes, writers and clock are required")
 	}
 	opts, err := opts.Complete()
 	if err != nil {
@@ -141,6 +145,9 @@ func (j *Job) Once(ctx context.Context) error {
 			return err
 		}
 	}
+	// The first environment of each API address, empty for the cluster of the worker. IDs returns
+	// the ids in order.
+	clusters := map[string]entity.ExecutionEnvironmentID{}
 	for _, id := range j.deps.Runtimes.IDs() {
 		registered, ok := j.deps.Runtimes.Lookup(id)
 		if !ok || registered.Registration.Kind != executionenvironment.KindKubernetes {
@@ -150,6 +157,15 @@ func (j *Job) Once(ctx context.Context) error {
 		if !ok {
 			continue
 		}
+		address := ""
+		if a := registered.Registration.APIAddress; a != nil {
+			address = *a
+		}
+		if first, taken := clusters[address]; taken {
+			j.skip(ctx, id, registered.Registration.Name, first)
+			continue
+		}
+		clusters[address] = id
 		p := pass{id: id, name: registered.Registration.Name, runtime: runtime, fallback: fallback}
 		if err := j.keep(ctx, p); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "keep the routes of the node metrics failed", "environment", p.name, "error", err)
@@ -160,21 +176,9 @@ func (j *Job) Once(ctx context.Context) error {
 
 // target is the data source of conn, nil when it names no address to send to.
 func (j *Job) target(conn datasource.Connection) (*Target, error) {
-	ext, ok := j.deps.Plugins.Get(entityext.Name(conn.Kind))
-	if !ok {
-		return nil, fmt.Errorf("data source %s: the plugin %q is not registered", conn.Name, conn.Kind)
-	}
-	source, err := ext.Spec.Provider.Configure(datasourceplugin.Config{Settings: conn.Config, Secret: conn.Secret})
-	if err != nil {
-		return nil, fmt.Errorf("data source %s: %w", conn.Name, err)
-	}
-	writer, ok := source.(datasourceplugin.RemoteWriter)
-	if !ok {
-		return nil, nil
-	}
-	write, ok := writer.RemoteWrite()
-	if !ok {
-		return nil, nil
+	write, ok, err := j.deps.Writers.RemoteWrite(conn)
+	if err != nil || !ok {
+		return nil, err
 	}
 	return &Target{ID: conn.ID.String(), RemoteWrite: write}, nil
 }
@@ -224,6 +228,17 @@ func (j *Job) keep(ctx context.Context, p pass) error {
 	}
 	j.report(ctx, p, written.Unavailable, unsent)
 	return nil
+}
+
+// skip logs once that the environment shares the cluster of first, whose file is kept alone.
+func (j *Job) skip(ctx context.Context, id entity.ExecutionEnvironmentID, name string, first entity.ExecutionEnvironmentID) {
+	state := "the cluster of " + first.String()
+	if j.reported[id] == state {
+		return
+	}
+	j.reported[id] = state
+	slog.WarnContext(ctx, "another execution environment has the same cluster, its nodes get no route of their own",
+		"environment", name, "cluster_of", first)
 }
 
 // report logs why an environment takes no file and the nodes whose data source takes none, when

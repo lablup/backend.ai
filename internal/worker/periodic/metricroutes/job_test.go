@@ -15,12 +15,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
-	"github.com/lablup/backend.ai/internal/datasourceplugin"
-	"github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/worker/environment"
@@ -29,19 +26,20 @@ import (
 
 const installed = "prometheus_remote_write"
 
-// source is a data source whose remote_write_url is of host, none with an empty host.
-func source(t *testing.T, host string) datasource.Connection {
-	t.Helper()
-	settings := prometheus.Settings{QueryURL: "http://query"}
-	if host != "" {
-		settings.RemoteWriteURL = "http://" + host + "/api/v1/write"
-	}
-	config, err := entityext.EncodeSettings(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
+// source is a data source that sends to host, nowhere with an empty host.
+func source(host string) datasource.Connection {
 	id := entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))
-	return datasource.Connection{ID: id, Name: host, Kind: "prometheus", Config: config, Secret: json.RawMessage(`{"username":"u","password":"pa55$word"}`)}
+	return datasource.Connection{ID: id, Name: host, Kind: "prometheus"}
+}
+
+// writers sends a data source to the host of its name.
+type writers struct{}
+
+func (writers) RemoteWrite(conn datasource.Connection) (datasource.RemoteWrite, bool, error) {
+	if conn.Name == "" {
+		return datasource.RemoteWrite{}, false, nil
+	}
+	return datasource.RemoteWrite{URL: "http://" + conn.Name + "/api/v1/write", Username: "u", Password: "pa55$word"}, true, nil
 }
 
 type store struct {
@@ -71,18 +69,39 @@ func (c *cluster) ApplyCollectorFile(_ context.Context, f datasource.CollectorFi
 	return datasource.CollectorWrite{Secret: true}, nil
 }
 
-type runtimes struct{ env *cluster }
+// runtimes are the environments of the kind kubernetes by their order.
+type runtimes struct {
+	envs      []*cluster
+	addresses []string
+}
+
+func one(c *cluster) runtimes {
+	return runtimes{envs: []*cluster{c}, addresses: []string{"https://a"}}
+}
+
+func environmentID(i int) entity.ExecutionEnvironmentID {
+	return entity.NewID[entity.ExecutionEnvironmentKind](uuid.UUID{15: byte(i)})
+}
 
 func (runtimes) Loaded() bool { return true }
 
-func (runtimes) IDs() []entity.ExecutionEnvironmentID {
-	return []entity.ExecutionEnvironmentID{{}}
+func (r runtimes) IDs() []entity.ExecutionEnvironmentID {
+	out := make([]entity.ExecutionEnvironmentID, len(r.envs))
+	for i := range out {
+		out[i] = environmentID(i)
+	}
+	return out
 }
 
-func (r runtimes) Lookup(entity.ExecutionEnvironmentID) (environment.Registered, bool) {
-	reg := executionenvironment.Registration{}
-	reg.Kind, reg.Name = executionenvironment.KindKubernetes, "cluster-a"
-	return environment.Registered{Registration: reg, Env: r.env}, true
+func (r runtimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool) {
+	for i, env := range r.envs {
+		if environmentID(i) == id {
+			reg := executionenvironment.Registration{}
+			reg.Kind, reg.Name, reg.APIAddress = executionenvironment.KindKubernetes, "cluster", &r.addresses[i]
+			return environment.Registered{Registration: reg, Env: env}, true
+		}
+	}
+	return environment.Registered{}, false
 }
 
 type file struct {
@@ -128,17 +147,9 @@ func TestTheRoutesFollowTheDataSourcesOfTheNodes(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	plugins := datasourceplugin.NewRegistry()
-	provider, err := prometheus.NewProvider(prometheus.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := datasourceplugin.Register(plugins, provider); err != nil {
-		t.Fatal(err)
-	}
-	def, a, b, bare := source(t, "default"), source(t, "a"), source(t, "b"), source(t, "")
+	def, a, b, bare := source("default"), source("a"), source("b"), source("")
 	s, c := &store{}, &cluster{}
-	job, err := metricroutesjob.New(metricroutesjob.Deps{Store: s, Runtimes: runtimes{env: c}, Plugins: plugins, Clock: reconcile.SystemClock{}}, metricroutesjob.Options{})
+	job, err := metricroutesjob.New(metricroutesjob.Deps{Store: s, Runtimes: one(c), Writers: writers{}, Clock: reconcile.SystemClock{}}, metricroutesjob.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,6 +208,36 @@ func TestTheRoutesFollowTheDataSourcesOfTheNodes(t *testing.T) {
 	}
 	if strings.Contains(logged.String(), "pa55") {
 		t.Errorf("the log holds the password: %s", logged.String())
+	}
+}
+
+func TestOneExecutionEnvironmentOfAClusterIsWritten(t *testing.T) {
+	first, second, other := &cluster{}, &cluster{}, &cluster{}
+	job, err := metricroutesjob.New(metricroutesjob.Deps{
+		Store: &store{}, Writers: writers{}, Clock: reconcile.SystemClock{},
+		Runtimes: runtimes{envs: []*cluster{first, second, other}, addresses: []string{"https://a", "https://a", "https://b"}},
+	}, metricroutesjob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if first.content == nil || second.content != nil || other.content == nil {
+		t.Fatalf("written = %t, %t, %t, want the first of a cluster alone", first.content != nil, second.content != nil, other.content != nil)
+	}
+}
+
+// The values of the file are not read as references of the Collector.
+func TestRenderEscapesTheAddress(t *testing.T) {
+	got, err := metricroutesjob.Render(metricroutesjob.Plan{Default: &metricroutesjob.Target{
+		ID: "x", RemoteWrite: datasource.RemoteWrite{URL: "http://a/w$rite?t=${env:HOME}"},
+	}}, installed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "http://a/w$$rite?t=$${env:HOME}"; !strings.Contains(string(got), want) {
+		t.Fatalf("the file has no %s:\n%s", want, got)
 	}
 }
 

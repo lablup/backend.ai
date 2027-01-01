@@ -39,7 +39,8 @@ func TestCollectorMetricRoutes(t *testing.T) {
 	manifest(t, "victoriametrics.yaml", "Deployment", &store)
 	exporterPort, _ := newFakeExporter(t, "node_load1 1\n")
 
-	// A password that the Collector would read as a reference unless it is escaped.
+	// The file holds the password encoded, so its characters of a reference reach the store as they
+	// are.
 	const user, password = "writer", "pa55$word${env:HOME}"
 	routes, err := metricroutesjob.Render(metricroutesjob.Plan{Nodes: map[string]metricroutesjob.Target{"node": {
 		ID:          uuid.Must(uuid.NewV7()).String(),

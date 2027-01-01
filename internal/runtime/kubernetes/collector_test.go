@@ -1,6 +1,7 @@
 package kubernetes_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -8,9 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -77,18 +76,47 @@ func TestApplyCollectorFileWritesWhenTheContentDiffers(t *testing.T) {
 
 func TestApplyCollectorFileWritesTheAnnotationAfterItsFailure(t *testing.T) {
 	e := collector(t)
-	fail := true
-	e.client.PrependReactor("patch", "daemonsets", func(clienttesting.Action) (bool, k8sruntime.Object, error) {
-		return fail, nil, apierrors.NewServiceUnavailable("body: pa55word")
-	})
+	chain := e.client.ReactionChain
+	e.client.PrependReactor("patch", "daemonsets", failWith(apierrors.NewServiceUnavailable("body: pa55word")))
 	_, err := e.rt.ApplyCollectorFile(t.Context(), collectorFile("pa55word"))
 	if err == nil || strings.Contains(err.Error(), "pa55word") {
 		t.Fatalf("err = %v, want one without the content", err)
 	}
-	fail = false
+	e.client.ReactionChain = chain
 	out, err := e.rt.ApplyCollectorFile(t.Context(), collectorFile("pa55word"))
 	if err != nil || out.Secret || !out.Restart {
 		t.Fatalf("second call = %+v, %v", out, err)
+	}
+}
+
+// A Secret another writer replaced restarts the Pods again when it is restored, as Pods that
+// started in between read the other content.
+func TestApplyCollectorFileRestartsAfterTheSecretWasReplaced(t *testing.T) {
+	e := collector(t)
+	if _, err := e.rt.ApplyCollectorFile(t.Context(), collectorFile("routes")); err != nil {
+		t.Fatal(err)
+	}
+	secrets := e.client.CoreV1().Secrets("logs")
+	replaced, err := secrets.Get(t.Context(), "routes", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaced.Data["config.yaml"], replaced.ResourceVersion = []byte("default"), "1000"
+	if _, err := secrets.Update(t.Context(), replaced, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.rt.ApplyCollectorFile(t.Context(), collectorFile("routes"))
+	if err != nil || !out.Secret || !out.Restart {
+		t.Fatalf("restore = %+v, %v", out, err)
+	}
+}
+
+func TestApplyCollectorFileWrapsAnErrorWithNoAnswer(t *testing.T) {
+	e := collector(t)
+	refused := errors.New("connection refused")
+	e.client.PrependReactor("get", "secrets", failWith(refused))
+	if _, err := e.rt.ApplyCollectorFile(t.Context(), collectorFile("x")); !errors.Is(err, refused) {
+		t.Fatalf("err = %v, want %v", err, refused)
 	}
 }
 
@@ -99,9 +127,7 @@ func TestApplyCollectorFileWithoutTheCollectorOrThePermission(t *testing.T) {
 		t.Fatalf("no collector = %+v, %v, writes %v", out, err, e.writes())
 	}
 	e = collector(t)
-	e.client.PrependReactor("get", "secrets", func(clienttesting.Action) (bool, k8sruntime.Object, error) {
-		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "routes", nil)
-	})
+	e.client.PrependReactor("get", "secrets", failWith(apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "routes", nil)))
 	out, err = e.rt.ApplyCollectorFile(t.Context(), collectorFile("x"))
 	if err != nil || !strings.HasSuffix(out.Unavailable, "forbidden") || len(e.writes()) != 0 {
 		t.Fatalf("forbidden = %+v, %v, writes %v", out, err, e.writes())

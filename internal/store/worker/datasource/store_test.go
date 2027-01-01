@@ -73,7 +73,7 @@ func TestTheNodeLinksFollowTheLinkOfTheAgent(t *testing.T) {
 		VALUES ('cluster-a_node-1', $1, $2, '1', 'x86_64') RETURNING id`, group, env)
 	source := func(name string) uuid.UUID {
 		return id(`INSERT INTO data_sources (name, signal, kind, config, secret)
-			VALUES ($1, 'metric', 'prometheus', jsonb_build_object('query_url', 'http://' || $1), '{"password":"pa55word"}') RETURNING id`, name)
+			VALUES ($1, 'metric', 'prometheus', jsonb_build_object('query_url', $2::text), '{"password":"pa55word"}') RETURNING id`, name, "http://"+name)
 	}
 	a, b := source("a"), source("b")
 	environment := entity.NewID[entity.ExecutionEnvironmentKind](env)

@@ -17,6 +17,10 @@
 // The base config of the Collector sends to the connectors Connector and OTLPConnector, and holds
 // the exporters Options.Exporter and Options.Exporter + "/otlp".
 //
+// A cluster is taken to have one execution environment: a Collector reads one Secret. Of the
+// environments with the same API address, the first by id is written and the others are left out
+// with a warning.
+//
 // A cluster with no such Secret or DaemonSet, or one the worker may not write, is left out with a
 // log. A failure of one execution environment does not stop the pass. A data source whose secret
 // cannot be read leaves the file of its environment as it is.

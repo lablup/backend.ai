@@ -16,7 +16,8 @@ import (
 )
 
 // AnnotationCollectorFile is the prefix of the annotation of the Pod template of a Collector that
-// holds the hash of a config file, followed by the name of the Secret.
+// holds the hash of a config file and the resourceVersion of its Secret, followed by the name of
+// the Secret.
 const AnnotationCollectorFile = "backend.ai/config-hash-"
 
 // collectorSecretPatch is the merge patch of one key of a Secret.
@@ -36,8 +37,10 @@ type templateAnnotationPatch struct {
 }
 
 // ApplyCollectorFile writes the content to the key of the Secret when it differs, and then the
-// hash of the content to the annotation of the Pod template of the DaemonSet when it differs, so
-// that a call after a failure of the second write does it. It reads and patches the two objects by
+// hash of the content and the resourceVersion of the Secret to the annotation of the Pod template
+// of the DaemonSet when it differs, so that a call after a failure of the second write does it. The
+// resourceVersion restarts the Pods after another writer replaced the Secret, as Pods that started
+// in between read that content. It reads and patches the two objects by
 // their names alone. No error holds the text of the cluster, which may quote the content.
 func (r *Runtime) ApplyCollectorFile(ctx context.Context, f datasource.CollectorFile) (datasource.CollectorWrite, error) {
 	release, err := r.limit.acquire(ctx)
@@ -61,13 +64,14 @@ func (r *Runtime) ApplyCollectorFile(ctx context.Context, f datasource.Collector
 		if err != nil {
 			return out, fmt.Errorf("encode the patch of the Secret: %w", err)
 		}
-		if _, err := secrets.Patch(ctx, f.Secret, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		secret, err = secrets.Patch(ctx, f.Secret, types.MergePatchType, patch, metav1.PatchOptions{})
+		if err != nil {
 			return collectorFailure(out, "write the Secret", err)
 		}
 		out.Secret = true
 	}
 	sum := sha256.Sum256(f.Content)
-	name, hash := AnnotationCollectorFile+f.Secret, hex.EncodeToString(sum[:])
+	name, hash := AnnotationCollectorFile+f.Secret, hex.EncodeToString(sum[:])+"."+secret.ResourceVersion
 	if daemonSet.Spec.Template.Annotations[name] == hash {
 		return out, nil
 	}
@@ -85,7 +89,8 @@ func (r *Runtime) ApplyCollectorFile(ctx context.Context, f datasource.Collector
 }
 
 // collectorFailure is the result of a failed request: a missing object and a missing permission
-// are Unavailable, and any other error holds the reason of the cluster alone.
+// are Unavailable, any other answer of the API server holds its reason alone, and an error with no
+// answer, such as a failed connection, is wrapped.
 func collectorFailure(out datasource.CollectorWrite, what string, err error) (datasource.CollectorWrite, error) {
 	switch {
 	case apierrors.IsNotFound(err):
@@ -95,5 +100,9 @@ func collectorFailure(out datasource.CollectorWrite, what string, err error) (da
 		out.Unavailable = what + ": forbidden"
 		return out, nil
 	}
-	return out, fmt.Errorf("%s: the request failed (reason %q)", what, apierrors.ReasonForError(err))
+	reason := apierrors.ReasonForError(err)
+	if _, answered := err.(apierrors.APIStatus); !answered && reason == metav1.StatusReasonUnknown {
+		return out, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, fmt.Errorf("%s: the request failed (reason %q)", what, reason)
 }
