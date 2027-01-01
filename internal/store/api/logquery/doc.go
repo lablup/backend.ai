@@ -4,7 +4,7 @@
 //
 //   - AuthorizeSessionLogs decides the READ of sessions the scope of the request needs
 //     (internal/domain/sessionlog). A session scope also reads the SessionDefaults: the main
-//     kernels of every generation, the start and the end of the session.
+//     kernels of every generation, the creation and the end of the session.
 //   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
 //     the scope that lived between Since and Until, decided page by page from the newest. More
 //     than MaxSessions readable sessions, and more than MaxScanned sessions to decide, are

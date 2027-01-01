@@ -180,11 +180,13 @@ func wantCode(t *testing.T, err error, want string) {
 
 func TestSessionScope(t *testing.T) {
 	e := newEnv(t)
-	started, ended := time.Now().Add(-2*time.Hour).Truncate(time.Microsecond), time.Now().Add(-time.Hour).Truncate(time.Microsecond)
-	done := e.session(e.owner, times{started: &started, ended: &ended})
+	created, ended := time.Now().Add(-3*time.Hour).Truncate(time.Microsecond), time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	// A restarted session: started_at is that of the last run.
+	started := created.Add(time.Hour)
+	done := e.session(e.owner, times{created: created, started: &started, ended: &ended})
 	old, current := e.kernel(done, "main", false), e.kernel(done, "main", true)
 	e.kernel(done, "worker", true)
-	pending := e.session(e.owner, times{})
+	pending := e.session(e.owner, times{created: created})
 	e.share(e.member, done)
 	scope := func(id uuid.UUID) sessionlog.Request {
 		return sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeSession, ID: id}}
@@ -198,11 +200,11 @@ func TestSessionScope(t *testing.T) {
 	if len(d.MainKernels) != 2 || !slices.Contains(d.MainKernels, old) || !slices.Contains(d.MainKernels, current) {
 		t.Fatalf("main kernels = %v, want %v and %v", d.MainKernels, old, current)
 	}
-	if d.StartedAt == nil || !d.StartedAt.Equal(started) || d.EndedAt == nil || !d.EndedAt.Equal(ended) {
-		t.Fatalf("times = %v %v", d.StartedAt, d.EndedAt)
+	if !d.CreatedAt.Equal(created) || d.EndedAt == nil || !d.EndedAt.Equal(ended) {
+		t.Fatalf("times = %v %v", d.CreatedAt, d.EndedAt)
 	}
 	got, err = e.authorize(as(e.admin, rbac.Superadmin), scope(pending.UUID()))
-	if err != nil || got.Grant.Defaults == nil || got.Grant.Defaults.StartedAt != nil || got.Grant.Defaults.EndedAt != nil {
+	if err != nil || got.Grant.Defaults == nil || !got.Grant.Defaults.CreatedAt.Equal(created) || got.Grant.Defaults.EndedAt != nil {
 		t.Fatalf("a session not started: %+v, %v", got.Grant.Defaults, err)
 	}
 

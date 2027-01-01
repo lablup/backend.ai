@@ -44,11 +44,11 @@ func (q *Queries) LogMainKernels(ctx context.Context, db DBTX, sessionID entity.
 }
 
 const logSessionTimes = `-- name: LogSessionTimes :many
-SELECT started_at, terminated_at FROM sessions WHERE id = $1
+SELECT created_at, terminated_at FROM sessions WHERE id = $1
 `
 
 type LogSessionTimesRow struct {
-	StartedAt    pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
 	TerminatedAt pgtype.Timestamptz
 }
 
@@ -61,7 +61,7 @@ func (q *Queries) LogSessionTimes(ctx context.Context, db DBTX, sessionID entity
 	items := []LogSessionTimesRow{}
 	for rows.Next() {
 		var i LogSessionTimesRow
-		if err := rows.Scan(&i.StartedAt, &i.TerminatedAt); err != nil {
+		if err := rows.Scan(&i.CreatedAt, &i.TerminatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

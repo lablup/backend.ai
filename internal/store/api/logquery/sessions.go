@@ -82,7 +82,7 @@ func (s *Store) defaults(ctx context.Context, tx pgx.Tx, id entity.SessionID) (s
 		return out, translate(err)
 	}
 	for _, row := range times {
-		out.StartedAt, out.EndedAt = timeOf(row.StartedAt), timeOf(row.TerminatedAt)
+		out.CreatedAt, out.EndedAt = row.CreatedAt.Time, timeOf(row.TerminatedAt)
 	}
 	kernels, err := s.q.LogMainKernels(ctx, tx, id)
 	if err != nil {

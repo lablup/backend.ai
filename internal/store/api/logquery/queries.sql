@@ -1,5 +1,5 @@
 -- name: LogSessionTimes :many
-SELECT started_at, terminated_at FROM sessions WHERE id = @session_id;
+SELECT created_at, terminated_at FROM sessions WHERE id = @session_id;
 
 -- The main kernel of every generation of a session.
 -- name: LogMainKernels :many
