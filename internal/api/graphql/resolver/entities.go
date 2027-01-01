@@ -70,6 +70,7 @@ type entityResolvers struct {
 	runtimeVariantResolvers
 	schedulingProfileResolvers
 	sessionGroupResolvers
+	sessionLogResolvers
 	sessionMetricResolvers
 	sessionProfileResolvers
 	sessionResolvers
@@ -154,6 +155,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.runtimeVariantResolvers.addNodeLoaders(r, opts, nodes)
 	e.schedulingProfileResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionGroupResolvers.addNodeLoaders(r, opts, nodes)
+	e.sessionLogResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionMetricResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionProfileResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionResolvers.addNodeLoaders(r, opts, nodes)

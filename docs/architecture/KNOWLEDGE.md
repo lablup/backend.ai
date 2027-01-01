@@ -376,6 +376,8 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
+
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 
 ## Each part has its documents and checks
