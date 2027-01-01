@@ -6,7 +6,7 @@
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| 연결 정보의 저장 | 일부. 생성, 조회, 검색은 있음(`api/graphql/chat-connection.graphqls`). 수정과 삭제는 없음 | 저장한 연결을 다른 브라우저에서 조회하고 수정, 삭제 | BAI-3851, BAI-3852 |
+| 연결 정보의 저장 | 있음. 생성, 조회, 검색, 수정, 삭제(`api/graphql/chat-connection.graphqls`) | 저장한 연결을 다른 브라우저에서 조회하고 수정, 삭제 | BAI-3851, BAI-3852 |
 | API key 의 암호화 | 있음. 재암호화 대상(`internal/store/api/secretreencrypt/targets.go`) | 암호화를 켠 DB 에 암호문만 남고 재암호화 뒤 새 key 를 사용 | BAI-3851 |
 | 본인용 원문 조회 | 아직 없음. 저장한 key 를 돌려주는 API 가 없음(`api/graphql/`) | 소유자의 로그인 세션만 원문을 받고 감사 기록이 남음 | BAI-3853 |
 | 채팅 화면과 도우미의 사용 | 아직 없음. 도우미는 주소만 `userConfig` 에 저장함(WebUI `webUIAssistantPrompt.ts`) | 새로고침 뒤 API key 를 다시 입력하지 않고 채팅 | (WebUI Epic) |

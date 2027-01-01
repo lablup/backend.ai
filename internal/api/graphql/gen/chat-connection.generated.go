@@ -533,6 +533,69 @@ func UnmarshalScopedChatConnectionFilter(ctx context.Context, raw any) (ScopedCh
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputUpdateChatConnectionInput(ctx context.Context, obj any) (UpdateChatConnectionInput, error) {
+	var it UpdateChatConnectionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "baseUrl", "apiKey", "model"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "baseUrl":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("baseUrl"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BaseURL = data
+		case "apiKey":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("apiKey"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.APIKey = graphql.OmittableOf(data)
+		case "model":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("model"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Model = graphql.OmittableOf(data)
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateChatConnectionInput unmarshals raw into the UpdateChatConnectionInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateChatConnectionInput(ctx context.Context, raw any) (UpdateChatConnectionInput, error) {
+	var out UpdateChatConnectionInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateChatConnectionInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -696,6 +759,11 @@ func (ec *executionContext) unmarshalNCreateMyChatConnectionInput2githubᚗcom�
 func (ec *executionContext) unmarshalNScopedChatConnectionFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐScopedChatConnectionFilter(ctx context.Context, v any) (*ScopedChatConnectionFilter, error) {
 	res, err := ec.unmarshalInputScopedChatConnectionFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateChatConnectionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateChatConnectionInput(ctx context.Context, v any) (UpdateChatConnectionInput, error) {
+	res, err := ec.unmarshalInputUpdateChatConnectionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOChatConnection2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐChatConnection(ctx context.Context, sel ast.SelectionSet, v *ChatConnection) graphql.Marshaler {

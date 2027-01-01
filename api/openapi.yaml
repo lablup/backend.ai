@@ -38204,6 +38204,31 @@ components:
           description: Whether the email of the IdP is trusted for the link by email.
           type: boolean
       type: object
+    UpdateChatConnectionInput:
+      description: Input for changing a chat connection of the caller. A property left out stays as it is. A change of the scheme, host or port of a connection with a saved API key needs api_key, set or null.
+      properties:
+        api_key:
+          description: The API key of the endpoint, at most 8192 bytes. Left out keeps the saved key and null deletes it. An empty one is rejected. It does not begin with bai-enc:.
+          maxLength: 8192
+          minLength: 1
+          nullable: true
+          type: string
+        base_url:
+          description: An http or https address of at most 2048 characters, with the rules of a new connection.
+          maxLength: 2048
+          minLength: 1
+          type: string
+        model:
+          description: The model to use, at most 256 characters. Left out keeps it, and null or an empty one is no model.
+          maxLength: 256
+          nullable: true
+          type: string
+        name:
+          description: The name, 1 to 64 characters, unique within the caller.
+          maxLength: 64
+          minLength: 1
+          type: string
+      type: object
     UpdateClientIPMaskingPolicyInput:
       description: Input for updating a client IP masking policy. A field left out stays as it is and a prefix sent as null goes back to the default. The kind does not change.
       properties:
@@ -46868,6 +46893,99 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: 'A superadmin gave an id of no connection of theirs: a missing one or that of another user.'
       summary: Get a chat connection of the caller.
+      tags:
+        - chat-connections
+    patch:
+      operationId: updateChatConnection
+      parameters:
+        - in: path
+          name: chat_connection_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChatConnectionInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatConnection'
+          description: The updated chat connection.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the address changes with a saved API key and no api_key, or a caller who is not a superadmin gave an id of no connection of theirs.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'A superadmin gave an id of no connection of theirs: a missing one or that of another user.'
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller has a connection of this name, or the user is not ready.
+      summary: Change a chat connection of the caller.
+      tags:
+        - chat-connections
+  /v2/chat-connections/{chat_connection_id}/purge:
+    post:
+      operationId: purgeChatConnection
+      parameters:
+        - in: path
+          name: chat_connection_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatConnection'
+          description: The chat connection as it was before the deletion.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'The id is malformed, or a caller who is not a superadmin gave an id of no connection of theirs: a missing one or that of another user.'
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'A superadmin gave an id of no connection of theirs: a missing one or that of another user.'
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user is not ready.
+      summary: Delete a chat connection of the caller at once.
       tags:
         - chat-connections
   /v2/chat-connections/my:
