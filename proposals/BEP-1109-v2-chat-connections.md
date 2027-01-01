@@ -15,9 +15,9 @@ Save the connection of an OpenAI-compatible endpoint a user chats with on the v2
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Saved connections | Not yet. No table or API saves them (`migrations/`, `api/graphql/`) | Another browser reads, updates and deletes a saved connection | (issue TBD) |
-| Encrypted API key | Not yet. Not a re-encryption target (`internal/store/api/secretreencrypt/targets.go`) | With encryption on, the DB holds ciphertext only, and re-encryption moves it to the new key | (issue TBD) |
-| Plaintext read by the owner | Not yet. No API returns a saved key (`api/graphql/`) | Only a login session of the owner gets the plaintext, and an audit log is left | (issue TBD) |
+| Saved connections | Partly. Create, read and search exist (`api/graphql/chat-connection.graphqls`). No update or delete | Another browser reads, updates and deletes a saved connection | BAI-3851, BAI-3852 |
+| Encrypted API key | Done. A re-encryption target (`internal/store/api/secretreencrypt/targets.go`) | With encryption on, the DB holds ciphertext only, and re-encryption moves it to the new key | BAI-3851 |
+| Plaintext read by the owner | Not yet. No API returns a saved key (`api/graphql/`) | Only a login session of the owner gets the plaintext, and an audit log is left | BAI-3853 |
 | Use by chat page and assistant | Not yet. The assistant saves only the address in `userConfig` (WebUI `webUIAssistantPrompt.ts`) | After a reload the user chats without typing the API key again | (WebUI Epic) |
 
 ## Non-goals
@@ -102,8 +102,8 @@ Rejected: the key in `userConfig` of the app config. No encryption or re-encrypt
 
 ## Implementation Order
 
-1. Create, read, update and delete of connections (issue TBD): the key is saved as ciphertext and re-encrypted
-2. Plaintext read (after 1, issue TBD): only a login session of the owner, with an audit log
+1. Create, read, update and delete of connections (BAI-3851, BAI-3852): the key is saved as ciphertext and re-encrypted
+2. Plaintext read (after 1, BAI-3853): only a login session of the owner, with an audit log
 3. WebUI chat page (after 2, WebUI Epic): chat on another browser with a saved connection
 4. WebUI assistant (after 3, WebUI Epic): no key typed again after a reload
 

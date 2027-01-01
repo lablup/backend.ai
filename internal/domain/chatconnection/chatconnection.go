@@ -1,0 +1,194 @@
+package chatconnection
+
+import (
+	"fmt"
+	"log/slog"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// Limits of a connection.
+const (
+	MaxNameLength    = 64
+	MaxBaseURLLength = 2048
+	MaxAPIKeyBytes   = 8192
+	MaxModelLength   = 256
+)
+
+// secretMarker begins the stored form of an encrypted secret (domain/secret). A key that begins
+// with it would be read back as one.
+const secretMarker = "bai-enc:"
+
+// redacted is what an APIKey prints as.
+const redacted = "[redacted]"
+
+// APIKey is the key of an endpoint. It never prints its value; convert it with string to use it.
+type APIKey string
+
+// String implements fmt.Stringer.
+func (APIKey) String() string { return redacted }
+
+// GoString implements fmt.GoStringer.
+func (APIKey) GoString() string { return redacted }
+
+// LogValue implements slog.LogValuer.
+func (APIKey) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalText implements encoding.TextMarshaler, so that an encoded value has no key.
+func (APIKey) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+
+// ChatConnection is a saved connection as the layers exchange it. The API key is not part of it.
+type ChatConnection struct {
+	ID        entity.ChatConnectionID
+	UserID    entity.UserID
+	Name      string
+	BaseURL   string
+	HasAPIKey bool
+	// Model is nil when the connection names no model.
+	Model     *string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Type is the field type of a connection.
+func Type() entity.Type { return entity.ChatConnectionKind{}.FieldType() }
+
+// CreateInput is the input of a new connection of the acting user.
+type CreateInput struct {
+	Name    string
+	BaseURL string
+	// APIKey is nil for an endpoint that needs no key.
+	APIKey *APIKey
+	Model  *string
+}
+
+// Validate checks the input and returns it as it is stored: the base URL with no trailing `/`
+// and no model for an empty one.
+func (in CreateInput) Validate() (CreateInput, error) {
+	if n := utf8.RuneCountInString(in.Name); n < 1 || n > MaxNameLength {
+		return in, invalid(errcode.Create, fmt.Sprintf("the name has %d characters, not between 1 and %d", n, MaxNameLength))
+	}
+	base, err := parseBaseURL(in.BaseURL)
+	if err != nil {
+		return in, err
+	}
+	in.BaseURL = base
+	if in.APIKey != nil {
+		switch k := string(*in.APIKey); {
+		case k == "" || len(k) > MaxAPIKeyBytes:
+			return in, invalid(errcode.Create, fmt.Sprintf("the API key is not between 1 and %d bytes", MaxAPIKeyBytes))
+		case strings.HasPrefix(k, secretMarker):
+			return in, invalid(errcode.Create, "the API key begins with the marker of an encrypted secret")
+		}
+	}
+	if in.Model != nil {
+		switch n := utf8.RuneCountInString(*in.Model); {
+		case n == 0:
+			in.Model = nil
+		case n > MaxModelLength:
+			return in, invalid(errcode.Create, fmt.Sprintf("the model has %d characters, over the limit %d", n, MaxModelLength))
+		}
+	}
+	return in, nil
+}
+
+// parseBaseURL checks s and returns it with no trailing `/`. The errors do not repeat s, which
+// may hold a password, and do not wrap the error of url.Parse, which quotes it.
+func parseBaseURL(s string) (string, error) {
+	if n := utf8.RuneCountInString(s); n < 1 || n > MaxBaseURLLength {
+		return "", invalid(errcode.Create, fmt.Sprintf("the base URL has %d characters, not between 1 and %d", n, MaxBaseURLLength))
+	}
+	// url.Parse drops an empty fragment, so the mark is looked for in the text.
+	if strings.Contains(s, "#") {
+		return "", invalid(errcode.Create, "the base URL has a fragment")
+	}
+	trimmed := strings.TrimRight(s, "/")
+	u, err := url.Parse(trimmed)
+	switch {
+	case err != nil:
+		return "", invalid(errcode.Create, "the base URL is not a URL")
+	case u.Scheme != "http" && u.Scheme != "https":
+		return "", invalid(errcode.Create, "the base URL is not an http or https address")
+	case u.Hostname() == "":
+		return "", invalid(errcode.Create, "the base URL names no host")
+	case u.User != nil:
+		return "", invalid(errcode.Create, "the base URL has user information")
+	case u.RawQuery != "" || u.ForceQuery:
+		return "", invalid(errcode.Create, "the base URL has a query")
+	}
+	return trimmed, nil
+}
+
+// NameTaken is the conflict of a name the user has used.
+func NameTaken(op errcode.Operation) error {
+	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("a connection of this name exists")
+}
+
+// UserNotReady is the conflict of a write on the connections of a user that is not ready.
+func UserNotReady(op errcode.Operation) error {
+	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the user is not ready")
+}
+
+func invalid(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+// Filter is the filter of the connection search. The conditions that are set apply together, and
+// And, Or and Not nest filters.
+type Filter struct {
+	FieldID   *query.UUIDFilter
+	Name      *query.StringFilter
+	CreatedAt *query.TimeFilter
+	UpdatedAt *query.TimeFilter
+
+	And []Filter
+	Or  []Filter
+	Not []Filter
+}
+
+// OrderField is a field the connection search sorts by.
+type OrderField int
+
+// The order fields of the connection search.
+const (
+	OrderName OrderField = iota
+	OrderCreatedAt
+	OrderUpdatedAt
+)
+
+// SearchInput is the input of the connection search.
+type SearchInput struct {
+	Filter Filter
+	Order  []query.Order[OrderField]
+	Page   query.Page
+	Skip   query.Skip
+}
+
+// OffsetPage returns Page.
+func (in SearchInput) OffsetPage() query.Page { return in.Page }
+
+func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
+	return rbac.Operation{EntityType: entity.UserKind{}.Type(), Permission: p, ActionName: action, CodeOperation: code}
+}
+
+// CreateOperation is the save of a connection: an update of the user.
+func CreateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "create_chat_connection", errcode.Create)}
+}
+
+// GetOperation is the read of a connection: a read of its user.
+func GetOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_chat_connection", errcode.Read)}
+}
+
+// SearchOperation is the search of the connections of the acting user: a read of the user.
+func SearchOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_chat_connections", errcode.Search)}
+}

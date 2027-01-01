@@ -18,6 +18,8 @@ func fieldStandardExceptions() []standardException {
 			reason: "a revision is read under the READ of its artifact"},
 		{pkg: "bootstrapscript", typ: "Store", methods: []string{"Get", "BulkGet", "Purge"},
 			reason: "a script is gated by the UPDATE of its owner user"},
+		{pkg: "chatconnection", typ: "Store", methods: []string{"Get"},
+			reason: "a connection is gated by the READ of its user, who alone reaches it"},
 		{pkg: "containerregistrynamespacescan", typ: "Store", methods: []string{"Get"},
 			reason: "a scan is gated by the READ of its namespace"},
 		{pkg: "entitylabel", typ: "Store", methods: []string{"Get", "BulkGet", "Purge", "PartialBulkPurge"},

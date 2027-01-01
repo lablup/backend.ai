@@ -3674,6 +3674,49 @@ type BootstrapScriptScope struct {
 	UserIds []uuid.UUID `json:"userIds" validate:"min=1,max=100,unique"`
 }
 
+// Added in 27.01.0. The connection of the chat of a user to an OpenAI compatible endpoint, a field of the user. Only that user reaches it.
+type ChatConnection struct {
+	// UUID of the connection.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the user the connection belongs to.
+	UserID uuid.UUID `json:"userId"`
+	// The name, unique within the user.
+	Name string `json:"name"`
+	// The address of the endpoint, with no trailing `/`.
+	BaseURL string `json:"baseUrl"`
+	// Whether an API key is stored. The key is never returned.
+	HasAPIKey bool `json:"hasApiKey"`
+	// The model to use. `null` when the connection names none.
+	Model *string `json:"model,omitempty"`
+	// Time the connection was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the connection was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of a chat connection. The conditions that are set apply together.
+type ChatConnectionFilter struct {
+	FieldID   *UUIDFilter     `json:"fieldId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the chat connection search. Set exactly one field. In a list of these, the list order is the priority.
+type ChatConnectionOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of chat connections.
+type ChatConnectionPage struct {
+	// The chat connections of the page.
+	Items []*ChatConnection `json:"items"`
+	// Number of chat connections that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. Filter for `ClientIPMaskingMode`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
 type ClientIPMaskingModeEnumFilter struct {
 	Equals *ClientIPMaskingMode `json:"equals,omitempty"`
@@ -4687,6 +4730,18 @@ type CreateModelDeploymentInput struct {
 	InitialRevision *InitialModelRevisionInput `json:"initialRevision,omitempty" validate:"required_without=Recipe"`
 	// Added in 27.01.0. The recipe to start from, of a model deployment. With it `resourceGroupId` and `initialRevision` can be left out. Not with a revision preset.
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
+}
+
+// Added in 27.01.0. Input for saving a chat connection of the caller.
+type CreateMyChatConnectionInput struct {
+	// The name, 1 to 64 characters, unique within the caller.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. User information, a query and a fragment are rejected.
+	BaseURL string `json:"baseUrl" validate:"min=1,max=2048"`
+	// The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none.
+	APIKey *string `json:"apiKey,omitempty" validate:"omitnil,min=1,max=8192"`
+	// The model to use, at most 256 characters. An empty one is no model.
+	Model *string `json:"model,omitempty" validate:"omitnil,max=256"`
 }
 
 // Added in 27.01.0. Input for creating a metric chart of the caller.
@@ -15530,6 +15585,20 @@ type ScopedBootstrapScriptFilter struct {
 	Or []*ScopedBootstrapScriptFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
 	Not []*ScopedBootstrapScriptFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// Added in 27.01.0. Filter for the search of chat connections: the fields of `ChatConnectionFilter` and `AND`, `OR`, `NOT`.
+type ScopedChatConnectionFilter struct {
+	FieldID   *UUIDFilter     `json:"fieldId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedChatConnectionFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedChatConnectionFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedChatConnectionFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. Filter for the scoped container registry namespace search: the fields of `ContainerRegistryNamespaceFilter`, `images`, `projects`, `labels`, and `AND`, `OR`, `NOT`.
