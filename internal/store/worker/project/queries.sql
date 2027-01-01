@@ -186,12 +186,20 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
 ORDER BY p.id
 LIMIT @lim;
 
--- name: RequestGroupsTermination :many
-UPDATE deployment_groups g
-SET desired_state = 'terminated', updated_at = now()
+-- name: LockChildGroups :many
+-- In the order of the ids, as the deployment group store locks them.
+SELECT g.id
+FROM deployment_groups g
 WHERE g.project_id = @project_id AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING g.id;
+ORDER BY g.id
+FOR UPDATE OF g;
+
+-- name: RequestGroupsTermination :exec
+UPDATE deployment_groups g
+SET desired_state = 'terminated', updated_at = now()
+WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
 
 -- name: ChildDeployments :many
 -- The components of an unfinished group are left to the group, which ends them in the reverse
@@ -234,12 +242,20 @@ WHERE s.project_id = @project_id AND s.state NOT IN ('terminated', 'cancelled') 
 ORDER BY s.id
 FOR UPDATE OF s;
 
--- name: RequestNetworksPurge :many
-UPDATE networks n
-SET desired_state = 'purged', updated_at = now()
+-- name: LockChildNetworks :many
+-- In the order of the ids, as the network store locks them.
+SELECT n.id
+FROM networks n
 WHERE n.project_id = @project_id AND n.desired_state IS NULL
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING n.id;
+ORDER BY n.id
+FOR UPDATE OF n;
+
+-- name: RequestNetworksPurge :exec
+UPDATE networks n
+SET desired_state = 'purged', updated_at = now()
+WHERE n.id = ANY(@ids::uuid[]) AND n.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
 
 -- name: DeleteProjectModelCards :many
 DELETE FROM model_cards m
@@ -247,11 +263,19 @@ WHERE m.project_id = @project_id
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = m.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 RETURNING m.id;
 
--- name: RequestVFoldersPurge :many
--- A creating vfolder takes no request, and one a model card names is not purged.
-UPDATE vfolders v
-SET desired_state = 'purged', updated_at = now()
+-- name: LockChildVFolders :many
+-- A creating vfolder takes no request, and one a model card names is not purged. In the order of
+-- the ids, as the vfolder store locks them.
+SELECT v.id
+FROM vfolders v
 WHERE v.project_id = @project_id AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
     AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING v.id;
+ORDER BY v.id
+FOR UPDATE OF v;
+
+-- name: RequestVFoldersPurge :exec
+UPDATE vfolders v
+SET desired_state = 'purged', updated_at = now()
+WHERE v.id = ANY(@ids::uuid[]) AND v.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged');

@@ -452,6 +452,66 @@ func (q *Queries) LockChildDeployment(ctx context.Context, db DBTX, arg LockChil
 	return items, nil
 }
 
+const lockChildGroups = `-- name: LockChildGroups :many
+SELECT g.id
+FROM deployment_groups g
+WHERE g.project_id = $1 AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+FOR UPDATE OF g
+`
+
+// In the order of the ids, as the deployment group store locks them.
+func (q *Queries) LockChildGroups(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]deploymentgroup.DeploymentGroupID, error) {
+	rows, err := db.Query(ctx, lockChildGroups, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []deploymentgroup.DeploymentGroupID{}
+	for rows.Next() {
+		var id deploymentgroup.DeploymentGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockChildNetworks = `-- name: LockChildNetworks :many
+SELECT n.id
+FROM networks n
+WHERE n.project_id = $1 AND n.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY n.id
+FOR UPDATE OF n
+`
+
+// In the order of the ids, as the network store locks them.
+func (q *Queries) LockChildNetworks(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, lockChildNetworks, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockChildSessions = `-- name: LockChildSessions :many
 SELECT s.id
 FROM sessions s
@@ -476,6 +536,38 @@ func (q *Queries) LockChildSessions(ctx context.Context, db DBTX, projectID enti
 	items := []entity.SessionID{}
 	for rows.Next() {
 		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockChildVFolders = `-- name: LockChildVFolders :many
+SELECT v.id
+FROM vfolders v
+WHERE v.project_id = $1 AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
+    AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY v.id
+FOR UPDATE OF v
+`
+
+// A creating vfolder takes no request, and one a model card names is not purged. In the order of
+// the ids, as the vfolder store locks them.
+func (q *Queries) LockChildVFolders(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.VFolderID, error) {
+	rows, err := db.Query(ctx, lockChildVFolders, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.VFolderID{}
+	for rows.Next() {
+		var id entity.VFolderID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -660,90 +752,55 @@ func (q *Queries) RequestChildrenCandidates(ctx context.Context, db DBTX, arg Re
 	return items, nil
 }
 
-const requestGroupsTermination = `-- name: RequestGroupsTermination :many
+const requestGroupsTermination = `-- name: RequestGroupsTermination :exec
 UPDATE deployment_groups g
 SET desired_state = 'terminated', updated_at = now()
-WHERE g.project_id = $1 AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
+WHERE g.id = ANY($1::uuid[]) AND g.project_id = $2
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING g.id
 `
 
-func (q *Queries) RequestGroupsTermination(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]deploymentgroup.DeploymentGroupID, error) {
-	rows, err := db.Query(ctx, requestGroupsTermination, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []deploymentgroup.DeploymentGroupID{}
-	for rows.Next() {
-		var id deploymentgroup.DeploymentGroupID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type RequestGroupsTerminationParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
 }
 
-const requestNetworksPurge = `-- name: RequestNetworksPurge :many
+func (q *Queries) RequestGroupsTermination(ctx context.Context, db DBTX, arg RequestGroupsTerminationParams) error {
+	_, err := db.Exec(ctx, requestGroupsTermination, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const requestNetworksPurge = `-- name: RequestNetworksPurge :exec
 UPDATE networks n
 SET desired_state = 'purged', updated_at = now()
-WHERE n.project_id = $1 AND n.desired_state IS NULL
+WHERE n.id = ANY($1::uuid[]) AND n.project_id = $2
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING n.id
 `
 
-func (q *Queries) RequestNetworksPurge(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.NetworkID, error) {
-	rows, err := db.Query(ctx, requestNetworksPurge, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.NetworkID{}
-	for rows.Next() {
-		var id entity.NetworkID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type RequestNetworksPurgeParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
 }
 
-const requestVFoldersPurge = `-- name: RequestVFoldersPurge :many
+func (q *Queries) RequestNetworksPurge(ctx context.Context, db DBTX, arg RequestNetworksPurgeParams) error {
+	_, err := db.Exec(ctx, requestNetworksPurge, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const requestVFoldersPurge = `-- name: RequestVFoldersPurge :exec
 UPDATE vfolders v
 SET desired_state = 'purged', updated_at = now()
-WHERE v.project_id = $1 AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
-    AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+WHERE v.id = ANY($1::uuid[]) AND v.project_id = $2
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
-RETURNING v.id
 `
 
-// A creating vfolder takes no request, and one a model card names is not purged.
-func (q *Queries) RequestVFoldersPurge(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.VFolderID, error) {
-	rows, err := db.Query(ctx, requestVFoldersPurge, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.VFolderID{}
-	for rows.Next() {
-		var id entity.VFolderID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type RequestVFoldersPurgeParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+func (q *Queries) RequestVFoldersPurge(ctx context.Context, db DBTX, arg RequestVFoldersPurgeParams) error {
+	_, err := db.Exec(ctx, requestVFoldersPurge, arg.Ids, arg.ProjectID)
+	return err
 }
 
 const withChildren = `-- name: WithChildren :many

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -93,8 +94,11 @@ func (s *Store) requestChildren(ctx context.Context, id entity.ProjectID, woken 
 func (s *Store) requestGroups(ctx context.Context, id entity.ProjectID) (int, error) {
 	n := 0
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
-		groups, err := s.q.RequestGroupsTermination(ctx, tx, id)
+		groups, err := s.q.LockChildGroups(ctx, tx, id)
 		if err != nil {
+			return fmt.Errorf("lock the deployment groups of the project %s: %w", id, err)
+		}
+		if err := s.q.RequestGroupsTermination(ctx, tx, sqlgen.RequestGroupsTerminationParams{Ids: childUUIDs(groups), ProjectID: id}); err != nil {
 			return fmt.Errorf("request the termination of the deployment groups of the project %s: %w", id, err)
 		}
 		for _, g := range groups {
@@ -176,8 +180,11 @@ func (s *Store) requestSessions(ctx context.Context, id entity.ProjectID) (int, 
 func (s *Store) requestNetworks(ctx context.Context, id entity.ProjectID) (int, error) {
 	n := 0
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
-		networks, err := s.q.RequestNetworksPurge(ctx, tx, id)
+		networks, err := s.q.LockChildNetworks(ctx, tx, id)
 		if err != nil {
+			return fmt.Errorf("lock the networks of the project %s: %w", id, err)
+		}
+		if err := s.q.RequestNetworksPurge(ctx, tx, sqlgen.RequestNetworksPurgeParams{Ids: childUUIDs(networks), ProjectID: id}); err != nil {
 			return fmt.Errorf("request the purge of the networks of the project %s: %w", id, err)
 		}
 		targets := make([]entity.RuntimeID, 0, len(networks))
@@ -219,8 +226,11 @@ func (s *Store) deleteModelCards(ctx context.Context, id entity.ProjectID) (int,
 func (s *Store) requestVFolders(ctx context.Context, id entity.ProjectID) (int, error) {
 	n := 0
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
-		folders, err := s.q.RequestVFoldersPurge(ctx, tx, id)
+		folders, err := s.q.LockChildVFolders(ctx, tx, id)
 		if err != nil {
+			return fmt.Errorf("lock the vfolders of the project %s: %w", id, err)
+		}
+		if err := s.q.RequestVFoldersPurge(ctx, tx, sqlgen.RequestVFoldersPurgeParams{Ids: childUUIDs(folders), ProjectID: id}); err != nil {
 			return fmt.Errorf("request the purge of the vfolders of the project %s: %w", id, err)
 		}
 		targets := make([]entity.RuntimeID, 0, len(folders))
@@ -234,6 +244,15 @@ func (s *Store) requestVFolders(ctx context.Context, id entity.ProjectID) (int, 
 		return 0, err
 	}
 	return n, nil
+}
+
+// childUUIDs returns the UUIDs of ids.
+func childUUIDs[T interface{ UUID() uuid.UUID }](ids []T) []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.UUID())
+	}
+	return out
 }
 
 func (s *Store) recordPurgeRequests(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID) error {
