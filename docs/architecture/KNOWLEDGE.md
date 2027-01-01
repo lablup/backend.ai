@@ -336,7 +336,7 @@ Agree in a BEP before a PR breaks one of these.
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
 | A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingress gateways. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
 | A periodic job of the Manager worker deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/accesslogin` |
-| The address of a deployment app (a route and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
+| The address of a deployment app (an HTTPRoute and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies
 
@@ -389,7 +389,7 @@ Go through the row of the part you change from the left: whether it differs from
 | Permission | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | The test of the permission types (`internal/domain/permission`). Who may do what is checked in review |
 | State transition and worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | Deployment | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.md) | [reconcile](../../internal/reconcile/AGENTS.md) | None. Checked in review |
-| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | "Storage proxy" of [internal](../../internal/AGENTS.md) | `depguard` |
+| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | App access | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md) | None | None. Checked in review |
 
 [REVIEW.md](../../REVIEW.md) has the criteria of a review finding.

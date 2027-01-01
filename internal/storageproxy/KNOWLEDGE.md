@@ -19,6 +19,8 @@ status: stable
 
 # File access through the Storage Proxy
 
+> Layer figures: [Storage Proxy](../../docs/architecture/code/storage-proxy.svg)
+
 The api signs a file token and the clients send the file requests to the Storage Proxy. These are the decisions of both ends.
 
 The keys and attempts the worker stores are described in the [storage proxy worker store](../store/worker/storageproxy/KNOWLEDGE.md).

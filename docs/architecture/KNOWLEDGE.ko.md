@@ -306,7 +306,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
 | Manager worker 의 주기 작업이 인증 용도 ingress gateway 의 ext_authz 설정을 관측해 유지합니다. 컴포넌트 토큰의 hash 를 DB 에 먼저 저장한 뒤 클러스터에 작성하고, 설정을 삭제하기 직전에 lease 를 확인합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/gatewayauth` |
 | Manager worker 의 주기 작업이 앱 쿠키가 되지 않고 코드가 만료된 접근 로그인과 끝난 로그인 세션의 접근 로그인을 삭제합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/accesslogin` |
-| 배포 앱의 주소(route 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
+| 배포 앱의 주소(HTTPRoute 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
@@ -359,7 +359,7 @@ Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고
 | 권한 | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | 권한 타입의 테스트(`internal/domain/permission`). 누가 무엇을 할 수 있는지는 리뷰에서 확인 |
 | 상태 전이와 worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.ko.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | 배포 | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | 없음. 리뷰에서 확인 |
-| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [internal](../../internal/AGENTS.md) 의 "Storage proxy" | `depguard` |
+| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | 앱 접근 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md) | 없음 | 없음. 리뷰에서 확인 |
 
 리뷰에서 지적하는 기준은 [REVIEW.md](../../REVIEW.md) 입니다.

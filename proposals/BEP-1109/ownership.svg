@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 212" width="680" height="212" role="img" aria-label="Owner of a connection and the permission decision"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="bg" width="680" height="212" rx="12"/>
+<rect class="box" x="20" y="20" width="170" height="62" rx="10"/>
+<text class="t" x="105.0" y="42" text-anchor="middle">Request</text>
+<text class="s" x="105.0" y="60" text-anchor="middle">Create, read,</text>
+<text class="s" x="105.0" y="77" text-anchor="middle">update, delete</text>
+<rect class="acc" x="250" y="20" width="180" height="62" rx="10"/>
+<text class="t" x="340.0" y="42" text-anchor="middle">User permission</text>
+<text class="s" x="340.0" y="60" text-anchor="middle">READ or UPDATE</text>
+<rect class="acc" x="490" y="20" width="170" height="62" rx="10"/>
+<text class="t" x="575.0" y="42" text-anchor="middle">Owner check in store</text>
+<text class="s" x="575.0" y="60" text-anchor="middle">requester = user_id</text>
+<path class="ac" d="M190 51L248 51" marker-end="url(#a)"/>
+<path class="ac" d="M430 51L488 51" marker-end="url(#a)"/>
+<rect class="box" x="250" y="130" width="180" height="62" rx="10"/>
+<text class="t" x="340.0" y="152" text-anchor="middle">users</text>
+<text class="s" x="340.0" y="170" text-anchor="middle">Permission graph node</text>
+<rect class="box" x="490" y="130" width="170" height="62" rx="10"/>
+<text class="t" x="575.0" y="152" text-anchor="middle">chat_connections</text>
+<text class="s" x="575.0" y="170" text-anchor="middle">N fields of a user</text>
+<path class="ac" d="M430 161L488 161" marker-end="url(#a)"/>
+<text class="h" x="460" y="152" text-anchor="middle">1 : N</text>
+<path class="ac" d="M575 82L575 128" marker-end="url(#a)"/>
+</svg>
