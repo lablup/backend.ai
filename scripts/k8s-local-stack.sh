@@ -1842,8 +1842,12 @@ wait_node_agents() {
 # smoke_node_metrics checks the metrics of nodes with the sessions of smoke_session_metrics. Args:
 # the kernel Pods of the sessions of the two nodes, then the agent ids of those nodes.
 smoke_node_metrics() {
-	local pod_a=$1 pod_b=$2 agent_a=$3 agent_b=$4 all metric pod got ips service answer
+	local pod_a=$1 pod_b=$2 agent_a=$3 agent_b=$4 all metric pod got ips service answer policy
 	echo "node metrics:"
+	# With another policy a Collector reads the node-exporter of any node and stores its values under
+	# the agent id of its own node, which the sets of agents below do not show.
+	policy=$(kc get service node-exporter -n bai-metrics -o jsonpath='{.spec.internalTrafficPolicy}') || smoke_fail "read the Service node-exporter"
+	[ "$policy" = Local ] || smoke_fail "the Service node-exporter has the internalTrafficPolicy '$policy', want Local: a Collector would read the node-exporter of another node"
 	all=$(sql -c "SELECT string_agg(id::text, ' ' ORDER BY id::text) FROM agents") || smoke_fail "read the agents"
 	[ "$(wc -w <<<"$all")" -eq 2 ] && [[ " $all " == *" $agent_a "* ]] && [[ " $all " == *" $agent_b "* ]] ||
 		smoke_fail "the registered agents are '$all', want those of the two nodes, $agent_a and $agent_b"
@@ -1955,7 +1959,11 @@ smoke_session_metrics() {
 	[ "$got" = '["backendai_container_utilization"]' ] || smoke_fail "VictoriaMetrics holds other metrics: $got"
 	kc delete pod "$stray" -n "$namespace" --wait=false >/dev/null || smoke_fail "delete the unmanaged Pod"
 	smoke_pods=${smoke_pods/ $stray/}
-	echo "  the store holds backendai_container_utilization alone, none of the session id of the unmanaged Pod"
+	answer="backendai_container_utilization alone"
+	if node_metrics_on; then
+		answer="backendai_container_utilization and the node_* of node-exporter alone"
+	fi
+	echo "  the store holds $answer, none of the session id of the unmanaged Pod"
 
 	echo "5. no connection from a kernel to VictoriaMetrics"
 	vm_pod=$(kc get pods -n bai-metrics -l app=victoriametrics -o jsonpath='{.items[0].status.podIP}')
