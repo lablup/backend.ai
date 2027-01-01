@@ -1,4 +1,6 @@
 name: v2-full-check
+# `run-name` holds the input as given, before `plan` checks it: a rejected value shows there too.
+run-name: ${{ inputs.commit && format('v2-full-check v2@{0}', inputs.commit) || 'v2-full-check' }}
 
 # Run the lint, the full test and the race check on one commit of `v2`: every 3 hours on the newest
 # commit, and by hand on a chosen one. A scheduled run whose commit was already checked ends in
@@ -9,7 +11,11 @@ name: v2-full-check
 # steps follow the `lint` job of `ci.yml` and `test.yml` on `v2`, which cannot be called: they take
 # no commit to check out.
 #
-# The checked commit is in the job names and in the run summary.
+# The names are a contract: other tools find the checked commit by them.
+#   run:  `v2-full-check v2@<sha>` when a commit was given, otherwise `v2-full-check`
+#   jobs: `lint v2@<sha>`, `test v2@<sha>`, `race v2@<sha>` in every run
+# Whether a commit was checked is read from the job names and results, not from the run name.
+# The commit is in the run summary too.
 
 on:
   # Away from the minute and the hours of `v2-test-db.yml`.
