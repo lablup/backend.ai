@@ -382,6 +382,8 @@ The parsing of service definitions that the kernel entrypoint uses is in `intern
 
 The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it. The VictoriaLogs plugin that answers it is `internal/datasourceplugin/victorialogs`, in the box of the implementations to move; it matches the contained text of a query with a substring filter.
 
+The content of one container that a session and a deployment share is in `internal/domain/container`, in the shared domain box. The values of a replica group that an execution environment takes and answers are in `internal/domain/replicagroup`, in the shared domain box.
+
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 
 ## Each part has its documents and checks

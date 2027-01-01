@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
 )
@@ -103,11 +104,36 @@ type GatewayAuthRuntime interface {
 	DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error)
 }
 
+// ReplicaGroupRuntime runs and keeps the replica groups of deployments in one execution
+// environment.
+type ReplicaGroupRuntime interface {
+	// Apply makes the content the same as spec. It does not change the number of replicas, and a
+	// group applied for the first time has 0. An environment that chooses the nodes replaces the
+	// replicas in turn with the revision of Target; another one only stores the content. An apply
+	// with an unchanged Target does not replace a running replica.
+	Apply(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error)
+	// Scale sets the number directly, or gives a range and rules and leaves it to the
+	// environment. It returns an error when Auto is changed to Fixed while the scaling of the
+	// environment remains.
+	Scale(ctx context.Context, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
+	// Delete ends the replicas gracefully and removes the group. An absent group is success.
+	Delete(ctx context.Context, group replicagroup.ReplicaGroupID) error
+	// Observe returns a report for each group of groups; one the environment does not know has
+	// Absent set. While the Watcher of the environment is not synced, it returns an error and
+	// never answers absent.
+	Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
+}
+
 // Environment is the runtime of one execution environment: the runtimes of its kernels, of its
-// networks, of its app addresses and of its Gateway authentication, and the nodes it has.
+// replica groups, of its networks, of its app addresses and of its Gateway authentication, and
+// the nodes it has.
 type Environment interface {
+	// Capabilities is what the environment can do.
+	Capabilities() executionenvironment.Capabilities
 	// Kernels is the runtime of the kernels.
 	Kernels() KernelRuntime
+	// ReplicaGroups is the runtime of the replica groups.
+	ReplicaGroups() ReplicaGroupRuntime
 	// Networks is the runtime of the networks.
 	Networks() NetworkRuntime
 	// AppAddresses is the runtime of the app addresses.

@@ -157,6 +157,14 @@ func newEnv(rt *kubernetes.Runtime) *env {
 func (e *env) Kernels() environment.KernelRuntime   { return e.rt.Kernels() }
 func (e *env) Networks() environment.NetworkRuntime { return e.rt.Networks() }
 
+func (e *env) ReplicaGroups() environment.ReplicaGroupRuntime { return e.rt.ReplicaGroups() }
+
+// Capabilities reports that the runtime supports none of them: it runs no replica group, puts no
+// Pod on the host network and purges no image.
+func (e *env) Capabilities() executionenvironment.Capabilities {
+	return executionenvironment.Capabilities{}
+}
+
 func (e *env) AppAddresses() environment.AppAddressRuntime { return e.rt }
 
 func (e *env) GatewayAuths() environment.GatewayAuthRuntime { return e.rt }

@@ -57,6 +57,22 @@ func TestTheFactoryBuildsAnEnvironmentThatWatchesAndMakesNoRequest(t *testing.T)
 	}()
 }
 
+func TestAKubernetesEnvironmentSupportsNoReplicaGroup(t *testing.T) {
+	env, err := kubernetesenv.Factory{Agents: agents{}}.Build(t.Context(), registration())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := env.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	c := env.Capabilities()
+	if c.PlacesReplicas || c.MultiContainerReplicas || c.AutoScale {
+		t.Errorf("capabilities = %+v, want no replica group support", c)
+	}
+}
+
 func TestTheFactoryRefusesARegistrationWithoutAUsableToken(t *testing.T) {
 	f := kubernetesenv.Factory{Agents: agents{}}
 	none := registration()

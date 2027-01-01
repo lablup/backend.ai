@@ -59,6 +59,14 @@ func NewFakeEnvironment(name string) *FakeEnvironment {
 // Kernels returns the fake runtime of the kernels.
 func (e *FakeEnvironment) Kernels() KernelRuntime { return e.Kernel }
 
+// ReplicaGroups returns the fake runtime of the replica groups.
+func (e *FakeEnvironment) ReplicaGroups() ReplicaGroupRuntime { return fake.NewReplicaGroups() }
+
+// Capabilities reports that the fake environment supports none of them.
+func (e *FakeEnvironment) Capabilities() executionenvironment.Capabilities {
+	return executionenvironment.Capabilities{}
+}
+
 // Networks returns the fake runtime of the networks.
 func (e *FakeEnvironment) Networks() NetworkRuntime { return e.Network }
 

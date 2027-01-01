@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
@@ -14,24 +15,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
-// RevisionKind is the field kind of a row of deployment_revisions. The owner of a row is its
-// deployment.
-type RevisionKind struct{}
-
-// FieldType returns "deployment_revision".
-func (RevisionKind) FieldType() entity.Type { return "deployment_revision" }
+// RevisionKind is the field kind of a row of deployment_revisions.
+type RevisionKind = deploymententity.RevisionKind
 
 // RevisionID identifies a revision.
-type RevisionID = entity.FieldID[RevisionKind]
+type RevisionID = deploymententity.RevisionID
 
 // AutoScalingRuleKind is the field kind of a row of deployment_auto_scaling_rules.
-type AutoScalingRuleKind struct{}
-
-// FieldType returns "deployment_auto_scaling_rule".
-func (AutoScalingRuleKind) FieldType() entity.Type { return "deployment_auto_scaling_rule" }
+type AutoScalingRuleKind = deploymententity.AutoScalingRuleKind
 
 // AutoScalingRuleID identifies an auto scaling rule.
-type AutoScalingRuleID = entity.FieldID[AutoScalingRuleKind]
+type AutoScalingRuleID = deploymententity.AutoScalingRuleID
 
 // ClusterMode is the cluster mode of a revision, as the database stores it.
 type ClusterMode string
