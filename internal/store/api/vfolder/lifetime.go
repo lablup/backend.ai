@@ -34,7 +34,7 @@ type request struct {
 
 // SoftDelete changes state to deleted and records the state it started from. A deleted vfolder
 // stays as it is. A vfolder that is creating or purging, one a session that is not finished
-// mounts, and the source of a clone in progress are a conflict.
+// or a replica without a session that has not ended mounts, and the source of a clone in progress are a conflict.
 func (s *Store) SoftDelete(ctx context.Context, id entity.VFolderID) (vfolder.VFolder, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, &moveWrite{s: s, id: id, req: request{move: moveSoftDelete}})
 }
@@ -213,6 +213,13 @@ func (s *Store) softDelete(ctx context.Context, tx pgx.Tx, cur vfolder.VFolder) 
 		return vfolder.VFolder{}, db.TranslateError(err, vfolder.Type(), errcode.SoftDelete)
 	case mounted:
 		return vfolder.VFolder{}, vfolder.ErrMounted()
+	}
+	deployments, err := s.q.DeploymentsMountingByReplica(ctx, tx, &cur.ID)
+	switch {
+	case err != nil:
+		return vfolder.VFolder{}, db.TranslateError(err, vfolder.Type(), errcode.SoftDelete)
+	case len(deployments) > 0:
+		return vfolder.VFolder{}, vfolder.ErrMountedByDeployment(deployments)
 	}
 	source, err := s.q.IsCloneSource(ctx, tx, &cur.ID)
 	switch {

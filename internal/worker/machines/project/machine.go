@@ -25,6 +25,8 @@ type Store interface {
 	BeginPurge(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error)
 	BeginPurgeOwned(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error)
 	Purge(ctx context.Context, ids []entity.ProjectID) (project.PurgeResult, error)
+	RequestChildrenCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error)
+	RequestChildren(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error)
 }
 
 // Machine is the Machine of the project. Build it with New.
@@ -69,6 +71,11 @@ func (m *Machine) Current(ctx context.Context, ids []entity.RuntimeID) ([]Row, e
 // Steps returns the Steps of begin_purge (from deleted and from ready) and purge.
 func (m *Machine) Steps() []reconcile.Step[lifecycle.State, lifecycle.DesiredState] {
 	return m.steps
+}
+
+// Actions returns the Action request_children.
+func (m *Machine) Actions() []reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
+	return []reconcile.Action[lifecycle.State, lifecycle.DesiredState]{requestChildren{store: m.store}}
 }
 
 func projectIDs(ids []entity.RuntimeID) ([]entity.ProjectID, error) {

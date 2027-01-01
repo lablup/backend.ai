@@ -4,6 +4,7 @@ import (
 	"context"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
@@ -91,4 +92,22 @@ func SetExec(rt *Runtime, cfg *rest.Config) error {
 	}
 	rt.exec = &podExec{config: cfg, client: c.CoreV1().RESTClient()}
 	return nil
+}
+
+// CachedNetwork is the Service and the NetworkPolicy of a network as the cache holds them, nil
+// for an absent one.
+func CachedNetwork(rt *Runtime, network string) (*corev1.Service, *networkingv1.NetworkPolicy) {
+	l, err := rt.cache.view()
+	if err != nil {
+		return nil, nil
+	}
+	svc, err := l.svcs.Services(rt.opts.Namespace).Get(serviceName(network))
+	if err != nil {
+		svc = nil
+	}
+	policy, err := l.policies.NetworkPolicies(rt.opts.Namespace).Get(policyName(network))
+	if err != nil {
+		policy = nil
+	}
+	return svc, policy
 }

@@ -135,3 +135,147 @@ RETURNING id;
 -- name: DeleteProject :execrows
 DELETE FROM projects
 WHERE id = @id;
+
+-- name: RequestChildrenCandidates :many
+-- The conditions on the children are those of the writes below: a project one of them would
+-- not change is not returned.
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (SELECT 1 FROM deployment_groups g WHERE g.project_id = p.id AND g.state <> 'terminated' AND g.desired_state <> 'terminated')
+        OR EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+                AND NOT EXISTS (
+                    SELECT 1 FROM deployment_group_components c
+                    JOIN deployment_groups g ON g.id = c.deployment_group_id
+                    WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+                )
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id AND s.state NOT IN ('terminated', 'cancelled') AND s.desired_state <> 'terminated'
+                AND NOT EXISTS (
+                    SELECT 1 FROM replicas r
+                    JOIN deployments d ON d.id = r.deployment_id
+                    WHERE r.id = s.replica_id AND d.state <> 'terminated'
+                )
+        )
+        OR EXISTS (SELECT 1 FROM networks n WHERE n.project_id = p.id AND n.desired_state IS NULL)
+        OR EXISTS (SELECT 1 FROM model_cards m WHERE m.project_id = p.id)
+        OR EXISTS (
+            SELECT 1 FROM vfolders v
+            WHERE v.project_id = p.id AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
+                AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'request_children')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT @lim;
+
+-- name: LockChildGroups :many
+-- In the order of the ids, as the deployment group store locks them.
+SELECT g.id
+FROM deployment_groups g
+WHERE g.project_id = @project_id AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+FOR NO KEY UPDATE OF g;
+
+-- name: RequestGroupsTermination :exec
+UPDATE deployment_groups g
+SET desired_state = 'terminated', updated_at = now()
+WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: ChildDeployments :many
+-- The components of an unfinished group are left to the group, which ends them in the reverse
+-- order of their dependencies.
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = @project_id AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id;
+
+-- name: LockChildDeployment :many
+-- The condition of ChildDeployments, read again under the lock of the row.
+SELECT d.id
+FROM deployments d
+WHERE d.id = @id AND d.project_id = @project_id AND d.state <> 'terminated' AND d.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.project_id = d.project_id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF d;
+
+-- name: LockChildSessions :many
+-- The session of a replica of an unfinished deployment is left to the deployment.
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = @project_id AND s.state NOT IN ('terminated', 'cancelled') AND s.desired_state <> 'terminated'
+    AND NOT EXISTS (
+        SELECT 1 FROM replicas r
+        JOIN deployments d ON d.id = r.deployment_id
+        WHERE r.id = s.replica_id AND d.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+FOR UPDATE OF s;
+
+-- name: LockChildNetworks :many
+-- In the order of the ids, as the network store locks them.
+SELECT n.id
+FROM networks n
+WHERE n.project_id = @project_id AND n.desired_state IS NULL
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY n.id
+FOR NO KEY UPDATE OF n;
+
+-- name: RequestNetworksPurge :exec
+UPDATE networks n
+SET desired_state = 'purged', updated_at = now()
+WHERE n.id = ANY(@ids::uuid[]) AND n.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteProjectModelCards :many
+DELETE FROM model_cards m
+WHERE m.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = m.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING m.id;
+
+-- name: LockChildVFolders :many
+-- A creating vfolder takes no request, and one a model card names is not purged. In the order of
+-- the ids, as the vfolder store locks them.
+SELECT v.id
+FROM vfolders v
+WHERE v.project_id = @project_id AND v.state IN ('ready', 'failed', 'deleted') AND v.desired_state IS NULL
+    AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY v.id
+FOR NO KEY UPDATE OF v;
+
+-- name: RequestVFoldersPurge :exec
+UPDATE vfolders v
+SET desired_state = 'purged', updated_at = now()
+WHERE v.id = ANY(@ids::uuid[]) AND v.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged');

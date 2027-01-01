@@ -16,7 +16,8 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/fairshare/internal/sqlgen"
 )
 
-// Store records the usage of the kernels and calculates the fair shares. Build it with New.
+// Store records the usage of the kernels and of the replicas without a session and calculates
+// the fair shares. Build it with New.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *sqlgen.Queries

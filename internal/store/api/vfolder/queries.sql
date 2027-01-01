@@ -175,6 +175,18 @@ SELECT EXISTS (
     WHERE m.vfolder_id = @id AND k.state NOT IN ('terminated', 'cancelled')
 )::bool AS mounted;
 
+-- name: DeploymentsMountingByReplica :many
+-- The deployments with a replica without a session that has not ended and whose revision mounts
+-- the vfolder, as a mount or as the model folder.
+SELECT DISTINCT r.deployment_id
+FROM replicas r
+WHERE r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    AND r.revision_id IN (
+        SELECT m.deployment_revision_id FROM deployment_revision_mounts m WHERE m.vfolder_id = @id
+        UNION ALL
+        SELECT v.deployment_revision_id FROM model_revisions v WHERE v.model_vfolder_id = @id)
+ORDER BY r.deployment_id;
+
 -- name: IsCloneSource :one
 SELECT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = @id AND c.state = 'creating')::bool AS source;
 

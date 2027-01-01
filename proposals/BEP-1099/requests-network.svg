@@ -12,7 +12,7 @@
 <path class="ln" d="M210 89.0 L240 89.0"/>
 <polygon class="al" points="234,83.0 234,95.0 240,89.0"/>
 <rect class="box" x="240" y="60" width="320" height="58" rx="10"/>
-<text class="m" x="256" y="84.0" text-anchor="start">create_network → CreateNetwork</text>
+<text class="m" x="256" y="84.0" text-anchor="start">create_network → Apply</text>
 <text class="m" x="256" y="102.0" text-anchor="start">  headless Service n-&lt;network id&gt;</text>
 <rect class="acc" x="40" y="128" width="170" height="48" rx="10"/>
 <text class="t" x="125.0" y="148.0" text-anchor="middle">network</text>
@@ -20,7 +20,7 @@
 <path class="ln" d="M210 152.0 L240 152.0"/>
 <polygon class="al" points="234,146.0 234,158.0 240,152.0"/>
 <rect class="box" x="240" y="128" width="320" height="48" rx="10"/>
-<text class="m" x="256" y="156.0" text-anchor="start">purge_network → PurgeNetwork</text>
+<text class="m" x="256" y="156.0" text-anchor="start">purge_network → Delete</text>
 <rect class="ext" x="620" y="60" width="170" height="116" rx="10"/>
 <text class="t" x="705.0" y="114.0" text-anchor="middle">Kubernetes impl.</text>
 <text class="s" x="705.0" y="132.0" text-anchor="middle">inside the Manager worker</text>

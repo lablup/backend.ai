@@ -7,6 +7,9 @@
 # otel-collector.yaml reads the Pods.
 # The disk metrics count the block device I/O alone: tmpfs, network file systems and reads served by
 # the page cache are not in them, and a kernel with no block I/O has no disk series.
+# A kernel also sends its own metrics over OTLP/HTTP to the Service otel-collector-otlp. The Pod is
+# found by the address of the connection alone, and what the sender wrote of backendai_*, k8s.* and
+# bai_managed is deleted before that; the ids are then those of the Pod labels.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -35,6 +38,22 @@ subjects:
     name: otel-collector
     namespace: bai-logs
 ---
+# Local: a kernel reaches the Collector of its node, which alone knows its Pod, and the address of
+# the connection stays that of the Pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector-otlp
+  namespace: bai-logs
+spec:
+  internalTrafficPolicy: Local
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -43,6 +62,12 @@ metadata:
 data:
   config.yaml: |
     receivers:
+      otlp/kernel:
+        protocols:
+          http:
+            endpoint: ${env:POD_IP}:4318
+            # A request is held in memory until it is queued.
+            max_request_body_size: 4194304
       prometheus:
         config:
           scrape_configs:
@@ -97,7 +122,7 @@ data:
                 name: k8s.pod.name
               - from: resource_attribute
                 name: k8s.namespace.name
-        extract:
+        extract: &kernel_ids
           metadata:
             - k8s.pod.uid
             # The processor finds the node labels by this.
@@ -194,8 +219,54 @@ data:
           # The store gets no resource attribute: no job, instance or bai_managed.
           - statements:
               - keep_keys(resource.attributes, [])
+      # What a kernel sends over OTLP. The resource and scope attributes go whole: the store gets
+      # none, and k8s_attributes keeps an attribute that is there. The exporter writes every other
+      # character than a letter or a digit as _ and cuts those before a metric name, and a histogram
+      # or summary `backendai` is stored as backendai_sum: the pattern takes every name that is
+      # stored with the backendai_ or exported_backendai_ prefix.
+      transform/otlp_untrusted:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - keep_keys(resource.attributes, [])
+          - statements:
+              - keep_keys(scope.attributes, [])
+          - statements:
+              - delete_matching_keys(datapoint.attributes, "^[^a-zA-Z0-9]*(exported[^a-zA-Z0-9]+)?backendai([^a-zA-Z0-9]|$$)")
+              - delete_matching_keys(datapoint.attributes, "^(k8s[^a-zA-Z0-9]|bai[^a-zA-Z0-9]managed$$)")
+      filter/otlp_reserved:
+        error_mode: propagate
+        metrics:
+          metric:
+            - IsMatch(metric.name, "^[^a-zA-Z0-9]*(exported[^a-zA-Z0-9]+)?backendai([^a-zA-Z0-9]|$$)")
+      # The Pod that connected, never one the sender names.
+      k8s_attributes/otlp:
+        auth_type: serviceAccount
+        wait_for_metadata: true
+        filter:
+          namespace: bai-kernel
+          node_from_env_var: KUBE_NODE_NAME
+        pod_association:
+          - sources:
+              - from: connection
+        extract: *kernel_ids
+      transform/otlp_ids:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.attributes["backendai_domain_id"], resource.attributes["backendai_domain_id"])
+              - set(datapoint.attributes["backendai_project_id"], resource.attributes["backendai_project_id"])
+              - set(datapoint.attributes["backendai_user_id"], resource.attributes["backendai_user_id"])
+              - set(datapoint.attributes["backendai_resource_group_id"], resource.attributes["backendai_resource_group_id"])
+              - set(datapoint.attributes["backendai_deployment_id"], "undefined")
+              - set(datapoint.attributes["backendai_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_deployment_id"] != nil
+              - set(datapoint.attributes["backendai_session_id"], resource.attributes["backendai_session_id"])
+              - set(datapoint.attributes["backendai_kernel_id"], resource.attributes["backendai_kernel_id"])
+              - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
+          - statements:
+              - keep_keys(resource.attributes, [])
     exporters:
-      prometheus_remote_write:
+      prometheus_remote_write: &remote_write
         endpoint: http://victoriametrics.bai-metrics.svc:8428/api/v1/write
         translation_strategy: UnderscoreEscapingWithoutSuffixes
         disable_scope_info: true
@@ -209,6 +280,8 @@ data:
           enabled: true
           queue_size: 100
           num_consumers: 1
+      # A queue of its own: what one kernel sends never fills that of the session and node metrics.
+      prometheus_remote_write/otlp: *remote_write
     service:
       pipelines:
         metrics:
@@ -227,3 +300,13 @@ data:
             - metricsgeneration
             - transform/utilization
           exporters: [prometheus_remote_write]
+        metrics/otlp:
+          receivers: [otlp/kernel]
+          processors:
+            - memory_limiter
+            - transform/otlp_untrusted
+            - filter/otlp_reserved
+            - k8s_attributes/otlp
+            - filter/unmanaged
+            - transform/otlp_ids
+          exporters: [prometheus_remote_write/otlp]

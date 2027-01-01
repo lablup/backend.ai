@@ -120,7 +120,7 @@ func TestCreateFansOutToEveryEnvironmentAndTheDefaultAndRecordsTheSumAsCreated(t
 		t.Fatal(err)
 	}
 	for i, env := range envs {
-		if env.Network.Creates(id.UUID().String()) != 1 {
+		if env.Network.Writes(id.UUID().String()) != 1 {
 			t.Errorf("environment %d did not get the create", i)
 		}
 	}
@@ -197,7 +197,7 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 	}
 	name := id.UUID().String()
 	for _, env := range envs[:1] {
-		if _, err := env.Network.CreateNetwork(context.Background(), network.Request{ID: id}); err != nil {
+		if _, err := env.Network.Apply(context.Background(), network.Request{ID: id}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -205,7 +205,7 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if envs[1].Network.Creates(name) != 1 {
+	if envs[1].Network.Writes(name) != 1 {
 		t.Fatal("the environment that lacked the network was not asked to create it")
 	}
 	if len(s.reports) != 0 || len(s.recorded.List) != 1 || s.recorded.List[0].Err != "" || s.recorded.List[0].Reply.Rejected {
@@ -221,7 +221,7 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 	if _, err := networkAction(t, m, network.PhaseRepairObject).Apply(context.Background(), networkRows(network.StateReady, network.NoRequest, id)); err != nil {
 		t.Fatal(err)
 	}
-	if envs[0].Network.Creates(name) != 1 || envs[1].Network.Creates(name) != 1 {
+	if envs[0].Network.Writes(name) != 1 || envs[1].Network.Writes(name) != 1 {
 		t.Fatal("a network every environment has was created again")
 	}
 }
@@ -268,7 +268,7 @@ func TestPurgeIsDoneWhenEveryBuiltEnvironmentReportsAbsent(t *testing.T) {
 	id := newNetwork()
 	router, envs := newRouter(t, true)
 	for _, env := range envs {
-		if _, err := env.Network.CreateNetwork(context.Background(), network.Request{ID: id}); err != nil {
+		if _, err := env.Network.Apply(context.Background(), network.Request{ID: id}); err != nil {
 			t.Fatal(err)
 		}
 	}

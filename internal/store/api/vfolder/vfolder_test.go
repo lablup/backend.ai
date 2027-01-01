@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -298,6 +300,46 @@ func TestSoftDeleteIsRefusedWhileASessionMountsTheVFolder(t *testing.T) {
 
 	if _, err := s.SoftDelete(w.admin, id); !errors.Is(err, errcode.Conflict) {
 		t.Errorf("delete of a mounted vfolder: %v", err)
+	}
+}
+
+func TestSoftDeleteIsRefusedWhileAReplicaMountsTheVFolder(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	id := w.readyVFolder(t, w.project, vol)
+	dep, revision := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			// The rows name no deployment, revision or replica group.
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+				VALUES ($1, gen_random_uuid(), $2, 'running', now(), 'active', 'pod')`, []any{dep, revision}},
+			{`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+				VALUES ($1, $2, '/data', 'ro')`, []any{revision, id.UUID()}},
+		} {
+			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.SoftDelete(w.admin, id); !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), dep.String()) {
+		t.Errorf("delete of a vfolder a replica mounts = %v, want Conflict naming the deployment %s", err, dep)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE deployment_id = $1`, dep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SoftDelete(w.admin, id); err != nil {
+		t.Errorf("delete after the replica ended = %v", err)
 	}
 }
 

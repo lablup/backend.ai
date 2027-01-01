@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -48,7 +49,9 @@ func (s *Store) groupScan(ctx context.Context, db sqlgen.DBTX, step deployment.G
 			Ids: sc.ids, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 	case deployment.PhaseBeginTerminating:
 		return s.q.GroupStepBeginTerminating(ctx, db, sqlgen.GroupStepBeginTerminatingParams{
-			FromState: string(step.From), Ids: sc.ids, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+			FromState: string(step.From), Ids: sc.ids, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim,
+			NoExtAuthzReason: appaddress.ReasonNoExtAuthz, NoRouteStatusReason: appaddress.ReasonNoRouteStatus,
+			RecheckSecs: s.addressRecheck.Seconds()})
 	case deployment.PhaseFinishTerminating:
 		return s.q.GroupStepFinishTerminating(ctx, db, sqlgen.GroupStepFinishTerminatingParams{
 			Ids: sc.ids, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
