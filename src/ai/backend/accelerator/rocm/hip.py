@@ -249,7 +249,8 @@ class libhip(LibraryBase):
     @classmethod
     def get_device_props(cls, device_idx: int) -> MutableMapping[str, Any]:
         props_struct = hipDeviceProp()
-        cls.invoke("hipGetDeviceProperties", ctypes.byref(props_struct), device_idx)
+        # hipDeviceProp has the R0600 layout; the unsuffixed symbol fills the older one.
+        cls.invoke("hipGetDevicePropertiesR0600", ctypes.byref(props_struct), device_idx)
         props: MutableMapping[str, Any] = {
             field[0]: getattr(props_struct, field[0]) for field in hipDeviceProp._fields_
         }
@@ -314,6 +315,12 @@ class librocm_smi(LibraryBase):
                 f" rsmi_dev_serial_number_get(): unexpected exit code: {ret}"
             )
         return sbuf.value.decode()
+
+    @classmethod
+    def get_render_minor(cls, device_idx: int) -> int:
+        minor = ctypes.c_uint32()
+        cls.invoke("rsmi_dev_drm_render_minor_get", device_idx, ctypes.byref(minor))
+        return minor.value
 
     @classmethod
     def get_memory_info(cls, device_idx: int) -> tuple[int, int]:
