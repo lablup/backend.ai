@@ -1861,7 +1861,7 @@ smoke_otlp_metrics() {
 	kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- \
 		sh -c 'wget -q -T 5 -O /dev/null --header "Content-Type: application/json" --post-data "$1" "$2"' sh "$body" "http://$service:4318/v1/metrics" ||
 		smoke_fail "send metrics over OTLP from the kernel of $pod"
-	labels=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.metadata.labels}') || smoke_fail "read the labels of $pod"
+	labels=$(kc get pod "$pod" -n "$namespace" -o json | jq -c .metadata.labels) || smoke_fail "read the labels of $pod"
 	want=$(jq -cS --arg m "$otlp_metric" --arg r "$run" --arg a "$agent" '[{__name__: $m, run: $r, backendai_agent_id: $a,
 		backendai_domain_id: .["backend.ai/domain-id"], backendai_project_id: .["backend.ai/project-id"],
 		backendai_user_id: .["backend.ai/user-id"], backendai_resource_group_id: .["backend.ai/resource-group-id"],
