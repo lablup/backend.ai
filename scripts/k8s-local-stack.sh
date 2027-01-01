@@ -1717,8 +1717,8 @@ node_agent() {
 send_traffic() {
 	local ip
 	ip=$(pod_ip "$(kernel_pod "$1")") || return 1
-	# The open stdin keeps the listener from closing the connection.
-	kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$1")" -c kernel -- sh -c 'nohup sh -c "while true; do tail -f /dev/null | nc -l -p 9000 >/dev/null; done" >/dev/null 2>&1 &' || return 1
+	# dd discards what the connection gives and sends nothing back; the loop listens again when it ends.
+	kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$1")" -c kernel -- sh -c 'nohup sh -c "while true; do nc -l -p 9000 -e dd of=/dev/null; done" >/dev/null 2>&1 &' || return 1
 	kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$2")" -c kernel -- sh -c "nohup sh -c 'while true; do nc -w 3 $ip 9000 </dev/zero >/dev/null; sleep 1; done' >/dev/null 2>&1 &"
 }
 
