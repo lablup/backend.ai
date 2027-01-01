@@ -1,223 +1,36 @@
 name: ci
 
-# The Go checks of `v2`.
+# Temporary measurement of BAI-3705. Not for merge. The full database test run of v2 and of v2 with
+# the parallel tests of internal/worker/app, three times each.
 
 on:
-  push:
-    branches:
-      - 'v2'
   pull_request:
     branches:
       - 'v2'
-    # A label change reruns the checks, for `allow:one-side-doc`.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 concurrency:
-  # A pull request run is superseded by the next push to it; a push run to `v2`
-  # runs to the end for every commit.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  # Path-independent build and test cache keys.
   GOFLAGS: -trimpath
 
 jobs:
-  lint:
+  compare:
+    name: compare (${{ matrix.condition.name }}, ${{ matrix.rep }})
     runs-on: ubuntu-latest
-    env:
-      GOLANGCI_LINT_CACHE: /tmp/golangci-lint-cache
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: lint
-      # golangci-lint saves the issues before it applies linters.exclusions: the hash leaves them out.
-      - name: Hash the lint config
-        id: lint-config
-        run: |
-          hash=$(go run ./tools/lintcachekey .golangci.yml)
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
-      # golangci-lint's own key does not see the code of the analyzers, so a cache of other inputs
-      # is never restored: the restore key holds the hash too.
-      - name: Restore the golangci-lint result cache
-        id: lint-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
-        with:
-          path: ${{ env.GOLANGCI_LINT_CACHE }}
-          key: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
-      - name: Mark the restored lint cache entries as unused
-        run: .github/scripts/age-go-cache.sh "$GOLANGCI_LINT_CACHE" "$RUNNER_TEMP/golangci-lint-cache.marker"
-      - name: Lint
-        run: go tool lint run
-      # `lint run` reports a format violation of the files the package loader reads. This step
-      # covers the files it skips (`//go:build ignore`, an OS tag).
-      - name: Format
-        run: go tool lint fmt
-      - name: Check that formatting changed nothing
-        run: git diff --exit-code
-      # golangci-lint keeps its cache in the format of the Go build cache, so `gocache` prunes it.
-      - name: Delete the unused lint cache entries
-        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
-        run: go run ./tools/gocache prune "$GOLANGCI_LINT_CACHE" --marker "$RUNNER_TEMP/golangci-lint-cache.marker"
-      - name: Save the golangci-lint result cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
-        with:
-          path: ${{ env.GOLANGCI_LINT_CACHE }}
-          key: ${{ steps.lint-cache.outputs.cache-primary-key }}
-      - name: Save the Go build cache
-        if: github.event_name == 'push'
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-          # On a pull request HEAD is the merge commit; the documents check compares with its first parent.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: build
-      - name: Build
-        run: go build ./...
-      - name: Check the dependencies on the migration files
-        run: go run ./tools/migrationdeps
-      - name: Check that no removed file is back
-        run: .github/scripts/check-removed-files.sh '*.py' 'pants.toml' 'BUILD' 'pyproject.toml'
-      - name: Check the changelog fragments
-        run: go run ./tools/changelog check
-      - name: Check the documents changed in the pull request
-        if: github.event_name == 'pull_request'
-        env:
-          ALLOW_ONE_SIDE: ${{ contains(github.event.pull_request.labels.*.name, 'allow:one-side-doc') }}
-        run: go run ./tools/doclint check --base HEAD^1 --allow-one-side="$ALLOW_ONE_SIDE"
-      - name: Check that the merged API schemas are valid
-        run: go run ./tools/apischema check
-      - name: Check that the integration tests carry the build tag
-        run: .github/scripts/check-build-tag.sh './tests/integration/...'
-      - name: Tidy the module
-        run: go mod tidy
-      - name: Check that tidy changed nothing
-        run: git diff --exit-code go.mod go.sum
-      # The module cache is saved by this job only, once per go.sum.
-      - name: Download every module
-        if: github.event_name == 'push' && steps.go.outputs.mod-cache-hit != 'true'
-        run: go mod download
-      - name: Save the Go module cache
-        if: github.event_name == 'push' && steps.go.outputs.mod-cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
-        with:
-          path: ${{ steps.go.outputs.mod-cache-path }}
-          key: ${{ steps.go.outputs.mod-cache-key }}
-      - name: Save the Go build cache
-        if: github.event_name == 'push'
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-
-  # The tests under `-short`. A pull request runs what `tools/prtests short` picks from its changes;
-  # any other event runs every package.
-  test-short:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-          # On a pull request HEAD is the merge commit; `tools/prtests` compares it with its first
-          # parent.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: test-short
-      - name: Test
-        if: github.event_name != 'pull_request'
-        run: go test -short ./...
-      # One line of the file is the arguments of one `go test`. An empty file fails the step.
-      - name: Test what the pull request changes
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          go run ./tools/prtests short HEAD > "$RUNNER_TEMP/prtests"
-          cat "$RUNNER_TEMP/prtests"
-          test -s "$RUNNER_TEMP/prtests"
-          xargs -r -L1 go test -short < "$RUNNER_TEMP/prtests"
-      - name: Save the Go build cache
-        if: github.event_name == 'push'
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-
-  # Whether the pull request changes only documents. HEAD is the merge commit of the pull request.
-  # `test-db` is skipped, and `ci-gate` accepts the skip, on 'true' alone.
-  docs-only:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      docs-only: ${{ steps.decide.outputs.docs-only }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-          # The merge commit and its parents.
-          fetch-depth: 2
-      - name: Set up Go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: build
-      - name: Compare the pull request with its base
-        id: decide
-        run: |
-          value=$(go run ./tools/docsonly HEAD proposals/ changes/unreleased/)
-          echo "docs-only: $value"
-          echo "docs-only=$value" >> "$GITHUB_OUTPUT"
-
-  # The database tests with the race detector run on a push to `v2` and in `release.yml`, not on a
-  # pull request.
-  test:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/test.yml
-
-  # The tests with a database (`go test` without `-short` and `-race`) on a pull request and on a
-  # push to `v2`. A push runs every package. A pull request runs what `tools/prtests` picks from its
-  # changes; the rest does not run on it and runs on the push to `v2`. The same flags and
-  # environment in both let the push save the Go test result cache that a pull request restores, so
-  # a picked package whose inputs did not change is taken from it. The push saves the cache after a
-  # failed test too, as `test.yml` does.
-  # `internal/store/common/sql` is left out: `sql-check` runs it on a pull request and `test` on a
-  # push, and it reads files of the module, so it is never taken from the cache.
-  # A pull request that changes only documents skips it (`docs-only`). A push always runs it.
-  test-db:
-    needs: docs-only
-    # `!cancelled()` runs the job on a push, where `docs-only` is skipped.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.docs-only.outputs.docs-only != 'true') }}
-    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        rep: [1, 2, 3]
+        condition:
+          - { name: base, ref: b341164dbddfa2fc6b563ff2e2665cebff6a4df3 }
+          - { name: parallel, ref: 10d5b6c99366c2a13a20f210cba9701ae12af1fd }
     services:
       postgres:
         image: postgres:16
@@ -237,141 +50,49 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
-          # On a pull request HEAD is the merge commit; `tools/prtests` compares it with its first
-          # parent.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          ref: ${{ matrix.condition.ref }}
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       - name: Set up Go
-        id: go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-db
-      - name: Test
-        id: test
-        if: github.event_name == 'push'
+      # The time of the compilation is not part of the measured run.
+      - name: Compile the tests
+        run: go test -run '^$' ./...
+      - name: Test every package
         shell: bash
-        run: go list ./... | grep -v '/internal/store/common/sql$' | xargs go test
-      # One line of the file is the arguments of one `go test`.
-      - name: Test what the pull request changes
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          go run ./tools/prtests HEAD > "$RUNNER_TEMP/prtests"
-          cat "$RUNNER_TEMP/prtests"
-          xargs -r -L1 go test < "$RUNNER_TEMP/prtests"
-      - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' }}
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-          # As in `test.yml`: after a test step that did not succeed, nothing is deleted when fewer
-          # than 30 percent of the action entries were used.
-          min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
-
-  # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
-  # step) on a pull request. On a push the `test` job runs them; `test-db` leaves the package out.
-  # The cache is the one `generate` saves: it holds the compiled sqlc tool, which the other jobs do
-  # not build.
-  sql-check:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
         env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-      - name: Turn off the disk synchronization of the test database
-        run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
-      - name: Set up Go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: generate
-      - name: Test
-        run: go test -v -count=1 ./internal/store/common/sql/
-
-  # Not in `ci-gate`: it reports without blocking.
-  vuln:
-    uses: ./.github/workflows/vuln.yml
-
-  # In `ci-gate` on a pull request.
-  generate-diff:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: generate
-      - name: Generate
-        id: generate
-        run: go generate ./...
-      # The index is compared, so a new file fails the check too.
-      - name: Check that generation changed nothing
+          CONDITION: ${{ matrix.condition.name }}
+          REP: ${{ matrix.rep }}
         run: |
-          git add --all
-          git diff --cached --exit-code
-      # A difference does not stop the save.
-      - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.generate.outcome == 'success' }}
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-
-  # Every job succeeded, except that `test-db` is skipped when `docs-only` succeeded with 'true'.
-  ci-gate:
-    needs: [docs-only, lint, build, test-short, test-db, generate-diff, sql-check]
-    if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          DOCS_ONLY: ${{ needs.docs-only.outputs.docs-only }}
-        run: |
-          echo "docs-only value: $DOCS_ONLY"
-          # `docs-only` comes first: a skip is accepted only after its success.
-          for name in docs-only lint build test-short test-db generate-diff sql-check; do
-            case "$name" in
-              docs-only) r="${{ needs.docs-only.result }}" ;;
-              lint) r="${{ needs.lint.result }}" ;;
-              build) r="${{ needs.build.result }}" ;;
-              test-short) r="${{ needs.test-short.result }}" ;;
-              test-db) r="${{ needs.test-db.result }}" ;;
-              generate-diff) r="${{ needs.generate-diff.result }}" ;;
-              sql-check) r="${{ needs.sql-check.result }}" ;;
-            esac
-            echo "$name: $r"
-            if [ "$name" = test-db ] && [ "$r" = skipped ] && [ "$DOCS_ONLY" = true ]; then
-              continue
-            fi
-            if [ "$r" != "success" ]; then
-              echo "FAIL"
-              exit 1
-            fi
+          log="$RUNNER_TEMP/test.log"
+          conns="$RUNNER_TEMP/connections"
+          : > "$conns"
+          while true; do
+            psql "$TEST_DATABASE_URL" -X -A -t -c "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()" >> "$conns" 2>/dev/null || true
+            sleep 1
+          done &
+          sampler=$!
+          start=$(date +%s)
+          read -r -a before < /proc/stat
+          status=0
+          go list ./... | grep -v '/internal/store/common/sql$' |
+            xargs go test -count=1 2>&1 | tee "$log" || status=$?
+          read -r -a after < /proc/stat
+          wall=$(($(date +%s) - start))
+          kill "$sampler"
+          busy=0
+          total=0
+          for i in 1 2 3 4 5 6 7 8; do
+            d=$((after[i] - before[i]))
+            total=$((total + d))
+            if [ "$i" != 4 ] && [ "$i" != 5 ]; then busy=$((busy + d)); fi
           done
-          if [ "$DOCS_ONLY" != true ] && [ "$DOCS_ONLY" != false ]; then
-            echo "FAIL"
-            exit 1
-          fi
-          echo "OK"
+          app=$(awk '($1 == "ok" || $1 == "FAIL") && $2 ~ /\/internal\/worker\/app$/ { t = $3; sub(/s$/, "", t); print t }' "$log")
+          peak=$(sort -n "$conns" | tail -1)
+          refused=$(grep -c 'too many clients' "$log" || true)
+          packages=$(awk '$1 == "FAIL" && NF > 1 { print $2 }' "$log" | sort -u | paste -sd, -)
+          tests=$({ grep -E -- '--- FAIL: ' "$log" || true; } | awk '{ print $3 }' | sort -u | paste -sd, -)
+          echo "BAI3705|cmp condition=$CONDITION rep=$REP wall_s=$wall app_s=${app:-none} cpu_pct=$((100 * busy / total)) conn_peak=${peak:-none} too_many_clients=$refused failed_packages=${packages:-none} failed_tests=${tests:-none} status=$status"
+          exit "$status"
