@@ -99,6 +99,7 @@ func frontendIDs(node map[string]any) []string {
 }
 
 func TestServerServesIngresses(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	rows := ingressFrontendRows{t: t, pool: f.pool}
 	c := ingressClient{t: t, base: f.base}
@@ -206,6 +207,7 @@ func TestServerServesIngresses(t *testing.T) {
 // The ingress of a deployment is of its owner: a requester who creates the deployment as
 // another user does not read it with a role of its own user scope.
 func TestTheOwnerOfADeploymentReadsItsIngress(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	rows := ingressFrontendRows{t: t, pool: pool}
 	domain := seed.NewDomain(t, pool, seed.Domain{})

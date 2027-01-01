@@ -186,6 +186,7 @@ func (f ingressFrontendFixture) readsIngresses() {
 }
 
 func TestServerServesIngressFrontends(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.readsIngresses()
 	pool, base, mine, theirs, web := f.pool, f.base, f.mine, f.theirs, f.web

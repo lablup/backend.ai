@@ -12,6 +12,7 @@ import (
 // A request to start an app is read as pending over both APIs, and a stop supersedes it. No
 // answer holds a value of the arguments or of the environment variables.
 func TestServerReadsTheAppRequestsOfASession(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	created := e.post("user", "/v2/sessions", map[string]any{
 		"project_id": e.w.Project, "name": "apps", "image_id": e.w.Image,

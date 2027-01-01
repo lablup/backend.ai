@@ -23,6 +23,7 @@ func testKey(b byte) string {
 }
 
 func TestSecretEncryptionRoundTrips(t *testing.T) {
+	t.Parallel()
 	c, err := app.Options{Postgres: testPostgres(), SecretEncryption: secretcol.Config{
 		WriteProviderType: secret.ProviderConfig,
 		ConfigProvider:    &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey(1)}},
@@ -45,6 +46,7 @@ func TestSecretEncryptionRoundTrips(t *testing.T) {
 }
 
 func TestSecretEncryptionDefaultsToPlaintext(t *testing.T) {
+	t.Parallel()
 	c, err := app.Options{Postgres: testPostgres()}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +58,7 @@ func TestSecretEncryptionDefaultsToPlaintext(t *testing.T) {
 }
 
 func TestSecretEncryptionRejectsMisconfiguration(t *testing.T) {
+	t.Parallel()
 	good := map[string]string{"v1": testKey(1)}
 	tests := []struct {
 		name string
@@ -80,6 +83,7 @@ func TestSecretEncryptionRejectsMisconfiguration(t *testing.T) {
 }
 
 func TestSecretEncryptionFileFlag(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "secret.json")
 	body := `{"write-provider-type":"config","config-provider":{"active-key-id":"v1","keys":{"v1":"` + testKey(2) + `"}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -106,6 +110,7 @@ func TestSecretEncryptionFileFlag(t *testing.T) {
 }
 
 func TestEverySlotHasADistinctType(t *testing.T) {
+	t.Parallel()
 	types := app.SlotTypes()
 	sorted := slices.Clone(types)
 	slices.Sort(sorted)

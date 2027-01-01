@@ -11,6 +11,7 @@ import (
 
 // The combination a start takes fits the final values of the request, and a refusal tells why.
 func TestServerChecksTheFinalValuesOfARecipeStart(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
 	cpu := map[string]any{"type": "cpu"}
@@ -112,6 +113,7 @@ func TestServerChecksTheFinalValuesOfARecipeStart(t *testing.T) {
 // A start without the CREATE of a session is recorded once as denied, as a create without a
 // recipe is.
 func TestServerRecordsADeniedRecipeStart(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	recipeID := e.made("plain", "session", map[string]any{"imageId": e.w.Image, "resources": []any{e.slot("cpu", "1")}}, []any{},
 		e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{}))

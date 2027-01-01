@@ -118,6 +118,7 @@ func invalidInputs() []struct {
 }
 
 func TestInvalidInputIsRejectedBeforeTheOperation(t *testing.T) {
+	t.Parallel()
 	for _, tt := range invalidInputs() {
 		t.Run(tt.name, func(t *testing.T) {
 			h, spy := newSpyAPI()
@@ -160,6 +161,7 @@ func TestInvalidInputIsRejectedBeforeTheOperation(t *testing.T) {
 }
 
 func TestValidInputReachesTheOperation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		body string
@@ -191,6 +193,7 @@ func TestValidInputReachesTheOperation(t *testing.T) {
 }
 
 func TestRequiredFieldMissingOrNull(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{}`, `{"name":null}`} {
 		t.Run("REST "+body, func(t *testing.T) {
 			h, spy := newSpyAPI()
@@ -224,6 +227,7 @@ func TestRequiredFieldMissingOrNull(t *testing.T) {
 }
 
 func TestGraphQLOneOfInput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		body  string
@@ -256,6 +260,7 @@ func TestGraphQLOneOfInput(t *testing.T) {
 }
 
 func TestGraphQLArgumentWithoutInputObject(t *testing.T) {
+	t.Parallel()
 	h, spy := newSpyAPI()
 	got := gql(t, h, `{ frames(offset: -1) { totalCount } }`)
 	ext := got["errors"].([]any)[0].(map[string]any)["extensions"].(map[string]any)
@@ -306,6 +311,7 @@ func (failingCreate) Create(context.Context, frametest.CreateInput) (frametest.F
 // A client names the first element of the error path with an alias. An internal error
 // answers the same with or without an alias named `variable`.
 func TestAliasDoesNotChangeAnInternalError(t *testing.T) {
+	t.Parallel()
 	h := frameAPIWith(failingCreate{frametest.NewMemory()})
 	for _, alias := range []string{"", "variable: ", "input: "} {
 		got := gql(t, h, `mutation { `+alias+`createFrame(input: {name: "a"}) { id } }`)
@@ -320,6 +326,7 @@ func TestAliasDoesNotChangeAnInternalError(t *testing.T) {
 }
 
 func TestVariableCoercionFailureIsARequestError(t *testing.T) {
+	t.Parallel()
 	h, spy := newSpyAPI()
 	for _, body := range []string{`{"name":"a","size":"x"}`, `{"name":{"k":"v"}}`, `{"name":"a","unknown":1}`} {
 		got := gqlCreate(t, h, body)

@@ -30,6 +30,7 @@ import (
 
 // A recipe the store saved is read over GraphQL.
 func TestServerServesARecipe(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	base := startedServerOn(t, pool)
 
@@ -129,6 +130,7 @@ func TestServerServesARecipe(t *testing.T) {
 
 // A project member with the CREATE of recipes creates one over GraphQL and reads it back.
 func TestServerCreatesARecipe(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

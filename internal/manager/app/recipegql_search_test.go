@@ -43,6 +43,7 @@ import (
 // A page of recipes that each name another image, default folder, scope, creator and device
 // model is read with the statements a page of one project and one user recipe takes.
 func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
+	t.Parallel()
 	log := &sqlLog{}
 	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = log

@@ -60,6 +60,7 @@ func prometheusMetricStore(t *testing.T, o datasourceprometheus.Options, address
 }
 
 func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		handler http.HandlerFunc
 		down    bool
@@ -100,6 +101,7 @@ func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
 }
 
 func TestALongRefusalOfTheMetricStoreIsCut(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"status":"error","error":"` + strings.Repeat("x", 5000) + `"}`))
@@ -113,6 +115,7 @@ func TestALongRefusalOfTheMetricStoreIsCut(t *testing.T) {
 }
 
 func TestDeploymentMetricsReadsAnHTTPMetricStore(t *testing.T) {
+	t.Parallel()
 	var form string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
@@ -132,6 +135,7 @@ func TestDeploymentMetricsReadsAnHTTPMetricStore(t *testing.T) {
 }
 
 func TestAStoreDownErrorIsAnsweredAsAnUpstreamErrorAndNoStoreAs503(t *testing.T) {
+	t.Parallel()
 	status := func(handler http.HandlerFunc) (int, string) {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)

@@ -48,6 +48,7 @@ func readPassword(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (p storedPassw
 // A user v1 stored with any of its five algorithms logs in with the password, and the stored
 // value becomes pbkdf2_sha256 with the facts of the password change unchanged.
 func TestAUserOfEveryV1PasswordHashLogsIn(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	url := startedServerOn(t, pool) + app.APIPrefix + "/v2/auth/login"
 	login := func(name, password string) reply {

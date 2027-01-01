@@ -50,6 +50,7 @@ func (f ingressFrontendFixture) previous(id string) string {
 }
 
 func TestServerUpdatesIngressFrontends(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.mine.UUID, 8000, 9000)
@@ -145,6 +146,7 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 }
 
 func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.mine.UUID, 9000, 9001, 9002)
@@ -182,6 +184,7 @@ func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.
 // An update and a purge wait for a write of the deployment before they lock the group and the
 // frontends, so that a change of the replica ratio or of the group does not deadlock with them.
 func TestAChangeOfAnIngressFrontendAndAWriteOfTheDeploymentDoNotDeadlock(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	for _, c := range []struct {

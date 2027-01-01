@@ -39,6 +39,7 @@ func (denyAll) Authenticate(*http.Request) (requestctx.ActorUser, error) {
 }
 
 func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
+	t.Parallel()
 	st := stores{
 		domain:    &domainstore.Store{},
 		history:   &historystore.Store{},
@@ -69,6 +70,7 @@ func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
 }
 
 func TestNewHandlerServesTheManagerVersionWithoutLogin(t *testing.T) {
+	t.Parallel()
 	st := stores{
 		domain:    &domainstore.Store{},
 		history:   &historystore.Store{},
@@ -95,6 +97,7 @@ func TestNewHandlerServesTheManagerVersionWithoutLogin(t *testing.T) {
 }
 
 func TestNewHandlerRejectsTheGlobalSettingsWithoutLogin(t *testing.T) {
+	t.Parallel()
 	st := stores{
 		domain:    &domainstore.Store{},
 		history:   &historystore.Store{},

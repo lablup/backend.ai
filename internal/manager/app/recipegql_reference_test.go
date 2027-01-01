@@ -65,6 +65,7 @@ func (l *sqlLog) take() []string {
 
 // Recipes that each name other images are read with the statements one recipe takes.
 func TestRecipeImagesTakeAFixedNumberOfStatements(t *testing.T) {
+	t.Parallel()
 	log := &sqlLog{}
 	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = log

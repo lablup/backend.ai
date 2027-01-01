@@ -85,6 +85,7 @@ const templateFields = `id: entityId ingressFrontends { appName ingressGatewayGr
 // A session made from a template has the groups of the template on its apps, every time the
 // template is used, and a list of the request replaces that of the template.
 func TestServerCreatesASessionWithTheIngressFrontendsOfATemplate(t *testing.T) {
+	t.Parallel()
 	e := templateFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 	listed := e.saved(e.template("listed", []any{e.item("web", e.allowed)}))
@@ -142,6 +143,7 @@ func TestServerCreatesASessionWithTheIngressFrontendsOfATemplate(t *testing.T) {
 // A template is saved with a group or an app a session cannot have; the create from it is
 // refused and leaves nothing. A purge of a group a template names is not held.
 func TestServerRefusesASessionWithTheIngressFrontendsOfATemplate(t *testing.T) {
+	t.Parallel()
 	e := templateFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 	closed := e.saved(e.template("closed", []any{e.item("web", e.closed)}))
@@ -169,6 +171,7 @@ func TestServerRefusesASessionWithTheIngressFrontendsOfATemplate(t *testing.T) {
 
 // A template takes no name and no port of an address, over either API, and checks its items.
 func TestServerRejectsIngressFrontendsOfATemplate(t *testing.T) {
+	t.Parallel()
 	e := templateFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 	id := e.saved(e.template("kept", []any{e.item("web", e.allowed)}))
@@ -217,6 +220,7 @@ func TestServerRejectsIngressFrontendsOfATemplate(t *testing.T) {
 
 // An update keeps the list it leaves out, clears it with null and replaces it with a list.
 func TestServerUpdatesTheIngressFrontendsOfATemplate(t *testing.T) {
+	t.Parallel()
 	e := templateFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 	web := `[{"app_name":"web","ingress_gateway_group_id":"` + e.allowed.String() + `"}]`

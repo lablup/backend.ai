@@ -43,6 +43,7 @@ func (a tokenAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 // The image and the default folder of a recipe are read with their own READ: the READ of the
 // recipe gives neither. A purged image is told apart from an unreadable one.
 func TestServerServesTheReferencesOfARecipe(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

@@ -19,6 +19,7 @@ import (
 // A deployment starts from a recipe and takes revisions from it over both APIs, and keeps the
 // values of the deployment itself.
 func TestServerStartsADeploymentFromARecipe(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
 	seed.NewRole(t, e.pool, seed.Role{
@@ -152,6 +153,7 @@ func TestServerStartsADeploymentFromARecipe(t *testing.T) {
 // A start the recipe cannot be read for is recorded as denied, and a resource group that does not
 // allow the session type is told as the reason.
 func TestServerTellsWhyARecipeStartIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w := e.w
 	common := map[string]any{"imageId": w.Image, "resources": []any{e.slot("cpu", "1")}}
@@ -256,6 +258,7 @@ func newWrittenEnv(t *testing.T) writtenEnv {
 
 // A request with a recipe changes what it writes and nothing else, over both APIs alike.
 func TestServerReadsARecipeDeploymentRequestAsWritten(t *testing.T) {
+	t.Parallel()
 	e := newWrittenEnv(t)
 	w, post, graphql, recipeID := e.w, e.post, e.graphql, e.recipeID
 	type written struct {
@@ -315,6 +318,7 @@ func TestServerReadsARecipeDeploymentRequestAsWritten(t *testing.T) {
 
 // A zero resource group of a create is not one left out.
 func TestServerRefusesAZeroResourceGroupOfARecipeDeployment(t *testing.T) {
+	t.Parallel()
 	e := newWrittenEnv(t)
 	w, post, graphql, recipeID := e.w, e.post, e.graphql, e.recipeID
 	got := post("user", "/v2/deployments", map[string]any{
@@ -330,6 +334,7 @@ func TestServerRefusesAZeroResourceGroupOfARecipeDeployment(t *testing.T) {
 
 // The input errors of a recipe request are those of the deployment and of the operation.
 func TestServerTellsTheOperationOfAWrongRecipeDeploymentRequest(t *testing.T) {
+	t.Parallel()
 	e := newWrittenEnv(t)
 	w, post, graphql, recipeID := e.w, e.post, e.graphql, e.recipeID
 	made := post("user", "/v2/deployments", map[string]any{"project_id": w.Project, "name": "base", "recipe": map[string]any{"recipe_id": recipeID}})

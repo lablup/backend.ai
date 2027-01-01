@@ -15,6 +15,7 @@ import (
 // A session create keeps the command of the image of every kernel group when it chooses it, over
 // both APIs.
 func TestServerKeepsTheImageCommandOfASessionThatChoosesIt(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w, post := e.w, e.post
 	resources := []any{map[string]any{"slot_name": "cpu", "quantity": "1"}}

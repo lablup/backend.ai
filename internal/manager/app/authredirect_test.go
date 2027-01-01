@@ -39,6 +39,7 @@ func instanceOf(t *testing.T, spec instanceSpec) login.Instance {
 }
 
 func TestAnOIDCInstanceOpensAsARedirectMethodWithLogouts(t *testing.T) {
+	t.Parallel()
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
@@ -80,6 +81,7 @@ func TestAnOIDCInstanceOpensAsARedirectMethodWithLogouts(t *testing.T) {
 }
 
 func TestAnOAuth2InstanceOpensAsARedirectMethodWithoutLogouts(t *testing.T) {
+	t.Parallel()
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
@@ -101,6 +103,7 @@ func TestAnOAuth2InstanceOpensAsARedirectMethodWithoutLogouts(t *testing.T) {
 }
 
 func TestThePasswordMethodIsNoRedirectMethod(t *testing.T) {
+	t.Parallel()
 	reg := authplugintest.Register(t, &passwordProvider{users: usersByName{}})
 	m, err := (loginMethods{registry: reg, env: authplugintest.NewEnv().Env}).Open(login.Instance{Slug: "password", Kind: "password"})
 	if err != nil {
@@ -112,6 +115,7 @@ func TestThePasswordMethodIsNoRedirectMethod(t *testing.T) {
 }
 
 func TestTheSettingsOfARedirectKindAreChecked(t *testing.T) {
+	t.Parallel()
 	for kind, provider := range map[string]authplugin.Provider{"oidc": oidc.Provider{}, "oauth2": oauth2.Provider{}} {
 		settings := provider.Descriptor().Settings
 		for name, raw := range map[string]string{
@@ -140,6 +144,7 @@ func TestTheSettingsOfARedirectKindAreChecked(t *testing.T) {
 }
 
 func TestTheOpenedMethodIsKeptUntilItsConfigurationChanges(t *testing.T) {
+	t.Parallel()
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
@@ -173,6 +178,7 @@ func TestTheOpenedMethodIsKeptUntilItsConfigurationChanges(t *testing.T) {
 }
 
 func TestTheIdentityResolverLinksAndTellsADeniedLink(t *testing.T) {
+	t.Parallel()
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	provider := entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7()))
 	got, err := (identityResolver{store: fakeResolver{}}).Link(t.Context(), provider, login.External{Issuer: "i", Subject: "s"}, user)

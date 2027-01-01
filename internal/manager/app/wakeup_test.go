@@ -99,6 +99,7 @@ func wantNotifications(t *testing.T, got []string, want ...string) {
 // A purgeDomain request through the server notifies the domain type, and a repeat of the
 // request notifies nothing.
 func TestPurgeDomainNotifiesOnceAndNotAgain(t *testing.T) {
+	t.Parallel()
 	f := newWakeupFixture(t)
 	id := f.softDeleted("alpha")
 

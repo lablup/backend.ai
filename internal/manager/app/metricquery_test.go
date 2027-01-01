@@ -87,6 +87,7 @@ func (m *metricRecorder) AuthorizeAgents(context.Context, agentmetric.Request) (
 
 // A project scoped query of both APIs reaches the metric store with the project condition.
 func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
+	t.Parallel()
 	rec := &metricRecorder{}
 	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Metrics: rec}, metricqueryservice.Options{})
 	if err != nil {
@@ -131,6 +132,7 @@ func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
 // Both APIs send the node conditions, list names and label values, and answer the refusal of the
 // store.
 func TestAgentMetricAPIs(t *testing.T) {
+	t.Parallel()
 	rec := &metricRecorder{}
 	engine, err := metricqueryservice.NewEngine(metricqueryservice.EngineDeps{Metrics: rec}, metricqueryservice.Options{})
 	if err != nil {

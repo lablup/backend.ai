@@ -626,6 +626,7 @@ func TestSchemaInputsAreAccepted(t *testing.T) {
 
 // Every entity group of the list names the entity of the fields it holds.
 func TestSchemaInputExclusionsAreGroupedByEntity(t *testing.T) {
+	t.Parallel()
 	for entity, list := range schemaInputExclusions() {
 		if !slices.IsSorted(list) {
 			t.Errorf("%s: keep the list sorted", entity)

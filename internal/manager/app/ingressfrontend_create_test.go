@@ -66,6 +66,7 @@ func fieldsInUse(t *testing.T, list any) []string {
 }
 
 func TestServerAddsIngressFrontends(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.mine.UUID, 8000, 9000, 9001)
@@ -126,6 +127,7 @@ const addFrontendMutation = `mutation($id: UUID!, $input: CreateIngressFrontendI
 // The ingress of the first port of a revision with no port set and the one with its number are
 // the same port, and each takes no address in a group where the other has one.
 func TestServerRefusesASecondAddressOfTheFirstPort(t *testing.T) {
+	t.Parallel()
 	for _, taken := range []string{"no port", "the number"} {
 		f := newIngressFrontendFixture(t)
 		f.allowWeb()
@@ -148,6 +150,7 @@ func TestServerRefusesASecondAddressOfTheFirstPort(t *testing.T) {
 }
 
 func TestServerRefusesAnIngressFrontendTheDeploymentCannotTake(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.mine.UUID, 9000, 5900)
@@ -193,6 +196,7 @@ func (f ingressFrontendFixture) serve(deployment uuid.UUID, ports ...int) {
 // A create waits for a write of the deployment before it locks the group, the order of the
 // writes of the deployment, so that one that locks the group afterwards does not deadlock.
 func TestACreateOfAnIngressFrontendAndAWriteOfTheDeploymentDoNotDeadlock(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	ctx := t.Context()
@@ -223,6 +227,7 @@ func TestACreateOfAnIngressFrontendAndAWriteOfTheDeploymentDoNotDeadlock(t *test
 // An add that waited for a change of the route port goes to the ingress it names, with the port
 // of the ingress after the change.
 func TestAnAddDuringAChangeOfTheRoutePortGoesToTheNamedIngress(t *testing.T) {
+	t.Parallel()
 	for _, taken := range []bool{false, true} {
 		f := newIngressFrontendFixture(t)
 		f.allowWeb()
@@ -269,6 +274,7 @@ func TestAnAddDuringAChangeOfTheRoutePortGoesToTheNamedIngress(t *testing.T) {
 // An ingress with no port takes no address while the first port of an active revision is not
 // HTTP or the revision has no port.
 func TestServerRefusesAnAddressOfAFirstPortThatCannotTakeIt(t *testing.T) {
+	t.Parallel()
 	for what, ports := range map[string][]int{"a TCP first port": {5900}, "a revision with no port": nil} {
 		f := newIngressFrontendFixture(t)
 		f.allowWeb()
@@ -286,6 +292,7 @@ func TestServerRefusesAnAddressOfAFirstPortThatCannotTakeIt(t *testing.T) {
 
 // With no active revision an address is taken, and the audit entry of the add names the ingress.
 func TestServerAddsAnAddressWithNoActiveRevision(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	for _, port := range []*int{nil, new(9000)} {

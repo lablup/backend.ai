@@ -100,6 +100,7 @@ func workloads(t *testing.T, pool *pgxpool.Pool, project entity.ProjectID, recip
 
 // A recipe is renamed, deleted, restored and purged over REST and GraphQL alike.
 func TestServerRunsTheLifecycleOfARecipe(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

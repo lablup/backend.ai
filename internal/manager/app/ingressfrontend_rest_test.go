@@ -101,6 +101,7 @@ func (f ingressFrontendFixture) graphqlNodes(token, parent string, id uuid.UUID)
 }
 
 func TestServerServesIngressFrontendsOverREST(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.readsIngresses()
 	f.keepsPreviousAddressAndToken()
@@ -227,6 +228,7 @@ func (f ingressFrontendFixture) searchProject(token string, id uuid.UUID, body s
 }
 
 func TestServerSearchesIngressFrontendsOfAProject(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.readsIngresses()
 	f.keepsPreviousAddressAndToken()
@@ -274,6 +276,7 @@ func (f ingressFrontendFixture) searchSession(token string, id uuid.UUID, body s
 }
 
 func TestServerSearchesIngressFrontendsOfASession(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.readsIngresses()
 	const byPort = `{"order_by":[{"port":"asc"}]}`

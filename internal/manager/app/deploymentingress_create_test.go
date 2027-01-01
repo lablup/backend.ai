@@ -68,6 +68,7 @@ func (f ingressFrontendFixture) ingressRowsLeft() []int {
 }
 
 func TestServerCreatesDeploymentIngresses(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.theirs.UUID, 9000, 9001)
@@ -92,6 +93,7 @@ func TestServerCreatesDeploymentIngresses(t *testing.T) {
 // A target port that has an ingress is a conflict, one with no address included, and the ingress
 // with no port and the number of the first port are the same port.
 func TestServerRefusesASecondIngressOfAPort(t *testing.T) {
+	t.Parallel()
 	for what, c := range map[string]struct{ there, asked *int }{
 		"the number of the first port after no port": {nil, new(9000)},
 		"the same number": {new(9001), new(9001)},
@@ -114,6 +116,7 @@ func TestServerRefusesASecondIngressOfAPort(t *testing.T) {
 
 // A create that one of its frontends refuses leaves nothing.
 func TestServerRefusesADeploymentIngressWhole(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.theirs.UUID, 9000)
@@ -152,6 +155,7 @@ func TestServerRefusesADeploymentIngressWhole(t *testing.T) {
 // A revision with no port takes neither a new ingress of the first port nor an address of one,
 // and the message does not speak of opening to the public.
 func TestServerNamesTheMissingPortOfAnIngress(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.theirs.UUID)
@@ -171,6 +175,7 @@ func TestServerNamesTheMissingPortOfAnIngress(t *testing.T) {
 // The create needs the UPDATE of the deployment and the CREATE of an ingress in its project. A
 // deployment the caller cannot read answers as one that does not exist.
 func TestServerDecidesTheCreateOfADeploymentIngress(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	input := newIngress(new(7000), f.web)
@@ -203,6 +208,7 @@ func TestServerDecidesTheCreateOfADeploymentIngress(t *testing.T) {
 
 // Two creates of the first port, one by its number, wait for the deployment and one succeeds.
 func TestOneOfTwoCreatesOfTheSamePortSucceeds(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.theirs.UUID, 9000)

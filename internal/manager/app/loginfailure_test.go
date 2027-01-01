@@ -12,6 +12,7 @@ import (
 // Each refused login leaves its count in the database, and the login over the allowed count
 // is blocked.
 func TestARefusedLoginKeepsItsFailureCountAndTheLimitBlocks(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	url := startedServerOn(t, pool) + app.APIPrefix + "/v2/auth/login"
 	const body = `{"slug":"password","username":"nobody@example.com","password":"wrong"}`

@@ -35,6 +35,7 @@ import (
 const repoRolePresetSeeds = "../../../seeds/manager/role_preset"
 
 func TestSeedCommandRejectsAMissingOrUnknownSubcommand(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"load"}} {
 		var out, errOut bytes.Buffer
 		if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
@@ -47,6 +48,7 @@ func TestSeedCommandRejectsAMissingOrUnknownSubcommand(t *testing.T) {
 }
 
 func TestSeedCommandNeedsTheDatabase(t *testing.T) {
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	if code := runSeed(t.Context(), []string{"apply", "seeds/manager"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
 		t.Fatalf("runSeed(apply) = %d, want 2", code)
@@ -59,6 +61,7 @@ func TestSeedCommandNeedsTheDatabase(t *testing.T) {
 // The seed files of the repository pass the checks of a create: each preset has a scope type
 // the API takes, and each permission is a pair of the matrix, in lists the limit allows.
 func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	t.Parallel()
 	presets, err := roleseed.Read(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +103,7 @@ func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 // The role of a user gives the user every operation on a credential, so a user makes the
 // credential of its own scope (createCredential with its user id) and reads it back.
 func TestUserOwnerSeedGivesEveryOperationOnACredential(t *testing.T) {
+	t.Parallel()
 	presets, err := roleseed.Read(repoRolePresetSeeds)
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +136,7 @@ func toPermissionItems(in []rolepreset.PermissionItem) []permission.Item {
 
 // A key the file format does not have, such as the old `id` or `scope`, is an error.
 func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"id":        "kind: role_preset\nversion: 1\nitems:\n  - id: 9ebf4f57-9e67-5631-997a-d2d79cc3815f\n    name: a\n    scope_type: domain\n",
 		"scope":     "kind: role_preset\nversion: 1\nitems:\n  - name: a\n    scope_type: public\n    scope: public\n",
@@ -151,6 +156,7 @@ func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
 // `manager seed apply` makes the role presets of the repository on an empty database with their
 // permissions, a public preset gets its role, and a second run changes nothing.
 func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	args := []string{"apply", "../../../seeds/manager", "-postgres-url", dbtest.URL(t, pool)}
 	var out, errOut bytes.Buffer
@@ -302,6 +308,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 // The app config seed files of the repository pass the checks of a create, and a key the file
 // format does not have is an error.
 func TestAppConfigSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	t.Parallel()
 	seeds, err := readAppConfigSeeds("../../../seeds/manager")
 	if err != nil {
 		t.Fatal(err)
@@ -323,6 +330,7 @@ func TestAppConfigSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 }
 
 func TestSeedCommandReadsTheDirectoryAfterTheFlagsAndRejectsExtraArguments(t *testing.T) {
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	p := seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}
 	if code := runSeed(t.Context(), []string{"apply", "-h"}, p); code != 0 || !strings.Contains(errOut.String(), seedUsage) {
@@ -345,6 +353,7 @@ func TestSeedCommandReadsTheDirectoryAfterTheFlagsAndRejectsExtraArguments(t *te
 
 // A preset that fails the checks of a create stops the command before the database is opened.
 func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "role_preset"), 0o755); err != nil {
 		t.Fatal(err)
@@ -364,6 +373,7 @@ func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
 // format does not have, a template that does not parse and a kind that is not the directory's are
 // errors.
 func TestMetricPresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	t.Parallel()
 	seeds, err := readMetricPresetSeeds("../../../seeds/manager")
 	if err != nil {
 		t.Fatal(err)
@@ -446,6 +456,7 @@ func assertPublicMemberReadsButCannotUpdate(t *testing.T, pool *pgxpool.Pool, id
 
 // Two items of the seed files with one id are an error.
 func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
+	t.Parallel()
 	const id = "ff5df9a1-e92d-4636-af73-eb491d5aeaca"
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {

@@ -19,6 +19,7 @@ import (
 // The link and unlink of a domain and a project answer the same over GraphQL and REST, and the
 // groups a project may use follow them.
 func TestServerServesIngressGatewayGroupRelations(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
@@ -114,6 +115,7 @@ func TestServerServesIngressGatewayGroupRelations(t *testing.T) {
 // The allowed groups of a domain and a project are those linked to each, the same over GraphQL
 // and REST. A user with no permission gets no id and no count.
 func TestServerServesAllowedIngressGatewayGroups(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
@@ -186,6 +188,7 @@ func TestServerServesAllowedIngressGatewayGroups(t *testing.T) {
 // The domains and projects of a group are the same over GraphQL and REST. A user with no
 // global permission gets no id and no count.
 func TestServerServesIngressGatewayGroupHolders(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	other := seed.NewDomain(t, pool, seed.Domain{})

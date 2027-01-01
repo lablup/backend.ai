@@ -52,6 +52,7 @@ func (e recipeFrontendEnv) suggested(recipeID string) int {
 // A session from a recipe keeps the groups of the list on its apps, each time, over both APIs,
 // and the list of the request replaces that of the recipe.
 func TestServerStartsASessionWithTheIngressFrontendsOfARecipe(t *testing.T) {
+	t.Parallel()
 	e := recipeFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 	kept := []string{"web " + e.allowed.String()}
@@ -87,6 +88,7 @@ func TestServerStartsASessionWithTheIngressFrontendsOfARecipe(t *testing.T) {
 // A recipe takes the group of an app alone, and a list the create refuses is saved, not
 // suggested and refused with its reason.
 func TestServerSuggestsNoSessionRecipeWhoseIngressFrontendsTheCreateRefuses(t *testing.T) {
+	t.Parallel()
 	e := recipeFrontendEnv{newSessionFrontendEnv(t)}
 	e.asProjectMember()
 

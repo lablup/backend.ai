@@ -27,6 +27,7 @@ func (u usersByName) UserByName(_ context.Context, name string) (login.Facts, bo
 }
 
 func TestTheLoginMethodTellsTheFailuresAsValues(t *testing.T) {
+	t.Parallel()
 	hash := "pbkdf2_sha256$1$73616c74$00"
 	users := usersByName{"off": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash}}
 	reg := authplugintest.Register(t, &passwordProvider{users: users})
@@ -56,6 +57,7 @@ func (unknownFormProvider) Configure(authplugin.Env, authplugin.Config) (authplu
 }
 
 func TestAMethodOfNoKnownFormIsNotOpened(t *testing.T) {
+	t.Parallel()
 	reg := authplugintest.Register(t, unknownFormProvider{})
 	if _, err := (loginMethods{registry: reg, env: authplugintest.NewEnv().Env}).Open(login.Instance{Slug: "odd", Kind: "odd"}); err == nil {
 		t.Fatal("Open accepted a method with no form")
@@ -74,6 +76,7 @@ func hashOf(t testing.TB, plain string) string {
 }
 
 func TestThePasswordPluginPassesTheContract(t *testing.T) {
+	t.Parallel()
 	hash := hashOf(t, "pw-alice")
 	hashInactive := hashOf(t, "pw-off")
 	users := usersByName{
@@ -92,6 +95,7 @@ func TestThePasswordPluginPassesTheContract(t *testing.T) {
 }
 
 func TestAUserWithNoPasswordIsAnInvalidCredential(t *testing.T) {
+	t.Parallel()
 	users := usersByName{"sso": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Active: true}}
 	reg := authplugintest.Register(t, &passwordProvider{users: users})
 	m, err := (loginMethods{registry: reg, env: authplugintest.NewEnv().Env}).Open(login.Instance{Slug: "password", Kind: "password"})
@@ -105,6 +109,7 @@ func TestAUserWithNoPasswordIsAnInvalidCredential(t *testing.T) {
 }
 
 func TestAnInactiveUserIsRejectedWithTheReasonOfTheDomain(t *testing.T) {
+	t.Parallel()
 	hash := hashOf(t, "pw")
 	users := usersByName{"off": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash}}
 	reg := authplugintest.Register(t, &passwordProvider{users: users})
@@ -133,6 +138,7 @@ func (f fakeResolver) Link(context.Context, useridentity.LinkInput) (useridentit
 }
 
 func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
+	t.Parallel()
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	tests := map[string]struct {
 		res  fakeResolver
@@ -159,6 +165,7 @@ func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
 }
 
 func TestOnlyAnIdentityLinkedNowIsMarkedLinked(t *testing.T) {
+	t.Parallel()
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	for _, tc := range []struct {
 		kind useridentity.Kind
@@ -173,6 +180,7 @@ func TestOnlyAnIdentityLinkedNowIsMarkedLinked(t *testing.T) {
 }
 
 func TestTheExternalIdentityCarriesTheACROfTheAssertion(t *testing.T) {
+	t.Parallel()
 	ext := externalOf(authplugin.Assertion{Issuer: "idp", Subject: "s", ACR: "mfa", RefreshToken: "r"})
 	if ext.ACR != "mfa" || ext.Issuer != "idp" || ext.Subject != "s" || ext.RefreshToken != "r" {
 		t.Errorf("externalOf = %+v, want the ACR and the identity of the assertion", ext)

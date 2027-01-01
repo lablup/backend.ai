@@ -174,6 +174,7 @@ func (e frontendCreateEnv) left() []int {
 // Both creates of a deployment take a list of ingress frontends over both APIs: left out it is
 // the default, an empty one makes no address.
 func TestServerCreatesADeploymentWithIngressFrontends(t *testing.T) {
+	t.Parallel()
 	e := newFrontendCreateEnv(t)
 	item := func(port int, group uuid.UUID) map[string]any {
 		return map[string]any{"target_port": port, "ingress_gateway_group_id": group}
@@ -255,6 +256,7 @@ func TestServerCreatesADeploymentWithIngressFrontends(t *testing.T) {
 
 // A create that a frontend refuses names the field of the item and leaves nothing.
 func TestServerRefusesADeploymentWithItsIngressFrontends(t *testing.T) {
+	t.Parallel()
 	e := newFrontendCreateEnv(t)
 	holder := e.deploymentBody("holder")
 	holder["ingress_frontends"] = []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": e.taken, "port": 8443, "subdomain": "held"}}
@@ -323,6 +325,7 @@ func TestServerRefusesADeploymentWithItsIngressFrontends(t *testing.T) {
 // The creates no longer take the public setting and the port of the route: REST answers bad
 // request, as the decoder would drop them, and GraphQL has no such field.
 func TestServerRefusesTheRemovedInputsOfADeploymentCreate(t *testing.T) {
+	t.Parallel()
 	e := newFrontendCreateEnv(t)
 	before := e.left()
 	for field, value := range map[string]any{"open_to_public": false, "route_port": 8000, "Open_To_Public": true} {
@@ -386,6 +389,7 @@ func (e frontendCreateEnv) changed(deployment string) []string {
 // The list of a recipe makes the addresses of a deployment, twice too; the list of a request
 // replaces it as a whole, and without a list the preset and the default apply.
 func TestServerCreatesTheIngressFrontendsOfARecipe(t *testing.T) {
+	t.Parallel()
 	e := newFrontendCreateEnv(t)
 	item := func(port int, group uuid.UUID) map[string]any {
 		return map[string]any{"targetPort": port, "ingressGatewayGroupId": group}
@@ -432,6 +436,7 @@ func TestServerCreatesTheIngressFrontendsOfARecipe(t *testing.T) {
 
 // What a suggestion leaves out a create refuses, and a list of the request takes the recipe.
 func TestServerRefusesTheIngressFrontendsOfARecipeAsItSuggests(t *testing.T) {
+	t.Parallel()
 	e := newFrontendCreateEnv(t)
 	item := func(port int, group uuid.UUID) map[string]any {
 		return map[string]any{"targetPort": port, "ingressGatewayGroupId": group}
@@ -477,6 +482,7 @@ func TestServerRefusesTheIngressFrontendsOfARecipeAsItSuggests(t *testing.T) {
 // A recipe with no list needs the default authenticated group, allowed to the project, for the
 // frontend the create makes; a request with a list does not.
 func TestServerSuggestsNoRecipeWithNoDefaultGroupToUse(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"the-project-unlinked": `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`,
 		"no-default-group":     `UPDATE ingress_gateway_groups SET is_default = false WHERE id = $1`,

@@ -54,6 +54,7 @@ func (c *cycleSlot) build(d storeDeps) error {
 }
 
 func TestSlotOfBuildsTheDependencyFirst(t *testing.T) {
+	t.Parallel()
 	first, second := &firstSlot{}, &secondSlot{}
 	// second is listed before first: slotOf builds first on demand.
 	set := newSlotSet([]slot{second, first})
@@ -67,6 +68,7 @@ func TestSlotOfBuildsTheDependencyFirst(t *testing.T) {
 }
 
 func TestSlotOfRejectsACycleAndAMissingSlot(t *testing.T) {
+	t.Parallel()
 	c := &cycleSlot{}
 	set := newSlotSet([]slot{c})
 	if err := set.buildAll(storeDeps{slots: set}); err == nil {
@@ -79,6 +81,7 @@ func TestSlotOfRejectsACycleAndAMissingSlot(t *testing.T) {
 }
 
 func TestOpenPathsAreCollectedAndHandedToTheAuthentication(t *testing.T) {
+	t.Parallel()
 	slots := []slot{&firstSlot{}, &secondSlot{}}
 	var got []string
 	h := apiHandler(apiParts{
@@ -100,6 +103,7 @@ func TestOpenPathsAreCollectedAndHandedToTheAuthentication(t *testing.T) {
 }
 
 func TestOpenPathsWithoutAuthenticateAreRejected(t *testing.T) {
+	t.Parallel()
 	p := apiParts{open: openPaths([]slot{&firstSlot{}}), mounts: []restMount{func(mux *http.ServeMux, _ string, _ *validate.Validator) {
 		mux.HandleFunc("GET /api/first/open", func(http.ResponseWriter, *http.Request) {})
 	}}}
@@ -113,6 +117,7 @@ func TestOpenPathsWithoutAuthenticateAreRejected(t *testing.T) {
 }
 
 func TestOpenPathsMustBeRoutesOfAMount(t *testing.T) {
+	t.Parallel()
 	mount := func(mux *http.ServeMux, _ string, _ *validate.Validator) {
 		mux.HandleFunc("GET /api/open/x", func(http.ResponseWriter, *http.Request) {})
 		mux.HandleFunc("GET /api/open/{id}", func(http.ResponseWriter, *http.Request) {})
@@ -157,6 +162,7 @@ func (s *storeSlot) build(d storeDeps) error {
 }
 
 func TestSlotsReadTheDomainStoreFromTheDeps(t *testing.T) {
+	t.Parallel()
 	d := &domainstore.Store{}
 	set := newSlotSet([]slot{&storeSlot{}})
 	deps := storeDeps{slots: set, domain: d}
@@ -168,6 +174,7 @@ func TestSlotsReadTheDomainStoreFromTheDeps(t *testing.T) {
 type emptyOnlySlot struct{ emptySlot }
 
 func TestHoldsStoreSeparatesSlotsWithAStoreFromEmptySlots(t *testing.T) {
+	t.Parallel()
 	if !holdsStore(&storeSlot{}) {
 		t.Error("a slot with a store field is treated as empty")
 	}
@@ -179,6 +186,7 @@ func TestHoldsStoreSeparatesSlotsWithAStoreFromEmptySlots(t *testing.T) {
 // The build of the agent slot reads no other slot: it builds alone, and the other slots it reads
 // at mount are missing from a list that holds the agent slot only.
 func TestAgentSlotBuildsAlone(t *testing.T) {
+	t.Parallel()
 	// wake is a nil *wakeup.Notifier; held by the Waker interface it is not a nil interface, so the store takes it.
 	a := &agentSlot{}
 	set := newSlotSet([]slot{a})

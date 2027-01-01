@@ -29,6 +29,7 @@ func addedFixture(t *testing.T) ingressFrontendFixture {
 // With no target port and an ingress of the first port there, the frontends are added to it: the
 // one with no port, else that of the number of the first port.
 func TestServerAddsToTheIngressOfTheFirstPort(t *testing.T) {
+	t.Parallel()
 	for what, there := range map[string][]*int{
 		"the one with no port":                 {nil},
 		"the one of the number":                {new(9000)},
@@ -68,6 +69,7 @@ func TestServerAddsToTheIngressOfTheFirstPort(t *testing.T) {
 
 // A frontend of the number of the first port holds its group for the ingress with no port too.
 func TestServerRefusesAGroupTheOtherFormOfTheFirstPortHas(t *testing.T) {
+	t.Parallel()
 	f := addedFixture(t)
 	f.ingress(f.theirs, nil)
 	numbered := f.ingress(f.theirs, new(9000))
@@ -82,6 +84,7 @@ func TestServerRefusesAGroupTheOtherFormOfTheFirstPortHas(t *testing.T) {
 
 // An ingress being deleted and two ingresses of two first ports take no frontend.
 func TestServerRefusesToAddToTheIngressOfTheFirstPort(t *testing.T) {
+	t.Parallel()
 	refused := func(t *testing.T, f ingressFrontendFixture) {
 		t.Helper()
 		before := f.ingressRowsLeft()
@@ -119,6 +122,7 @@ func TestServerRefusesToAddToTheIngressOfTheFirstPort(t *testing.T) {
 // Adding to the ingress of the first port needs the UPDATE of the deployment and of that
 // ingress, not the CREATE of an ingress.
 func TestServerDecidesTheAddToTheIngressOfTheFirstPort(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	// The fixture gives mine an ingress with no port, with one frontend.

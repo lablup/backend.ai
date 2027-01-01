@@ -51,6 +51,7 @@ func ingressGatewayCluster(t *testing.T, pool *pgxpool.Pool, name string) string
 const ingressGatewayFields = `id entityId ingressGatewayGroupId executionEnvironmentId kind settings gateway { namespace name } createdAt updatedAt`
 
 func TestServerServesIngressGateways(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	auth := ingressGatewayAuth{

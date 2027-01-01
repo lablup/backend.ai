@@ -27,6 +27,7 @@ func requiredEnv(t *testing.T) recipeStartEnv {
 // A session that asks a required slot as 0 is refused over both APIs with the name of the slot.
 // A slot that is not required may be 0.
 func TestServerRefusesASessionThatRequestsZeroOfARequiredSlot(t *testing.T) {
+	t.Parallel()
 	e := requiredEnv(t)
 	restSlot := func(name, quantity string) map[string]any {
 		return map[string]any{"slot_name": name, "quantity": quantity}
@@ -68,6 +69,7 @@ func TestServerRefusesASessionThatRequestsZeroOfARequiredSlot(t *testing.T) {
 // A recipe that asks a required slot as 0 is not saved. One saved before the slot was required
 // is read and deleted as before, is not suggested to start now, and a start of it is refused.
 func TestServerRefusesARecipeThatRequestsZeroOfARequiredSlot(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	cpuCondition := map[string]any{"type": "cpu"}
 	zero := func(q string) map[string]any {
@@ -126,6 +128,7 @@ func TestServerRefusesARecipeThatRequestsZeroOfARequiredSlot(t *testing.T) {
 
 // A session started from a template stored before its slot was required is refused.
 func TestServerRefusesASessionOfAStoredTemplateWithZeroOfARequiredSlot(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	e.w.Exec(t, `UPDATE resource_slot_types SET required = false WHERE slot_name IN ('cpu', 'mem')`)
 	var template uuid.UUID
@@ -155,6 +158,7 @@ func TestServerRefusesASessionOfAStoredTemplateWithZeroOfARequiredSlot(t *testin
 // session create and by the save of a recipe and of a template. Without a GPU each refuses it.
 // A 0 of the common settings that every configuration replaces does not keep a recipe out.
 func TestServerJudgesTheRequiredSlotsOfTheWholeRequest(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	e.w.Exec(t, `UPDATE resource_slot_types SET required = true WHERE slot_name IN ('cpu', 'mem', 'cuda.mem')`)
 	e.w.Exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cuda.device', 'count'), ('cuda.shares', 'count') ON CONFLICT DO NOTHING`)

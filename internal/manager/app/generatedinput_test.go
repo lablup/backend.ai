@@ -266,6 +266,7 @@ func try(v *validate.Validator, in any) (panicked any, err error) {
 // holds only that field omitted or null: neither may panic, and an omitted or null field must not be
 // rejected. It fails for a new update field type the validator does not handle.
 func TestEveryGeneratedInputIsValidatedWithoutPanic(t *testing.T) {
+	t.Parallel()
 	v := validate.New()
 	types := generatedInputs()
 	if len(types) < 1000 {
@@ -314,6 +315,7 @@ func TestEveryGeneratedInputIsValidatedWithoutPanic(t *testing.T) {
 // TestEveryRESTTagHasAGeneratedServerInTheTest fails when a tag with generated code is not in
 // restServers, so a new tag is covered.
 func TestEveryRESTTagHasAGeneratedServerInTheTest(t *testing.T) {
+	t.Parallel()
 	entries, err := os.ReadDir("../../api/rest")
 	if err != nil {
 		t.Fatal(err)

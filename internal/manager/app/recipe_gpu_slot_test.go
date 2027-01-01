@@ -18,6 +18,7 @@ import (
 // A recipe of a deployment or a model deployment takes the GPU as a session recipe does: what is
 // suggested starts, and the revision holds the converted input.
 func TestServerStartsADeploymentRecipeWithTheGPUInputsOfASession(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
 	project := entity.NewID[entity.ProjectKind](w.Project)

@@ -21,6 +21,7 @@ import (
 // added from one stays in the group of the deployment and leaves the deployment, and what the
 // caller cannot use is refused without its id.
 func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	pool, w, post, made, configuration, slot, text := e.pool, e.w, e.post, e.made, e.configuration, e.slot, e.text
 	project := entity.NewID[entity.ProjectKind](w.Project)

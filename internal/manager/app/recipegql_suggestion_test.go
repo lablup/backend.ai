@@ -43,6 +43,7 @@ import (
 // The resource groups, configurations and device models of suggestions are objects, and more
 // combinations of them take no more statements.
 func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
+	t.Parallel()
 	log := &sqlLog{}
 	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = log

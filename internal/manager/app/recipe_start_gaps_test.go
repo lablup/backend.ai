@@ -20,6 +20,7 @@ import (
 // the request writes what is missing. An added revision is not judged by the values of the
 // deployment. A default folder in the trash is an input to choose.
 func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	w, post, made, configuration, slot := e.w, e.post, e.made, e.configuration, e.slot
 	project := entity.NewID[entity.ProjectKind](w.Project)

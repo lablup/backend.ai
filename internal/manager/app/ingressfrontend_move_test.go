@@ -83,6 +83,7 @@ func (f ingressFrontendFixture) previousGroup(id string) uuid.UUID {
 }
 
 func TestServerMovesAnIngressFrontendAndKeepsThePreviousAddress(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	f.serve(f.mine.UUID, 7000, 9000, 9001)
@@ -133,6 +134,7 @@ func (f ingressFrontendFixture) lan() uuid.UUID {
 }
 
 func TestServerRefusesAMoveOfAnIngressFrontendToAGroupNotAllowed(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	f.serve(f.mine.UUID, 7000, 9000)
@@ -146,6 +148,7 @@ func TestServerRefusesAMoveOfAnIngressFrontendToAGroupNotAllowed(t *testing.T) {
 }
 
 func TestServerRefusesAMoveToTheGroupOfAnotherFrontendOfTheIngress(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	f.serve(f.mine.UUID, 7000, 9000)
@@ -165,6 +168,7 @@ func TestServerRefusesAMoveToTheGroupOfAnotherFrontendOfTheIngress(t *testing.T)
 
 // The refusals of a move leave the addresses and the names and ports held as they are.
 func TestServerRefusesMovesOfIngressFrontends(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	f.serve(f.mine.UUID, 7000, 9000, 9001)
@@ -218,6 +222,7 @@ func TestServerRefusesMovesOfIngressFrontends(t *testing.T) {
 // An existing token of the ingress opens the new address, before and after the worker applies it
 // and closes the previous one.
 func TestServerAcceptsAnExistingTokenAtTheNewAddressOfAMovedIngressFrontend(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	f.serve(f.mine.UUID, 7000, 9000, 9001)
@@ -261,6 +266,7 @@ func TestServerAcceptsAnExistingTokenAtTheNewAddressOfAMovedIngressFrontend(t *t
 
 // Of two addresses of an ingress moved to one group at once, one is moved.
 func TestConcurrentMovesOfIngressFrontendsToOneGroupTakeOne(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	lan := f.lan()
@@ -278,6 +284,7 @@ func TestConcurrentMovesOfIngressFrontendsToOneGroupTakeOne(t *testing.T) {
 }
 
 func TestAMoveOfAnIngressFrontendAndAWriteOfTheDeploymentDoNotDeadlock(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowMoves()
 	f.changeDuringAWrite("move", func() reply {

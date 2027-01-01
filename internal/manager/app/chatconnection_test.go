@@ -48,6 +48,7 @@ func startedEncryptingServer(t *testing.T, pool *pgxpool.Pool) string {
 // A connection saved over one API is read over the other, its answers say hasApiKey only, and a
 // superadmin does not read the connection of another user.
 func TestChatConnectionsOverRESTAndGraphQL(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	insertSuperadmin(t, pool, "chat-alice")
 	insertSuperadmin(t, pool, "chat-bob")

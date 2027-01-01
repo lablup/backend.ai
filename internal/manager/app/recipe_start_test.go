@@ -109,6 +109,7 @@ func newRecipeStartEnv(t *testing.T) recipeStartEnv {
 // A session starts from a recipe over both APIs with the first suggestion, what the request
 // writes wins over the recipe, and what the caller cannot use is refused without its id.
 func TestServerStartsASessionFromARecipe(t *testing.T) {
+	t.Parallel()
 	e := newRecipeStartEnv(t)
 	pool, w, post, made, configuration, slot, configurationID := e.pool, e.w, e.post, e.made, e.configuration, e.slot, e.configurationID
 	model, folder, hidden, text := e.model, e.folder, e.hidden, e.text

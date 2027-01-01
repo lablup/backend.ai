@@ -23,6 +23,7 @@ import (
 // A project administrator creates and reads a recipe over REST, with the checks and the
 // stored values of GraphQL.
 func TestServerServesARecipeOverREST(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

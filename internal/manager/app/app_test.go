@@ -44,6 +44,7 @@ func completedAt(t *testing.T, url string) app.Completed {
 }
 
 func TestOptionsCompleteErrors(t *testing.T) {
+	t.Parallel()
 	pg := db.Options{URL: unreachableURL}
 	tests := []struct {
 		name string
@@ -67,6 +68,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 }
 
 func TestMetricStoreURLIsOptional(t *testing.T) {
+	t.Parallel()
 	pg := db.Options{URL: unreachableURL}
 	if _, err := (app.Options{Postgres: pg, MetricStoreURL: "http://prometheus:9090"}).Complete(); err != nil {
 		t.Errorf("Complete() with a metric store url: %v", err)
@@ -78,12 +80,14 @@ func TestMetricStoreURLIsOptional(t *testing.T) {
 }
 
 func TestOptionsCompleteDefaults(t *testing.T) {
+	t.Parallel()
 	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}}).Complete(); err != nil {
 		t.Errorf("Complete() with the url only: %v", err)
 	}
 }
 
 func TestServerStartStop(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := app.New(ctx, completedAt(t, databaseURL(t)))
 	if err != nil {
@@ -119,6 +123,7 @@ func TestServerStartStop(t *testing.T) {
 }
 
 func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
@@ -155,6 +160,7 @@ func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
 }
 
 func TestServerStopWithoutStart(t *testing.T) {
+	t.Parallel()
 	s, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +171,7 @@ func TestServerStopWithoutStart(t *testing.T) {
 }
 
 func TestServerHandler(t *testing.T) {
+	t.Parallel()
 	s, err := app.New(t.Context(), completedAt(t, databaseURL(t)))
 	if err != nil {
 		t.Fatal(err)
@@ -193,6 +200,7 @@ func TestServerHandler(t *testing.T) {
 }
 
 func TestServerNewBuildsNoHandler(t *testing.T) {
+	t.Parallel()
 	s, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +212,7 @@ func TestServerNewBuildsNoHandler(t *testing.T) {
 }
 
 func TestServerStartListenError(t *testing.T) {
+	t.Parallel()
 	url := databaseURL(t)
 	first, err := app.New(t.Context(), completedAt(t, url))
 	if err != nil {
@@ -295,6 +304,7 @@ func cancelOnStart(t *testing.T, logs *logBuffer, run func(context.Context) int)
 // TestMainReturnsOnContextCancel ends the context of a started server and checks that
 // Run returns with exit code 0.
 func TestMainReturnsOnContextCancel(t *testing.T) {
+	t.Parallel()
 	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
 	stderr := newLogBuffer()
 	code := runUntilStarted(t, stderr, func(ctx context.Context) int {
@@ -306,6 +316,7 @@ func TestMainReturnsOnContextCancel(t *testing.T) {
 }
 
 func TestMainReadsEnvironment(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"BACKEND_AI_MANAGER_LISTEN_ADDR": "127.0.0.1:0",
 		"BACKEND_AI_POSTGRES_URL":        databaseURL(t),
@@ -320,6 +331,7 @@ func TestMainReadsEnvironment(t *testing.T) {
 }
 
 func TestMainBadInput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		args []string
@@ -343,6 +355,7 @@ func TestMainBadInput(t *testing.T) {
 }
 
 func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy', 'metric_preset')`); err != nil {
 		t.Fatal(err)
@@ -358,6 +371,7 @@ func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
 }
 
 func TestNodeWait(t *testing.T) {
+	t.Parallel()
 	c := completedAt(t, unreachableURL)
 	s, err := app.New(t.Context(), c)
 	if err != nil {
@@ -386,6 +400,7 @@ func TestNodeWait(t *testing.T) {
 }
 
 func TestTrustedOrigins(t *testing.T) {
+	t.Parallel()
 	pg := db.Options{URL: unreachableURL}
 	if _, err := (app.Options{Postgres: pg, TrustedOrigins: []string{"https://webui.example.com"}}).Complete(); err != nil {
 		t.Errorf("Complete() with a trusted origin: %v", err)

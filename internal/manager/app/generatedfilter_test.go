@@ -19,6 +19,7 @@ func errInvalid(msg string) error { return errors.New(msg) }
 
 // The generated filter types of different tags convert to the inputs of restfilter.
 func TestGeneratedTypesConvertToTheInputs(t *testing.T) {
+	t.Parallel()
 	eq, list := "a", []string{"x"}
 	id := uuid.Must(uuid.NewV7())
 	one := 1
@@ -48,6 +49,7 @@ func TestGeneratedTypesConvertToTheInputs(t *testing.T) {
 }
 
 func TestBigIntFilter(t *testing.T) {
+	t.Parallel()
 	v := artifacts.BigInt(5)
 	got := restfilter.BigInt((*restfilter.BigIntInput)(&artifacts.BigIntFilter{NotEquals: &v, LessThan: &v}))
 	if *got.NotEquals != 5 || *got.LessThan != 5 || got.Equals != nil {
@@ -57,6 +59,7 @@ func TestBigIntFilter(t *testing.T) {
 
 // A handler builds the labels filter field by field from the generated type.
 func TestLabelsFromAGeneratedType(t *testing.T) {
+	t.Parallel()
 	key := "env"
 	gen := &agents.EntityLabelRelationFilter{Some: &agents.EntityLabelFilter{Key: &agents.StringFilter{Equals: &key}}}
 	label := func(f *agents.EntityLabelFilter) *restfilter.LabelInput {
@@ -77,6 +80,7 @@ func TestLabelsFromAGeneratedType(t *testing.T) {
 }
 
 func TestEnumFilter(t *testing.T) {
+	t.Parallel()
 	v, bad := domains.Ready, domains.DomainState("nope")
 	convert := func(f *domains.DomainStateEnumFilter) (*query.EnumFilter[string], error) {
 		return restfilter.EnumFilter[domains.DomainState, string](errInvalid, (*restfilter.EnumInput[domains.DomainState])(f))
@@ -97,6 +101,7 @@ func TestEnumFilter(t *testing.T) {
 }
 
 func TestDirection(t *testing.T) {
+	t.Parallel()
 	asc, err := restfilter.Direction(errInvalid, domains.Asc)
 	desc, err2 := restfilter.Direction(errInvalid, domains.Desc)
 	if err != nil || err2 != nil || asc != query.Asc || desc != query.Desc {

@@ -14,6 +14,7 @@ const createSessionIngressMutation = `mutation($id: UUID!, $input: CreateSession
 // The list left out, an empty one and the field of a refusal reach the store and the answer of
 // both APIs.
 func TestServerCreatesSessionIngresses(t *testing.T) {
+	t.Parallel()
 	f := newIngressFrontendFixture(t)
 	f.allowWeb()
 	_, err := f.pool.Exec(t.Context(), `INSERT INTO session_apps (session_id, name, protocol, port, ingress_gateway_group_id)

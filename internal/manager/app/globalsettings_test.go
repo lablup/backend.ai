@@ -18,6 +18,7 @@ import (
 const globalSettingsQuery = `{"query":"{ globalSettings { maxAccessTokenLifetimeDays updatedAt } }"}`
 
 func TestASignedInUserReadsTheGlobalSettings(t *testing.T) {
+	t.Parallel()
 	url := startedServer(t) + app.APIPrefix
 
 	rest := as(t, "user").do(http.MethodGet, url+"/v2/global-settings", "")
@@ -90,6 +91,7 @@ func gqlErrorCode(t *testing.T, r reply) string {
 }
 
 func TestASuperadminUpdatesTheGlobalSettings(t *testing.T) {
+	t.Parallel()
 	s := newGlobalSettingsServer(t)
 
 	rest := s.patch(t, "admin", `{"max_access_token_lifetime_days":1}`)
@@ -123,6 +125,7 @@ func TestASuperadminUpdatesTheGlobalSettings(t *testing.T) {
 }
 
 func TestAnUpdateOfTheGlobalSettingsOutOfRangeIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newGlobalSettingsServer(t)
 	for _, n := range []int{0, 3651} {
 		r := s.patch(t, "admin", fmt.Sprintf(`{"max_access_token_lifetime_days":%d}`, n))
@@ -134,6 +137,7 @@ func TestAnUpdateOfTheGlobalSettingsOutOfRangeIsRefused(t *testing.T) {
 }
 
 func TestOnlyASuperadminUpdatesTheGlobalSettings(t *testing.T) {
+	t.Parallel()
 	s := newGlobalSettingsServer(t)
 	for _, token := range []string{"user", "monitor"} {
 		r := s.patch(t, token, `{"max_access_token_lifetime_days":30}`)

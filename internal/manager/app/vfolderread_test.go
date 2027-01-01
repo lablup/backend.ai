@@ -90,6 +90,7 @@ func newReadEnv(t *testing.T) *readEnv {
 }
 
 func TestReaderReadsOneFile(t *testing.T) {
+	t.Parallel()
 	e := newReadEnv(t)
 	for path, want := range map[string]vfolder.FileState{
 		"a.yaml": vfolder.FileRead, "none": vfolder.FileMissing, "dir": vfolder.FileRefused, "big": vfolder.FileTooLarge,
@@ -109,6 +110,7 @@ func TestReaderReadsOneFile(t *testing.T) {
 
 // The token of a read reads the file it was made for and nothing else.
 func TestReaderTokenReadsItsFileOnly(t *testing.T) {
+	t.Parallel()
 	e := newReadEnv(t)
 	if _, err := e.reader.ReadFile(e.ctx, e.folder, "a.yaml"); err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func TestReaderTokenReadsItsFileOnly(t *testing.T) {
 }
 
 func TestReaderFailsWhenTheProxyCannotServe(t *testing.T) {
+	t.Parallel()
 	e := newReadEnv(t)
 	key := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", vfolder.MinFileTokenKeyBytes)))
 	elsewhere := e.folder

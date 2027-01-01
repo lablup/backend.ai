@@ -24,6 +24,7 @@ import (
 )
 
 func TestStartAssemblesTheDomainStore(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
@@ -79,6 +80,7 @@ func (p positionsFromPool) ReadPositions(ctx context.Context, user entity.UserID
 }
 
 func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := t.Context()
 	var domainID uuid.UUID
@@ -132,6 +134,7 @@ func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
 // Without a standby every read runs on the primary, so the server does not add the query
 // of the write positions to each request.
 func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	plain, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
@@ -169,6 +172,7 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 // is checked without a change here; the store of a slot is checked by
 // TestSlotsConnectOnlyWhenBuilt.
 func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
@@ -193,6 +197,7 @@ func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
 // export_test.go: REST only, or filled when made) is left out. A slot added to newSlots is
 // checked without a change here.
 func TestSlotsConnectOnlyWhenBuilt(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {

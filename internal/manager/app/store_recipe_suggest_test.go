@@ -184,6 +184,7 @@ func (e storeModelEnv) create(made recipe.Recipe, values ...deployment.PresetVal
 }
 
 func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
+	t.Parallel()
 	e := newStoreModelEnv(t)
 	value := func(preset uuid.UUID, v string) string {
 		return `"presetValues":[{"runtimeVariantPresetId":"` + preset.String() + `","value":"` + v + `"}],`
@@ -257,6 +258,7 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 // The ports of a runtime variant that reads the model folder are not known to a suggestion, but
 // they are preopen ones: a recipe with no list needs the default group as its create does.
 func TestSuggestNeedsTheDefaultGroupOfAModelDefinitionFromTheFolder(t *testing.T) {
+	t.Parallel()
 	e := newStoreModelEnv(t)
 	files := e.variant(t, storeServed)
 	e.exec(t, `UPDATE runtime_variants SET reads_vfolder_config_files = true WHERE id = $1`, files)

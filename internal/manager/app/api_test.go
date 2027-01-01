@@ -76,6 +76,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 func frameRelayID(n int) string { return compat.EncodeID("Frame", frameID(n)) }
 
 func TestRESTOperationResponds(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	rec := serve(h, http.MethodGet, app.APIPrefix+"/v2/frames/"+frameID(2).String(), "")
 	if rec.Code != http.StatusOK {
@@ -88,6 +89,7 @@ func TestRESTOperationResponds(t *testing.T) {
 }
 
 func TestRESTSearchPages(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	nodes := func(m map[string]any) []string {
 		var names []string
@@ -126,6 +128,7 @@ func TestRESTSearchPages(t *testing.T) {
 }
 
 func TestRESTErrorsTakeTheProblemShape(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	tests := []struct {
 		name     string
@@ -171,6 +174,7 @@ func TestRESTErrorsTakeTheProblemShape(t *testing.T) {
 }
 
 func TestRequestIDHeader(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	rec := serve(h, http.MethodGet, app.APIPrefix+"/v2/frames/"+frameID(1).String(), "")
 	if rec.Header().Get("X-Request-Id") == "" {
@@ -192,6 +196,7 @@ func gql(t *testing.T, h http.Handler, q string) map[string]any {
 }
 
 func TestGraphQLOperationResponds(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	got := gql(t, h, fmt.Sprintf(`{ frame(id: %q) { id name } }`, frameRelayID(3)))
 	frame := got["data"].(map[string]any)["frame"].(map[string]any)
@@ -211,6 +216,7 @@ func TestGraphQLOperationResponds(t *testing.T) {
 }
 
 func TestGraphQLNode(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	got := gql(t, h, fmt.Sprintf(`{ node(id: %q) { id ... on Frame { name } } }`, frameRelayID(4)))
 	node := got["data"].(map[string]any)["node"].(map[string]any)
@@ -224,6 +230,7 @@ func TestGraphQLNode(t *testing.T) {
 }
 
 func TestGraphQLErrorsTakeTheErrorShape(t *testing.T) {
+	t.Parallel()
 	h := frameAPI()
 	tests := []struct {
 		name string
@@ -259,6 +266,7 @@ func TestGraphQLErrorsTakeTheErrorShape(t *testing.T) {
 }
 
 func TestServerServesTheFrame(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	c, err := app.Options{
 		ListenAddr:    "127.0.0.1:0",
@@ -300,6 +308,7 @@ func TestServerServesTheFrame(t *testing.T) {
 }
 
 func TestNoAuthenticatorRejectsAPI(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := app.New(ctx, completedAt(t, databaseURL(t)))
 	if err != nil {

@@ -121,6 +121,7 @@ func createUserByGraphQL(t *testing.T, input string) createdUser {
 // The same input with the optional fields left out makes the same user through REST and
 // GraphQL, and a field that is set is the same too.
 func TestCreateUserTakesTheSameValuesThroughRESTAndGraphQL(t *testing.T) {
+	t.Parallel()
 	domain := uuid.Must(uuid.NewV7()).String()
 	for name, c := range map[string]struct {
 		rest, gql string

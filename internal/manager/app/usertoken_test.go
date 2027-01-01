@@ -86,6 +86,7 @@ func startedTokenServer(t *testing.T, pool *pgxpool.Pool) string {
 func noEnv(string) string { return "" }
 
 func TestAnIssuedTokenAuthenticatesTheRequestsOfItsUser(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	alice, bob := insertSuperadmin(t, pool, "tok-alice"), insertSuperadmin(t, pool, "tok-bob")
 	aliceToken := issueToken(t, pool, "--user", "tok-alice@example.com", "--name", "ci")
@@ -139,6 +140,7 @@ func flip(c byte) string {
 }
 
 func TestAnExpiredRevokedOrInactiveTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	insertSuperadmin(t, pool, "tok-state")
 	token := issueToken(t, pool, "--user", "tok-state@example.com", "--name", "state")
@@ -177,6 +179,7 @@ func TestAnExpiredRevokedOrInactiveTokenIsRefused(t *testing.T) {
 }
 
 func TestTokenIssueChecksItsInput(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	insertSuperadmin(t, pool, "tok-input")
 	for name, args := range map[string][]string{
@@ -204,6 +207,7 @@ func TestTokenIssueChecksItsInput(t *testing.T) {
 }
 
 func TestMigrateUpAppliesEveryMigrationOnce(t *testing.T) {
+	t.Parallel()
 	pool := dbtest.NewEmpty(t)
 	args := []string{"up", "--postgres-url", dbtest.URL(t, pool)}
 	var out, errOut bytes.Buffer
@@ -237,6 +241,7 @@ func TestMigrateUpAppliesEveryMigrationOnce(t *testing.T) {
 }
 
 func TestMigrateRejectsAMissingSubcommandAndTheMissingDatabase(t *testing.T) {
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	if code := app.RunMigrate(t.Context(), []string{"down"}, app.Streams{Getenv: noEnv, Stdout: &out, Stderr: &errOut}); code != 2 || !strings.Contains(errOut.String(), "usage: manager migrate up") {
 		t.Errorf("down = %d, %q", code, errOut.String())
@@ -294,6 +299,7 @@ func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target uuid.UUID) {
 // A user and a user with the role of an administrator read the tokens of their own, and neither reads all
 // tokens or revokes the token of another user, a superadmin included.
 func TestTheTokensOfAUserOrAnAdminStayWithTheirOwner(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	root := insertSuperadmin(t, pool, "tok-root")
 	plain := insertUserWithRole(t, pool, "tok-plain", "user")

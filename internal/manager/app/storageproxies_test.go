@@ -25,6 +25,7 @@ func proxiesBody() string {
 }
 
 func TestStorageProxiesFileFlagAndEnv(t *testing.T) {
+	t.Parallel()
 	path := proxiesFile(t, proxiesBody())
 	for name, parse := range map[string]func() (app.Options, error){
 		"flag": func() (app.Options, error) { return app.ParseOptions([]string{"-storage-proxies-file", path}) },
@@ -52,6 +53,7 @@ func TestStorageProxiesFileFlagAndEnv(t *testing.T) {
 }
 
 func TestAWrongStorageProxiesFileFailsTheStart(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"unknown key": strings.Replace(proxiesBody(), `"volumes"`, `"volume":["v"],"volumes"`, 1),
 		"text after":  proxiesBody() + "x",

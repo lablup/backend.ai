@@ -17,6 +17,7 @@ import (
 
 // The queries go to the default data source as the row is at each query.
 func TestTheDefaultMetricsFollowTheRow(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	s := datasourcestoretest.New(t, pool, datasourceplugintest.Kinds(t)).Store
 	registry := datasourceplugin.NewRegistry()

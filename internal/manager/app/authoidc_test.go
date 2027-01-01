@@ -69,6 +69,7 @@ func (c contractIdP) loggedIn(t *testing.T, user authplugintest.IdPUser) authplu
 }
 
 func TestTheOIDCPluginPassesTheContract(t *testing.T) {
+	t.Parallel()
 	env := authplugintest.NewEnv()
 	idp := authplugintest.NewFakeIdP(t, env.Clock, "bai", "client-secret")
 	env.HTTPClient = idp.Client()
@@ -108,6 +109,7 @@ func TestTheOIDCPluginPassesTheContract(t *testing.T) {
 }
 
 func TestTheOAuth2PluginPassesTheContract(t *testing.T) {
+	t.Parallel()
 	env := authplugintest.NewEnv()
 	idp := authplugintest.NewFakeIdP(t, env.Clock, "bai-o", "o-secret")
 	env.HTTPClient = idp.Client()

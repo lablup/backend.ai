@@ -102,6 +102,7 @@ func (a ingressGatewayGroupAPI) audited(action, status, id string) int {
 }
 
 func TestServerUpdatesAndPurgesIngressGatewayGroups(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

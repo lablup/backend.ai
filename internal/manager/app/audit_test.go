@@ -12,6 +12,7 @@ import (
 )
 
 func TestStoresAreNotBuiltWithoutAnAuditRecorder(t *testing.T) {
+	t.Parallel()
 	// wake is a nil *wakeup.Notifier; held by the Waker interface it is not a nil interface.
 	var wake *wakeup.Notifier
 	_, err := newStores(storeDeps{

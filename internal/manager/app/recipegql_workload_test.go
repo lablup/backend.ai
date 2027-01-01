@@ -250,6 +250,7 @@ func (e *workloadEnv) post(t *testing.T, user entity.UserID, role rbac.SystemRol
 }
 
 func TestAWorkloadShowsTheRecipeItStartedFrom(t *testing.T) {
+	t.Parallel()
 	e := newWorkloadEnv(t)
 	workloads := []string{e.sessions[0], e.revision, e.modelRevision}
 

@@ -75,6 +75,7 @@ func ingressGatewayResourceGroup(t *testing.T, pool *pgxpool.Pool, name string, 
 // A domain and a project read the ingress gateways of the groups allowed to them, and no longer
 // after the unlink.
 func TestServerReadsIngressGatewaysOfTheAllowedGroups(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

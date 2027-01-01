@@ -25,6 +25,7 @@ import (
 // definition, and a key the file format does not have, a definition a deployment cannot read and
 // a UI option of another shape are errors.
 func TestRuntimeVariantSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	t.Parallel()
 	seeds, err := readRuntimeVariantSeeds("../../../seeds/manager")
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestRuntimeVariantSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 // not an administrator reads them in the public scope, and a second run changes nothing, with the
 // values an operator changed.
 func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	seeds, err := readRuntimeVariantSeeds("../../../seeds/manager")
 	if err != nil {
@@ -167,6 +169,7 @@ func TestSeedCommandAppliesTheRuntimeVariants(t *testing.T) {
 // The rows the seed makes hold the values of the files. No file of the repository sets every
 // field of a preset, so the files are the test's own.
 func TestSeedCommandWritesTheValuesOfTheRuntimeVariantFiles(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	dir := t.TempDir()
 	copyRolePresetSeeds(t, dir)

@@ -67,6 +67,7 @@ func newStoreWebhook(t *testing.T) (*authproviderstore.Store, context.Context) {
 // An instance of the kind webhook needs its signing secret, whether it is given at the create or
 // removed by an update.
 func TestAWebhookInstanceNeedsItsSigningSecret(t *testing.T) {
+	t.Parallel()
 	store, admin := newStoreWebhook(t)
 	in := authprovider.CreateInput{Slug: "hook", Kind: "webhook", Name: "hook", Settings: json.RawMessage(`{"url":"https://hook.example/auth"}`)}
 	if _, err := store.Create(admin, in); !errors.Is(err, errcode.InvalidInput) {

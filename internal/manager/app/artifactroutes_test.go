@@ -20,6 +20,7 @@ const (
 // TestEveryPathOfTheTagsIsRouted checks that each path of the three REST tags has a route:
 // none is left to answer 404.
 func TestEveryPathOfTheTagsIsRouted(t *testing.T) {
+	t.Parallel()
 	v := validate.New()
 	mux := http.NewServeMux()
 	artifactregistriesrest.Mount(mux, artifactRoutePrefix, struct{ artifactapi.RegistryOps }{}, v)

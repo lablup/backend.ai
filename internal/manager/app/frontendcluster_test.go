@@ -19,6 +19,7 @@ import (
 // A change of where the routes of a resource group go waits for a claim of an address in the
 // group and is refused once the claim is committed.
 func TestAChangeOfTheClusterOrTheNamespaceWaitsForAClaim(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		path, body string
 	}{

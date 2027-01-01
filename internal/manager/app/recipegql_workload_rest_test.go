@@ -153,6 +153,7 @@ func (e *workloadEnv) graphql(t *testing.T, as requestctx.ActorUser, nodeID stri
 }
 
 func TestRESTShowsTheRecipeOfAWorkloadAsGraphQL(t *testing.T) {
+	t.Parallel()
 	e := newWorkloadEnv(t)
 	agent := "/v2/agents/" + uuid.Must(uuid.NewV7()).String() + "/sessions/search"
 	deploymentSearch := "/v2/deployments/" + e.deploymentID.String() + "/revisions/search"
@@ -220,6 +221,7 @@ func TestRESTShowsTheRecipeOfAWorkloadAsGraphQL(t *testing.T) {
 
 // An older revision of a recipe and the rows under it are read by their node ids.
 func TestNodesOfAnOlderRecipeRevision(t *testing.T) {
+	t.Parallel()
 	e := newWorkloadEnv(t)
 	first := e.recipes[0].Revision
 	var support uuid.UUID

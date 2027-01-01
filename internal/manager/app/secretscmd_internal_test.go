@@ -16,6 +16,7 @@ import (
 func noEnv(string) string { return "" }
 
 func TestSecretsCommandRejectsAMissingOrUnknownSubcommand(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"rotate"}} {
 		var out, errOut bytes.Buffer
 		if code := runSecrets(t.Context(), args, secretsProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
@@ -28,6 +29,7 @@ func TestSecretsCommandRejectsAMissingOrUnknownSubcommand(t *testing.T) {
 }
 
 func TestSecretsCommandNeedsTheDatabase(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"status", "reencrypt"} {
 		var out, errOut bytes.Buffer
 		if code := runSecrets(t.Context(), []string{sub}, secretsProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
@@ -42,6 +44,7 @@ func TestSecretsCommandNeedsTheDatabase(t *testing.T) {
 // The command encrypts the stored secrets again with the key of the file and prints the count
 // per column and key id.
 func TestSecretsCommandReencryptsAndReportsStatus(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	if _, err := pool.Exec(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ('c', 'basic', 'legacy-plaintext')`); err != nil {
 		t.Fatal(err)

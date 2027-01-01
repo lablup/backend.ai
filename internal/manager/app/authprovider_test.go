@@ -10,12 +10,14 @@ import (
 )
 
 func TestTheAuthProviderKindOfTheDomainIsTheKindOfThePlugins(t *testing.T) {
+	t.Parallel()
 	if authprovider.Kind != authplugin.Kind {
 		t.Fatalf("authprovider.Kind = %q, authplugin.Kind = %q", authprovider.Kind, authplugin.Kind)
 	}
 }
 
 func TestTheRegistriesHoldTheLoginMethodKinds(t *testing.T) {
+	t.Parallel()
 	regs, err := newRegistries()
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +31,7 @@ func TestTheRegistriesHoldTheLoginMethodKinds(t *testing.T) {
 }
 
 func TestAuthConfigurer(t *testing.T) {
+	t.Parallel()
 	reg := authplugintest.Register(t, authplugintest.FakeRedirect{}, authplugintest.FakeCredential{})
 	c := authConfigurer{registry: reg, env: authplugintest.NewEnv().Env}
 	redirect, err := entityext.NewSettings(authplugintest.FakeRedirectSettings("https://idp.example/authorize", false))
@@ -73,6 +76,7 @@ func TestAuthConfigurer(t *testing.T) {
 }
 
 func TestCallbackBase(t *testing.T) {
+	t.Parallel()
 	if got := callbackBase(""); got != "" {
 		t.Errorf("callbackBase(\"\") = %q", got)
 	}
@@ -82,6 +86,7 @@ func TestCallbackBase(t *testing.T) {
 }
 
 func TestCheckPublicURL(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"":                         "",
 		"https://api.example":      "https://api.example",

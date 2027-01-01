@@ -171,6 +171,7 @@ func (e sessionFrontendEnv) left() []int {
 // A project member creates sessions with ingress frontends over both APIs and reads them while
 // the session is pending.
 func TestServerCreatesASessionWithIngressFrontends(t *testing.T) {
+	t.Parallel()
 	e := newSessionFrontendEnv(t)
 	e.asProjectMember()
 	item := func(name string, more map[string]any) []any {
@@ -272,6 +273,7 @@ func TestServerCreatesASessionWithIngressFrontends(t *testing.T) {
 
 // A create that a frontend refuses names the field of the item and leaves nothing.
 func TestServerRefusesASessionWithItsIngressFrontends(t *testing.T) {
+	t.Parallel()
 	e := newSessionFrontendEnv(t)
 	e.asProjectMember()
 	holder := map[string]any{"app_name": "ttyd", "ingress_gateway_group_id": e.allowed, "port": 8443, "subdomain": "held"}
@@ -374,6 +376,7 @@ func TestServerRefusesASessionWithItsIngressFrontends(t *testing.T) {
 
 // A role with the create of sessions and none of ingresses opens no address, and keeps a group.
 func TestServerNeedsTheIngressCreateToOpenAnIngressOfASession(t *testing.T) {
+	t.Parallel()
 	e := newSessionFrontendEnv(t)
 	before := e.left()
 	for name, more := range map[string]map[string]any{"a name": {"subdomain": "mine"}, "a port": {"port": 8443}} {

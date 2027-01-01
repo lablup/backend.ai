@@ -140,6 +140,7 @@ func wantStatus(t *testing.T, step string, r reply, status int) {
 // The server built by New and Start takes each domain request through the router, the
 // authentication and write positions middleware, the REST handler and the store.
 func TestServerServesTheDomainLifecycle(t *testing.T) {
+	t.Parallel()
 	base := startedServer(t)
 	domains := base + app.APIPrefix + "/v2/domains"
 
@@ -185,6 +186,7 @@ func TestServerServesTheDomainLifecycle(t *testing.T) {
 }
 
 func TestServerRefusesACallerWithoutPermission(t *testing.T) {
+	t.Parallel()
 	base := startedServer(t)
 	domains := base + app.APIPrefix + "/v2/domains"
 	wantStatus(t, "no token", as(t, "").do(http.MethodPost, domains, `{"name":"x"}`), http.StatusUnauthorized)
@@ -193,6 +195,7 @@ func TestServerRefusesACallerWithoutPermission(t *testing.T) {
 }
 
 func TestServerServesTheDomainOverGraphQL(t *testing.T) {
+	t.Parallel()
 	base := startedServer(t)
 	gql := base + app.APIPrefix + "/admin/gql"
 	post := func(query string) reply {
@@ -225,6 +228,7 @@ func TestServerServesTheDomainOverGraphQL(t *testing.T) {
 // The REST route and the GraphQL fields of the transition history are served by the
 // assembly and read the store.
 func TestServerServesTheTransitionHistory(t *testing.T) {
+	t.Parallel()
 	base := startedServer(t)
 	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/transition-history/search/cursor", `{}`)
 	wantStatus(t, "history search", r, http.StatusOK)
@@ -246,6 +250,7 @@ func TestServerServesTheTransitionHistory(t *testing.T) {
 
 // The domain and container registry relations are served by both APIs.
 func TestServerServesTheRegistryRelations(t *testing.T) {
+	t.Parallel()
 	base := startedServer(t)
 	missing := uuid.Must(uuid.NewV7()).String()
 	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-link", `{"items":[{"domain_id":"`+missing+`","container_registry_id":"`+missing+`"}]}`)
@@ -291,6 +296,7 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 // The lists and the searches of the relations, and the relation filter of the domain search,
 // are served by both APIs.
 func TestServerServesTheRegistryRelationLists(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	base := startedServerOn(t, pool)
 	registry := func(name string) string {
