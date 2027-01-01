@@ -88,7 +88,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - `tools/dbtemplate`, which `internal/dbtest` runs, builds the template database from the same files as production, then keeps the rows of `internal/dbtest/seed/minimum` only.
 - A migration that deletes or changes one of those rows changes `internal/dbtest/seed/minimum` in the same PR.
-- Name the test of a migration `TestMigration<NNNN>...`, `NNNN` being the number of the latest file it names. The tests of a new migration carry its number.
+- Name the test of a migration `TestMigration<NNNN>...`, `NNNN` being the number of the latest migration file the test applies, or of the file it checks when it runs the block or the query of that file itself. The tests of a new migration carry its number.
 - A test of how the migrations apply, and one that applies every migration (`migrate.Up`, `migrationtest.New`), has a name without a number.
 - A migration test that needs the schema before a file starts from `migrationtest.NewFrom` and applies through the file it checks.
 - With `migrationtest.NewSeeded`, `through` is the migration before the area when the test applies the rest itself, and the last migration of the area when the test only reads the result.
