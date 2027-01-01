@@ -65,6 +65,8 @@ func searchStandardExceptions() []standardException {
 // that run them.
 func updateStandardExceptions() []standardException {
 	return []standardException{
+		{pkg: "globalsettings", typ: "Store", methods: []string{"Update"},
+			reason: "the global values have no id: a superadmin operation"},
 		{pkg: "artifactregistry", typ: "Store", methods: []string{"Update"},
 			reason: "a new credential is a reference that needs its READ"},
 		{pkg: "artifactregistry", typ: "Store", methods: []string{"PartialBulkUpdate"},

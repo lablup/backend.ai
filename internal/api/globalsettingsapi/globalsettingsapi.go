@@ -12,4 +12,6 @@ import (
 type Ops interface {
 	// Read returns the global values to any signed-in user.
 	Read(ctx context.Context) (globalsettings.Settings, error)
+	// Update changes the values sent and returns the global values. It needs a superadmin.
+	Update(ctx context.Context, in globalsettings.UpdateInput) (globalsettings.Settings, error)
 }

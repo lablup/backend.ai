@@ -15,10 +15,10 @@ A superadmin changes values that apply to the whole installation through the API
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Read and update global settings | Partly. The table and the read API exist; no update API (`migrations/0155_global_settings.sql`, `api/graphql/global-settings.graphqls`) | A superadmin updates them and a logged-in user reads them | BAI-3472 |
+| Read and update global settings | Present. The table, the read API and the update API (`migrations/0155_global_settings.sql`, `api/graphql/global-settings.graphqls`) | A superadmin updates them and a logged-in user reads them | BAI-3472 |
 | Apply without a restart | Partly. The read API reads the DB on each request; no operation uses a value (`internal/store/common/globalsettings`) | Operations that start after an update use the new value on every server | BAI-3472 |
 | Longest expiry of access tokens | Partly. A constant of 365 days (`internal/domain/ingressfrontend/token.go`) | An issue with an expiry beyond the stored maximum is rejected | BAI-3472 |
-| Change record | Not present. No operation updates a global setting (`internal/store/api/`) | The audit log shows who made an update and what value was set | BAI-3472 |
+| Change record | Present. The audit log records a success, a refusal and a failure of an update (`internal/store/api/globalsettings`) | The audit log shows who made an update and what value was set | BAI-3472 |
 
 ## Non-goals
 
@@ -61,7 +61,7 @@ A global setting is neither an entity nor a field and has no permission type, li
 | REST | `GET /v2/global-settings`, `PATCH /v2/global-settings` |
 | Permission | Every logged-in user reads, a superadmin updates |
 | Rejection | An out-of-range value is 400 by input validation and the DB rejects it with `CHECK`. An update by a non-superadmin is 403 |
-| Change record | `update_global_settings` in the audit log, with the input values in the description. Success, denial and failure are recorded; reads are not |
+| Change record | Present. The audit log records a success, a refusal and a failure of an update (`internal/store/api/globalsettings`) | The audit log shows who made an update and what value was set | BAI-3472 |
 
 ### When values are read
 

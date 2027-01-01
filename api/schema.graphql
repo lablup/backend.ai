@@ -32166,6 +32166,16 @@ input UpdateExecutionEnvironmentInput {
 }
 
 """
+Added in 27.01.0. Input for updating the global values. A value left out or sent as `null` stays as it is.
+"""
+input UpdateGlobalSettingsInput {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int = null
+}
+
+"""
 Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
 """
 input UpdateIdleCheckerInput {
@@ -35834,6 +35844,13 @@ extend type Mutation {
   Added in 27.01.0. Set the weights of several users of one resource group. If one fails, none is set.
   """
   atomicBulkUpsertUserFairShareWeights(input: AtomicBulkUpsertUserFairShareWeightsInput!): [UserFairShare!]!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update the global values and answer them. Only the values sent are changed. Only a superadmin may.
+  """
+  updateGlobalSettings(input: UpdateGlobalSettingsInput!): GlobalSettings!
 }
 
 extend type Mutation {
