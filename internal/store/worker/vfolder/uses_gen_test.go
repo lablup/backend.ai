@@ -57,7 +57,7 @@ func TestMain(m *testing.M) {
 		"vfolder_user_directories ee92efa7aab903317848f027b0601a4d7f47b72dc8c955619c9b0ab107e8b825",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
+		"template 958358ed221bf637776107a450ce1c970a52107d16cbede10a4749d8c50b701a",
 		allmigrations.Line(),
 	)
 	m.Run()

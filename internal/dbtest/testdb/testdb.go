@@ -30,9 +30,6 @@ const (
 	templateTimeout = 10 * time.Minute
 
 	readOnlySetting = "default_transaction_read_only"
-
-	// emptyLockName is the lock of CREATE DATABASE without a template.
-	emptyLockName = "empty"
 )
 
 // Template is the database a new one is copied from. The zero value is none: the new database has
@@ -48,6 +45,20 @@ func (t Template) ensure(ctx context.Context, admin *pgx.Conn) error {
 	if t.Ensure == nil {
 		return nil
 	}
+	return t.Ensure(ctx, admin)
+}
+
+// build runs ensure under the lock of the template, so one process builds it and the others wait
+// until it is complete. A complete template is not changed or dropped again: its name holds the
+// hash of its content.
+func (t Template) build(ctx context.Context, admin *pgx.Conn) error {
+	if t.Ensure == nil {
+		return nil
+	}
+	if err := Lock(ctx, admin, t.Name); err != nil {
+		return err
+	}
+	defer func() { _ = Unlock(admin, t.Name) }()
 	return t.Ensure(ctx, admin)
 }
 
@@ -156,20 +167,14 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 		defer closeCancel()
 		_ = admin.Close(closeCtx)
 	}()
-	lockName := emptyLockName
-	if tmpl.Name != "" {
-		lockName = tmpl.Name
-	}
-	// The lock serializes the build of a template and CREATE DATABASE from it, which fails while
-	// another session copies the same template. One lock per template.
-	if err := Lock(ctx, admin, lockName); err != nil {
-		return "", err
-	}
 	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if tmpl.Name != "" {
-		if err := tmpl.ensure(ctx, admin); err != nil {
+		if err := tmpl.build(ctx, admin); err != nil {
 			return "", err
 		}
+		// No lock for the copy: CREATE DATABASE takes a shared lock on its template, so copies of
+		// one template run at the same time. It fails when a session stays connected to the
+		// template, which only its build does.
 		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize()
 	}
 	if _, err := admin.Exec(ctx, query); err != nil {
@@ -201,7 +206,7 @@ func EnsureReadOnly(ctx context.Context, adminURL string, tmpl Template) (string
 	if err != nil || ready {
 		return name, err
 	}
-	// The lock of the template, as CREATE DATABASE copies it. Closing admin releases it.
+	// The lock of the template, so one process creates the database. Closing admin releases it.
 	if err := Lock(ctx, admin, tmpl.Name); err != nil {
 		return "", err
 	}
