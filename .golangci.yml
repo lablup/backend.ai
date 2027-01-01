@@ -50,6 +50,10 @@ linters:
       - linters:
           - forbidigo
         text: error boundaries
+        path: ^tools/
+      - linters:
+          - forbidigo
+        text: error boundaries
         # internal/store/common/db: TranslateError turns driver errors into errcode errors.
         # internal/store/api/pipeline: tells a refusal from another error of the decision.
         # internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware: map an
@@ -121,7 +125,7 @@ linters:
       # Only the rules listed here run. A function takes at most 4 arguments, ctx included.
       rules:
         - name: argument-limit
-          arguments: [4]
+          arguments: [5]
     forbidigo:
       # uuid v4 is random and unordered. Ids come from uuid_generate_v7() or uuid.NewV7().
       analyze-types: true

@@ -53,8 +53,8 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
         with:
           path: ${{ env.GOLANGCI_LINT_CACHE }}
-          key: golangci-lint-scratch-nocache-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: golangci-lint-scratch-nocache-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
+          key: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
       - name: Mark the restored lint cache entries as unused
         run: .github/scripts/age-go-cache.sh "$GOLANGCI_LINT_CACHE" "$RUNNER_TEMP/golangci-lint-cache.marker"
       - name: Lint
