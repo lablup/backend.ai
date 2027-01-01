@@ -7,10 +7,10 @@
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | ingress gateway 와 사용 허용 | 일부. 옛 이름으로 등록, 연결, 조회가 있음(`migrations/0113_ingress_groups.sql`) | 허용된 ingress gateway group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
-| 앱 접근 | 일부. deployment 는 worker 가 HTTPRoute(k8s) 를 쓰고 세션은 아직 없음(`internal/worker/machines/deployment/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
+| 앱 접근 | 일부. worker 가 deployment 와, 세션의 HTTP 앱의 HTTPRoute(k8s) 를 씀(`internal/worker/machines/deployment/address.go`, `internal/worker/machines/session/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
 | 로그인으로 접근 | 일부. ext_authz 의 판정, 로그인 확인, 코드의 교환, 끝난 접근 로그인의 삭제가 있고 앱 주소에서 온 로그인 뒤 로그인 확인으로 돌아가는 것은 없음(`internal/api/middleware/appcallback.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
 | 접근 토큰 | 일부. 토큰이 ingress 에 소속됨(`migrations/0138_ingress_access_ingress.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
-| 접근 정보 조회 | 일부. deployment 는 worker 가 주소, 상태, 실패 이유를 기록하고 세션은 아직 없음(`internal/store/worker/deployment/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
+| 접근 정보 조회 | 일부. worker 가 deployment 와, 세션의 HTTP 앱의 주소, 상태, 실패 이유를 기록(`internal/store/worker/deployment/address.go`, `internal/store/worker/session/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
 | 포트 지정과 CLI 터널 | 아직 없음. TCP listener 와 HTTP CONNECT 터널이 없음(`internal/`) | 지정한 포트의 주소로 앱에 접속하고 CLI 터널로 SSH, VNC, RDP 에 접속 | BAI-1730 |
 | 마지막 접근 기록 | 아직 없음. 접근 기록을 읽는 코드가 없음(`internal/`) | 앱 접근이 세션의 마지막 접근 시각에 반영 | BAI-1730 |
 
@@ -94,7 +94,7 @@ Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 ingress 의 �
 |---|---|
 | 주소 | HTTP 앱은 `https://<이름>.<group 도메인>[:<포트>]`, TCP 앱은 `<이름>.<group 도메인>:<포트>`. 사용자가 이름과 포트를 지정할 수 있고, 지정하지 않은 이름은 ingress frontend 의 id 에서 `-` 를 뺀 32자, HTTP 의 포트는 443, TCP 의 포트는 pool 의 빈 포트. worker 가 기록한 뒤 `url` 에 저장 |
 | 이름과 포트의 지정 | 이름은 DNS label 하나(소문자, 숫자, `-`, 63자 이하), 포트는 group 의 pool 안. 형식이 틀리거나 pool 밖이면 400. 이름이 같은 group 에서 사용 중이면 409. 사용 중인 포트는 입력의 `portEnforcement` 를 따라 `strict`(기본)면 409, `preferred` 면 pool 의 같은 protocol 의 빈 포트를 배정하고 빈 포트가 없으면 409. 실제 포트는 `port` 와 `url` 에 저장. 수정해도 ingress frontend 와 토큰을 유지하고, 반영될 때까지 이전 주소가 열려 있음. worker 가 이전 주소를 닫을 때까지 이전 이름과 포트도 그 ingress frontend 가 확보하며, 다른 ingress frontend 에는 사용 중으로 처리하고 ext_authz 는 두 주소를 같은 ingress frontend 로 찾음. group 을 교체한 경우의 이전 group, 이름, 포트도 같은 규칙을 따름 |
-| 생성 입력 | ingress gateway group 과 선택 값인 이름, 포트의 목록. deployment 는 포트마다, 세션은 앱마다 지정하고, 포트나 앱마다 ingress 하나와 그 frontend 를 생성. 배포 프리셋, deployment group component, 세션 템플릿, 레시피는 여러 번 쓰이므로 이름과 접속 포트를 받지 않음. 배포 프리셋과 component 는 group 과 선택 값인 대상 포트를, 세션 템플릿과 레시피는 group 만 지정. 지정하지 않으면 기본 인증 group(deployment 는 첫 포트), 빈 목록이면 주소 없음. 세션은 생성할 때 이름이나 포트를 지정한 앱의 ingress 와 frontend 를 같은 트랜잭션에서 생성하고, 이름과 포트를 확보하지 못하면 세션도 생성하지 않음. 그 밖의 앱은 처음 시작할 때, `preopenPorts` 의 포트는 사용자가 요청할 때 생성 |
+| 생성 입력 | ingress gateway group 과 선택 값인 이름, 포트의 목록. deployment 는 포트마다, 세션은 앱마다 지정하고, 포트나 앱마다 ingress 하나와 그 frontend 를 생성. 배포 프리셋, deployment group component, 세션 템플릿, 레시피는 여러 번 쓰이므로 이름과 접속 포트를 받지 않음. 배포 프리셋, component, 배포 레시피는 group 과 선택 값인 대상 포트를, 세션 템플릿과 세션 레시피는 앱 이름과 group 을 지정. 지정하지 않으면 기본 인증 group(deployment 는 첫 포트), 빈 목록이면 주소 없음. 세션은 생성할 때 이름이나 포트를 지정한 앱의 ingress 와 frontend 를 같은 트랜잭션에서 생성하고, 이름과 포트를 확보하지 못하면 세션도 생성하지 않음. 그 밖의 앱은 처음 시작할 때, `preopenPorts` 의 포트는 사용자가 요청할 때 생성 |
 | `openToPublic`, `deployments.url` | 조회 전용, 사용 중단. `openToPublic` 은 `public` 용도 group 의 주소가 하나라도 있으면 true. 해제 대기와, 교체 중에 아직 닫지 않은 이전 주소를 포함. `url` 은 첫 포트의 주소이고 인증 group, 기본 group 순으로 선택하며 주소가 없으면 null |
 | 포트 | deployment 는 공개할 포트마다 ingress 와 그 frontend 를 생성. 활성 revision 에 없는 포트는 400, ingress frontend 의 포트가 없는 revision 의 활성화는 409. 포트 없는 revision 은 BEP-1104 그대로. 세션은 이미지의 앱, 내장 앱, `preopenPorts` 에 없는 앱이면 400 이고, 커널이 실행될 때까지 반영 대기이며, 세션이 종료되면 삭제해 이름과 포트를 반환 |
 | group 의 교체 | 같은 ingress frontend 의 group 을 변경하고 반영 대기로 바꿈. 새 주소가 반영되어 worker 가 이전 주소를 닫을 때까지 이전 주소를 유지. 토큰은 ingress 의 모든 주소에서 허용하므로 옮기거나 다시 발급하지 않음. 공개 group 에서는 토큰을 확인하지 않음. 새 주소의 앱 쿠키는 로그인 확인을 거쳐 새로 받고, WebUI 의 로그인이 유효하면 다시 로그인하지 않음 |
