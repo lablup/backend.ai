@@ -217,11 +217,19 @@ func (c assigned) lose(expr ast.Expr) {
 // ranged records the key of a range statement as a key of the map it ranges over, and the
 // value as an element. The key of a slice, and what is not a composite literal, cannot be read.
 func (c assigned) ranged(stmt *ast.RangeStmt) {
-	if id, ok := stmt.Key.(*ast.Ident); ok {
-		c.values[id.Name] = append(c.values[id.Name], mapKey{stmt.X})
+	switch key := stmt.Key.(type) {
+	case nil:
+	case *ast.Ident:
+		c.values[key.Name] = append(c.values[key.Name], mapKey{stmt.X})
+	default:
+		c.lose(root(key))
 	}
-	if id, ok := stmt.Value.(*ast.Ident); ok {
-		c.values[id.Name] = append(c.values[id.Name], &ast.IndexExpr{X: stmt.X})
+	switch value := stmt.Value.(type) {
+	case nil:
+	case *ast.Ident:
+		c.values[value.Name] = append(c.values[value.Name], &ast.IndexExpr{X: stmt.X})
+	default:
+		c.lose(root(value))
 	}
 }
 
@@ -369,7 +377,7 @@ func (r *reader) spelledName(parts []ast.Expr, names fileImports) bool {
 	case n > 0:
 		return r.patterns.closed.MatchString(name.String())
 	}
-	switch r.kind(parts[0], names, map[string]bool{}) {
+	switch r.kind(parts[0], names) {
 	case closedName:
 		return true
 	case openName:
@@ -414,13 +422,13 @@ const (
 
 // kind returns the kind of the name of expr: a literal, a schema constant, a table of the
 // search frame, or a variable, an element or a field that holds only these.
-func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
+func (r *reader) kind(expr ast.Expr, names fileImports) nameKind {
 	switch e := expr.(type) {
 	case *ast.BasicLit:
 		value, _ := literal(e)
 		return r.textKind(value)
 	case *ast.ParenExpr:
-		return r.kind(e.X, names, seen)
+		return r.kind(e.X, names)
 	case *ast.BinaryExpr:
 		parts := terms(e)
 		if value, ok := joined(parts); ok {
@@ -433,11 +441,11 @@ func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) na
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == names.schema {
 			return openName
 		}
-		return r.valuesKind(e, names, seen)
+		return r.valuesKind(e, names)
 	case *ast.Ident, *ast.IndexExpr:
-		return r.valuesKind(e, names, seen)
+		return r.valuesKind(e, names)
 	case *ast.CallExpr:
-		return r.callKind(e, names, seen)
+		return r.callKind(e, names)
 	}
 	return unknownName
 }
@@ -450,25 +458,25 @@ func (r *reader) textKind(value string) nameKind {
 }
 
 // valuesKind is the weakest kind of the values of expr.
-func (r *reader) valuesKind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
-	values, ok := r.values(expr, names, map[string]bool{})
+func (r *reader) valuesKind(expr ast.Expr, names fileImports) nameKind {
+	values, ok := r.values(expr, names, map[ast.Expr]bool{})
 	if !ok {
 		return unknownName
 	}
 	out := unknownName
 	for i, value := range values {
-		if k := r.kind(value, names, seen); i == 0 || k < out {
+		if k := r.kind(value, names); i == 0 || k < out {
 			out = k
 		}
 	}
 	return out
 }
 
-func (r *reader) callKind(e *ast.CallExpr, names fileImports, seen map[string]bool) nameKind {
+func (r *reader) callKind(e *ast.CallExpr, names fileImports) nameKind {
 	switch fn := e.Fun.(type) {
 	case *ast.Ident:
 		if fn.Name == "string" && len(e.Args) == 1 {
-			return r.kind(e.Args[0], names, seen)
+			return r.kind(e.Args[0], names)
 		}
 		if names.frame && (fn.Name == "tableIdent" || fn.Name == "ident") {
 			return closedName

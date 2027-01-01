@@ -236,6 +236,61 @@ func TestWriteTables(t *testing.T) {
 		{name: "field of a named struct", body: `for _, c := range []row{{"users"}} {
 		q("SELECT 1 FROM " + c.table)
 	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "variable converted to itself", body: `table := "users"
+	table = string(table)
+	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "variable shadowed by its own conversion", body: `table := "users"
+	{
+		table := string(table)
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "literal that holds its own element", body: `table := [1]string{"users"}
+	table = [1]string{table[0]}
+	q("SELECT 1 FROM " + table[0])`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "second name of a slice passed to a function", body: `tables := []string{"users"}
+	other := tables
+	fill(tables)
+	for _, table := range other {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner slice passed to a function", body: `rows := [][]string{{"users"}}
+	fill(rows[0])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice field passed to a function", body: `c := struct{ tables []string }{[]string{"users"}}
+	fill(c.tables)
+	for _, table := range c.tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner slice written through a range variable", body: `rows := [][]string{{"users"}}
+	for _, w := range rows {
+		w[0] = name
+	}
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner map passed to a function", body: `rows := []map[int]string{{1: "users"}}
+	fill(rows[0])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[1])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "sliced array", body: `tables := [1]string{"users"}
+	fill(tables[:])
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "sliced inner array", body: `rows := [][1]string{{"users"}}
+	fill(rows[0][:])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element assigned by a range", body: `tables := []string{"users"}
+	for _, tables[0] = range names {
+	}
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "element of a range extended", body: `for _, table := range []string{"users"} {
 		q("SELECT 1 FROM " + table + suffix)
 	}`, want: []string{`"schema all"`, "builds the name"}},

@@ -9,55 +9,66 @@ import (
 // mapKey stands for the keys of a map that a range statement reads.
 type mapKey struct{ ast.Expr }
 
-// values returns the expressions expr may evaluate to, following variables and the elements,
-// keys and fields of composite literals. It reports false when one of them cannot be decided.
-func (r *reader) values(expr ast.Expr, names fileImports, seen map[string]bool) ([]ast.Expr, bool) {
+// values returns the expressions expr may evaluate to, following variables, string
+// conversions and the elements, keys and fields of composite literals. It reports false unless
+// every one is proven, so also when expr depends on itself. active holds the expressions that
+// are being read.
+//
+// A slice and a map are references, which any use may change through another name. One is read
+// only where it is written in place or held by variables that are only read; an element or a
+// field is read further only when it is copied, as an array and a struct are.
+func (r *reader) values(expr ast.Expr, names fileImports, active map[ast.Expr]bool) ([]ast.Expr, bool) {
+	if active[expr] {
+		return nil, false
+	}
+	active[expr] = true
+	defer delete(active, expr)
 	switch e := expr.(type) {
 	case *ast.ParenExpr:
-		return r.values(e.X, names, seen)
+		return r.values(e.X, names, active)
+	case *ast.CallExpr:
+		if fn, ok := e.Fun.(*ast.Ident); ok && fn.Name == "string" && len(e.Args) == 1 {
+			return r.values(e.Args[0], names, active)
+		}
 	case *ast.Ident:
-		return r.variableValues(e.Name, names, seen)
+		return r.variableValues(e.Name, names, active)
 	case *ast.IndexExpr:
-		return r.partsOf(e.X, names, seen, elements)
+		return r.partsOf(e.X, names, active, elements)
 	case mapKey:
-		return r.partsOf(e.Expr, names, seen, mapKeys)
+		return r.partsOf(e.Expr, names, active, mapKeys)
 	case *ast.SelectorExpr:
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == names.schema {
 			return []ast.Expr{e}, true
 		}
-		return r.partsOf(e.X, names, seen, func(c *ast.CompositeLit) ([]ast.Expr, bool) { return field(c, e.Sel.Name) })
+		return r.partsOf(e.X, names, active, func(c *ast.CompositeLit) ([]ast.Expr, bool) { return field(c, e.Sel.Name) })
 	}
 	return []ast.Expr{expr}, true
 }
 
-func (r *reader) variableValues(name string, names fileImports, seen map[string]bool) ([]ast.Expr, bool) {
-	if seen[name] {
-		return nil, true
-	}
+// variableValues returns the values assigned to the variable. A composite literal held by a
+// variable that is used other than to read it may have changed, and is not one.
+func (r *reader) variableValues(name string, names fileImports, active map[ast.Expr]bool) ([]ast.Expr, bool) {
 	assigned, ok := names.assigned[name]
 	if !ok {
 		return nil, false
 	}
-	seen[name] = true
-	defer delete(seen, name)
 	var out []ast.Expr
 	for _, value := range assigned {
-		values, ok := r.values(value, names, seen)
+		values, ok := r.values(value, names, active)
 		if !ok {
 			return nil, false
 		}
 		out = append(out, values...)
 	}
+	if names.escaped[name] && slices.ContainsFunc(out, composite) {
+		return nil, false
+	}
 	return out, true
 }
 
 // partsOf returns the values of the parts that part takes from the composite literals of expr.
-// A literal held by a variable that is used in another way may have changed, and is not read.
-func (r *reader) partsOf(expr ast.Expr, names fileImports, seen map[string]bool, part func(*ast.CompositeLit) ([]ast.Expr, bool)) ([]ast.Expr, bool) {
-	if id, ok := expr.(*ast.Ident); ok && names.escaped[id.Name] {
-		return nil, false
-	}
-	containers, ok := r.values(expr, names, seen)
+func (r *reader) partsOf(expr ast.Expr, names fileImports, active map[ast.Expr]bool, part func(*ast.CompositeLit) ([]ast.Expr, bool)) ([]ast.Expr, bool) {
+	containers, ok := r.values(expr, names, active)
 	if !ok {
 		return nil, false
 	}
@@ -72,14 +83,35 @@ func (r *reader) partsOf(expr ast.Expr, names fileImports, seen map[string]bool,
 			return nil, false
 		}
 		for _, p := range parts {
-			values, ok := r.values(p, names, seen)
-			if !ok {
+			values, ok := r.values(p, names, active)
+			if !ok || slices.ContainsFunc(values, reference) {
 				return nil, false
 			}
 			out = append(out, values...)
 		}
 	}
 	return out, true
+}
+
+func composite(expr ast.Expr) bool {
+	_, ok := expr.(*ast.CompositeLit)
+	return ok
+}
+
+// reference reports whether expr is a composite literal that is not copied when it is taken
+// from another one: everything but an array and a struct.
+func reference(expr ast.Expr) bool {
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	switch t := lit.Type.(type) {
+	case *ast.ArrayType:
+		return t.Len == nil
+	case *ast.StructType:
+		return false
+	}
+	return true
 }
 
 // elements returns the elements of a slice, an array or a map literal. An element written
@@ -154,9 +186,9 @@ func field(lit *ast.CompositeLit, name string) ([]ast.Expr, bool) {
 	return nil, false
 }
 
-// escapes returns the names of the declaration that are used other than to range over them,
-// to take an element, a field or the length of them, or to assign to them. A composite
-// literal held by such a name may be changed through that use.
+// escapes returns the names of the declaration that are sliced, or used other than to range
+// over them, to take an element, a field or the length of them, or to assign to them. A
+// composite literal held by such a name may be changed through that use.
 func escapes(decl ast.Decl) map[string]bool {
 	allowed := map[*ast.Ident]bool{}
 	allow := func(exprs ...ast.Expr) {
@@ -192,6 +224,11 @@ func escapes(decl ast.Decl) map[string]bool {
 		case *ast.Field:
 			for _, name := range n.Names {
 				allow(name)
+			}
+		case *ast.SliceExpr:
+			// A slice of an array shares it.
+			if id, ok := root(n.X).(*ast.Ident); ok {
+				out[id.Name] = true
 			}
 		case *ast.Ident:
 			if !allowed[n] {
