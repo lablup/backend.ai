@@ -63,7 +63,7 @@ configure_minio() {
     show_info "Setting up MinIO user and bucket..."
     $docker_sudo docker exec $MINIO_CONTAINER_ID sh -c "
         # Create mc alias for the MinIO instance
-        mc alias set localminio http://localhost:9000 minioadmin minioadmin
+        mc alias set localminio http://localhost:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minioadmin}
 
         # Create a new user for Backend.AI
         MINIO_ACCESS_KEY=\$(cat /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 20)
