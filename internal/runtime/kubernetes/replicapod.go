@@ -140,11 +140,6 @@ type templateContent struct {
 func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t templateContent) (corev1.PodTemplateSpec, error) {
 	rev, p := t.revision, t.plan
 	c := rev.Container
-	// A replica starts as inference, which has no default start: without a script it runs the
-	// command of its image.
-	if r.opts.EntrypointImage != "" && c.Start.Script == "" && len(c.Start.ImageCommand) == 0 {
-		return corev1.PodTemplateSpec{}, noImageCommand(c.Start.ImageCommand)
-	}
 	labels := replicaLabels(spec, c.Owner, KindReplica)
 	labels[LabelRevision] = rev.Revision.String()
 	o := r.opts

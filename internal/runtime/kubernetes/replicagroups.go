@@ -154,6 +154,12 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 			return err
 		}
 	}
+	// A replica starts as inference, which has no default start: without a script it runs the
+	// command of its image. The template of the applied revision is not written again, so a
+	// group that runs is not refused when EntrypointImage is set later.
+	if start := rev.Container.Start; !applied && r.opts.EntrypointImage != "" && start.Script == "" && len(start.ImageCommand) == 0 {
+		return noImageCommand(start.ImageCommand)
+	}
 	// Every rejection comes before the first write.
 	objects, err := r.groupObjects(ctx, spec, rev)
 	if err != nil {

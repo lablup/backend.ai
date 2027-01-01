@@ -6,7 +6,7 @@
 // writes its Pod template, Scale its number of replicas through the `scale` subresource and Delete
 // deletes it. Observe reports the group from the cached Deployment, ReplicaSets, replica Pods and
 // their ResourceClaims. A cluster of several containers and auto scaling are rejected, and, with
-// Options.EntrypointImage, a Target with no startup script and no image command.
+// Options.EntrypointImage, a Target not applied yet with no startup script and no image command.
 //
 // A revision has a Secret when it has secret environ or a bootstrap script, and a
 // ResourceClaimTemplate when it has a GPU; the Deployment owns both. The namespace has one
