@@ -70,7 +70,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
         run: go run ./tools/gocache prune "$GOLANGCI_LINT_CACHE" --marker "$RUNNER_TEMP/golangci-lint-cache.marker"
       - name: Save the golangci-lint result cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+        if: github.event_name == 'pull_request' # scratch: BAI-3779 cache check
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
         with:
           path: ${{ env.GOLANGCI_LINT_CACHE }}
