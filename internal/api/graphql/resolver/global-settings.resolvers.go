@@ -11,6 +11,11 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 )
 
+// UpdateGlobalSettings is the resolver for the updateGlobalSettings field.
+func (r *mutationResolver) UpdateGlobalSettings(ctx context.Context, input gen.UpdateGlobalSettingsInput) (*gen.GlobalSettings, error) {
+	return r.updateGlobalSettings(ctx, input)
+}
+
 // GlobalSettings is the resolver for the globalSettings field.
 func (r *queryResolver) GlobalSettings(ctx context.Context) (*gen.GlobalSettings, error) {
 	return r.globalSettings(ctx)

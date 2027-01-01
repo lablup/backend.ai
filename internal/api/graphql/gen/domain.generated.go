@@ -181,6 +181,7 @@ type MutationResolver interface {
 	AtomicBulkUpsertProjectFairShareWeights(ctx context.Context, input AtomicBulkUpsertProjectFairShareWeightsInput) ([]*ProjectFairShare, error)
 	UpsertUserFairShareWeight(ctx context.Context, input UpsertUserFairShareWeightInput) (*UserFairShare, error)
 	AtomicBulkUpsertUserFairShareWeights(ctx context.Context, input AtomicBulkUpsertUserFairShareWeightsInput) ([]*UserFairShare, error)
+	UpdateGlobalSettings(ctx context.Context, input UpdateGlobalSettingsInput) (*GlobalSettings, error)
 	AdminCreateIdleChecker(ctx context.Context, input CreateIdleCheckerInput) (*IdleChecker, error)
 	UpdateIdleChecker(ctx context.Context, id uuid.UUID, input UpdateIdleCheckerInput) (*IdleChecker, error)
 	PurgeIdleChecker(ctx context.Context, id uuid.UUID) (*IdleChecker, error)
@@ -7650,6 +7651,20 @@ func (ec *executionContext) field_Mutation_updateExecutionEnvironment_args(ctx c
 		return nil, err
 	}
 	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateGlobalSettings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (UpdateGlobalSettingsInput, error) {
+			return ec.unmarshalNUpdateGlobalSettingsInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateGlobalSettingsInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -16697,6 +16712,50 @@ func (ec *executionContext) fieldContext_Mutation_atomicBulkUpsertUserFairShareW
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_atomicBulkUpsertUserFairShareWeights_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateGlobalSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateGlobalSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateGlobalSettings(ctx, fc.Args["input"].(UpdateGlobalSettingsInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalSettings) graphql.Marshaler {
+			return ec.marshalNGlobalSettings2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐGlobalSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateGlobalSettings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalSettings(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateGlobalSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -34871,6 +34930,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "atomicBulkUpsertUserFairShareWeights":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_atomicBulkUpsertUserFairShareWeights(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateGlobalSettings":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateGlobalSettings(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
