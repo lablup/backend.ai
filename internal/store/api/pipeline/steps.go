@@ -273,7 +273,7 @@ func (s gateStep) around(ctx context.Context, c *call, next chain) error {
 		c.granted = checkGranted(s.req)
 		return next.run(ctx, c)
 	}
-	if s.own && actsAsAnother(ctx) {
+	if s.own && requestctx.ActsAsAnother(ctx) {
 		c.result = audit.Refused
 		return forbidden(s.req.Operation())
 	}
@@ -329,10 +329,4 @@ func (s *readBody[T]) around(ctx context.Context, c *call, next chain) error {
 func byLoginSession(ctx context.Context) bool {
 	a, ok := requestctx.ActorFrom(ctx)
 	return ok && a.Method == requestctx.AuthMethodLoginSession
-}
-
-// actsAsAnother reports whether the request of a user runs as another user than its requester.
-func actsAsAnother(ctx context.Context) bool {
-	a, ok := requestctx.ActorFrom(ctx)
-	return ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID
 }
