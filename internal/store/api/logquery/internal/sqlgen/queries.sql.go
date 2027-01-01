@@ -18,11 +18,13 @@ const logMainKernels = `-- name: LogMainKernels :many
 SELECT k.id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
-WHERE k.session_id = $1 AND g.role = 'main' AND k.local_rank = 0
+WHERE k.session_id = $1 AND g.role = 'main'
+  AND k.local_rank = (SELECT min(m.local_rank) FROM kernels m WHERE m.session_id = k.session_id AND m.kernel_group_id = k.kernel_group_id)
 ORDER BY k.id
 `
 
-// The main kernel of every generation of a session.
+// The main kernel of every generation of a session: the lowest local_rank of the main group,
+// which a restart keeps. local_rank numbers the kernels of the whole session.
 func (q *Queries) LogMainKernels(ctx context.Context, db DBTX, sessionID entity.SessionID) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, logMainKernels, sessionID)
 	if err != nil {

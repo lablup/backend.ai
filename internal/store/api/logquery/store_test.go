@@ -97,9 +97,13 @@ func (e *env) session(user entity.UserID, at times) entity.SessionID {
 	if at.created.IsZero() {
 		at.created = time.Now()
 	}
+	state := "running"
+	if at.ended != nil {
+		state = "terminated"
+	}
 	e.exec(`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, created_at, started_at, terminated_at)
-		VALUES ($1, $2, 'interactive', 0, 1, $3, $4, $5, 'running', 'strict', '{}', 'running', now(), now(), $6, $7, $8)`,
-		id.UUID(), id.UUID().String(), uuid.Must(uuid.NewV7()), e.project.UUID(), user.UUID(), at.created, at.started, at.ended)
+		VALUES ($1, $2, 'interactive', 0, 1, $3, $4, $5, $9, 'strict', '{}', $9, now(), now(), $6, $7, $8)`,
+		id.UUID(), id.UUID().String(), uuid.Must(uuid.NewV7()), e.project.UUID(), user.UUID(), at.created, at.started, at.ended, state)
 	if err := pgx.BeginFunc(e.t.Context(), e.pool, func(tx pgx.Tx) error {
 		return graph.New().ProvisionIn(e.t.Context(), tx, id.Runtime(), []entity.RuntimeID{e.project.Runtime(), user.Runtime()})
 	}); err != nil {
@@ -108,15 +112,17 @@ func (e *env) session(user entity.UserID, at times) entity.SessionID {
 	return id
 }
 
-// kernel inserts a kernel of the group of the role of the session and returns its id.
-func (e *env) kernel(session entity.SessionID, role string, current bool) entity.KernelID {
+// kernel inserts a kernel of the group of the role of the session, with its rank in the session,
+// and returns its id.
+func (e *env) kernel(session entity.SessionID, role string, rank int, current bool) entity.KernelID {
 	e.t.Helper()
 	group, id := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	e.exec(`INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES ($1, $2, $3, 1, 'img', 'x86_64') ON CONFLICT DO NOTHING`,
+	e.exec(`INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture)
+		SELECT $1, $2, $3, 1, 'img', 'x86_64' WHERE NOT EXISTS (SELECT 1 FROM kernel_groups WHERE session_id = $2 AND role = $3)`,
 		group, session.UUID(), role)
 	e.exec(`INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at, is_current)
-		SELECT $1, $2, id, 0, 0, $3, 'running', now(), now(), $4 FROM kernel_groups WHERE session_id = $2 AND role = $3`,
-		id, session.UUID(), role, current)
+		SELECT $1, $2, id, 0, $5, $3, 'running', now(), now(), $4 FROM kernel_groups WHERE session_id = $2 AND role = $3`,
+		id, session.UUID(), role, current, rank)
 	return entity.NewFieldID[entity.KernelKind](id)
 }
 
@@ -184,8 +190,11 @@ func TestSessionScope(t *testing.T) {
 	// A restarted session: started_at is that of the last run.
 	started := created.Add(time.Hour)
 	done := e.session(e.owner, times{created: created, started: &started, ended: &ended})
-	old, current := e.kernel(done, "main", false), e.kernel(done, "main", true)
-	e.kernel(done, "worker", true)
+	// Two generations, the worker group first in the ranks of the session.
+	e.kernel(done, "worker", 0, false)
+	old := e.kernel(done, "main", 1, false)
+	e.kernel(done, "worker", 0, true)
+	current := e.kernel(done, "main", 1, true)
 	pending := e.session(e.owner, times{created: created})
 	e.share(e.member, done)
 	scope := func(id uuid.UUID) sessionlog.Request {
@@ -206,6 +215,11 @@ func TestSessionScope(t *testing.T) {
 	got, err = e.authorize(as(e.admin, rbac.Superadmin), scope(pending.UUID()))
 	if err != nil || got.Grant.Defaults == nil || !got.Grant.Defaults.CreatedAt.Equal(created) || got.Grant.Defaults.EndedAt != nil {
 		t.Fatalf("a session not started: %+v, %v", got.Grant.Defaults, err)
+	}
+
+	got, err = e.authorize(as(e.admin, rbac.Superadmin), scope(uuid.Must(uuid.NewV7())))
+	if err != nil || got.Grant.Defaults == nil || len(got.Grant.Defaults.MainKernels) != 0 {
+		t.Fatalf("a session that does not exist: %+v, %v", got.Grant.Defaults, err)
 	}
 
 	e.logSource("logs", "log")
