@@ -583,6 +583,7 @@ func covered(listed, key string) bool {
 	return key == listed || strings.HasPrefix(key, listed+".")
 }
 
+//nolint:paralleltest // noDBHandler replaces the default logger
 func TestSchemaInputsAreAccepted(t *testing.T) {
 	schema, h := noDBHandler(t)
 	col := newCollector()

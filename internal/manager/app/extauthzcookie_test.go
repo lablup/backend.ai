@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
+//nolint:paralleltest // replaces the default logger
 func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	logs := newLogBuffer()
 	previous := slog.Default()

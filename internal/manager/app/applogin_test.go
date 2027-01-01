@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/manager/app"
 )
 
+//nolint:paralleltest // replaces the default logger
 func TestServerSendsAppBrowsersThroughTheLoginCheck(t *testing.T) {
 	logs := newLogBuffer()
 	previous := slog.Default()

@@ -83,6 +83,7 @@ func (f *accessTokenFixture) reads(user, kind, id string) bool {
 	return r.status == http.StatusOK
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerAcceptsAndRejectsSharesByEmail(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	folder := f.newFolder()
@@ -124,6 +125,7 @@ func TestServerAcceptsAndRejectsSharesByEmail(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerAnswersSharesByEmailOfOthersAsOnesThatDoNotExist(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	folder := f.newFolder()
@@ -286,6 +288,7 @@ func (f *accessTokenFixture) accepts(user, id string) {
 	require.Equal(f.t, http.StatusOK, r.status, "%s: %v", user, r.body)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerAnswersSharesByEmailOfAnExternalUserOnlyWithAVerifiedAddress(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	folder := f.newFolder()

@@ -70,6 +70,7 @@ func (f *accessTokenFixture) targetsOfReceived(user string) map[string]any {
 	return out
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerResolvesTheIngressOfASharedIngressForWhoReadsIt(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")
@@ -112,6 +113,7 @@ func TestServerResolvesTheIngressOfASharedIngressForWhoReadsIt(t *testing.T) {
 	require.Nil(t, got[f.session], "left")
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerNamesTheTargetAndTheAppInSharesOfIngresses(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")

@@ -38,6 +38,7 @@ type appRequest struct {
 	headers                       map[string]string
 }
 
+//nolint:paralleltest // replaces the default logger
 func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	logs := newLogBuffer()
 	previous := slog.Default()

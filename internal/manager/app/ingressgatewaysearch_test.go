@@ -97,6 +97,7 @@ func (f *accessTokenFixture) secondAddress(ingressID string, a movedAddress) {
 		ingressID, a.group, a.subdomain, a.previous, a.open)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerSearchesIngressesOfAnIngressGatewayGroupAndGateway(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	group := func(name string) string {

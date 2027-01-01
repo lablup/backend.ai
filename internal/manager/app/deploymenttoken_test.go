@@ -11,6 +11,8 @@ import (
 )
 
 // The API has nothing of the old tokens of a deployment: tokens are of ingresses.
+//
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerHasNoDeploymentTokenAPI(t *testing.T) {
 	t.Parallel()
 	f := newAccessTokenFixture(t)

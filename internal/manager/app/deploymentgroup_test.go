@@ -204,6 +204,7 @@ func (f *deploymentGroupFixture) components(a answer) []map[string]any {
 	return out
 }
 
+//nolint:paralleltest // newDeploymentGroupFixture replaces the default logger
 func TestServerReadsDeploymentGroups(t *testing.T) {
 	f := newDeploymentGroupFixture(t)
 
@@ -278,6 +279,7 @@ func TestServerReadsDeploymentGroups(t *testing.T) {
 	f.noSecrets()
 }
 
+//nolint:paralleltest // newDeploymentGroupFixture replaces the default logger
 func TestServerSearchesDeploymentGroups(t *testing.T) {
 	f := newDeploymentGroupFixture(t)
 	page := `query($filter: AdminDeploymentGroupFilter, $orderBy: [DeploymentGroupOrderBy!], $limit: Int, $offset: Int) {

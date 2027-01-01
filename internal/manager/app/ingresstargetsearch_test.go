@@ -54,6 +54,7 @@ func (f *accessTokenFixture) shareTarget(target ingressTarget, user string) {
 	wantStatus(f.t, "accept", as(f.t, "admin").do(http.MethodPost, f.base+"/v2/entity-shares/"+r.body["id"].(string)+"/accept", ""), http.StatusOK)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerSearchesIngressesOfATarget(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	// A second address of f.deployment, in a public group: one ingress with two addresses.

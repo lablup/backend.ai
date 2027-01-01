@@ -376,6 +376,7 @@ func (f *accessTokenFixture) noSecrets() {
 	}
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerServesIngressAccessTokens(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	day := 24 * time.Hour
@@ -520,6 +521,7 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 	f.noSecrets()
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerSearchesIngressAccessTokens(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	day := 24 * time.Hour
@@ -590,6 +592,8 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 
 // A token is valid on each address of its ingress, on no address of another one, and stays when
 // an address is released.
+//
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerAcceptsAnIngressTokenOnEachAddress(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	vpn := f.rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)

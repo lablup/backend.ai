@@ -88,6 +88,7 @@ func (f *accessTokenFixture) frontendStates(ingressID string) string {
 	return states
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerPurgesAnIngressOnceItsAddressesAreClosed(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")
@@ -131,6 +132,7 @@ func TestServerPurgesAnIngressOnceItsAddressesAreClosed(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerPurgesAnIngressWithNoAddressAtOnce(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")
@@ -164,6 +166,7 @@ func TestServerPurgesAnIngressWithNoAddressAtOnce(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerDecidesThePurgeOfAnIngressByItsPermission(t *testing.T) {
 	f := &addressCallers{accessTokenFixture: newAccessTokenFixture(t)}
 	f.domain = f.rows.scan(`SELECT domain_id FROM users WHERE id = $1`, f.admin.UUID())
@@ -217,6 +220,7 @@ func TestServerDecidesThePurgeOfAnIngressByItsPermission(t *testing.T) {
 	require.Equal(t, "ingress_purge_not-found", f.purgeGQL("admin", missing).code)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerRefusesThePurgeOfAnIngressWhoseTokenADependencyUses(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.insert(f.deployment, nil, true)
@@ -236,6 +240,8 @@ func TestServerRefusesThePurgeOfAnIngressWhoseTokenADependencyUses(t *testing.T)
 
 // TestAPurgeOfAnIngressAndAnAddOrAnIssueAtOnceLeaveNothingBehind sends the delete of an ingress
 // with no address together with an add of an address and with an issue of a token.
+//
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestAPurgeOfAnIngressAndAnAddOrAnIssueAtOnceLeaveNothingBehind(t *testing.T) {
 	f := &addressCallers{accessTokenFixture: newAccessTokenFixture(t)}
 	f.domain = f.rows.scan(`SELECT domain_id FROM users WHERE id = $1`, f.admin.UUID())

@@ -69,6 +69,8 @@ func (c *addressCallers) shareRead(ingressID, user string) {
 // TestServerDecidesTheAddressesOfAnIngressByItsPermission adds, updates and releases an address
 // over both APIs as each caller. The UPDATE of the ingress decides, and the UPDATE of the
 // deployment does not.
+//
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerDecidesTheAddressesOfAnIngressByItsPermission(t *testing.T) {
 	f := &addressCallers{accessTokenFixture: newAccessTokenFixture(t)}
 	f.domain = f.rows.scan(`SELECT domain_id FROM users WHERE id = $1`, f.admin.UUID())

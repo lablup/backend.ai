@@ -231,6 +231,7 @@ func (s *appLoginServer) requireNoSecretKept() {
 	}
 }
 
+//nolint:paralleltest // newAppLoginServer replaces the default logger
 func TestServerGivesTheAppCookieAtTheCallback(t *testing.T) {
 	s := newAppLoginServer(t)
 	first := s.login(appHost, "/lab/tree?x=1&y=%2F")
@@ -284,6 +285,7 @@ func TestServerGivesTheAppCookieAtTheCallback(t *testing.T) {
 	s.requireNoSecretKept()
 }
 
+//nolint:paralleltest // newAppLoginServer replaces the default logger
 func TestServerRefusesACallbackItMayNotTake(t *testing.T) {
 	s := newAppLoginServer(t)
 	valid := s.check(appHost, "/")
@@ -377,6 +379,7 @@ func TestServerRefusesACallbackItMayNotTake(t *testing.T) {
 	s.requireNoSecretKept()
 }
 
+//nolint:paralleltest // newAppLoginServer replaces the default logger
 func TestServerReturnsFromTheCallbackInsideTheApp(t *testing.T) {
 	s := newAppLoginServer(t)
 	for path, want := range map[string]string{
@@ -393,6 +396,7 @@ func TestServerReturnsFromTheCallbackInsideTheApp(t *testing.T) {
 	require.Equal(t, "https://p.web.example.com:8443/", got.location)
 }
 
+//nolint:paralleltest // newAppLoginServer replaces the default logger
 func TestServerTakesACodeOnce(t *testing.T) {
 	s := newAppLoginServer(t)
 	callback := s.check(appHost, "/")

@@ -25,6 +25,8 @@ func captureLogs(t *testing.T) (*logBuffer, *slog.Logger) {
 
 // TestLogsGoToTheProcessLogger checks that the start log of run, the request log of the
 // middleware and the error log of the api layer reach one logger.
+//
+//nolint:paralleltest // SetupLogger replaces the default logger
 func TestLogsGoToTheProcessLogger(t *testing.T) {
 	logs, log := captureLogs(t)
 
@@ -58,6 +60,7 @@ func (panicCreate) Create(context.Context, frametest.CreateInput) (frametest.Fra
 	panic("boom")
 }
 
+//nolint:paralleltest // captureLogs replaces the default logger
 func TestGraphQLPanicIsLoggedWithTheValueAndTheStack(t *testing.T) {
 	logs, _ := captureLogs(t)
 	h := frameAPIWith(panicCreate{frametest.NewMemory()})

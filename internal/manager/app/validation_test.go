@@ -272,6 +272,7 @@ func TestGraphQLArgumentWithoutInputObject(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // replaces the default logger
 func TestRejectionShowsNoInputValue(t *testing.T) {
 	var logs bytes.Buffer
 	prev := slog.Default()

@@ -40,6 +40,8 @@ func (f *accessTokenFixture) readBoth(user, id string) (map[string]any, string) 
 
 // A user the ingress alone is shared with reads its addresses, the ingress gateway in use and the
 // previous address, and nothing else of the ingress gateway, and issues a token.
+//
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerReadsIngressFrontendsByTheIngress(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	web := f.group.String()

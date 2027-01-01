@@ -146,6 +146,7 @@ const (
 	purgeGroupMutation = `mutation($id: UUID!) { purgeDeploymentGroup(id: $id) { ` + deploymentGroupFields + ` } }`
 )
 
+//nolint:paralleltest // newDeploymentGroupFixture replaces the default logger
 func TestServerWritesDeploymentGroups(t *testing.T) {
 	f := newDeploymentGroupFixture(t)
 	f.writer()
@@ -377,6 +378,8 @@ func TestServerWritesDeploymentGroups(t *testing.T) {
 // The creation of a component takes no public setting, port of the route, recipe or address
 // list of its own: REST answers bad request whatever the value, as the decoder would drop
 // them, and GraphQL has no such field.
+//
+//nolint:paralleltest // newDeploymentGroupFixture replaces the default logger
 func TestServerRefusesTheRemovedInputsOfADeploymentGroupComponent(t *testing.T) {
 	f := newDeploymentGroupFixture(t)
 	f.writer()

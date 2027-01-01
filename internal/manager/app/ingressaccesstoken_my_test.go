@@ -64,6 +64,7 @@ func (f *accessTokenFixture) share(ingressID, user string) {
 	wantStatus(f.t, "accept", r, http.StatusOK)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerIssuesPersonalIngressAccessTokens(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	day := 24 * time.Hour

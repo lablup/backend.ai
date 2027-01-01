@@ -95,6 +95,7 @@ func (f *accessTokenFixture) ownedBy(user string) string {
 	return id.String()
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerSearchesIngresses(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	// A second address of f.deployment, in a public group: one ingress with two addresses.
@@ -184,6 +185,7 @@ func (f *accessTokenFixture) createdAt(id string) string {
 	return at.UTC().Format(time.RFC3339Nano)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerFiltersAndOrdersIngresses(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.grant("reader", seed.Grant{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead})

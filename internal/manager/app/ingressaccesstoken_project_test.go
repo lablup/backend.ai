@@ -67,6 +67,7 @@ func (f *accessTokenFixture) totals(step string, pages [2]answer, total int, wan
 	require.EqualValues(f.t, total, gql.data["totalCount"], "%s: GraphQL total", step)
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerSearchesIngressAccessTokensOfAProject(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	day := 24 * time.Hour
@@ -176,6 +177,7 @@ func keysOf(m map[string]any) []string {
 	return out
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerFiltersIngressAccessTokensByUser(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	day := 24 * time.Hour
@@ -200,6 +202,7 @@ func TestServerFiltersIngressAccessTokensByUser(t *testing.T) {
 	require.ElementsMatch(t, []string{with, without}, search(`{}`, nil))
 }
 
+//nolint:paralleltest // newAccessTokenFixture replaces the default logger
 func TestServerAnswersTheIngressOfEachIngressFrontend(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	// A second ingress on the deployment of f.deployment.
