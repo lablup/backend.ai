@@ -257,7 +257,7 @@ func (e *env) replica(t *testing.T, r replicaSpec) {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `INSERT INTO deployments (id, name, project_id, domain_id, resource_group_id, owner_id, creator_id, state, desired_state, replica_count, state_changed_at, updated_at)
-			VALUES ($1, $1::text, $2, $3, $4, $5, $5, 'ready', 'ready', 1, now(), now())`, dep, r.project.UUID(), e.domain.UUID(), r.group, r.user.UUID()); err != nil {
+			VALUES ($1::uuid, $1::uuid::text, $2, $3, $4, $5, $5, 'ready', 'ready', 1, now(), now())`, dep, r.project.UUID(), e.domain.UUID(), r.group, r.user.UUID()); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
