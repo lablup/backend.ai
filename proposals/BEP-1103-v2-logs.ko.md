@@ -63,7 +63,7 @@
 | 원격 사이트, 원격 클러스터 | 사이트의 Collector 가 그 노드의 data source 로 보냄 |
 | data source 가 없을 때 | session scope 만 조회. api 가 요청 row 를 기록하고 lease 를 가진 worker 가 `pods/log` 로 받을 때까지 정한 시간 대기(BEP-1099). 다른 scope 는 503. 응답은 data source 가 있을 때와 같은 모양이고, stream 과 커서는 없음 값이며 시각은 `pods/log` 의 `timestamps` 로 채움. 기간과 포함 문자열 조건은 저장한 출력에 적용하고, stream 조건은 400(invalid input) |
 | 저장소 오류 | 저장소 미설정과 저장소 실패를 지표 조회와 같은 오류(503, 502)로 구분 |
-| 이전 로그 | 이관한 세션의 `kernels.container_log` 는 저장소에 줄이 없을 때 session 조회의 결과로 반환 |
+| 이전 로그 | 조회하는 kernel 에 이관한 `kernels.container_log` 가 있는 session 조회는 저장소를 조회하지 않고 저장된 출력을 반환. 줄의 시각과 stream 은 없음 값이고, 기간 조건은 적용하지 않고, stream 조건은 400(invalid input) |
 
 기각한 대안: resource group 마다 저장소를 지정. 로그를 보내는 단위는 노드의 Collector 이고, 노드가 resource group 을 옮기면 같은 노드의 로그가 두 저장소로 나뉩니다.
 
