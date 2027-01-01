@@ -33,13 +33,16 @@ pre-commit runs the following when you commit.
 
 | Target | Run |
 |---|---|
-| A staged `.go` file | `go tool lint fmt`, `go tool lint run --fast-only --new-from-rev HEAD` |
+| A staged `.go` file | `go tool lint fmt` |
 | A staged file under `changes/unreleased/` | `go run ./tools/changelog check` |
+| A commit that is not a merge | `go run ./tools/doclint check --staged` |
 
 - To run them before the commit, use the same commands. The full lint is `go tool lint run`, the build is `go build ./...` and the unit tests are `go test -short ./...`. For tests that need a database, follow `/test-guide` and `/halfstack`.
 - The vulnerability check is `go tool govulncheck ./...`. A failure does not block a PR; it blocks a release.
 - When a hook fails, find the cause in its output, fix it and commit again. Do not bypass it with `--no-verify`.
-- pre-push runs `go run ./tools/doclint check --base origin/v2` and `go run ./tools/apischema check` when you push. A Korean document changed without its English pair fails it; commit both before you push.
+- pre-push runs no check.
+- Before you open a PR, commit and run the default checks of `.devflow.yaml` with `devflow verify`. Install it with `go install github.com/lablup/devflow/cmd/devflow@main`.
+- `devflow verify` runs lint and `go vet` on the packages of the changed Go files, and the added and changed tests with `-short`. The tests that need a database run in CI `test-db`.
 
 ## 3. Changelog fragment
 
@@ -150,7 +153,7 @@ For a draft PR, write `CI: not checked (draft)`.
 
 | Situation | Handling |
 |---|---|
-| A hook fails | Fix the cause in the output and commit or push again |
+| A hook fails | Fix the cause in the output and commit again |
 | No change to commit | Report "No changes" and stop |
 | PR creation fails | Check `gh auth status`, whether a PR already exists and whether the branch is pushed |
 | No issue key | Ask the user for the key |

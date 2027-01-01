@@ -1,0 +1,26 @@
+version: 1
+repo:
+  merge_bases: [v2]
+  required_checks: [ci-gate]
+checks:
+  lint:
+    kind: command
+    default: true
+    command: [go, tool, lint, run]
+    files: ["**/*.go"]
+    exclude: ["**/testdata/**"]
+    pass: packages
+  vet:
+    kind: command
+    default: true
+    command: [go, vet]
+    files: ["**/*.go"]
+    # Every file of tests/integration has a build tag, so go vet fails there without it.
+    exclude: ["**/testdata/**", "tests/integration/**"]
+    pass: packages
+  test:
+    kind: go
+    default: true
+    scope: tests
+    # The database tests run in the test-db job of CI.
+    args: [-short]
