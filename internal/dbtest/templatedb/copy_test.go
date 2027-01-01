@@ -3,6 +3,7 @@ package templatedb_test
 import (
 	"context"
 	"crypto/rand"
+	"io"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -29,11 +30,16 @@ func TestACopyOfATemplateDoesNotTakeItsLock(t *testing.T) {
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
 	require.NoError(t, testdb.Lock(t.Context(), admin, tmpl.Name))
 	// Closing the connection releases the lock, so a copy that waits for it ends.
-	release := time.AfterFunc(lockBound, func() { _ = admin.PgConn().Conn().Close() })
+	release := time.AfterFunc(lockBound, func() { disconnect(admin.PgConn().Conn()) })
 
 	testdb.New(t, testdb.Template{Name: tmpl.Name})
 
 	require.True(t, release.Stop(), "the copy waited for the lock of the template")
+}
+
+// disconnect closes the network connection of a session, which ends it.
+func disconnect(conn io.Closer) {
+	defer func() { _ = conn.Close() }()
 }
 
 // Copies that start while their template does not exist yet are all taken from the complete one.
@@ -55,6 +61,9 @@ func TestCopiesStartedBeforeATemplateIsBuiltHoldAllOfIt(t *testing.T) {
 // for other copies to start during it.
 func templateOfThreeRows(t *testing.T) testdb.Template {
 	t.Helper()
+	// Skips the test before it registers a cleanup that needs the server: a skip in a cleanup
+	// leaves the test without a result line.
+	testdb.AdminURL(t)
 	// The content, and so the name of the template, is new in every run.
 	sql := "-- +goose Up\n-- " + rand.Text() + "\nCREATE TABLE a (id int);\nSELECT pg_sleep(0.5);\n" +
 		"INSERT INTO a VALUES (1), (2), (3);\n"
