@@ -60,15 +60,27 @@ func New(t *testing.T, tmpl Template) *pgxpool.Pool {
 
 	createCtx, createCancel := context.WithTimeout(t.Context(), templateTimeout)
 	defer createCancel()
-	name, err := create(createCtx, adminURL, tmpl)
+	m := &Metric{Kind: "prebuilt", Test: t.Name(), Template: tmpl.Name, At: time.Now().UnixMilli()}
+	switch {
+	case tmpl.Name == "":
+		m.Kind = "empty"
+	case tmpl.Ensure != nil:
+		m.Kind = "built"
+	}
+	name, err := create(createCtx, adminURL, tmpl, m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	quoted := pgx.Identifier{name}.Sanitize()
 	t.Cleanup(func() {
+		countWrites(adminURL, name, m)
+		start := time.Now()
+		m.DropAt = start.UnixMilli()
 		if err := drop(adminURL, quoted); err != nil {
 			t.Errorf("drop database %s: %v", name, err)
 		}
+		m.Drop = Millis(start)
+		Emit(*m)
 	})
 
 	return Connect(t, adminURL, name, nil)
@@ -140,7 +152,7 @@ func Connect(t *testing.T, adminURL, name string, params map[string]string) *pgx
 }
 
 // create creates a random database copied from tmpl.
-func create(ctx context.Context, adminURL string, tmpl Template) (string, error) {
+func create(ctx context.Context, adminURL string, tmpl Template, m *Metric) (string, error) {
 	cfg, err := pgx.ParseConfig(adminURL)
 	if err != nil {
 		return "", fmt.Errorf("parse %s: %w", urlEnv, err)
@@ -162,19 +174,26 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 	}
 	// The lock serializes the build of a template and CREATE DATABASE from it, which fails while
 	// another session copies the same template. One lock per template.
+	start := time.Now()
 	if err := Lock(ctx, admin, lockName); err != nil {
 		return "", err
 	}
+	m.Lock = Millis(start)
 	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if tmpl.Name != "" {
+		start = time.Now()
 		if err := tmpl.ensure(ctx, admin); err != nil {
 			return "", err
 		}
+		m.Ensure = Millis(start)
 		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize()
 	}
+	start = time.Now()
+	m.CreateAt = start.UnixMilli()
 	if _, err := admin.Exec(ctx, query); err != nil {
 		return "", fmt.Errorf("create database: %w", err)
 	}
+	m.Create = Millis(start)
 	return name, nil
 }
 

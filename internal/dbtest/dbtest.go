@@ -125,9 +125,11 @@ func template(t *testing.T) testdb.Template {
 		ctx, cancel := context.WithTimeout(t.Context(), builderTimeout)
 		defer cancel()
 		var err error
+		start := time.Now()
 		if name, err = buildTemplate(ctx, adminURL); err != nil {
 			t.Fatal(err)
 		}
+		testdb.Emit(testdb.Metric{Kind: "builder", Test: t.Name(), Template: name, At: start.UnixMilli(), Builder: testdb.Millis(start)})
 	}
 	return testdb.Template{Name: name}
 }
