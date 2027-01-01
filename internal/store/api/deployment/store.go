@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -31,9 +32,11 @@ type Deps struct {
 
 // Store runs the operations of the deployment entity. Build it with New.
 type Store struct {
-	std     standard.Env
-	rows    deploymentRows
-	q       *sqlgen.Queries
+	std  standard.Env
+	rows deploymentRows
+	q    *sqlgen.Queries
+	// mounts reads what decides how a user mounts a vfolder.
+	mounts  *vfoldermount.Reader
 	history *history.Writer
 	// claim writes the ingress frontends of a deployment and defaults reads the default groups.
 	claim    *ingressclaim.Writer
@@ -117,6 +120,7 @@ func New(d Deps) (*Store, error) {
 	s := &Store{
 		std:       standard.Env{Pipeline: d.Pipeline, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:         sqlgen.New(),
+		mounts:    vfoldermount.New(),
 		history:   d.History,
 		claim:     claim,
 		defaults:  ingressuse.New(),

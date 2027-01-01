@@ -760,13 +760,14 @@ func (q *Queries) GetCreateSessionGroup(ctx context.Context, db DBTX, id entity.
 }
 
 const getCreateUser = `-- name: GetCreateUser :one
-SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.role, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
 FROM users u
 WHERE u.id = $1
 `
 
 type GetCreateUserRow struct {
 	State            string
+	Role             string
 	DomainID         entity.DomainID
 	ResourcePolicyID entity.ResourcePolicyID
 	SessionProfileID *entity.SessionProfileID
@@ -780,6 +781,7 @@ func (q *Queries) GetCreateUser(ctx context.Context, db DBTX, id entity.UserID) 
 	var i GetCreateUserRow
 	err := row.Scan(
 		&i.State,
+		&i.Role,
 		&i.DomainID,
 		&i.ResourcePolicyID,
 		&i.SessionProfileID,

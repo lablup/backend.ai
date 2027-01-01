@@ -115,6 +115,14 @@ func PartialBulkTerminateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_terminate_sessions", errcode.Purge)}
 }
 
+// ReferenceUpdateOperation is the UPDATE of a virtual folder a session create mounts read
+// write, beside its READ.
+func ReferenceUpdateOperation(t entity.Type) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: t, Permission: rbac.PermissionUpdate, ActionName: "update_" + string(t) + "_for_session_create", CodeOperation: errcode.Create,
+	}}
+}
+
 // ReferenceReadOperation is the read of an entity a session create refers to (an image, a
 // virtual folder, a network, a session group or a session it depends on). The acting user needs
 // the READ of it.

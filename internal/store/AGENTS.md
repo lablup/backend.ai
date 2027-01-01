@@ -91,10 +91,11 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 
 | Rule | Check |
 |---|---|
-| `row`, `graph`, `history`, `groupcluster`, `ingressuse`, `ingressaddress` and `globalsettings` run in the transaction of the caller and do not open one | review |
+| `row`, `graph`, `history`, `groupcluster`, `ingressuse`, `ingressaddress`, `globalsettings` and `vfoldermount` run in the transaction of the caller and do not open one | review |
 | Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Lock`, `Set`) | review, tests |
 | A create of a domain or a project links the default authenticated ingress gateway group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
 | A write that moves the default mark of an ingress gateway group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |
+| `vfoldermount` reads what decides a mount of a vfolder and holds the one storage policy check of a volume (file tokens and mounts). The decision is `vfolder.CheckMount` of `domain/vfolder`; a store that mounts a vfolder calls both | review, tests |
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |

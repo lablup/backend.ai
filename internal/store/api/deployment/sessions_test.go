@@ -40,9 +40,16 @@ type roleGrant struct {
 func (e *env) userWithRole(t *testing.T, userID uuid.UUID, grants ...roleGrant) context.Context {
 	t.Helper()
 	for _, g := range grants {
+		// A row of permissions holds one bit.
+		var bits []seed.Grant
+		for _, bit := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionCreate, rbac.PermissionSoftDelete, rbac.PermissionHardDelete} {
+			if g.Perm.Covers(bit) {
+				bits = append(bits, seed.Grant{On: g.On, Perm: bit})
+			}
+		}
 		seed.NewRole(t, e.pool, seed.Role{
 			Scope:  entity.RuntimeID{Type: g.ScopeType, UUID: g.ScopeID},
-			Grants: []seed.Grant{{On: g.On, Perm: g.Perm}},
+			Grants: bits,
 			Users:  []entity.UserID{entity.NewID[entity.UserKind](userID)},
 		})
 	}

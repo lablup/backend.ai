@@ -126,7 +126,7 @@ func (w *World) NewUser(t *testing.T) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
 	w.Scan(t, &id, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
-		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		sp AS (INSERT INTO storage_policies (name, permissions) VALUES (gen_random_uuid()::text, '{mount-in-session}') RETURNING id)
 		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
 		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', @p1::uuid, 'user', 'up', false, rp.id, sp.id FROM rp, sp RETURNING id`, pgx.NamedArgs{"p1": w.Domain})
 	return id

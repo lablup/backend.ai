@@ -83,7 +83,7 @@ sokovan makes the calls and receives the kernel reports, and only the implementa
 |---|---|
 | interactive session | Pod |
 | batch session | Job |
-| Replica group | Deployment + Service, drain through a readinessGates condition |
+| Replica group | Deployment + Service, drain through a readinessGates condition. [BEP-1110](BEP-1110-v2-runtime-interface.md) replaces this termination with preStop |
 | deployment | HTTPRoute, the group ratio as backendRefs weight |
 | Revision | The ReplicaSet of the group Deployment, the revision id in a Pod template annotation |
 

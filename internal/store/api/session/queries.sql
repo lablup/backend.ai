@@ -141,7 +141,7 @@ FROM projects p
 WHERE p.id = @id;
 
 -- name: GetCreateUser :one
-SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.role, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
 FROM users u
 WHERE u.id = @id;
 
