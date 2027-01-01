@@ -50,10 +50,6 @@ linters:
       - linters:
           - forbidigo
         text: error boundaries
-        path: ^tools/
-      - linters:
-          - forbidigo
-        text: error boundaries
         # internal/store/common/db: TranslateError turns driver errors into errcode errors.
         # internal/store/api/pipeline: tells a refusal from another error of the decision.
         # internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware: map an

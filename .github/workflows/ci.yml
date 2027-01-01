@@ -44,7 +44,9 @@ jobs:
       - name: Hash the lint config
         id: lint-config
         run: |
-          hash=$(go run ./tools/lintcachekey .golangci.yml)
+          hash=$(go run -debug-actiongraph="$RUNNER_TEMP/graph.json" ./tools/lintcachekey .golangci.yml)
+          jq -r '.[] | select(.TimeStart != null) | "\(((.TimeDone[11:23]) // "")) \((.TimeStart[11:23])) cached=\(.Cmd == null) \(.Mode) \(.Package // "")"' "$RUNNER_TEMP/graph.json" | grep 'cached=false' | sed 's/^/graph /' || true
+          time go run ./tools/lintcachekey .golangci.yml
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
       # golangci-lint's own key does not see the code of the analyzers, so a cache of other inputs
       # is never restored: the restore key holds the hash too.
