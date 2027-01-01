@@ -6,10 +6,10 @@ superadmin 이 설치 전체에 적용되는 값을 API 로 수정하고, 서버
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| 전역 값의 조회와 수정 | 아직 없음. 전역 값의 table 과 API 가 없음(`migrations/`, `api/graphql/`) | superadmin 이 수정하고 로그인한 사용자가 조회 | BAI-3472 |
-| 재시작 없는 적용 | 아직 없음. 서버가 DB 에서 읽는 전역 값이 없음(`internal/manager/app/app.go`) | 수정 후에 시작한 동작이 모든 서버에서 새 값을 사용 | BAI-3472 |
-| 접근 토큰의 최대 만료 일수 | 일부. 365일 상수(`internal/domain/ingressfrontend/token.go`) | 저장한 최대를 넘는 만료의 발급을 거부 | BAI-3472 |
-| 변경 기록 | 아직 없음. 전역 값을 수정하는 동작이 없음(`internal/store/api/`) | 감사 로그에서 누가 어떤 값으로 수정했는지 조회 | BAI-3472 |
+| 전역 값의 조회와 수정 | 완료. table 과 조회, 수정 API(`migrations/0155_global_settings.sql`, `api/graphql/global-settings.graphqls`) | superadmin 이 수정하고 로그인한 사용자가 조회 | BAI-3472 |
+| 재시작 없는 적용 | 완료. 조회 API 는 요청마다, 접근 토큰 발급은 발급 트랜잭션에서 DB 의 값을 읽음(`internal/store/common/globalsettings`) | 수정 후에 시작한 동작이 모든 서버에서 새 값을 사용 | BAI-3472 |
+| 접근 토큰의 최대 만료 일수 | 완료. 발급이 저장한 최대를 넘는 만료를 거부(`internal/store/api/ingressaccesstoken/write.go`) | 저장한 최대를 넘는 만료의 발급을 거부 | BAI-3472 |
+| 변경 기록 | 완료. 수정의 성공, 권한 거부, 실패를 감사 로그에 남김(`internal/store/api/globalsettings`) | 감사 로그에서 누가 어떤 값으로 수정했는지 조회 | BAI-3472 |
 
 ## 목표가 아닌 것
 
@@ -52,7 +52,7 @@ superadmin 이 설치 전체에 적용되는 값을 API 로 수정하고, 서버
 | REST | `GET /v2/global-settings`, `PATCH /v2/global-settings` |
 | 권한 | 조회는 로그인한 모든 사용자, 수정은 superadmin |
 | 거부 | 범위 밖 값은 입력 검증의 400 이고 DB 는 `CHECK` 로 거부. superadmin 이 아닌 수정은 403 |
-| 변경 기록 | 감사 로그의 `update_global_settings`. 설명에 입력한 값을 적고 성공, 권한 거부, 실패를 기록. 조회는 기록하지 않음 |
+| 변경 기록 | 감사 로그의 `update_global_settings`. 설명에 입력한 값을 남기고 성공, 권한 거부, 실패를 기록. 조회는 기록하지 않음 |
 
 ### 값을 읽는 시점
 
@@ -71,7 +71,7 @@ api 서버와 worker 는 전역 값을 메모리에 보관하지 않고, 값을 
 
 ![접근 토큰 발급과 최대 만료 일수](BEP-1108/token.ko.svg)
 
-발급은 서버의 365일 상수 대신 저장한 최대 일수를 사용합니다. 최대를 줄여도 이미 발급한 토큰의 만료는 유지하고, 바로 차단해야 하는 토큰은 purge 합니다. 일반 사용자의 화면은 `globalSettings` 의 `maxAccessTokenLifetimeDays` 를 만료 입력의 상한으로 사용합니다.
+발급은 저장한 최대 일수를 사용합니다. 최대를 줄여도 이미 발급한 토큰의 만료는 유지하고, 바로 차단해야 하는 토큰은 purge 합니다. 일반 사용자의 화면은 `globalSettings` 의 `maxAccessTokenLifetimeDays` 를 만료 입력의 상한으로 사용합니다.
 
 | 경우 | 결과 |
 |---|---|

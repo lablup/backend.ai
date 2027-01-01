@@ -27,7 +27,6 @@ import (
 const (
 	DefaultNodeLabelKey   = executionenvironment.DefaultNodeLabelKey
 	DefaultNodeLabelValue = executionenvironment.DefaultNodeLabelValue
-	MaxTokenLifetime      = ingressfrontend.MaxTokenLifetime
 )
 
 // IngressRules are the format rules an ingress claim takes from its caller.

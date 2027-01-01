@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
+	globalsettingsstore "github.com/lablup/backend.ai/internal/store/api/globalsettings"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
 	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 )
@@ -90,5 +91,29 @@ func TestNewHandlerServesTheManagerVersionWithoutLogin(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GraphQL without login = %d, want 401", rec.Code)
+	}
+}
+
+func TestNewHandlerRejectsTheGlobalSettingsWithoutLogin(t *testing.T) {
+	st := stores{
+		domain:    &domainstore.Store{},
+		history:   &historystore.Store{},
+		entityExt: &entityextstore.Store{},
+		storage:   &storagegroupstore.Store{},
+		slots:     []slot{&globalSettingsSlot{store: &globalsettingsstore.Store{}}},
+	}
+	h, err := newHandler(st, denyAll{}, serving{}, resolver.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v2/global-settings", ""},
+		{http.MethodPost, "/api/admin/gql", `{"query":"{ globalSettings { maxAccessTokenLifetimeDays } }"}`},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s = %d, want 401", c.method, c.path, rec.Code)
+		}
 	}
 }

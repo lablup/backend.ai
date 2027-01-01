@@ -244,7 +244,7 @@ func TestDecide(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := decide(checkout(t), testPackages(), tc.changes)
+			p, err := decide(t.Context(), checkout(t), testPackages(), tc.changes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +280,7 @@ func TestDecideRunsEveryDatabaseTest(t *testing.T) {
 		{"internal/dbtest/seed/minimum/a.yaml", dbPackages},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
-			p, err := decide(root, pkgs, []change{{"M", tc.file}})
+			p, err := decide(t.Context(), root, pkgs, []change{{"M", tc.file}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -305,7 +305,7 @@ func TestDecideRefusesAMigrationWithoutATest(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := decide(checkout(t), testPackages(), tc.changes)
+			_, err := decide(t.Context(), checkout(t), testPackages(), tc.changes)
 			if err == nil || !strings.Contains(err.Error(), "migration 0009 has no test") {
 				t.Errorf("error = %v, want one naming migration 0009", err)
 			}

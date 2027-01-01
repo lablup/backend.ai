@@ -127,7 +127,7 @@ func TestKernelDevices(t *testing.T) {
 
 	count := &statements{}
 	cfg := pool.Config().Copy()
-	cfg.ConnConfig.Tracer = count
+	dbtest.Trace(cfg, count)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

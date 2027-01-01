@@ -64,8 +64,9 @@ func (t Template) build(ctx context.Context, admin *pgx.Conn) error {
 
 // New returns a pool on a new database copied from tmpl. The test is skipped under `-short` or
 // without TEST_DATABASE_URL (a failure when CI is set). The pool is closed and the database
-// dropped on test cleanup; it can be called from a t.Parallel test.
-func New(t *testing.T, tmpl Template) *pgxpool.Pool {
+// dropped on test cleanup; it can be called from a t.Parallel test. configure changes the
+// configuration of the pool before it opens.
+func New(t *testing.T, tmpl Template, configure ...func(*pgxpool.Config)) *pgxpool.Pool {
 	t.Helper()
 	adminURL := AdminURL(t)
 
@@ -82,7 +83,7 @@ func New(t *testing.T, tmpl Template) *pgxpool.Pool {
 		}
 	})
 
-	return Connect(t, adminURL, name, nil)
+	return connect(t, adminURL, name, configure...)
 }
 
 // ReadOnly returns a pool on the read-only database of tmpl (EnsureReadOnly), whose sessions
@@ -131,12 +132,19 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 // test cleanup.
 func Connect(t *testing.T, adminURL, name string, params map[string]string) *pgxpool.Pool {
 	t.Helper()
+	return connect(t, adminURL, name, func(c *pgxpool.Config) { maps.Copy(c.ConnConfig.RuntimeParams, params) })
+}
+
+func connect(t *testing.T, adminURL, name string, configure ...func(*pgxpool.Config)) *pgxpool.Pool {
+	t.Helper()
 	poolCfg, err := pgxpool.ParseConfig(adminURL)
 	if err != nil {
 		t.Fatalf("parse %s: %v", urlEnv, err)
 	}
 	poolCfg.ConnConfig.Database = name
-	maps.Copy(poolCfg.ConnConfig.RuntimeParams, params)
+	for _, change := range configure {
+		change(poolCfg)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)

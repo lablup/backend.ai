@@ -82,6 +82,8 @@ func ungatedCallers() []ungatedCaller {
 			reason: "the entity extension states, with no acting user"},
 		{pkg: "artifactregistry", typ: "Store", methods: []string{"SearchReadable"}, entry: "pipeline.ReadReadable",
 			reason: "a top-level search of the registries the user may read"},
+		{pkg: "globalsettings", typ: "Store", methods: []string{"Read"}, entry: "pipeline.ReadSignedIn",
+			reason: "the global values, open to every signed-in user"},
 		{pkg: "metricpreset", typ: "Store", methods: []string{"ListByCategory"}, entry: "pipeline.ReadSignedIn",
 			reason: "the catalog of metric presets"},
 		{pkg: "metricpreset", typ: "Store", methods: []string{"Get"}, entry: "standard.SignedInGet",

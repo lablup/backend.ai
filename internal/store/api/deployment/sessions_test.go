@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -223,7 +224,7 @@ func TestListSessionsReadsNoIDListOfTheDeployment(t *testing.T) {
 	e.sessionOfUser(t, sessionSeed{dep: id, project: e.project}, project)
 	tracer := &sentSQL{}
 	cfg := e.pool.Config().Copy()
-	cfg.ConnConfig.Tracer = tracer
+	dbtest.Trace(cfg, tracer)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

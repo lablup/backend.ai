@@ -160,7 +160,7 @@ func TestSearchGivesEachVFolderItsUsageWithTheSameQueries(t *testing.T) {
 	w := newWorld(t, pool)
 	cfg := pool.Config()
 	counter := &queryCounter{}
-	cfg.ConnConfig.Tracer = counter
+	dbtest.Trace(cfg, counter)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

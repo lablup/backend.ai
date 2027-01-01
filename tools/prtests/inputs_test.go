@@ -489,7 +489,7 @@ func TestInputRuns(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			runs := inputRuns(tc.changes)
+			runs := inputRuns(tc.changes, nil)
 			if len(runs) != 2 {
 				t.Fatalf("runs = %q, want the whole packages and the named tests", runs)
 			}
@@ -508,7 +508,7 @@ func TestInputRuns(t *testing.T) {
 
 // A new entity type has to fail the tests that compare the entity types with a list.
 func TestTheComparingTestsOfAnEntityTypeRun(t *testing.T) {
-	runs := inputRuns([]change{{"M", "internal/domain/permission/matrix.go"}})
+	runs := inputRuns([]change{{"M", "internal/domain/permission/matrix.go"}}, nil)
 	named := runs[len(runs)-1]
 	pattern := regexp.MustCompile(named[1])
 	for dir, test := range map[string]string{

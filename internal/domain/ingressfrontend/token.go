@@ -21,10 +21,9 @@ import (
 )
 
 const (
-	// DefaultTokenLifetime is the lifetime of a token whose issue names no expiry.
+	// DefaultTokenLifetime is the lifetime of a token whose issue names no expiry, when the
+	// longest one is not shorter.
 	DefaultTokenLifetime = 90 * 24 * time.Hour
-	// MaxTokenLifetime is the longest lifetime an issue may name.
-	MaxTokenLifetime = 365 * 24 * time.Hour
 
 	tokenSecretBytes = 32
 	redacted         = "[redacted]"
@@ -88,14 +87,16 @@ func NewTokenSecret() (TokenSecret, error) {
 // TokenLifetime is the limits of the expiry of a token.
 type TokenLifetime struct {
 	Default time.Duration
-	Max     time.Duration
+	// Max is the global value max_access_token_lifetime_days (BEP-1108).
+	Max time.Duration
 }
 
-// Expiry is the expiry of a token issued at now: requested, or now plus Default when it is nil.
-// A time that is not after now, or after now plus Max, is invalid input.
+// Expiry is the expiry of a token issued at now: requested, or when it is nil now plus the
+// shorter of Default and Max. A time that is not after now, or after now plus Max, is invalid
+// input.
 func (l TokenLifetime) Expiry(now time.Time, requested *time.Time) (time.Time, error) {
 	if requested == nil {
-		return now.Add(l.Default), nil
+		return now.Add(min(l.Default, l.Max)), nil
 	}
 	invalid := errcode.NewEntity(TokenType(), errcode.Create, errcode.InvalidInput)
 	switch {

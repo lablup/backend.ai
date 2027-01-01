@@ -195,8 +195,17 @@ func (e *env) encrypt(t *testing.T, p *secret.Pool, col schema.Col[string], plai
 // stored reads the stored value of a row.
 func (e *env) stored(t *testing.T, table, column string, id uuid.UUID) string {
 	t.Helper()
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"credentials.secret":           `SELECT secret FROM credentials WHERE id = $1`,
+		"notification_channels.secret": `SELECT secret FROM notification_channels WHERE id = $1`,
+		"ssh_keypairs.private_key":     `SELECT private_key FROM ssh_keypairs WHERE id = $1`,
+	}[table+"."+column]
+	if !ok {
+		t.Fatalf("no query of %s.%s", table, column)
+	}
 	var v string
-	if err := e.pool.QueryRow(t.Context(), `SELECT `+column+` FROM `+table+` WHERE id = $1`, id).Scan(&v); err != nil {
+	if err := e.pool.QueryRow(t.Context(), query, id).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
 	return v

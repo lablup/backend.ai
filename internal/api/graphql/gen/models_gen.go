@@ -4507,7 +4507,7 @@ type CreateIdleCheckerInput struct {
 
 // Added in 27.01.0. Input for creating an access token of an ingress.
 type CreateIngressAccessTokenInput struct {
-	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+	// Time the token expires: after now and at most `maxAccessTokenLifetimeDays` of `globalSettings` days from now. Leave it out for the shorter of 90 days and that maximum.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
@@ -7507,6 +7507,14 @@ type FairShareResourceWeightInput struct {
 type GetAppConfigsInput struct {
 	// The names of the definitions. At least one and at most 100, and a name at most once.
 	Names []string `json:"names" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. The values of the whole installation. It is not a node.
+type GlobalSettings struct {
+	// The maximum lifetime of an access token in days, from 1 to 3650.
+	MaxAccessTokenLifetimeDays int `json:"maxAccessTokenLifetimeDays"`
+	// When a value was last changed.
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Added in 27.01.0. The permissions the caller holds on one entity type of one scope.
@@ -18833,6 +18841,12 @@ type UpdateExecutionEnvironmentInput struct {
 	NetworkIsolation *bool `json:"networkIsolation,omitempty"`
 	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
 	GatewayNamespace graphql.Omittable[*string] `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`
+}
+
+// Added in 27.01.0. Input for updating the global values. A value left out or sent as `null` stays as it is.
+type UpdateGlobalSettingsInput struct {
+	// The maximum lifetime of an access token in days, from 1 to 3650.
+	MaxAccessTokenLifetimeDays *int `json:"maxAccessTokenLifetimeDays,omitempty" validate:"omitnil,min=1,max=3650"`
 }
 
 // Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/multitracer"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -110,7 +111,12 @@ func (c ListContrast) Run(f *Fixture) {
 	gate := f.Gate()
 	tracer := &statementTracer{}
 	cfg := f.Pool.Config().Copy()
-	cfg.ConnConfig.Tracer = tracer
+	// The tracer of the pool stays, which dbtest.New adds to see the statements.
+	if own := cfg.ConnConfig.Tracer; own != nil {
+		cfg.ConnConfig.Tracer = multitracer.New(own, tracer)
+	} else {
+		cfg.ConnConfig.Tracer = tracer
+	}
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

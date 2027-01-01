@@ -2,6 +2,16 @@
 
 The contract of the worker's reconcile layer is in `doc.go`; the background is in `KNOWLEDGE.md`. The layer and import rules are in `internal/AGENTS.md`.
 
+> Layer figures: [entry](../../docs/architecture/code/entry.svg).
+
+## Layer rules
+
+| Package | Does | Does not | Defines |
+|---|---|---|---|
+| `reconcile` | the worker's Reconciler | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
+
+- The contract is in `doc.go`: `Machine`, `Step`, `Action`, `LeaseStore`, `FailureStore`.
+
 ## Attach an entity
 
 In this order:

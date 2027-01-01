@@ -94,7 +94,20 @@ func queryOne[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) 
 
 func countOf(t *testing.T, pool *pgxpool.Pool, table string) int {
 	t.Helper()
-	return queryOne[int](t, pool, `SELECT count(*) FROM `+table)
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"entity_membership_caps": "SELECT count(*) FROM entity_membership_caps",
+		"entity_memberships":     "SELECT count(*) FROM entity_memberships",
+		"ops_item":               "SELECT count(*) FROM ops_item",
+		"ops_link":               "SELECT count(*) FROM ops_link",
+		"roles":                  "SELECT count(*) FROM roles",
+		"scope_bindings":         "SELECT count(*) FROM scope_bindings",
+		"virtual_entities":       "SELECT count(*) FROM virtual_entities",
+	}[table]
+	if !ok {
+		t.Fatalf("no count of %s", table)
+	}
+	return queryOne[int](t, pool, query)
 }
 
 func wantCounts(t *testing.T, pool *pgxpool.Pool, want map[string]int) {

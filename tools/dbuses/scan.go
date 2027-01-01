@@ -16,16 +16,29 @@ import (
 
 // source is what a Go file says about the database.
 type source struct {
-	calls    bool     // calls dbtest.New or dbtest.ReadOnly
-	words    []string // the words of its string literals
-	tables   []string // the tables of the schema constants it names
-	catalog  bool     // reads the catalog
-	dynamic  bool     // builds the name of a relation
-	reads    bool     // reads files or names a file of SQL
-	testMain bool     // declares TestMain
-	useCall  bool     // calls useTables
-	tagged   bool     // has the integration build tag
-	name     string   // package name
+	calls    token.Position // the first call of dbtest.New or dbtest.ReadOnly
+	words    []word         // the words of its string literals
+	tables   []string       // the tables of the schema constants it names
+	catalog  token.Position // where it first reads the catalog
+	dynamic  token.Position // where it first builds the name of a relation
+	reads    token.Position // where it first reads files or names a file of SQL
+	testMain bool           // declares TestMain
+	useCall  bool           // calls useTables
+	tagged   bool           // has the integration build tag
+	name     string         // package name
+}
+
+// word is a word of a string literal.
+type word struct {
+	text string
+	at   token.Position
+}
+
+// mark keeps the first position.
+func mark(first *token.Position, at token.Position) {
+	if !first.IsValid() {
+		*first = at
+	}
 }
 
 // patterns are the regular expressions of the SQL in a string literal.
@@ -51,8 +64,9 @@ func newPatterns() patterns {
 		},
 		catalog: regexp.MustCompile(`(?i)\b(information_schema|pg_catalog|regclass|to_regclass|pg_get_\w+def|` +
 			`pg_(class|attribute|attrdef|constraint|index|indexes|tables|type|enum|proc|trigger|namespace|views|matviews|depend|inherits|sequences?))\b`),
-		// The words of a row lock and of ON CONFLICT, which no name follows.
-		lock: regexp.MustCompile(`\b(FOR( NO KEY)?|DO)\s+UPDATE\b`),
+		// The words of a row lock, of ON CONFLICT and of the revocation of a role, which no name
+		// of a relation follows.
+		lock: regexp.MustCompile(`\b((FOR( NO KEY)?|DO)\s+UPDATE|REVOKE\s+[A-Za-z0-9_]+\s+FROM)\b`),
 		// A literal that ends where the name of a relation, or the rest of it, is appended.
 		cut: regexp.MustCompile(before + `([a-z0-9]+_)*$`),
 		// A format verb in the place of the name of a relation.
@@ -106,12 +120,14 @@ func (r *reader) read(path string) (source, error) {
 	if s, ok := r.files[path]; ok {
 		return s, nil
 	}
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
 	if err != nil {
 		return source{}, err
 	}
 	s := source{name: file.Name.Name, tagged: integrationTagged(file)}
 	names := fileImports{
+		fset:   fset,
 		dbtest: "-", schema: "-", frame: r.frame(path), paths: map[string]string{},
 		verified: map[*ast.BasicLit]bool{}, inner: map[ast.Expr]bool{},
 	}
@@ -125,7 +141,7 @@ func (r *reader) read(path string) (source, error) {
 		if decl, ok := decl.(*ast.GenDecl); ok && decl.Tok == token.IMPORT {
 			continue
 		}
-		names.assigned = assignments(decl)
+		names.assigned, names.escaped = assignments(decl), escapes(decl)
 		ast.Inspect(decl, func(n ast.Node) bool {
 			r.node(&s, names, n)
 			return true
@@ -137,12 +153,14 @@ func (r *reader) read(path string) (source, error) {
 
 // fileImports is what the names of a file stand for.
 type fileImports struct {
+	fset           *token.FileSet
 	dbtest, schema string
 	paths          map[string]string // name -> import path
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
 	// schema.Table, which the compiler checks.
 	frame    bool
 	assigned map[string][]ast.Expr  // of the declaration that is read
+	escaped  map[string]bool        // of the declaration that is read
 	verified map[*ast.BasicLit]bool // literals cut before a name, followed by one that is spelled
 	inner    map[ast.Expr]bool      // sums that are a part of a longer chain
 }
@@ -153,8 +171,9 @@ func (r *reader) frame(path string) bool {
 }
 
 // assignments returns the expressions assigned to each variable name of the declaration. A
-// name that also takes a value no expression spells is not in it: a parameter, a range
-// variable, one of several results and one whose address is taken.
+// name that also takes a value no expression spells is not in it: a parameter, one of several
+// results, one whose address is taken and one a part of which is written. A range variable
+// takes the elements or the keys of what it ranges over.
 func assignments(decl ast.Decl) map[string][]ast.Expr {
 	c := assigned{values: map[string][]ast.Expr{}, unknown: map[string]bool{}}
 	ast.Inspect(decl, func(n ast.Node) bool {
@@ -170,11 +189,10 @@ func assignments(decl ast.Decl) map[string][]ast.Expr {
 				}
 			}
 		case *ast.RangeStmt:
-			c.lose(n.Key)
-			c.lose(n.Value)
+			c.ranged(n)
 		case *ast.UnaryExpr:
 			if n.Op == token.AND {
-				c.lose(n.X)
+				c.lose(root(n.X))
 			}
 		}
 		return true
@@ -193,6 +211,25 @@ type assigned struct {
 func (c assigned) lose(expr ast.Expr) {
 	if id, ok := expr.(*ast.Ident); ok {
 		c.unknown[id.Name] = true
+	}
+}
+
+// ranged records the key of a range statement as a key of the map it ranges over, and the
+// value as an element. The key of a slice, and what is not a composite literal, cannot be read.
+func (c assigned) ranged(stmt *ast.RangeStmt) {
+	switch key := stmt.Key.(type) {
+	case nil:
+	case *ast.Ident:
+		c.values[key.Name] = append(c.values[key.Name], mapKey{stmt.X})
+	default:
+		c.lose(root(key))
+	}
+	switch value := stmt.Value.(type) {
+	case nil:
+	case *ast.Ident:
+		c.values[value.Name] = append(c.values[value.Name], &ast.IndexExpr{X: stmt.X})
+	default:
+		c.lose(root(value))
 	}
 }
 
@@ -221,6 +258,7 @@ func (c assigned) assign(stmt *ast.AssignStmt) {
 		id, ok := left.(*ast.Ident)
 		switch {
 		case !ok:
+			c.lose(root(left))
 		case len(stmt.Lhs) != len(stmt.Rhs):
 			c.lose(id)
 		default:
@@ -255,11 +293,18 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 	switch n := n.(type) {
 	case *ast.BasicLit:
 		if value, ok := literal(n); ok {
-			s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(value), -1)...)
-			s.catalog = s.catalog || r.patterns.catalog.MatchString(value)
-			s.reads = s.reads || r.patterns.sqlFile.MatchString(value)
+			at := names.fset.Position(n.Pos())
+			r.addWords(s, value, at)
+			if r.patterns.catalog.MatchString(value) {
+				mark(&s.catalog, at)
+			}
+			if r.patterns.sqlFile.MatchString(value) {
+				mark(&s.reads, at)
+			}
 			sql := r.patterns.lock.ReplaceAllString(value, "")
-			s.dynamic = s.dynamic || r.patterns.verb.MatchString(sql) || !names.verified[n] && r.patterns.cut.MatchString(sql)
+			if r.patterns.verb.MatchString(sql) || !names.verified[n] && r.patterns.cut.MatchString(sql) {
+				mark(&s.dynamic, at)
+			}
 		}
 	case *ast.SelectorExpr:
 		x, ok := n.X.(*ast.Ident)
@@ -267,9 +312,11 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 			return
 		}
 		if x.Name == names.dbtest && (n.Sel.Name == "New" || n.Sel.Name == "ReadOnly") {
-			s.calls = true
+			mark(&s.calls, names.fset.Position(n.Pos()))
 		}
-		s.reads = s.reads || slices.Contains(r.patterns.readers[names.paths[x.Name]], n.Sel.Name)
+		if slices.Contains(r.patterns.readers[names.paths[x.Name]], n.Sel.Name) {
+			mark(&s.reads, names.fset.Position(n.Pos()))
+		}
 		if table, ok := r.constants[n.Sel.Name]; ok && x.Name == names.schema {
 			s.tables = append(s.tables, table)
 		}
@@ -293,7 +340,7 @@ func (r *reader) concatenation(s *source, names fileImports, n *ast.BinaryExpr) 
 	}
 	parts := terms(n)
 	if whole, ok := joined(parts); ok {
-		s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(whole), -1)...)
+		r.addWords(s, whole, names.fset.Position(n.Pos()))
 	}
 	for i, part := range parts[:len(parts)-1] {
 		lit, ok := part.(*ast.BasicLit)
@@ -304,6 +351,12 @@ func (r *reader) concatenation(s *source, names fileImports, n *ast.BinaryExpr) 
 		if ok && r.patterns.cut.MatchString(r.patterns.lock.ReplaceAllString(value, "")) && r.spelledName(parts[i+1:], names) {
 			names.verified[lit] = true
 		}
+	}
+}
+
+func (r *reader) addWords(s *source, text string, at token.Position) {
+	for _, found := range r.patterns.word.FindAllString(strings.ToLower(text), -1) {
+		s.words = append(s.words, word{text: found, at: at})
 	}
 }
 
@@ -324,7 +377,7 @@ func (r *reader) spelledName(parts []ast.Expr, names fileImports) bool {
 	case n > 0:
 		return r.patterns.closed.MatchString(name.String())
 	}
-	switch r.kind(parts[0], names, map[string]bool{}) {
+	switch r.kind(parts[0], names) {
 	case closedName:
 		return true
 	case openName:
@@ -368,14 +421,14 @@ const (
 )
 
 // kind returns the kind of the name of expr: a literal, a schema constant, a table of the
-// search frame, or a variable that holds only these.
-func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
+// search frame, or a variable, an element or a field that holds only these.
+func (r *reader) kind(expr ast.Expr, names fileImports) nameKind {
 	switch e := expr.(type) {
 	case *ast.BasicLit:
 		value, _ := literal(e)
 		return r.textKind(value)
 	case *ast.ParenExpr:
-		return r.kind(e.X, names, seen)
+		return r.kind(e.X, names)
 	case *ast.BinaryExpr:
 		parts := terms(e)
 		if value, ok := joined(parts); ok {
@@ -388,10 +441,11 @@ func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) na
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == names.schema {
 			return openName
 		}
-	case *ast.Ident:
-		return r.variableKind(e.Name, names, seen)
+		return r.valuesKind(e, names)
+	case *ast.Ident, *ast.IndexExpr:
+		return r.valuesKind(e, names)
 	case *ast.CallExpr:
-		return r.callKind(e, names, seen)
+		return r.callKind(e, names)
 	}
 	return unknownName
 }
@@ -403,26 +457,26 @@ func (r *reader) textKind(value string) nameKind {
 	return openName
 }
 
-// variableKind is the weakest kind of the values of the variable.
-func (r *reader) variableKind(name string, names fileImports, seen map[string]bool) nameKind {
-	if seen[name] {
-		return closedName
+// valuesKind is the weakest kind of the values of expr.
+func (r *reader) valuesKind(expr ast.Expr, names fileImports) nameKind {
+	values, ok := r.values(expr, names, map[ast.Expr]bool{})
+	if !ok {
+		return unknownName
 	}
-	seen[name] = true
 	out := unknownName
-	for i, value := range names.assigned[name] {
-		if k := r.kind(value, names, seen); i == 0 || k < out {
+	for i, value := range values {
+		if k := r.kind(value, names); i == 0 || k < out {
 			out = k
 		}
 	}
 	return out
 }
 
-func (r *reader) callKind(e *ast.CallExpr, names fileImports, seen map[string]bool) nameKind {
+func (r *reader) callKind(e *ast.CallExpr, names fileImports) nameKind {
 	switch fn := e.Fun.(type) {
 	case *ast.Ident:
 		if fn.Name == "string" && len(e.Args) == 1 {
-			return r.kind(e.Args[0], names, seen)
+			return r.kind(e.Args[0], names)
 		}
 		if names.frame && (fn.Name == "tableIdent" || fn.Name == "ident") {
 			return closedName
@@ -478,18 +532,12 @@ func newScanner(m module, hashes *migration.Hashes) (*scanner, error) {
 	return &scanner{module: m, hashes: hashes, reader: r}, nil
 }
 
-// tablesOnly reports whether the stored test results of the package depend on its registered
-// tables, not on every migration file.
-func (s *scanner) tablesOnly(path string) bool {
-	return slices.Contains([]string{"/internal/store/api/usertoken"}, strings.TrimPrefix(path, s.module.path))
-}
-
 // infrastructure reports whether the package makes the databases of tests: its SQL is not
 // what a test reads.
 func (s *scanner) infrastructure(path string) bool {
 	return slices.Contains([]string{
 		"/internal/dbtest", "/internal/dbtest/templatedb", "/internal/dbtest/testdb",
-		"/internal/dbtest/migrationtest", "/internal/dbtest/allmigrations", "/internal/store/common/migrate",
+		"/internal/dbtest/migrationtest", "/internal/store/common/migrate",
 		"/internal/store/common/schema",
 	}, strings.TrimPrefix(path, s.module.path))
 }
@@ -499,13 +547,14 @@ type binary struct {
 	source
 	testName string // package of TestMain, "" when there is none
 	untagged bool
+	own      bool // is the tests of dbtest itself
 }
 
 func (b *binary) add(s source) {
-	b.calls = b.calls || s.calls
-	b.catalog = b.catalog || s.catalog
-	b.dynamic = b.dynamic || s.dynamic
-	b.reads = b.reads || s.reads
+	mark(&b.calls, s.calls)
+	mark(&b.catalog, s.catalog)
+	mark(&b.dynamic, s.dynamic)
+	mark(&b.reads, s.reads)
 	b.words = append(b.words, s.words...)
 	b.tables = append(b.tables, s.tables...)
 }
@@ -531,8 +580,6 @@ func (s *scanner) scan(path string) (binary, error) {
 		}
 	}
 	deps := append(slices.Clone(s.module.tests[path]), path)
-	// Every database starts with the rows of minimum, which the test binary does not import.
-	deps = append(deps, s.module.path+"/internal/dbtest/seed/minimum")
 	slices.Sort(deps)
 	for _, dep := range slices.Compact(deps) {
 		if dep != path && s.infrastructure(dep) || strings.HasSuffix(dep, "/internal/store/common/schema") {
@@ -548,36 +595,43 @@ func (s *scanner) scan(path string) (binary, error) {
 		}
 	}
 	// The tests of dbtest itself call New without the package name.
-	out.calls = out.calls || path == s.module.path+"/internal/dbtest"
+	out.own = path == s.module.path+"/internal/dbtest"
 	return out, nil
 }
 
-// lines returns the lines of `dbtest.Uses` for the test binary of the package, and why they are
-// the whole schema, "" when they are tables.
-func (s *scanner) lines(path string, b binary) ([]string, string) {
-	whole := []string{"schema " + s.hashes.Schema}
-	switch {
-	case !strings.HasPrefix(path, s.module.path+"/internal/store/"):
-		return whole, "the package is outside internal/store"
-	case b.catalog:
-		return whole, "the code reads the catalog"
-	case b.reads:
-		return whole, "the code reads a file, which may hold SQL"
-	case b.dynamic:
-		return whole, "the code builds the name of a relation"
+// lines returns the lines of `dbtest.Uses` for the test binary of the package, and every cause
+// that makes them the whole schema, none when they are tables.
+func (s *scanner) lines(path string, b binary) ([]string, []cause) {
+	var causes []cause
+	add := func(c cause) {
+		if !slices.ContainsFunc(causes, func(old cause) bool { return old.reason == c.reason }) {
+			causes = append(causes, c)
+		}
+	}
+	if !strings.HasPrefix(path, s.module.path+"/internal/store/") {
+		add(cause{reason: outsideStore, text: string(outsideStore), at: b.calls})
+	}
+	for _, found := range []cause{
+		{reason: readsCatalog, text: string(readsCatalog), at: b.catalog},
+		{reason: readsFile, text: string(readsFile), at: b.reads},
+		{reason: buildsName, text: string(buildsName), at: b.dynamic},
+	} {
+		if found.at.IsValid() {
+			add(found)
+		}
 	}
 	tables := map[string]bool{}
 	for _, table := range b.tables {
 		tables[table] = true
 	}
-	for _, word := range b.words {
-		if slices.Contains(s.hashes.Others, word) {
-			return whole, "the relation " + word + " has no hash of its own"
+	for _, w := range b.words {
+		if slices.Contains(s.hashes.Others, w.text) {
+			add(cause{reason: relationWithoutHash, text: "the relation " + w.text + " has no hash of its own", at: w.at})
 		}
-		tables[word] = true
-		if function, ok := s.hashes.Functions[word]; ok {
+		tables[w.text] = true
+		if function, ok := s.hashes.Functions[w.text]; ok {
 			if function.All {
-				return whole, "the DB function " + word + " reads tables that cannot be decided"
+				add(cause{reason: undecidedFunction, text: "the DB function " + w.text + " reads tables that cannot be decided", at: w.at})
 			}
 			for _, table := range function.Tables {
 				tables[table] = true
@@ -591,8 +645,11 @@ func (s *scanner) lines(path string, b binary) ([]string, string) {
 		}
 	}
 	if len(out) == 0 {
-		return whole, "no table was found"
+		add(cause{reason: noTable, text: string(noTable), at: b.calls})
+	}
+	if len(causes) > 0 {
+		return []string{"schema " + s.hashes.Schema}, causes
 	}
 	slices.Sort(out)
-	return out, ""
+	return out, nil
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/globalsettings"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -18,30 +19,30 @@ type Deps struct {
 	Now func() time.Time
 }
 
-// Options are the limits of the expiry of a token. A zero value is the default of the domain.
+// Options are the values of the store. A zero value is the default of the domain.
 type Options struct {
-	Lifetime ingressfrontend.TokenLifetime
+	// DefaultTokenLifetime is the lifetime of a token whose issue names no expiry. The longest
+	// lifetime is a global value each issue reads.
+	DefaultTokenLifetime time.Duration
 }
 
 // Store runs the operations of the access tokens. Build it with New.
 type Store struct {
-	env      pipeline.Env
-	now      func() time.Time
-	lifetime ingressfrontend.TokenLifetime
-	q        *sqlgen.Queries
-	spec     *search.Spec
-	searcher *search.Searcher[ingressfrontend.AccessToken]
-	orders   search.OrderMap[ingressfrontend.TokenOrderField]
-	filters  search.FilterSpec[ingressfrontend.TokenFilter]
+	env             pipeline.Env
+	now             func() time.Time
+	defaultLifetime time.Duration
+	settings        *globalsettings.Reader
+	q               *sqlgen.Queries
+	spec            *search.Spec
+	searcher        *search.Searcher[ingressfrontend.AccessToken]
+	orders          search.OrderMap[ingressfrontend.TokenOrderField]
+	filters         search.FilterSpec[ingressfrontend.TokenFilter]
 }
 
 // New returns the Store.
 func New(d Deps, o Options) (*Store, error) {
-	if o.Lifetime.Default == 0 {
-		o.Lifetime.Default = ingressfrontend.DefaultTokenLifetime
-	}
-	if o.Lifetime.Max == 0 {
-		o.Lifetime.Max = ingressfrontend.MaxTokenLifetime
+	if o.DefaultTokenLifetime == 0 {
+		o.DefaultTokenLifetime = ingressfrontend.DefaultTokenLifetime
 	}
 	switch {
 	case d.Pipeline.Pools == nil:
@@ -52,8 +53,8 @@ func New(d Deps, o Options) (*Store, error) {
 		return nil, errors.New("ingress access token store: Audit is required")
 	case d.Pipeline.Positions == nil:
 		return nil, errors.New("ingress access token store: Positions is required")
-	case o.Lifetime.Default < 0 || o.Lifetime.Default > o.Lifetime.Max:
-		return nil, errors.New("ingress access token store: the default lifetime is not between 0 and the longest one")
+	case o.DefaultTokenLifetime < 0:
+		return nil, errors.New("ingress access token store: the default lifetime is negative")
 	}
 	if d.Now == nil {
 		d.Now = time.Now
@@ -66,12 +67,13 @@ func New(d Deps, o Options) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:      d.Pipeline,
-		now:      d.Now,
-		lifetime: o.Lifetime,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, scanner{}),
+		env:             d.Pipeline,
+		now:             d.Now,
+		defaultLifetime: o.DefaultTokenLifetime,
+		settings:        globalsettings.New(),
+		q:               sqlgen.New(),
+		spec:            spec,
+		searcher:        search.New(spec, scanner{}),
 		orders: search.OrderMap[ingressfrontend.TokenOrderField]{
 			ingressfrontend.TokenOrderCreatedAt: search.Col(schema.IngressAccessTokensCreatedAt),
 			ingressfrontend.TokenOrderExpiresAt: search.NullableCol(schema.IngressAccessTokensExpiresAt),

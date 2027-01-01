@@ -1577,6 +1577,11 @@ type ComplexityRoot struct {
 		Weight   func(childComplexity int) int
 	}
 
+	GlobalSettings struct {
+		MaxAccessTokenLifetimeDays func(childComplexity int) int
+		UpdatedAt                  func(childComplexity int) int
+	}
+
 	HeldPermission struct {
 		EntityType  func(childComplexity int) int
 		Permissions func(childComplexity int) int
@@ -2688,6 +2693,7 @@ type ComplexityRoot struct {
 		UpdateDomain                                 func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
 		UpdateErrorLog                               func(childComplexity int, id uuid.UUID, input UpdateErrorLogInput) int
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
+		UpdateGlobalSettings                         func(childComplexity int, input UpdateGlobalSettingsInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateIngressFrontend                        func(childComplexity int, id uuid.UUID, input UpdateIngressFrontendInput) int
@@ -3814,6 +3820,7 @@ type ComplexityRoot struct {
 		EntityTypes                              func(childComplexity int) int
 		ErrorLog                                 func(childComplexity int, id uuid.UUID) int
 		ExecutionEnvironment                     func(childComplexity int, id uuid.UUID) int
+		GlobalSettings                           func(childComplexity int) int
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
@@ -11565,6 +11572,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FairShareResourceWeight.Weight(childComplexity), true
 
+	case "GlobalSettings.maxAccessTokenLifetimeDays":
+		if e.ComplexityRoot.GlobalSettings.MaxAccessTokenLifetimeDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.MaxAccessTokenLifetimeDays(childComplexity), true
+	case "GlobalSettings.updatedAt":
+		if e.ComplexityRoot.GlobalSettings.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.UpdatedAt(childComplexity), true
+
 	case "HeldPermission.entityType":
 		if e.ComplexityRoot.HeldPermission.EntityType == nil {
 			break
@@ -19310,6 +19330,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateExecutionEnvironment(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateExecutionEnvironmentInput)), true
+	case "Mutation.updateGlobalSettings":
+		if e.ComplexityRoot.Mutation.UpdateGlobalSettings == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateGlobalSettings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateGlobalSettings(childComplexity, args["input"].(UpdateGlobalSettingsInput)), true
 	case "Mutation.updateIdleChecker":
 		if e.ComplexityRoot.Mutation.UpdateIdleChecker == nil {
 			break
@@ -24620,6 +24651,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ExecutionEnvironment(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.globalSettings":
+		if e.ComplexityRoot.Query.GlobalSettings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GlobalSettings(childComplexity), true
 	case "Query.idleChecker":
 		if e.ComplexityRoot.Query.IdleChecker == nil {
 			break
@@ -34288,6 +34325,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 			graphql.NewInputUnmarshaler("UpdateErrorLogInput", ec.unmarshalInputUpdateErrorLogInput),
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
+			graphql.NewInputUnmarshaler("UpdateGlobalSettingsInput", ec.unmarshalInputUpdateGlobalSettingsInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateIngressFrontendInput", ec.unmarshalInputUpdateIngressFrontendInput),
@@ -47315,6 +47353,44 @@ extend type Mutation {
   atomicBulkUpsertUserFairShareWeights(input: AtomicBulkUpsertUserFairShareWeightsInput!): [UserFairShare!]!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/global-settings.graphqls", Input: `"""
+Added in 27.01.0. The values of the whole installation. It is not a node.
+"""
+type GlobalSettings {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int!
+  """
+  When a value was last changed.
+  """
+  updatedAt: DateTime!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the global values. Every logged-in user may read them.
+  """
+  globalSettings: GlobalSettings!
+}
+
+"""
+Added in 27.01.0. Input for updating the global values. A value left out or sent as ` + "`" + `null` + "`" + ` stays as it is.
+"""
+input UpdateGlobalSettingsInput {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=3650")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update the global values and answer them. Only the values sent are changed. Only a superadmin may.
+  """
+  updateGlobalSettings(input: UpdateGlobalSettingsInput!): GlobalSettings!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/history.graphqls", Input: `"""
 Added in 27.01.0. A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
 """
@@ -49629,7 +49705,7 @@ Added in 27.01.0. Input for creating an access token of an ingress.
 """
 input CreateIngressAccessTokenInput {
   """
-  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  Time the token expires: after now and at most ` + "`" + `maxAccessTokenLifetimeDays` + "`" + ` of ` + "`" + `globalSettings` + "`" + ` days from now. Leave it out for the shorter of 90 days and that maximum.
   """
   expiresAt: DateTime = null
 }
@@ -49671,7 +49747,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress being deleted and one whose session or deployment is terminated or being terminated answer a conflict.
+  Added in 27.01.0. Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once. A time that is not after now or is more than ` + "`" + `maxAccessTokenLifetimeDays` + "`" + ` of ` + "`" + `globalSettings` + "`" + ` days from now answers a bad request. An ingress being deleted and one whose session or deployment is terminated or being terminated answer a conflict.
   """
   createIngressAccessToken(ingressId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
@@ -76328,6 +76404,16 @@ func (ec *executionContext) childFields_FairShareResourceWeight(ctx context.Cont
 		return ec.fieldContext_FairShareResourceWeight_weight(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type FairShareResourceWeight", field.Name)
+}
+
+func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "maxAccessTokenLifetimeDays":
+		return ec.fieldContext_GlobalSettings_maxAccessTokenLifetimeDays(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalSettings", field.Name)
 }
 
 func (ec *executionContext) childFields_HeldPermission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

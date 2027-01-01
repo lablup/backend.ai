@@ -64,6 +64,8 @@ status: draft
 
 # store layout
 
+> Layer figures: [implementation](../../docs/architecture/code/implementation.svg)
+
 The store is split by the server that uses it. A package only the Manager api uses is under `store/api`, one only the Manager worker uses is under `store/worker`, and one both servers use is under `store/common`.
 
 ## Content of one package is in the document of that package

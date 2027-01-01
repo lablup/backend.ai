@@ -498,6 +498,18 @@ sql:
         <<: *go
         out: internal/store/api/image/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/globalsettings/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/globalsettings/internal/sqlgen
+  - <<: *store
+    queries: internal/store/common/globalsettings/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/globalsettings/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/ingressuse/queries.sql
     gen:
       go:

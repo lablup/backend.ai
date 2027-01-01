@@ -1,6 +1,7 @@
 # Clients of outside systems: Guardrails
 
 > Structure and package list: `proposals/BEP-1107-v2-code-layers.md`.
+> Layer figures: [implementation](../../docs/architecture/code/implementation.svg).
 
 - `clients/<system>` only sends a request and receives the response.
 - `clients` imports `domain`, `routine` and call libraries. It does not import store, the operation layers (`api/<entity>api`, `worker/machines`, `worker/periodic`) or a DB driver.
