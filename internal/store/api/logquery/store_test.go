@@ -118,10 +118,10 @@ func (e *env) kernel(session entity.SessionID, role string, rank int, current bo
 	e.t.Helper()
 	group, id := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture)
-		SELECT $1, $2, $3, 1, 'img', 'x86_64' WHERE NOT EXISTS (SELECT 1 FROM kernel_groups WHERE session_id = $2 AND role = $3)`,
+		SELECT $1, $2, $3::varchar, 1, 'img', 'x86_64' WHERE NOT EXISTS (SELECT 1 FROM kernel_groups WHERE session_id = $2 AND role = $3::varchar)`,
 		group, session.UUID(), role)
 	e.exec(`INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, updated_at, is_current)
-		SELECT $1, $2, id, 0, $5, $3, 'running', now(), now(), $4 FROM kernel_groups WHERE session_id = $2 AND role = $3`,
+		SELECT $1, $2, id, 0, $5, $3::varchar, 'running', now(), now(), $4 FROM kernel_groups WHERE session_id = $2 AND role = $3::varchar`,
 		id, session.UUID(), role, current, rank)
 	return entity.NewFieldID[entity.KernelKind](id)
 }
