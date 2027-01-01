@@ -81,6 +81,7 @@ import (
 	runtimevariantsgen "github.com/lablup/backend.ai/internal/api/rest/runtimevariants/gen"
 	schedulingprofilesgen "github.com/lablup/backend.ai/internal/api/rest/schedulingprofiles/gen"
 	sessiongroupsgen "github.com/lablup/backend.ai/internal/api/rest/sessiongroups/gen"
+	sessionlogsgen "github.com/lablup/backend.ai/internal/api/rest/sessionlogs/gen"
 	sessionmetricsgen "github.com/lablup/backend.ai/internal/api/rest/sessionmetrics/gen"
 	sessionprofilesgen "github.com/lablup/backend.ai/internal/api/rest/sessionprofiles/gen"
 	sessionsgen "github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
@@ -177,6 +178,7 @@ func restServers() map[string]reflect.Type {
 		"schedulingprofiles":              reflect.TypeFor[schedulingprofilesgen.StrictServerInterface](),
 		"sessiongroups":                   reflect.TypeFor[sessiongroupsgen.StrictServerInterface](),
 		"agentmetrics":                    reflect.TypeFor[agentmetricsgen.StrictServerInterface](),
+		"sessionlogs":                     reflect.TypeFor[sessionlogsgen.StrictServerInterface](),
 		"sessionmetrics":                  reflect.TypeFor[sessionmetricsgen.StrictServerInterface](),
 		"sessionprofiles":                 reflect.TypeFor[sessionprofilesgen.StrictServerInterface](),
 		"sessions":                        reflect.TypeFor[sessionsgen.StrictServerInterface](),
