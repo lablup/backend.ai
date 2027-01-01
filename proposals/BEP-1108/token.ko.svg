@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="334" viewBox="0 0 960 334" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#475569"/></marker></defs>
+<rect width="960" height="334" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" font-weight="700" fill="#0f172a">접근 토큰 발급과 최대 만료 일수</text>
+<rect x="24" y="90" width="220" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="134.0" y="130.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">발급 요청</text>
+<text x="134.0" y="150.0" font-size="13" fill="#334155" text-anchor="middle">만료 시각(선택)</text>
+<rect x="356" y="90" width="250" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="481.0" y="130.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">발급 트랜잭션</text>
+<text x="481.0" y="150.0" font-size="13" fill="#334155" text-anchor="middle">최대 만료 일수를 읽고 비교</text>
+<rect x="716" y="30" width="220" height="80" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="826.0" y="65.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">토큰 생성</text>
+<text x="826.0" y="85.0" font-size="13" fill="#334155" text-anchor="middle">만료를 저장</text>
+<rect x="716" y="160" width="220" height="80" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="826.0" y="195.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">400</text>
+<text x="826.0" y="215.0" font-size="13" fill="#334155" text-anchor="middle">최대를 넘는 만료</text>
+<rect x="356" y="240" width="250" height="70" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="481.0" y="270.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">global_settings</text>
+<text x="481.0" y="290.0" font-size="13" fill="#334155" text-anchor="middle">max_access_token_lifetime_days</text>
+<line x1="244" y1="135" x2="356" y2="135" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="606" y1="115" x2="716" y2="75" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="650" y="82" font-size="12" fill="#334155" text-anchor="middle">이내</text>
+<line x1="606" y1="155" x2="716" y2="195" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="650" y="195" font-size="12" fill="#334155" text-anchor="middle">초과</text>
+<line x1="481" y1="240" x2="481" y2="180" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+</svg>

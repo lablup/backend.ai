@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="324" viewBox="0 0 960 324" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#475569"/></marker></defs>
+<rect width="960" height="324" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" font-weight="700" fill="#0f172a">수정한 값을 읽는 시점: 캐시와 알림 없이 사용할 때 읽음</text>
+<rect x="365" y="60" width="230" height="80" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="480.0" y="95.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">global_settings</text>
+<text x="480.0" y="115.0" font-size="13" fill="#334155" text-anchor="middle">PostgreSQL</text>
+<rect x="24" y="210" width="270" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="159.0" y="250.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">api 서버 replica 1</text>
+<text x="159.0" y="270.0" font-size="13" fill="#334155" text-anchor="middle">값을 사용하는 트랜잭션에서 읽음</text>
+<rect x="345" y="210" width="270" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="480.0" y="250.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">api 서버 replica 2</text>
+<text x="480.0" y="270.0" font-size="13" fill="#334155" text-anchor="middle">값을 사용하는 트랜잭션에서 읽음</text>
+<rect x="666" y="210" width="270" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="801.0" y="250.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">worker</text>
+<text x="801.0" y="270.0" font-size="13" fill="#334155" text-anchor="middle">값을 사용하는 트랜잭션에서 읽음</text>
+<line x1="365" y1="110" x2="160" y2="210" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="480" y1="140" x2="480" y2="210" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="595" y1="110" x2="800" y2="210" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+</svg>
