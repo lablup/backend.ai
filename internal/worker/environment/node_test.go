@@ -3,6 +3,8 @@ package environment_test
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -103,6 +105,139 @@ func TestAFailedNodeDoesNotStopTheOtherNodes(t *testing.T) {
 	if len(rep.reports) != 1 || rep.reports[0].Name != "env-a_good" {
 		t.Fatalf("reports = %+v, want only env-a_good stored", rep.reports)
 	}
+}
+
+// resultReporter answers every node with the result of its name.
+type resultReporter map[string]agent.ReportResult
+
+func (r resultReporter) ReportFromEnvironment(_ context.Context, _ agent.EnvironmentWrite, rep agent.Report) (agent.ReportResult, error) {
+	return r[rep.Name], nil
+}
+
+func applied() agent.ReportResult {
+	return agent.ReportResult{Applied: true, AgentID: entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())), ResourceGroupID: newGroupID()}
+}
+
+func newGroupID() entity.ResourceGroupID {
+	return entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))
+}
+
+func nodeReports(names ...string) []agent.Report {
+	out := make([]agent.Report, len(names))
+	for i, name := range names {
+		out[i] = agent.Report{Name: name, Status: agent.StatusAlive, Architecture: "x86_64", Version: "k8s"}
+	}
+	return out
+}
+
+func TestTheNodeOfAnAppliedReportIsLabelledWithTheIDsOfTheResult(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	f.a.SetNodes(nodeReports("env-a_n1", "env-a_old")...)
+	res := resultReporter{"env-a_n1": applied(), "env-a_old": {AgentID: applied().AgentID, ResourceGroupID: newGroupID()}}
+	nodes, err := environment.NewNodeReport(f.reg, res, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if err := nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := map[entity.AgentID]entity.ResourceGroupID{res["env-a_n1"].AgentID: res["env-a_n1"].ResourceGroupID}
+	if got := f.a.NodeLabels(); !maps.Equal(got, want) {
+		t.Fatalf("labels = %v, want %v", got, want)
+	}
+}
+
+// warnings counts the records of the label of a node.
+type warnings struct {
+	slog.Handler
+	mu    sync.Mutex
+	nodes []string
+}
+
+func (w *warnings) Enabled(context.Context, slog.Level) bool { return true }
+
+func (w *warnings) Handle(_ context.Context, r slog.Record) error {
+	if r.Message != "label the node failed" {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "node" {
+			w.nodes = append(w.nodes, a.Value.String())
+		}
+		return true
+	})
+	return nil
+}
+
+func (w *warnings) count() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.nodes)
+}
+
+func TestAFailedLabelIsLoggedOnceForAReasonAndDoesNotStopTheReport(t *testing.T) {
+	logged := &warnings{Handler: slog.DiscardHandler}
+	before := slog.Default()
+	slog.SetDefault(slog.New(logged))
+	t.Cleanup(func() { slog.SetDefault(before) })
+
+	f := fakeRegistry(t, 4)
+	f.a.SetNodes(nodeReports("env-a_n1", "env-a_n2")...)
+	f.a.FailLabelNode(errors.New("forbidden"))
+	rep := &termReporter{}
+	ticks := make(chan time.Time)
+	nodes, err := environment.NewNodeReport(f.reg, appliedReporter{rep}, tickClock{ticks: ticks}, environment.NodeOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	t.Cleanup(func() {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	go func() {
+		done <- nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx)
+	}()
+	// A tick is taken once the pass before it has ended.
+	pass := func(want int, why string) {
+		t.Helper()
+		ticks <- time.Now()
+		ticks <- time.Now()
+		if got := logged.count(); got != want {
+			t.Fatalf("%s: warnings = %d, want %d", why, got, want)
+		}
+	}
+	pass(2, "the same reason in several passes")
+	if stored := reportCount(rep); stored < 4 {
+		t.Fatalf("reports = %d, want both nodes in every pass", stored)
+	}
+	f.a.FailLabelNode(errors.New("timeout"))
+	pass(4, "another reason")
+	f.a.FailLabelNode(nil)
+	pass(4, "success")
+	f.a.FailLabelNode(errors.New("timeout"))
+	pass(6, "a failure after a success")
+	f.a.SetNodes()
+	pass(6, "the nodes are gone")
+	f.a.SetNodes(nodeReports("env-a_n1", "env-a_n2")...)
+	pass(8, "the nodes are back")
+}
+
+// appliedReporter answers an applied result for the reports termReporter accepts.
+type appliedReporter struct{ *termReporter }
+
+func (r appliedReporter) ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWrite, rep agent.Report) (agent.ReportResult, error) {
+	if _, err := r.termReporter.ReportFromEnvironment(ctx, w, rep); err != nil {
+		return agent.ReportResult{}, err
+	}
+	return applied(), nil
 }
 
 // failingFirst refuses the node named bad.
