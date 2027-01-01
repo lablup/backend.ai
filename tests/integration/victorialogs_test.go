@@ -116,13 +116,22 @@ func TestVictoriaLogsQuery(t *testing.T) {
 	if got := readAll(t, source, query); len(got) != 7 {
 		t.Errorf("one time: %q", got)
 	}
-	checkBounds(t, source, exact, base, offsets)
+	checkBounds(t, boundLines{source: source, session: exact, base: base, offsets: offsets})
 }
 
-// checkBounds reads the lines of session one a page with each of their times as the first and
-// as the last time, in both orders.
-func checkBounds(t *testing.T, source datasourceplugin.LogSource, session string, base time.Time, offsets []time.Duration) {
+// boundLines are the lines of session in source, at offsets from base.
+type boundLines struct {
+	source  datasourceplugin.LogSource
+	session string
+	base    time.Time
+	offsets []time.Duration
+}
+
+// checkBounds reads the lines of b one a page with each of their times as the first and as the
+// last time, in both orders.
+func checkBounds(t *testing.T, b boundLines) {
 	t.Helper()
+	source, session, base, offsets := b.source, b.session, b.base, b.offsets
 	names := make([]string, len(offsets))
 	for i, offset := range offsets {
 		names[i] = offset.String()
