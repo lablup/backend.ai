@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol/secretfile"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
@@ -164,7 +164,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		o.GatewayAuthConfig = c
 	}
 	if *proxyKeyFile != "" {
-		c, err := secretcol.ReadConfig(*proxyKeyFile)
+		c, err := secretfile.Read(*proxyKeyFile)
 		if err != nil {
 			return Options{}, err
 		}
@@ -183,7 +183,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		}
 	}
 	if *secretFile != "" {
-		c, err := secretcol.ReadConfig(*secretFile)
+		c, err := secretfile.Read(*secretFile)
 		if err != nil {
 			return Options{}, err
 		}

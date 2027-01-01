@@ -94,9 +94,10 @@ Read the `AGENTS.md` of a package before you work in it.
 - A test that traces a pool of `dbtest.New` keeps the tracer it has (`dbtest.Trace`).
 - A package whose tests call `dbtest.New` or `dbtest.ReadOnly` commits the `uses_gen_test.go` that `go generate ./tools/dbuses` writes; a `TestMain` of the package calls `useTables()`.
 - `go generate ./tools/dbuses` fails unless `tools/dbuses/allow.go` lists exactly the packages that register the whole schema, each with all its reasons. The error names the code.
+- A package whose test binary holds code that reads a file registers the whole schema. Keep such code in a package a store test does not import.
 - Spell the table names in a new test so its package registers tables. Add an entry to the list only when that is not possible.
 - The tool reads a name appended to SQL from a literal, a schema constant, or an element, key or field of a composite literal of the same declaration.
-- It does not read a parameter or a call, nor a slice or map held inside another literal or used other than to read it. Pick the whole query from a map literal there.
+- It does not read a parameter, a call or a variable a method is called on (a method of its field included), nor a slice or map held inside another literal or used other than to read it. Pick the whole query from a map literal there.
 - Run `go generate ./tools/dbuses` after you change SQL, a table constant, a migration, the code `tools/dbtemplate` is built from or the version of a module it uses.
 - A test of the migrations, and a test outside `internal/store` that runs the product on an installed database, uses `dbtest/migrationtest` (`New`, `NewFrom`, `NewSeeded`).
 

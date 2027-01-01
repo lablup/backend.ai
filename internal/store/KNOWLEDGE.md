@@ -33,6 +33,7 @@ sources:
   - internal/store/common/row/spec.go
   - internal/store/common/row/write.go
   - internal/store/common/secretcol/config.go
+  - internal/store/common/secretcol/secretfile/read.go
   - internal/store/common/secretcol/secretcol.go
   - internal/store/common/sql/doc.go
   - internal/store/common/wakeup/wakeup.go
@@ -141,7 +142,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |
 | `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
 | `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
-| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065). `Config` reads the `secret-encryption` config file and builds the pool. `NewRowBound` puts the row id in the associated data (`<table>.<column>#<row id>`) of the login secrets (`user_identities.refresh_token`, `login_sessions.id_token`, `login_challenges.carry`), so a value copied to another row does not decrypt (`user_identities.refresh_token` is replaced only when the stored value is the one that was read) | `store/api/<entity>` |
+| `store/common/secretcol` | Encrypt and decrypt a `secret` column with `domain/secret` (the stored form of BEP-1065). `Config` is the `secret-encryption` config and builds the pool; `secretcol/secretfile` reads it from its file. `NewRowBound` puts the row id in the associated data (`<table>.<column>#<row id>`) of the login secrets (`user_identities.refresh_token`, `login_sessions.id_token`, `login_challenges.carry`), so a value copied to another row does not decrypt (`user_identities.refresh_token` is replaced only when the stored value is the one that was read) | `store/api/<entity>` |
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).

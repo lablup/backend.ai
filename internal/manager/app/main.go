@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol/secretfile"
 )
 
 // Main runs the manager for cmd/manager and returns the exit code. It reads the
@@ -154,7 +154,7 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	}
 	o.TrustedOrigins = splitList(*trusted)
 	if *secretFile != "" {
-		c, err := secretcol.ReadConfig(*secretFile)
+		c, err := secretfile.Read(*secretFile)
 		if err != nil {
 			return parsedOptions{}, err
 		}
