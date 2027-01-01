@@ -211,7 +211,7 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 | 상태 변경 기록 | 상태가 있는 모든 엔티티 | Manager DB | 있음 |
 | 기간별 사용량 | 도메인, 프로젝트, 사용자, 자원 그룹 | Manager DB | 있음. 코드의 선언은 아직 field |
 | 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집이 없음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
-| 세션 로그 | 세션과 deployment | 로그 저장소 | 있음([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
+| 세션 로그 | 세션과 deployment | 로그 저장소. v1 에서 이관한 세션은 DB 의 저장된 출력 | 있음([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 | 노드 로그 | agent | 로그 저장소 | 예정([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 
 - 엔티티를 영구 삭제한 뒤의 감사 로그, 상태 변경 기록, 기간별 사용량은 superadmin 과 monitor 가 전역 검색으로 조회합니다. 감사 로그의 상위 엔티티는 동작의 대상이고, 함께 적힌 다른 엔티티의 READ 로도 조회합니다.
@@ -348,7 +348,7 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
 
-로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다.
+로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다. 그 조회에 답하는 VictoriaLogs plugin 은 `internal/datasourceplugin/victorialogs` 이고, 이동할 종류별 구현 box 에 속하며, 조회의 포함 문자열을 substring filter 로 일치시킵니다.
 
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 

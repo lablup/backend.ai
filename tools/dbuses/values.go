@@ -63,6 +63,12 @@ func (r *reader) variableValues(name string, names fileImports, active map[ast.E
 	if names.escaped[name] && slices.ContainsFunc(out, composite) {
 		return nil, false
 	}
+	// A method may change what it is called on.
+	if slices.ContainsFunc(names.selected[name], func(sel *ast.SelectorExpr) bool {
+		return slices.ContainsFunc(out, func(value ast.Expr) bool { return !readsField(value, sel) })
+	}) {
+		return nil, false
+	}
 	return out, true
 }
 
@@ -96,6 +102,51 @@ func (r *reader) partsOf(expr ast.Expr, names fileImports, active map[ast.Expr]b
 func composite(expr ast.Expr) bool {
 	_, ok := expr.(*ast.CompositeLit)
 	return ok
+}
+
+// readsField reports whether sel is proven to read a field of value: value is a composite
+// literal, and every selector of sel names a field that its type spells. Any other selector may
+// be a method.
+func readsField(value ast.Expr, sel *ast.SelectorExpr) bool {
+	lit, ok := value.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	_, ok = typeAt(lit.Type, sel)
+	return ok
+}
+
+// typeAt returns the type of expr when the variable it starts with has the type root, as far as
+// the types written in place tell it.
+func typeAt(root ast.Expr, expr ast.Expr) (ast.Expr, bool) {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return root, true
+	case *ast.ParenExpr:
+		return typeAt(root, e.X)
+	case *ast.IndexExpr:
+		switch t := outerType(root, e.X).(type) {
+		case *ast.ArrayType:
+			return t.Elt, true
+		case *ast.MapType:
+			return t.Value, true
+		}
+	case *ast.SelectorExpr:
+		if t, ok := outerType(root, e.X).(*ast.StructType); ok {
+			for _, f := range t.Fields.List {
+				if slices.ContainsFunc(f.Names, func(n *ast.Ident) bool { return n.Name == e.Sel.Name }) {
+					return f.Type, true
+				}
+			}
+		}
+	}
+	return nil, false
+}
+
+// outerType is typeAt, nil when the type is not told.
+func outerType(root ast.Expr, expr ast.Expr) ast.Expr {
+	t, _ := typeAt(root, expr)
+	return t
 }
 
 // reference reports whether expr is a composite literal that is not copied when it is taken
@@ -172,6 +223,10 @@ func field(lit *ast.CompositeLit, name string) ([]ast.Expr, bool) {
 		for _, n := range f.Names {
 			declared = append(declared, n.Name)
 		}
+		// An embedded field takes a position too.
+		if len(f.Names) == 0 {
+			declared = append(declared, "")
+		}
 	}
 	index := slices.Index(declared, name)
 	for i, e := range lit.Elts {
@@ -233,6 +288,20 @@ func escapes(decl ast.Decl) map[string]bool {
 		case *ast.Ident:
 			if !allowed[n] {
 				out[n.Name] = true
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// selections returns the selectors of the declaration by the variable they start with.
+func selections(decl ast.Decl) map[string][]*ast.SelectorExpr {
+	out := map[string][]*ast.SelectorExpr{}
+	ast.Inspect(decl, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := root(sel.X).(*ast.Ident); ok {
+				out[id.Name] = append(out[id.Name], sel)
 			}
 		}
 		return true

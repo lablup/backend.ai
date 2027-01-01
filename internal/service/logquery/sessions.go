@@ -25,6 +25,7 @@ const (
 	DefaultMaxLines         = 1000
 	DefaultTimeout          = 30 * time.Second
 	DefaultMaxResponseBytes = 8 << 20
+	DefaultMaxStoredBytes   = 32 << 20
 	DefaultMaxConcurrent    = 5
 	// DefaultIngestDelay is how long a line takes to reach a log store.
 	DefaultIngestDelay = 10 * time.Second
@@ -34,9 +35,8 @@ const (
 
 // Authorizer decides a query of session logs. The store of the log queries implements it.
 type Authorizer interface {
-	// AuthorizeSessionLogs decides the query for the acting user and reads in the transaction of
-	// the decision every log data source the query reads, those of the links of the agents
-	// included.
+	// AuthorizeSessionLogs decides the query for the acting user and returns, read in the
+	// transaction of the decision, every registered log data source.
 	AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error)
 }
 
@@ -69,6 +69,9 @@ type Options struct {
 	// MaxResponseBytes is the longest answer of one log store, and the most bytes of the bodies
 	// of a page.
 	MaxResponseBytes int64
+	// MaxStoredBytes is the most bytes of the stored outputs of two or more kernels one query
+	// reads; one kernel is read whatever its size.
+	MaxStoredBytes int64
 	// MaxConcurrent is the queries of one user that run at once in the process.
 	MaxConcurrent int
 	// IngestDelay keeps the most recent lines, which can be incomplete, out of an answer.
@@ -99,6 +102,9 @@ func (o Options) completed() Options {
 	}
 	if o.MaxResponseBytes <= 0 {
 		o.MaxResponseBytes = DefaultMaxResponseBytes
+	}
+	if o.MaxStoredBytes <= 0 {
+		o.MaxStoredBytes = DefaultMaxStoredBytes
 	}
 	if o.MaxConcurrent <= 0 {
 		o.MaxConcurrent = DefaultMaxConcurrent
@@ -179,11 +185,19 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	}
 	defer s.running.leave(user.ID)
 	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, sessionlog.Request{
-		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until,
+		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until, Kernels: in.Filter.Kernels,
 		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
+		MaxStoredBytes: s.options.MaxStoredBytes,
 	})
 	if err != nil {
 		return none, err
+	}
+	if len(d.Grant.Stored) > 0 {
+		p := &storedPage{scope: scope, in: in, after: state.Stored, logs: d.Grant.Stored, limit: limit, maxBytes: s.options.MaxResponseBytes}
+		return p.page()
+	}
+	if state.Stored != nil {
+		return none, invalidCursor()
 	}
 	if d.Grant.Partial && len(d.Grant.Sessions) == 0 {
 		return none, nil

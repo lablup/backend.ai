@@ -119,7 +119,6 @@ func (l *labelled) ended(i int) bool {
 }
 
 func TestAReplicaIsLabelledAndItsGraceCountsFromTheLabel(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
 	l.wantLabel(0, true, "receiving")
@@ -141,7 +140,6 @@ func TestAReplicaIsLabelledAndItsGraceCountsFromTheLabel(t *testing.T) {
 }
 
 func TestALabelThatFailsIsTriedAgainAndHoldsTheReplica(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
 	l.retry = true
@@ -159,7 +157,6 @@ func TestALabelThatFailsIsTriedAgainAndHoldsTheReplica(t *testing.T) {
 }
 
 func TestALabelThatKeepsFailingStopsHoldingTheReplica(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
 	l.retry = true
@@ -183,7 +180,6 @@ func TestALabelThatKeepsFailingStopsHoldingTheReplica(t *testing.T) {
 }
 
 func TestATrafficChangeDuringAWriteIsWrittenAgain(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.during = func() {
 		l.exec(`UPDATE replicas SET state = 'terminating', traffic = 'inactive', state_changed_at = now() WHERE deployment_id = $1`, l.dep)
@@ -195,7 +191,6 @@ func TestATrafficChangeDuringAWriteIsWrittenAgain(t *testing.T) {
 }
 
 func TestAReplicaWithNoPodOrNoRecordIsLabelled(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
 	// A replica of an earlier version has no record.
@@ -211,7 +206,6 @@ func TestAReplicaWithNoPodOrNoRecordIsLabelled(t *testing.T) {
 // The write of a running replica is held while the replica stops and the terminating side
 // runs: the replica does not end while that write may still label its Pod.
 func TestAWriteInFlightHoldsTheTerminationOfItsReplica(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.exec(`UPDATE deployment_revisions SET termination_grace_period = 0 WHERE deployment_id = $1`, l.dep)
 	l.during = func() {
@@ -235,7 +229,6 @@ func TestAWriteInFlightHoldsTheTerminationOfItsReplica(t *testing.T) {
 // A worker that stopped between a write and its record leaves writing: it holds a stopped
 // replica until the write has timed out.
 func TestAnUnconfirmedWriteHoldsAStoppedReplicaUntilItTimesOut(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	l.pass()
 	l.exec(`UPDATE runtime_objects SET observed_state = 'writing', observed_at = now() WHERE external_kind = 'traffic_label'`)
@@ -255,7 +248,6 @@ func TestAnUnconfirmedWriteHoldsAStoppedReplicaUntilItTimesOut(t *testing.T) {
 // A worker that stops between a write and its record leaves the label of the Pod apart from the
 // record. The traffic returns to what it was before the write, and the Pod is labelled again.
 func TestALabelWrittenAndNotRecordedIsWrittenAgainWhenTheTrafficReturns(t *testing.T) {
-	t.Parallel()
 	for name, before := range map[string]bool{"receiving again": true, "not receiving again": false} {
 		t.Run(name, func(t *testing.T) {
 			l := newLabelled(t)
@@ -295,7 +287,6 @@ func TestALabelWrittenAndNotRecordedIsWrittenAgainWhenTheTrafficReturns(t *testi
 
 // A worker that lost the lease records its write late, after the next one began its own.
 func TestALateRecordDoesNotOverwriteTheMarkOfAnotherWrite(t *testing.T) {
-	t.Parallel()
 	l := newLabelled(t)
 	id := entity.NewID[deployment.ReplicaKind](l.replicas[0])
 	begin := func() deployment.TrafficLabel {

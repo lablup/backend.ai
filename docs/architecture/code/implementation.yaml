@@ -61,7 +61,7 @@ boxes:
     imports: [domain-common, old-contracts]
   - id: old-providers
     label: {en: "Implementations by kind to move", ko: "이동할 종류별 구현"}
-    packages: [datasourceplugin/prometheus, service/containerregistry, service/logquery, service/metricchart, service/metricpreset, service/metricquery, service/notification]
+    packages: [datasourceplugin/prometheus, datasourceplugin/victorialogs, service/containerregistry, service/logquery, service/metricchart, service/metricpreset, service/metricquery, service/notification]
     servers: [api, worker]
     state: deprecated
     imports: [domain, domain-common, old-contracts]

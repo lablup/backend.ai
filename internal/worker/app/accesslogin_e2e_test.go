@@ -154,7 +154,6 @@ func (e *accessLoginEnv) left() []string {
 }
 
 func TestAccessLoginsThatCanNoLongerBeUsedAreDeleted(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	e.code("waiting code", live, time.Second)
@@ -178,7 +177,6 @@ func TestAccessLoginsThatCanNoLongerBeUsedAreDeleted(t *testing.T) {
 }
 
 func TestAccessLoginDeletionWaitsForTheExpiryGrace(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	e.code("expired code", live, -time.Second)
@@ -194,7 +192,6 @@ func TestAccessLoginDeletionWaitsForTheExpiryGrace(t *testing.T) {
 
 // A session has no last use right after its login, and its creation counts as one.
 func TestAccessLoginDeletionCountsTheCreationOfASessionNeverUsed(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	e.cookie("created within the idle limit", e.session(loginSessionRow{status: "active", expires: time.Hour, lastUsed: -time.Minute, neverUsed: true}))
 	e.cookie("created before the idle limit", e.session(loginSessionRow{status: "active", expires: time.Hour, lastUsed: -2 * time.Hour, neverUsed: true}))
@@ -204,7 +201,6 @@ func TestAccessLoginDeletionCountsTheCreationOfASessionNeverUsed(t *testing.T) {
 }
 
 func TestAccessLoginDeletionGoesOnBeyondOneBatch(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	ended := e.session(loginSessionRow{status: "revoked", expires: time.Hour, lastUsed: -time.Minute})
@@ -223,7 +219,6 @@ func TestAccessLoginDeletionGoesOnBeyondOneBatch(t *testing.T) {
 }
 
 func TestTwoAccessLoginJobsDeleteEachLoginOnce(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	ended := e.session(loginSessionRow{status: "revoked", expires: time.Hour, lastUsed: -time.Minute})
@@ -250,7 +245,6 @@ func TestTwoAccessLoginJobsDeleteEachLoginOnce(t *testing.T) {
 // An exchange holds the row of its code until it commits. The deletion does not wait for it, and
 // the login that became an app cookie stays.
 func TestAccessLoginDeletionLeavesACodeBeingExchanged(t *testing.T) {
-	t.Parallel()
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	e.code("exchanged", live, -2*time.Minute)

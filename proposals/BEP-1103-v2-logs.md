@@ -52,7 +52,7 @@ Session logs (`session_log`) and node logs (`agent_log`) are dangling fields of 
 | Conditions | Time range, kernel, stream (stdout, stderr), contained text. A session query defaults to the main kernel from the session's creation to its end |
 | Result | Lines of time, session, kernel, stream and body, in time order |
 | Cursor | The read position per store (time and the sequence within the same time). Continues only with the same conditions, and running sessions are read on with the cursor (no follow). Returns only lines older than the current time minus the ingest delay (server setting). When the query instance changes, the cursor is rejected (409) and the client queries again |
-| Scope conditions | The plugin passes them apart from the user's conditions (`extra_stream_filters` for VictoriaLogs). Contained text is escaped as a phrase filter |
+| Scope conditions | The plugin passes them apart from the user's conditions (`extra_stream_filters` for VictoriaLogs). Contained text is escaped as a substring filter: it matches anywhere in the body, case-sensitive |
 | Line count query | The number of lines in a range with the same conditions. The plugin converts it to the store's aggregate (`stats count()` for VictoriaLogs). Cost limits as for metric queries. Used by auto scaling and the idle checker |
 | Shared sessions | Queried by session id. user and project queries include only the original owner's |
 
@@ -72,7 +72,7 @@ The log store is a BEP-1097 data source (signal `log`), a data source is selecte
 | Remote sites, remote clusters | The site's Collector sends to the data source of its node |
 | Without a data source | Only the session scope is queried. The api records a request row and waits a set time until the worker with the lease receives the logs through `pods/log` (BEP-1099). Other scopes return 503. The response has the same shape as with a data source: stream and cursor have no value, and time is filled from `timestamps` of `pods/log`. The time range and contained text conditions apply to the stored output, and a stream condition is 400 (invalid input) |
 | Store errors | No store and store failure are told apart with the same errors as metric queries (503, 502) |
-| Earlier logs | `kernels.container_log` of a migrated session is returned as the session query result when the store has no lines |
+| Earlier logs | A session query whose kernels have a migrated `kernels.container_log` returns the stored output and does not query the store. Its lines have no time and no stream, the time range is not applied and a stream condition is 400 (invalid input) |
 
 Rejected: assign a store per resource group. The Collector of a node is the unit that sends logs, and when a node moves to another resource group its logs split between two stores.
 

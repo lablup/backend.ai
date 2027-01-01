@@ -235,7 +235,6 @@ func (e *releasedEnv) ingressOf(backend uuid.UUID) uuid.UUID {
 }
 
 func TestTheAddressOfAReleasedFrontendIsClosedAndItsRowsGo(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	shared, alone, other := e.backend(), e.backend(), e.backend()
 	released := e.frontend(shared, "authenticated", "releasing")
@@ -279,7 +278,6 @@ func TestTheAddressOfAReleasedFrontendIsClosedAndItsRowsGo(t *testing.T) {
 // The ingress left with no address goes with its tokens when its deletion is wanted or its
 // session or deployment has ended.
 func TestTheLastAddressOfAnEndedTargetOrAPurgedIngressTakesTheIngress(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	wanted := e.backend()
 	e.exec(`UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, e.ingressOf(wanted))
@@ -321,7 +319,6 @@ func TestTheLastAddressOfAnEndedTargetOrAPurgedIngressTakesTheIngress(t *testing
 // leave the rows, and the next pass finishes. A frontend whose routes cannot be deleted does not
 // hold back the others.
 func TestARemovalThatStoppedIsFinishedByALaterPass(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	stuck := e.frontend(e.backend(), "public", "releasing")
 	other := e.frontend(e.backend(), "public", "releasing")
@@ -350,7 +347,6 @@ func TestARemovalThatStoppedIsFinishedByALaterPass(t *testing.T) {
 
 // Two workers that pass at once delete the same routes and rows.
 func TestTwoPassesAtOnceRemoveTheSameFrontends(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	released := e.frontend(e.backend(), "public", "releasing")
 	live := e.frontend(e.backend(), "public", "applied")
@@ -390,7 +386,6 @@ func (releasedRoutes) Loaded() bool { return true }
 // The deployment Machine does not write a releasing frontend, and its routes are deleted in the
 // environment of the resource group of the deployment.
 func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t *testing.T) {
-	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "apps.example.com")
 	a.ingressGateway(group)
@@ -420,7 +415,6 @@ func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t
 // A deployment that lost a backend with its ingress has its other frontends written again, so that
 // the Services stop naming it. One that kept the backend has nothing to write.
 func TestARemovedBackendPendsTheOtherFrontendsOfItsDeployment(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	dep := e.target("deployment")
 	lost, kept := e.backendOfPort(dep, 8000), e.backendOfPort(dep, 8001)
@@ -459,7 +453,6 @@ func TestARemovedBackendPendsTheOtherFrontendsOfItsDeployment(t *testing.T) {
 
 // A frontend that cannot be removed goes behind the others, so a pass of one reaches them.
 func TestAFailedFrontendGoesBehindTheOthers(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	stuck := e.frontend(e.backend(), "public", "releasing")
 	other := e.frontend(e.backend(), "public", "releasing")
@@ -474,7 +467,6 @@ func TestAFailedFrontendGoesBehindTheOthers(t *testing.T) {
 // A frontend of a session with no execution environment in a worker with no default one has no
 // route, and its row goes.
 func TestAReleasedFrontendWithNoEnvironmentAndNoDefaultIsRemoved(t *testing.T) {
-	t.Parallel()
 	e := newReleasedEnv(t)
 	released := e.frontend(e.backend(), "public", "releasing")
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil, environment.FakeFactory{})
@@ -593,7 +585,6 @@ func (p *releasedPass) DeleteAppRoute(ctx context.Context, env *entity.Execution
 func (*releasedPass) Loaded() bool { return true }
 
 func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForReleasedFrontends(t *testing.T) {
-	t.Parallel()
 	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	released := func(env *entity.ExecutionEnvironmentID) ingressfrontend.Released {
@@ -624,7 +615,6 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForReleasedFrontends(t *t
 // A silent environment is asked once a pass for Services too, and the others are recorded as
 // not deleted.
 func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForServices(t *testing.T) {
-	t.Parallel()
 	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	group := func(env *entity.ExecutionEnvironmentID) ingressfrontend.EndedGroup {
@@ -651,7 +641,6 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForServices(t *testing.T)
 // The Service of one session that cannot be deleted does not hold back the others, and an
 // environment that does not answer is asked once a pass for the Services of sessions too.
 func TestASessionServiceThatCannotBeDeletedDoesNotHoldBackTheOthers(t *testing.T) {
-	t.Parallel()
 	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	ended := func(env *entity.ExecutionEnvironmentID) ingressfrontend.EndedSession {

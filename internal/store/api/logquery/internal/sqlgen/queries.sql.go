@@ -97,3 +97,66 @@ func (q *Queries) LogSources(ctx context.Context, db DBTX) ([]datasource.DataSou
 	}
 	return items, nil
 }
+
+const logStoredOutputs = `-- name: LogStoredOutputs :many
+SELECT id, container_log
+FROM kernels
+WHERE session_id = $1 AND id = ANY($2::uuid[]) AND container_log IS NOT NULL
+ORDER BY created_at, local_rank, id
+`
+
+type LogStoredOutputsParams struct {
+	SessionID entity.SessionID
+	KernelIds []uuid.UUID
+}
+
+type LogStoredOutputsRow struct {
+	ID           uuid.UUID
+	ContainerLog []byte
+}
+
+// The stored output of the kernels of one session among kernel_ids. A kernel of another session
+// is not read.
+func (q *Queries) LogStoredOutputs(ctx context.Context, db DBTX, arg LogStoredOutputsParams) ([]LogStoredOutputsRow, error) {
+	rows, err := db.Query(ctx, logStoredOutputs, arg.SessionID, arg.KernelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LogStoredOutputsRow{}
+	for rows.Next() {
+		var i LogStoredOutputsRow
+		if err := rows.Scan(&i.ID, &i.ContainerLog); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const logStoredSize = `-- name: LogStoredSize :one
+SELECT count(*) AS kernels, COALESCE(sum(octet_length(container_log)), 0)::bigint AS bytes
+FROM kernels
+WHERE session_id = $1 AND id = ANY($2::uuid[]) AND container_log IS NOT NULL
+`
+
+type LogStoredSizeParams struct {
+	SessionID entity.SessionID
+	KernelIds []uuid.UUID
+}
+
+type LogStoredSizeRow struct {
+	Kernels int64
+	Bytes   int64
+}
+
+// The size of what LogStoredOutputs reads with the same arguments.
+func (q *Queries) LogStoredSize(ctx context.Context, db DBTX, arg LogStoredSizeParams) (LogStoredSizeRow, error) {
+	row := db.QueryRow(ctx, logStoredSize, arg.SessionID, arg.KernelIds)
+	var i LogStoredSizeRow
+	err := row.Scan(&i.Kernels, &i.Bytes)
+	return i, err
+}

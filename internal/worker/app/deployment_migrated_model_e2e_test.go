@@ -35,7 +35,6 @@ func (stillClock) After(time.Duration) <-chan time.Time { return nil }
 // A revision main made: its command and its preset values are not on the deployment revision
 // until the worker fills it, and no replica is made before that.
 func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
-	t.Parallel()
 	var asked []deployment.ReplicaSession
 	h := newHarnessWith(t, requestedSessions{asked: &asked})
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
@@ -109,7 +108,6 @@ func TestAMigratedModelRevisionIsServedAsANewOneIs(t *testing.T) {
 
 // main did not run the stored startup command of a model deployment whose definition names none.
 func TestAMigratedModelRevisionWithNoCommandRunsTheOneOfTheImage(t *testing.T) {
-	t.Parallel()
 	for name, definition := range map[string]string{
 		"no command": `{"models":[{"name":"m","model_path":"/models","service":{"port":8000}}]}`,
 		"rejected":   `{"models":[{"name":"m","model_path":"/models","service":{"port":8000,"start_command":"serve ${{ x }}"}}]}`,
@@ -131,7 +129,6 @@ func TestAMigratedModelRevisionWithNoCommandRunsTheOneOfTheImage(t *testing.T) {
 // A rollback to a revision that is not filled yet stops no replica until there is one to
 // replace it.
 func TestARollbackToAnUnfilledRevisionKeepsTheReplicas(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	const settings = `{"max_surge":{"count":0},"max_unavailable":{"count":1}}`
 	d := h.newDeployed(deployment.StrategyRolling, settings, 3)

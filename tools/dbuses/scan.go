@@ -43,14 +43,16 @@ func mark(first *token.Position, at token.Position) {
 
 // patterns are the regular expressions of the SQL in a string literal.
 type patterns struct {
-	word, catalog, sqlFile, lock, cut, verb, closed *regexp.Regexp
-	readers                                         map[string][]string // import path -> functions that read files
+	word, catalog, sqlFile, lock, cut, verb, closed, subquery *regexp.Regexp
+	readers                                                   map[string][]string // import path -> functions that read files
 }
 
 func newPatterns() patterns {
 	// before is what comes before the name of a relation: a keyword, or the comma of a FROM list.
 	const before = `(\b(FROM|JOIN|INTO|UPDATE|TABLE|USING|TRUNCATE)\s+((IF (NOT )?EXISTS|ONLY)\s+)?` +
 		`|\bFROM\s+([a-z0-9_."]+(\s+(AS\s+)?[a-z0-9_]+)?\s*,\s*)+)(public\.)?"?`
+	// An opening parenthesis with its query. Alone, the name of a relation may follow it.
+	const subquery = `\(\s*(SELECT|VALUES|WITH)\b`
 	return patterns{
 		word:    regexp.MustCompile(`[a-z0-9_]+`),
 		sqlFile: regexp.MustCompile(`(^|[\w*-])\.sql\b|sqlc\.ya?ml`),
@@ -72,7 +74,8 @@ func newPatterns() patterns {
 		// A format verb in the place of the name of a relation.
 		verb: regexp.MustCompile(before + `([a-z0-9]+_)*%`),
 		// A literal that ends the name it starts with, or starts a subquery.
-		closed: regexp.MustCompile(`^\s*(\(|"?(public\.)?"?[a-z0-9_]+"?[\s,();])`),
+		closed:   regexp.MustCompile(`^\s*(` + subquery + `|"?(public\.)?"?[a-z0-9_]+"?[\s,();])`),
+		subquery: regexp.MustCompile(`^\s*` + subquery),
 	}
 }
 
@@ -141,7 +144,7 @@ func (r *reader) read(path string) (source, error) {
 		if decl, ok := decl.(*ast.GenDecl); ok && decl.Tok == token.IMPORT {
 			continue
 		}
-		names.assigned, names.escaped = assignments(decl), escapes(decl)
+		names.assigned, names.escaped, names.selected = assignments(decl), escapes(decl), selections(decl)
 		ast.Inspect(decl, func(n ast.Node) bool {
 			r.node(&s, names, n)
 			return true
@@ -159,10 +162,11 @@ type fileImports struct {
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
 	// schema.Table, which the compiler checks.
 	frame    bool
-	assigned map[string][]ast.Expr  // of the declaration that is read
-	escaped  map[string]bool        // of the declaration that is read
-	verified map[*ast.BasicLit]bool // literals cut before a name, followed by one that is spelled
-	inner    map[ast.Expr]bool      // sums that are a part of a longer chain
+	assigned map[string][]ast.Expr          // of the declaration that is read
+	escaped  map[string]bool                // of the declaration that is read
+	selected map[string][]*ast.SelectorExpr // of the declaration that is read
+	verified map[*ast.BasicLit]bool         // literals cut before a name, followed by one that is spelled
+	inner    map[ast.Expr]bool              // sums that are a part of a longer chain
 }
 
 func (r *reader) frame(path string) bool {
@@ -250,7 +254,7 @@ func (c assigned) declare(spec *ast.ValueSpec) {
 func (c assigned) assign(stmt *ast.AssignStmt) {
 	if stmt.Tok != token.ASSIGN && stmt.Tok != token.DEFINE {
 		for _, left := range stmt.Lhs {
-			c.lose(left)
+			c.lose(root(left))
 		}
 		return
 	}
@@ -434,7 +438,7 @@ func (r *reader) kind(expr ast.Expr, names fileImports) nameKind {
 		if value, ok := joined(parts); ok {
 			return r.textKind(value)
 		}
-		if first, ok := literal(parts[0]); ok && strings.HasPrefix(first, "(") {
+		if first, ok := literal(parts[0]); ok && r.patterns.subquery.MatchString(first) {
 			return closedName
 		}
 	case *ast.SelectorExpr:

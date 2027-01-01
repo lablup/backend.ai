@@ -67,7 +67,6 @@ func purgeResult(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, []stri
 // With the real worker store, the fake runtime deletes the images of a pending request and the
 // result is in the row.
 func TestTheRoutineEndsAPendingRowWithTheAnswerOfTheRuntime(t *testing.T) {
-	t.Parallel()
 	pool := migrationtest.New(t)
 	st, err := workeragent.New(pool)
 	if err != nil {

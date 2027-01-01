@@ -52,7 +52,6 @@ func (e *env) assertRejectedEnd(id uuid.UUID) {
 // A session whose preparation request is rejected, so the runtime holds nothing of its kernel,
 // ends.
 func TestASessionWhosePreparationIsRejectedEnds(t *testing.T) {
-	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "prepare rejected")
@@ -65,7 +64,6 @@ func TestASessionWhosePreparationIsRejectedEnds(t *testing.T) {
 // A session whose create request is rejected, while the runtime holds what the preparation
 // made, ends and the runtime is asked to delete it.
 func TestASessionWhoseCreationIsRejectedEnds(t *testing.T) {
-	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "create rejected")
@@ -77,7 +75,6 @@ func TestASessionWhoseCreationIsRejectedEnds(t *testing.T) {
 
 // A session of two kernels of which one is rejected ends with both kernels terminated.
 func TestASessionWithOneRejectedKernelEnds(t *testing.T) {
-	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, first := e.AddSession(e.GroupA, "one of two rejected")

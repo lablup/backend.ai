@@ -18,7 +18,6 @@ import (
 )
 
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
-	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder"}.Complete()
 	if err != nil {
@@ -115,7 +114,6 @@ func domainRows(t *testing.T, pool *pgxpool.Pool, name string) int {
 // type arrives. The domain is written with SQL, since the worker app does not import an
 // API store.
 func TestTheWorkerPurgesADomainOnTheWakeUp(t *testing.T) {
-	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{
 		Postgres: db.Options{URL: dbtest.URL(t, pool)},

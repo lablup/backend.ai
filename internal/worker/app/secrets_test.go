@@ -13,7 +13,6 @@ import (
 )
 
 func TestSecretEncryptionFileFlagBuildsThePool(t *testing.T) {
-	t.Parallel()
 	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, secret.KeySize))
 	path := filepath.Join(t.TempDir(), "secret.json")
 	body := `{"write-provider-type":"config","config-provider":{"active-key-id":"v1","keys":{"v1":"` + key + `"}}}`

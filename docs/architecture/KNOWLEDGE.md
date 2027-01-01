@@ -241,7 +241,7 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 | Transition history | Every entity with a state | Manager DB | Exists |
 | Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
 | Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, the collection on Kubernetes does not ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
-| Session log | Session and deployment | Log store | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Session log | Session and deployment | Log store. The stored output in the database for a session migrated from v1 | Exists ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 | Node log | Agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 
 - After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
@@ -378,7 +378,7 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
-The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it. The VictoriaLogs plugin that answers it is `internal/datasourceplugin/victorialogs`, in the box of the implementations to move; it matches the contained text of a query with a substring filter.
 
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 

@@ -16,7 +16,6 @@ import (
 // transaction holds the first lock of that order, the scale holds none of the others, so the
 // other transaction can take them without waiting for the scale: no cycle, no deadlock.
 func TestAScaleTakesTheCreationLocksOfAllItsGroupsInOneOrder(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	// The rows of group B are made before the rows of group A, so every id of B sorts below
 	// every id of A, and group A has the lower group id, so the scale handles it first. The
@@ -69,8 +68,7 @@ func TestAScaleTakesTheCreationLocksOfAllItsGroupsInOneOrder(t *testing.T) {
 
 	waiting := false
 	for range 500 {
-		if err := h.pool.QueryRow(h.ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).Scan(&waiting); err != nil {
+		if err := h.pool.QueryRow(h.ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {
