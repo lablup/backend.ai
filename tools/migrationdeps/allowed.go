@@ -3,13 +3,6 @@ package main
 // allowed lists the packages that may depend on the migrations.
 func allowed() []entry {
 	return []entry{
-		{
-			pkg:     "internal/dbtest/allmigrations",
-			reason:  "temporary: the store packages whose registered tables do not decide alone when their tests run again; delete it when all do",
-			direct:  true,
-			through: true,
-		},
-
 		// The product applies the migrations.
 		{pkg: "internal/store/common/migrate", reason: "applies the migrations to a database", direct: true},
 		{pkg: "internal/manager/app", reason: "migrates the database when the Manager starts"},

@@ -42,12 +42,9 @@ func (s *scanner) write(path string) error {
 	}
 	lines, reason := s.lines(path, b)
 	lines = append(lines, s.template)
-	// A package of the store that registers tables also takes every migration file, unless the
-	// tables alone decide when its tests run again.
-	every := reason == "" && !s.tablesOnly(path)
 	src, err := render(generated{
 		name: pkg.Name, testName: b.testName, tagged: !b.untagged, reason: reason, lines: lines,
-		every: every, dbtest: s.module.path + "/internal/dbtest",
+		dbtest: s.module.path + "/internal/dbtest",
 	})
 	if err != nil {
 		return err
@@ -65,7 +62,6 @@ type generated struct {
 	tagged   bool   // every test file has the integration build tag
 	reason   string // why lines is the whole schema
 	lines    []string
-	every    bool   // the call also takes every migration file
 	dbtest   string // import path
 }
 
@@ -84,9 +80,6 @@ func render(g generated) ([]byte, error) {
 		out.WriteString("\"testing\"\n\n")
 	}
 	fmt.Fprintf(&out, "%q\n", g.dbtest)
-	if g.every {
-		fmt.Fprintf(&out, "%q\n", g.dbtest+"/allmigrations")
-	}
 	out.WriteString(")\n\n")
 	if g.reason != "" {
 		fmt.Fprintf(&out, "// The whole schema: %s.\n", g.reason)
@@ -94,9 +87,6 @@ func render(g generated) ([]byte, error) {
 	fmt.Fprintf(&out, "func %s {\ndbtest.Uses(\n", function)
 	for _, line := range g.lines {
 		out.WriteString(strconv.Quote(line) + ",\n")
-	}
-	if g.every {
-		out.WriteString("allmigrations.Line(),\n")
 	}
 	fmt.Fprintf(&out, ")\n%s}\n", run)
 	return format.Source([]byte(out.String()))

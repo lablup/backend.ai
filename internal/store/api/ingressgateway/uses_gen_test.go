@@ -6,16 +6,13 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/dbtest/allmigrations"
 )
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"app_config_definitions 2f434f68ce0e2205366ce07fb2edd9fd6167dc777b274fb697215cc7b05f1e78",
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
-		"auth_providers 881edd29f304a856074394676a4fc6bcd83d383c8a3f083af0ffbffa2a29d049",
 		"client_ip_masking_policies 889a56b60e62eab88b38c00a39cd95874b055647f65cdb3ad5fc6082dfd6883a",
 		"credentials fb812a6c54ede5545d7e45ea7e9b27a5653493eda7f95f3e643caf85c1685141",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
@@ -29,7 +26,6 @@ func TestMain(m *testing.M) {
 		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
 		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
 		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
-		"global_settings 8c60a2d980bec016f973728fdfb5ed95eea521a9f840c07995d19f2af589b609",
 		"ingress_backends 885fecdd15277edf76938f7fdf37dce327c0dea98c11f5f3bedbaeec735cfea1",
 		"ingress_frontend_ports ce0e5799131a8870a7cb3da86d648ca2f35cc7d564635714a7d5132c08e77eba",
 		"ingress_frontend_subdomains dd0333e4611d01feeedf0583c4ed4b8cf0add28464aff8c2262948fb8d1bcd21",
@@ -59,8 +55,7 @@ func TestMain(m *testing.M) {
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 095b2d3bd54d03e23e8e30d2e7ef6052f737de92774599ee01b11fd88e79966e",
-		allmigrations.Line(),
+		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
 	)
 	m.Run()
 }

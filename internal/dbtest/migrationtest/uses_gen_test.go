@@ -12,7 +12,7 @@ import (
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"schema 03799955ee6767e20d2a4ddacdc87b7c798309ffca5cf18da40a7f59308ae403",
-		"template 095b2d3bd54d03e23e8e30d2e7ef6052f737de92774599ee01b11fd88e79966e",
+		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
 	)
 	m.Run()
 }
