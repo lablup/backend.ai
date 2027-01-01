@@ -5,4 +5,5 @@
 // GatewayAuths and Images. An app of a running kernel starts and stops; FailApp makes one answer a
 // failure and HoldApps makes the calls wait. The runtime of the replica groups (ReplicaGroups)
 // runs none: it rejects every apply and scale and observes every group as absent.
+// MemoryReplicaGroups is the one that runs them in memory; contracttest checks it.
 package fake
