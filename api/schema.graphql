@@ -8948,6 +8948,12 @@ input CreateUserInput {
   """
   emailVerified: Boolean = true
   """
+  Whether the owner of the email address is known. Only a superadmin sets it; any other user
+  gets 403. Left out, it is `true` when a superadmin creates the user and `false` when any
+  other administrator does.
+  """
+  emailOwnershipVerified: Boolean = null
+  """
   Whether the user has to change the password at the next login. Defaults to `false`; `true` with no password is rejected.
   """
   needPasswordChange: Boolean = false
@@ -33605,6 +33611,13 @@ input UpdateUserInput {
   """
   emailVerified: Boolean = null
   """
+  Whether the owner of the email address is known. Only a superadmin sets it; any other user
+  gets 403. Left out, a change of the address sets it to `true` when a superadmin changes it
+  and to `false` when any other administrator does. A change of the letter case only keeps the
+  value.
+  """
+  emailOwnershipVerified: Boolean = null
+  """
   Whether the user has to change the password at the next login.
   """
   needPasswordChange: Boolean = null
@@ -33818,6 +33831,12 @@ type User implements Node {
   Whether the email address is verified.
   """
   emailVerified: Boolean!
+  """
+  Whether the owner of the email address is known. A superadmin that creates the user or
+  changes the address sets it to `true`; any other administrator leaves it `false`. A share
+  offered to the address is answered only by a user with it `true`.
+  """
+  emailOwnershipVerified: Boolean!
   """
   The password state. `null` for a user with no password.
   """
@@ -36030,11 +36049,11 @@ extend type Mutation {
   """
   createEntityShare(input: CreateEntityShareInput!): EntityShare!
   """
-  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
+  Added in 27.01.0. Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address is verified, and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller owns the entity, or already has an accepted share of it or a pending one inside its expiry. A pending share of the caller past its expiry is canceled.
   """
   acceptEntityShare(id: UUID!): EntityShare!
   """
-  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address was not left unverified by an external login, and no other account has it; to any other user it is not found.
+  Added in 27.01.0. Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified, the ownership of the address is verified, and no other account has it; to any other user it is not found.
   """
   rejectEntityShare(id: UUID!): EntityShare!
   """

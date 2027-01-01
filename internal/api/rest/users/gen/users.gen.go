@@ -491,6 +491,9 @@ type CreateUserInput struct {
 	// Email Email address, 1 to 64 characters, unique across the system.
 	Email string `json:"email" validate:"min=1,max=64"`
 
+	// EmailOwnershipVerified Whether the owner of the email address is known. Only a superadmin sets it; any other user gets 403. Left out, it is true when a superadmin creates the user and false when any other administrator does.
+	EmailOwnershipVerified *bool `json:"email_ownership_verified,omitempty"`
+
 	// EmailVerified Whether the email address is verified. Defaults to true.
 	EmailVerified *bool `json:"email_verified,omitempty"`
 
@@ -1326,6 +1329,9 @@ type UpdateUserInput struct {
 	// Email New email address, 1 to 64 characters, unique across the system.
 	Email *string `json:"email,omitempty" validate:"omitnil,min=1,max=64"`
 
+	// EmailOwnershipVerified Whether the owner of the email address is known. Only a superadmin sets it; any other user gets 403. Left out, a change of the address sets it to true when a superadmin changes it and to false when any other administrator does. A change of the letter case only keeps the value.
+	EmailOwnershipVerified *bool `json:"email_ownership_verified,omitempty"`
+
 	// EmailVerified Whether the email address is verified.
 	EmailVerified *bool `json:"email_verified,omitempty"`
 
@@ -1385,6 +1391,9 @@ type User struct {
 
 	// Email Email address, unique across the system.
 	Email string `json:"email"`
+
+	// EmailOwnershipVerified Whether the owner of the email address is known. A superadmin that creates the user or changes the address sets it to true; any other administrator leaves it false. A share offered to the address is answered only by a user with it true.
+	EmailOwnershipVerified bool `json:"email_ownership_verified"`
 
 	// EmailVerified Whether the email address is verified.
 	EmailVerified bool `json:"email_verified"`

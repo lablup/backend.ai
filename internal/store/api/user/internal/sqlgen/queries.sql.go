@@ -48,7 +48,7 @@ VALUES (
     COALESCE($15::uuid, (SELECT sp.id FROM storage_policies sp WHERE sp.is_user_default)),
     $16, $17,
     $18, $19, $20, false)
-RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -75,32 +75,33 @@ type CreateUserParams struct {
 }
 
 type CreateUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams) (CreateUserRow, error) {
@@ -145,6 +146,7 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -227,38 +229,39 @@ func (q *Queries) GetProjectPolicies(ctx context.Context, db DBTX, id entity.Pro
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
 WHERE id = $1
 `
 
 type GetUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) GetUser(ctx context.Context, db DBTX, id entity.UserID) (GetUserRow, error) {
@@ -282,6 +285,7 @@ func (q *Queries) GetUser(ctx context.Context, db DBTX, id entity.UserID) (GetUs
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -398,38 +402,39 @@ func (q *Queries) ListUserResourceGroupAssignmentsOf(ctx context.Context, db DBT
 }
 
 const listUsersByID = `-- name: ListUsersByID :many
-SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
 WHERE id = ANY($1::uuid[])
 `
 
 type ListUsersByIDRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) ListUsersByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListUsersByIDRow, error) {
@@ -459,6 +464,7 @@ func (q *Queries) ListUsersByID(ctx context.Context, db DBTX, ids []uuid.UUID) (
 			&i.SessionProfileID,
 			&i.IsActive,
 			&i.EmailVerified,
+			&i.EmailOwnershipVerified,
 			&i.AllowedClientIps,
 			&i.TotpActivated,
 			&i.TotpActivatedAt,
@@ -508,39 +514,40 @@ func (q *Queries) ListUsersOfProjects(ctx context.Context, db DBTX, projectIds [
 }
 
 const lockUser = `-- name: LockUser :one
-SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+SELECT id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 FROM users
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) LockUser(ctx context.Context, db DBTX, id entity.UserID) (LockUserRow, error) {
@@ -564,6 +571,7 @@ func (q *Queries) LockUser(ctx context.Context, db DBTX, id entity.UserID) (Lock
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -612,36 +620,37 @@ const requestPurgeUser = `-- name: RequestPurgeUser :one
 UPDATE users
 SET desired_state = 'purged', updated_at = now()
 WHERE id = $1 AND state = 'deleted' AND desired_state IS NULL
-RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type RequestPurgeUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) RequestPurgeUser(ctx context.Context, db DBTX, id entity.UserID) (RequestPurgeUserRow, error) {
@@ -665,6 +674,7 @@ func (q *Queries) RequestPurgeUser(ctx context.Context, db DBTX, id entity.UserI
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -683,36 +693,37 @@ UPDATE users
 SET state = 'ready', deleted_at = NULL, updated_at = now()
 WHERE users.id = $1 AND state = 'deleted' AND desired_state IS NULL
   AND EXISTS (SELECT 1 FROM domains d WHERE d.id = users.domain_id AND d.state = 'ready')
-RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type RestoreUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) RestoreUser(ctx context.Context, db DBTX, id entity.UserID) (RestoreUserRow, error) {
@@ -736,6 +747,7 @@ func (q *Queries) RestoreUser(ctx context.Context, db DBTX, id entity.UserID) (R
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -753,36 +765,37 @@ const softDeleteUser = `-- name: SoftDeleteUser :one
 UPDATE users
 SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = $1 AND state = 'ready' AND desired_state IS NULL
-RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type SoftDeleteUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 func (q *Queries) SoftDeleteUser(ctx context.Context, db DBTX, id entity.UserID) (SoftDeleteUserRow, error) {
@@ -806,6 +819,7 @@ func (q *Queries) SoftDeleteUser(ctx context.Context, db DBTX, id entity.UserID)
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,
@@ -823,91 +837,94 @@ const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET username = COALESCE($1::varchar, username),
     email = COALESCE($2::varchar, email),
-    email_ownership_verified = email_ownership_verified OR lower(COALESCE($2::varchar, email)) <> lower(email),
-    password = COALESCE($3::varchar, password),
-    password_changed_at = CASE WHEN $3::varchar IS NULL THEN password_changed_at ELSE now() END,
-    need_password_change = COALESCE($4::boolean, need_password_change),
-    role = COALESCE($5::varchar, role),
-    is_active = COALESCE($6::boolean, is_active),
-    email_verified = COALESCE($7::boolean, email_verified),
-    full_name = CASE WHEN $8::boolean THEN NULL ELSE COALESCE($9::varchar, full_name) END,
-    description = CASE WHEN $10::boolean THEN NULL ELSE COALESCE($11::varchar, description) END,
-    integration_name = CASE WHEN $12::boolean THEN NULL ELSE COALESCE($13::varchar, integration_name) END,
-    allowed_client_ips = CASE WHEN $14::boolean THEN NULL ELSE COALESCE($15::cidr[], allowed_client_ips) END,
-    resource_policy_id = COALESCE($16::uuid, resource_policy_id),
-    storage_policy_id = COALESCE($17::uuid, storage_policy_id),
-    storage_profile_id = CASE WHEN $18::boolean THEN NULL ELSE COALESCE($19::uuid, storage_profile_id) END,
-    session_profile_id = CASE WHEN $20::boolean THEN NULL ELSE COALESCE($21::uuid, session_profile_id) END,
-    container_uid = CASE WHEN $22::boolean THEN NULL ELSE COALESCE($23::integer, container_uid) END,
-    container_main_gid = CASE WHEN $24::boolean THEN NULL ELSE COALESCE($25::integer, container_main_gid) END,
+    email_ownership_verified = COALESCE($3::boolean, email_ownership_verified),
+    password = COALESCE($4::varchar, password),
+    password_changed_at = CASE WHEN $4::varchar IS NULL THEN password_changed_at ELSE now() END,
+    need_password_change = COALESCE($5::boolean, need_password_change),
+    role = COALESCE($6::varchar, role),
+    is_active = COALESCE($7::boolean, is_active),
+    email_verified = COALESCE($8::boolean, email_verified),
+    full_name = CASE WHEN $9::boolean THEN NULL ELSE COALESCE($10::varchar, full_name) END,
+    description = CASE WHEN $11::boolean THEN NULL ELSE COALESCE($12::varchar, description) END,
+    integration_name = CASE WHEN $13::boolean THEN NULL ELSE COALESCE($14::varchar, integration_name) END,
+    allowed_client_ips = CASE WHEN $15::boolean THEN NULL ELSE COALESCE($16::cidr[], allowed_client_ips) END,
+    resource_policy_id = COALESCE($17::uuid, resource_policy_id),
+    storage_policy_id = COALESCE($18::uuid, storage_policy_id),
+    storage_profile_id = CASE WHEN $19::boolean THEN NULL ELSE COALESCE($20::uuid, storage_profile_id) END,
+    session_profile_id = CASE WHEN $21::boolean THEN NULL ELSE COALESCE($22::uuid, session_profile_id) END,
+    container_uid = CASE WHEN $23::boolean THEN NULL ELSE COALESCE($24::integer, container_uid) END,
+    container_main_gid = CASE WHEN $25::boolean THEN NULL ELSE COALESCE($26::integer, container_main_gid) END,
     updated_at = now()
-WHERE id = $26 AND state = 'ready' AND desired_state IS NULL
-RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
+WHERE id = $27 AND state = 'ready' AND desired_state IS NULL
+RETURNING id, username, email, password, need_password_change, password_changed_at, full_name, description, integration_name, role, domain_id, resource_policy_id, storage_policy_id, storage_profile_id, session_profile_id, is_active, email_verified, email_ownership_verified, allowed_client_ips, totp_activated, totp_activated_at, container_uid, container_main_gid, desired_state, state, created_at, updated_at
 `
 
 type UpdateUserParams struct {
-	Username              pgtype.Text
-	Email                 pgtype.Text
-	Password              pgtype.Text
-	NeedPasswordChange    pgtype.Bool
-	Role                  pgtype.Text
-	IsActive              pgtype.Bool
-	EmailVerified         pgtype.Bool
-	ClearFullName         bool
-	FullName              pgtype.Text
-	ClearDescription      bool
-	Description           pgtype.Text
-	ClearIntegrationName  bool
-	IntegrationName       pgtype.Text
-	ClearAllowedClientIps bool
-	AllowedClientIps      []netip.Prefix
-	ResourcePolicyID      uuid.NullUUID
-	StoragePolicyID       uuid.NullUUID
-	ClearStorageProfile   bool
-	StorageProfileID      uuid.NullUUID
-	ClearSessionProfile   bool
-	SessionProfileID      uuid.NullUUID
-	ClearContainerUid     bool
-	ContainerUid          pgtype.Int4
-	ClearContainerMainGid bool
-	ContainerMainGid      pgtype.Int4
-	ID                    entity.UserID
+	Username               pgtype.Text
+	Email                  pgtype.Text
+	EmailOwnershipVerified pgtype.Bool
+	Password               pgtype.Text
+	NeedPasswordChange     pgtype.Bool
+	Role                   pgtype.Text
+	IsActive               pgtype.Bool
+	EmailVerified          pgtype.Bool
+	ClearFullName          bool
+	FullName               pgtype.Text
+	ClearDescription       bool
+	Description            pgtype.Text
+	ClearIntegrationName   bool
+	IntegrationName        pgtype.Text
+	ClearAllowedClientIps  bool
+	AllowedClientIps       []netip.Prefix
+	ResourcePolicyID       uuid.NullUUID
+	StoragePolicyID        uuid.NullUUID
+	ClearStorageProfile    bool
+	StorageProfileID       uuid.NullUUID
+	ClearSessionProfile    bool
+	SessionProfileID       uuid.NullUUID
+	ClearContainerUid      bool
+	ContainerUid           pgtype.Int4
+	ClearContainerMainGid  bool
+	ContainerMainGid       pgtype.Int4
+	ID                     entity.UserID
 }
 
 type UpdateUserRow struct {
-	ID                 entity.UserID
-	Username           string
-	Email              string
-	Password           pgtype.Text
-	NeedPasswordChange bool
-	PasswordChangedAt  pgtype.Timestamptz
-	FullName           pgtype.Text
-	Description        pgtype.Text
-	IntegrationName    pgtype.Text
-	Role               string
-	DomainID           entity.DomainID
-	ResourcePolicyID   entity.ResourcePolicyID
-	StoragePolicyID    entity.StoragePolicyID
-	StorageProfileID   *entity.StorageProfileID
-	SessionProfileID   *entity.SessionProfileID
-	IsActive           bool
-	EmailVerified      bool
-	AllowedClientIps   []netip.Prefix
-	TotpActivated      bool
-	TotpActivatedAt    pgtype.Timestamptz
-	ContainerUid       pgtype.Int4
-	ContainerMainGid   pgtype.Int4
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     entity.UserID
+	Username               string
+	Email                  string
+	Password               pgtype.Text
+	NeedPasswordChange     bool
+	PasswordChangedAt      pgtype.Timestamptz
+	FullName               pgtype.Text
+	Description            pgtype.Text
+	IntegrationName        pgtype.Text
+	Role                   string
+	DomainID               entity.DomainID
+	ResourcePolicyID       entity.ResourcePolicyID
+	StoragePolicyID        entity.StoragePolicyID
+	StorageProfileID       *entity.StorageProfileID
+	SessionProfileID       *entity.SessionProfileID
+	IsActive               bool
+	EmailVerified          bool
+	EmailOwnershipVerified bool
+	AllowedClientIps       []netip.Prefix
+	TotpActivated          bool
+	TotpActivatedAt        pgtype.Timestamptz
+	ContainerUid           pgtype.Int4
+	ContainerMainGid       pgtype.Int4
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
-// A change of the address, the letter case aside, is the administrator stating the new one.
+// email_ownership_verified is the value the caller decided under the row lock of LockUser.
 func (q *Queries) UpdateUser(ctx context.Context, db DBTX, arg UpdateUserParams) (UpdateUserRow, error) {
 	row := db.QueryRow(ctx, updateUser,
 		arg.Username,
 		arg.Email,
+		arg.EmailOwnershipVerified,
 		arg.Password,
 		arg.NeedPasswordChange,
 		arg.Role,
@@ -952,6 +969,7 @@ func (q *Queries) UpdateUser(ctx context.Context, db DBTX, arg UpdateUserParams)
 		&i.SessionProfileID,
 		&i.IsActive,
 		&i.EmailVerified,
+		&i.EmailOwnershipVerified,
 		&i.AllowedClientIps,
 		&i.TotpActivated,
 		&i.TotpActivatedAt,

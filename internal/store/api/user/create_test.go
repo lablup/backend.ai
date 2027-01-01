@@ -284,6 +284,13 @@ func TestCreateJoinsEveryModelStoreProjectAndSkipsPersonalAndDuplicates(t *testi
 // type, so it passes the gate of the create and no gate of a project.
 func (e env) actorWithCreate(t *testing.T, d entity.DomainID) context.Context {
 	t.Helper()
+	return e.actorWith(t, d, rbac.PermissionCreate)
+}
+
+// actorWith is the context of a user of the domain who holds the permissions on the users of
+// the domain.
+func (e env) actorWith(t *testing.T, d entity.DomainID, perms ...rbac.Permission) context.Context {
+	t.Helper()
 	name := "a" + suffix()
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
 		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
@@ -301,8 +308,10 @@ func (e env) actorWithCreate(t *testing.T, d entity.DomainID) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(rbac.PermissionCreate)); err != nil {
-		t.Fatal(err)
+	for _, p := range perms {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(p)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, id, role); err != nil {
 		t.Fatal(err)

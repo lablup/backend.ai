@@ -202,7 +202,7 @@ Removing recursion is this BEP's goal, so domain→project→user inheritance is
 - Invitation is not a separate table or a direct-permission layer — it is **adding that entity as a member of the invitee's VS.**
 - Accepting adds that entity to the **invitee's own VS** carrying the offered `permission_cap`. The invitee reaches it
   through their self-binding path, and what they may do there is their own permission clipped by that cap.
-- An invitation to an email address is accepted and rejected by the user that has the address (in any letter case, the email verified, its ownership not left unverified by an external login, one account with it). The accept makes that user the invitee and drops the address. It is a conflict when the user owns the entity, or already has an accepted invitation to it or a pending one inside its expiry. A pending invitation past its expiry is canceled.
+- An invitation to an email address is accepted and rejected by the user that has the address (in any letter case, the email verified, the ownership of the address verified: an account a superadmin created or changed the address of, or the IdP verified, and not an account another administrator created or changed the address of until a superadmin verifies it; one account with it). The accept makes that user the invitee and drops the address. It is a conflict when the user owns the entity, or already has an accepted invitation to it or a pending one inside its expiry. A pending invitation past its expiry is canceled.
 - `permission_cap` enforces "only what was granted" — even if the target holds a stronger role in its own scope,
   it is clipped by `role permission & entity_cap`, so **permissions do not leak** (the cap replaces BEP-1048's escalation prevention).
 

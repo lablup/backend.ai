@@ -111,3 +111,36 @@ func TestCreateInputTakesTheDefaultsForTheValuesLeftNil(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestEmailOwnershipAfter(t *testing.T) {
+	cur := user.User{Email: "a@example.com"}
+	ptr := func(b bool) *bool { return &b }
+	for name, tc := range map[string]struct {
+		role rbac.SystemRole
+		in   user.UpdateInput
+		want *bool
+	}{
+		"email left out":                     {rbac.User, user.UpdateInput{}, nil},
+		"same email":                         {rbac.User, user.UpdateInput{Email: patch.Set("a@example.com")}, nil},
+		"letter case only by a superadmin":   {rbac.Superadmin, user.UpdateInput{Email: patch.Set("A@Example.com")}, nil},
+		"letter case only by another admin":  {rbac.User, user.UpdateInput{Email: patch.Set("A@Example.com")}, nil},
+		"new email by a superadmin":          {rbac.Superadmin, user.UpdateInput{Email: patch.Set("b@example.com")}, ptr(true)},
+		"new email by another administrator": {rbac.User, user.UpdateInput{Email: patch.Set("b@example.com")}, ptr(false)},
+		"input wins over the rule":           {rbac.Superadmin, user.UpdateInput{Email: patch.Set("b@example.com"), EmailOwnershipVerified: patch.Set(false)}, ptr(false)},
+	} {
+		got := user.EmailOwnershipAfter(tc.role, cur, tc.in)
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func TestCheckOwnershipAccess(t *testing.T) {
+	if err := user.CheckOwnershipAccess(errcode.Create, rbac.Superadmin, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := user.CheckOwnershipAccess(errcode.Create, rbac.User, false); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, user.CheckOwnershipAccess(errcode.Create, rbac.User, true), "user_create_forbidden")
+}

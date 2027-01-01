@@ -50,6 +50,10 @@ type User struct {
 
 	IsActive      bool
 	EmailVerified bool
+	// EmailOwnershipVerified is true when the owner of the address is known: a superadmin
+	// created the user or set the address, or the IdP of the first login verified it. A share
+	// offered to the address is answered only by a user with it true.
+	EmailOwnershipVerified bool
 	// Password is nil for a user with no password.
 	Password         *Password
 	AllowedClientIPs []netip.Prefix

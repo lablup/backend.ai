@@ -465,20 +465,21 @@ func scopes(s gen.UserScope) []user.Scope {
 
 func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
 	in := user.CreateInput{
-		DomainID:         entity.NewID[entity.DomainKind](b.DomainId),
-		Email:            b.Email,
-		Username:         b.Username,
-		Password:         b.Password,
-		IsActive:         b.IsActive,
-		EmailVerified:    b.EmailVerified,
-		NeedPasswordChg:  b.NeedPasswordChange,
-		FullName:         b.FullName,
-		Description:      b.Description,
-		IntegrationName:  b.IntegrationName,
-		ResourcePolicyID: idOf[entity.ResourcePolicyKind](b.ResourcePolicyId),
-		StoragePolicyID:  idOf[entity.StoragePolicyKind](b.StoragePolicyId),
-		StorageProfileID: idOf[entity.StorageProfileKind](b.StorageProfileId),
-		SessionProfileID: idOf[entity.SessionProfileKind](b.SessionProfileId),
+		DomainID:               entity.NewID[entity.DomainKind](b.DomainId),
+		Email:                  b.Email,
+		Username:               b.Username,
+		Password:               b.Password,
+		IsActive:               b.IsActive,
+		EmailVerified:          b.EmailVerified,
+		EmailOwnershipVerified: b.EmailOwnershipVerified,
+		NeedPasswordChg:        b.NeedPasswordChange,
+		FullName:               b.FullName,
+		Description:            b.Description,
+		IntegrationName:        b.IntegrationName,
+		ResourcePolicyID:       idOf[entity.ResourcePolicyKind](b.ResourcePolicyId),
+		StoragePolicyID:        idOf[entity.StoragePolicyKind](b.StoragePolicyId),
+		StorageProfileID:       idOf[entity.StorageProfileKind](b.StorageProfileId),
+		SessionProfileID:       idOf[entity.SessionProfileKind](b.SessionProfileId),
 	}
 	var err error
 	if in.ContainerUID, err = int32Of(errcode.Create, "containerUid", b.ContainerUid); err != nil {
@@ -511,18 +512,19 @@ func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
 // cleared where the field allows it.
 func updateInput(b gen.UpdateUserInput) (user.UpdateInput, error) {
 	in := user.UpdateInput{
-		Email:            setPtr(b.Email),
-		Username:         setPtr(b.Username),
-		Password:         setPtr(b.Password),
-		IsActive:         setPtr(b.IsActive),
-		EmailVerified:    setPtr(b.EmailVerified),
-		NeedPasswordChg:  setPtr(b.NeedPasswordChange),
-		FullName:         b.FullName,
-		Description:      b.Description,
-		IntegrationName:  b.IntegrationName,
-		DomainID:         setID[entity.DomainKind](b.DomainId),
-		ResourcePolicyID: setID[entity.ResourcePolicyKind](b.ResourcePolicyId),
-		StoragePolicyID:  setID[entity.StoragePolicyKind](b.StoragePolicyId),
+		Email:                  setPtr(b.Email),
+		Username:               setPtr(b.Username),
+		Password:               setPtr(b.Password),
+		IsActive:               setPtr(b.IsActive),
+		EmailVerified:          setPtr(b.EmailVerified),
+		EmailOwnershipVerified: setPtr(b.EmailOwnershipVerified),
+		NeedPasswordChg:        setPtr(b.NeedPasswordChange),
+		FullName:               b.FullName,
+		Description:            b.Description,
+		IntegrationName:        b.IntegrationName,
+		DomainID:               setID[entity.DomainKind](b.DomainId),
+		ResourcePolicyID:       setID[entity.ResourcePolicyKind](b.ResourcePolicyId),
+		StoragePolicyID:        setID[entity.StoragePolicyKind](b.StoragePolicyId),
 	}
 	if b.Role != nil {
 		in.Role = patch.Set(user.Role(*b.Role))
@@ -656,6 +658,7 @@ func response(u user.User) gen.User {
 		StoragePolicyId:          u.StoragePolicyID.UUID(),
 		IsActive:                 u.IsActive,
 		EmailVerified:            u.EmailVerified,
+		EmailOwnershipVerified:   u.EmailOwnershipVerified,
 		Container:                gen.UserContainer{Uid: intOf(u.ContainerUID), MainGid: intOf(u.ContainerMainGID)},
 		Totp:                     gen.UserTotp{Activated: u.TOTP.Activated, ActivatedAt: u.TOTP.ActivatedAt},
 		State:                    gen.UserState(u.State),

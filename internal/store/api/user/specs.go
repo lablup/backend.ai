@@ -162,6 +162,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 	if u.mine && acting.ID != u.id {
 		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.Forbidden).WithMsg("updateMyUser changes the acting user only")
 	}
+	if err := user.CheckOwnershipAccess(errcode.Update, acting.Role, !u.in.EmailOwnershipVerified.IsOmitted()); err != nil {
+		return row.Updated[user.User]{}, err
+	}
 	if !u.in.DomainID.IsOmitted() {
 		return row.Updated[user.User]{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.InvalidInput).
 			WithMsg("the domain of a user is not changed here")
@@ -197,6 +200,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[user.Use
 	}
 	setBool(&p.IsActive, u.in.IsActive)
 	setBool(&p.EmailVerified, u.in.EmailVerified)
+	if v := user.EmailOwnershipAfter(acting.Role, cur, u.in); v != nil {
+		p.EmailOwnershipVerified = pgtype.Bool{Bool: *v, Valid: true}
+	}
 	setBool(&p.NeedPasswordChange, u.in.NeedPasswordChg)
 	p.ClearFullName = u.in.FullName.IsNull()
 	setText(&p.FullName, u.in.FullName)
