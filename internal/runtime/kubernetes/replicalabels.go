@@ -13,16 +13,22 @@ const (
 const (
 	KindDeployment = "deployment"
 	KindReplica    = "replica"
+	// KindReplicaSecret and KindClaimTemplate are the objects of one revision of a replica group.
+	KindReplicaSecret = "replica-secret"
+	KindClaimTemplate = "claim-template"
 )
 
 // The codes of a rejection of a replica group.
 const (
-	CodeNoAutoScale          = "auto_scale_unsupported"
-	CodeNoMultiContainer     = "multi_container_unsupported"
-	CodeNoReplicaGPU         = "replica_gpu_unsupported"
-	CodeNoReplicaSecret      = "replica_secret_unsupported"
-	CodeNoReplicaRegistryKey = "replica_registry_credential_unsupported"
+	CodeNoAutoScale      = "auto_scale_unsupported"
+	CodeNoMultiContainer = "multi_container_unsupported"
 )
 
 // deploymentName is the name of the Deployment of a replica group.
 func deploymentName(group string) string { return "rg-" + group }
+
+// replicaSecretName is the name of the Secret of one revision of a replica group.
+func replicaSecretName(group, revision string) string { return "sec-" + group + "-" + revision }
+
+// claimTemplateName is the name of the ResourceClaimTemplate of one revision of a replica group.
+func claimTemplateName(group, revision string) string { return "gpu-" + group + "-" + revision }

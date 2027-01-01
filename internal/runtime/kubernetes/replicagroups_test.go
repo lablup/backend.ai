@@ -327,22 +327,20 @@ func TestADeploymentOfAnotherMakerIsNotChanged(t *testing.T) {
 }
 
 func TestContentOfAReplicaGroupThatIsNotSupported(t *testing.T) {
-	registry := newID[entity.ContainerRegistryKind]()
 	type spec = replicagroup.ReplicaGroupSpec
 	for name, tc := range map[string]struct {
 		change func(*spec)
 		code   string
 	}{
-		"several containers": {func(s *spec) { s.Revisions[0].Cluster.Size = 2 }, kubernetes.CodeNoMultiContainer},
-		"devices":            {func(s *spec) { s.Revisions[0].Container.Devices = &container.DeviceRequest{Count: 1} }, kubernetes.CodeNoReplicaGPU},
-		"a device slot": {func(s *spec) {
-			s.Revisions[0].Container.Resources = []container.Resource{{SlotName: "cuda.mem", Quantity: "1024"}}
-		}, kubernetes.CodeNoReplicaGPU},
-		"secrets":     {func(s *spec) { s.Revisions[0].Container.SecretEnv = map[string]string{"K": "v"} }, kubernetes.CodeNoReplicaSecret},
-		"bootstrap":   {func(s *spec) { s.Revisions[0].Container.Start.Bootstrap = "echo" }, kubernetes.CodeNoReplicaSecret},
-		"registry":    {func(s *spec) { s.Revisions[0].Container.Image.Registry = &registry }, kubernetes.CodeNoReplicaRegistryKey},
-		"no target":   {func(s *spec) { s.Target = newRevision() }, kubernetes.CodeInvalid},
-		"no strategy": {func(s *spec) { s.MaxSurge, s.MaxUnavailable = 0, 0 }, kubernetes.CodeInvalid},
+		"several containers":        {func(s *spec) { s.Revisions[0].Cluster.Size = 2 }, kubernetes.CodeNoMultiContainer},
+		"a GPU with no device slot": {func(s *spec) { s.Revisions[0].Container.Devices = &container.DeviceRequest{Count: 1} }, kubernetes.CodeBadResource},
+		"a model of no driver": {func(s *spec) {
+			withGPU(&s.Revisions[0].Container)
+			s.Revisions[0].Container.Devices.Model = &container.DeviceModel{}
+		}, kubernetes.CodeBadResource},
+		"a secret name": {func(s *spec) { s.Revisions[0].Container.SecretEnv = map[string]string{"bootstrap.sh": "v"} }, kubernetes.CodeInvalid},
+		"no target":     {func(s *spec) { s.Target = newRevision() }, kubernetes.CodeInvalid},
+		"no strategy":   {func(s *spec) { s.MaxSurge, s.MaxUnavailable = 0, 0 }, kubernetes.CodeInvalid},
 	} {
 		e := groupEnv(t, nil)
 		s := newReplicaSpec()
