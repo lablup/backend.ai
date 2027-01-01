@@ -175,6 +175,25 @@ func TestDecide(t *testing.T) {
 		{"generated table hashes", modified("internal/store/api/b/uses_gen_test.go"), []string{"internal/store/api/b"}},
 		{"deleted package", []change{{deleted, "internal/gone/a.go"}, {deleted, "internal/gone/queries.sql"}}, nil},
 		{
+			"deleted data directory of a package",
+			[]change{{deleted, "internal/domain/entity/templates/a.tmpl"}},
+			[]string{usual},
+		},
+		{
+			"deleted data directory of a slow package",
+			[]change{{deleted, "tools/v1db/removed/fresh.sql"}, {deleted, "tools/v1db/removed/upgraded.sql"}},
+			[]string{"tools/v1db"},
+		},
+		{
+			"deleted package below another",
+			[]change{
+				{deleted, "internal/domain/entity/gone/a.go"},
+				{deleted, "internal/domain/entity/gone/queries.sql"},
+				{deleted, "internal/domain/entity/gone/templates/a.tmpl"},
+			},
+			nil,
+		},
+		{
 			"new migration",
 			[]change{{added, added003}, {added, newTest}},
 			[]string{templatedbDir, filtered("TestMigration0003New|TestUpAppliesAll", migrateDir)},
@@ -237,7 +256,7 @@ func TestDecideRunsEveryDatabaseTest(t *testing.T) {
 	write(t, root, "go.mod", "module "+strings.TrimSuffix(module, "/")+"\n\ngo 1.27\n")
 	dbTest := "package a_test\n\nimport _ \"" + module + testdbDir + "\"\n"
 	write(t, root, testdbDir+"/testdb.go", "package testdb\n")
-	pkgs := []string{module + testdbDir}
+	pkgs := []string{module + testdbDir, module + migrateDir}
 	for _, dir := range []string{"internal/store/api/a", "internal/worker/app", sqlDir, "internal/domain/entity"} {
 		write(t, root, dir+"/a.go", "package a\n")
 		if dir != "internal/domain/entity" {
@@ -245,19 +264,23 @@ func TestDecideRunsEveryDatabaseTest(t *testing.T) {
 		}
 		pkgs = append(pkgs, module+dir)
 	}
-	for _, file := range []string{testdbDir + "/testdb.go", "internal/dbtest/seed/minimum/a.yaml", "go.sum"} {
-		t.Run(file, func(t *testing.T) {
-			p, err := decide(root, pkgs, []change{{"M", file}})
+	const dbPackages = "internal/store/api/a"
+	// The tests of the migrations run with their own inputs, which are fewer.
+	withMigrate := migrateDir + " " + dbPackages
+	for _, tc := range []struct{ file, want string }{
+		{testdbDir + "/testdb.go", testdbDir + " " + withMigrate},
+		{templatedbDir + "/templatedb.go", withMigrate},
+		{"go.mod", withMigrate},
+		{"go.sum", withMigrate},
+		{"internal/dbtest/seed/minimum/a.yaml", dbPackages},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			p, err := decide(root, pkgs, []change{{"M", tc.file}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := lines(p)
-			want := "internal/store/api/a"
-			if file == testdbDir+"/testdb.go" {
-				want = testdbDir + " " + want
-			}
-			if len(got) == 0 || got[0] != want {
-				t.Errorf("runs:\n%q\nwant first:\n%q", got, want)
+			if got := lines(p); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("runs:\n%q\nwant:\n%q", got, tc.want)
 			}
 		})
 	}

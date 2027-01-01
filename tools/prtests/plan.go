@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -122,8 +120,10 @@ func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 }
 
 // packageDir returns the directory of the package a change of file counts as, or "". dirs is the
-// packages of the module and root its checkout.
-func packageDir(root string, dirs map[string]bool, file string) string {
+// packages of the module and deletedCode the directories with a deleted .go file: such a
+// directory that is no package any more was a package, and another one above it is not it. A
+// directory that held only data counts as the package above it, deleted or not.
+func packageDir(dirs, deletedCode map[string]bool, file string) string {
 	dir := path.Dir(file)
 	if before, _, ok := strings.Cut(file, "/testdata/"); ok {
 		dir = before
@@ -133,11 +133,8 @@ func packageDir(root string, dirs map[string]bool, file string) string {
 	// The queries sqlc generates belong to the store that holds queries.sql.
 	dir = strings.TrimSuffix(dir, "/internal/sqlgen")
 	for !dirs[dir] {
-		// A .go file outside every package is of a deleted one.
-		if dir == "." || strings.HasSuffix(file, ".go") {
-			return ""
-		}
-		if _, err := os.Stat(filepath.Join(root, dir)); err != nil {
+		// A .go file outside every package is of a deleted one, or of one no build holds.
+		if dir == "." || strings.HasSuffix(file, ".go") || deletedCode[dir] {
 			return ""
 		}
 		dir = path.Dir(dir)
@@ -175,11 +172,17 @@ func decide(root string, pkgs []string, changes []change) (plan, error) {
 	for _, pkg := range pkgs {
 		dirs[strings.TrimPrefix(pkg, module)] = true
 	}
+	deletedCode := map[string]bool{}
+	for _, c := range changes {
+		if c.status == deleted && strings.HasSuffix(c.path, ".go") {
+			deletedCode[path.Dir(c.path)] = true
+		}
+	}
 	var p plan
 	chosen := map[string]bool{}
 	slowChanges := map[string][]change{}
 	for _, c := range changes {
-		dir := packageDir(root, dirs, c.path)
+		dir := packageDir(dirs, deletedCode, c.path)
 		switch {
 		case dir == "" || dir == sqlDir || dir == migrateDir:
 		case slices.Contains(slowDirs(), dir):
