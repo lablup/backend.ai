@@ -3,7 +3,6 @@ package agentstore
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"time"
 
@@ -55,7 +54,7 @@ func (r agentRows) Read(ctx context.Context, tx pgx.Tx, id entity.AgentID, op er
 
 // Lock reads the row and holds its lock until the end of the transaction. A purge locks the
 // runtime object before the row, the order a report takes, and is refused here when the
-// agent still runs or when kernels still refer to it.
+// agent still runs or when kernels or replicas still refer to it.
 func (r agentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AgentID, op errcode.Operation) (agent.Agent, error) {
 	if op == errcode.Purge {
 		if err := r.s.q.LockAgentRuntimeObject(ctx, tx, id.UUID()); err != nil {
@@ -77,8 +76,12 @@ func (r agentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.AgentID, op er
 	if err != nil {
 		return agent.Agent{}, db.TranslateError(err, agent.Type(), op)
 	}
-	if n > 0 {
-		return agent.Agent{}, agent.PurgeBlocked(fmt.Sprintf("%d kernels still refer to the agent", n))
+	replicas, err := r.s.q.CountReplicasOfAgent(ctx, tx, &id)
+	if err != nil {
+		return agent.Agent{}, db.TranslateError(err, agent.Type(), op)
+	}
+	if n > 0 || replicas > 0 {
+		return agent.Agent{}, agent.PurgeReferred(n, replicas)
 	}
 	return a, nil
 }

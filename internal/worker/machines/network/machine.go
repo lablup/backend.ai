@@ -30,7 +30,7 @@ type Store interface {
 
 // Runtime is the runtime that runs the networks. Every request is idempotent: a network is
 // named by its id. A network is made in every execution environment of the worker: the runtime
-// sends CreateNetwork and PurgeNetwork to each environment it has built, and Observe returns one
+// sends Apply and Delete to each environment it has built, and Observe returns one
 // report for a network that sums the environments that answered up (created when every one has it
 // and at least one does, absent when every registered environment reports it absent, partial
 // otherwise).
@@ -38,13 +38,14 @@ type Runtime interface {
 	// Loaded reports whether the runtime knows its environments. Before that an Action skips its
 	// rows with Wait, so that a restart records no failure row.
 	Loaded() bool
-	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, t network.Target) error
-	// RepairNetwork creates the network in every environment that does not have it, and makes the
-	// policy of the others what the allowed scope says (a change of the scope reaches the cluster
-	// at the next poll). It makes no kube API call for a network that is as wanted. A rejection of
-	// an environment is the reply.
-	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	// Apply creates a network that is not ready yet. It fails when no environment can take it.
+	Apply(ctx context.Context, r network.Request) (network.Reply, error)
+	Delete(ctx context.Context, t network.Target) error
+	// Reapply applies a ready network again in the environments that answer: it is created where
+	// it is absent and made what the request says elsewhere (a change of the allowed scope reaches
+	// the cluster at the next poll). It makes no kube API call for a network that is as wanted. A
+	// rejection of an environment is the reply.
+	Reapply(ctx context.Context, r network.Request) (network.Reply, error)
 	// Observe returns the report of each network of targets; a network the runtime knows
 	// nothing of has the state absent. A network the runtime cannot answer for (an environment
 	// is not ready) is left out of the answer, and is not absent.
@@ -252,7 +253,7 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		target := network.Target{Name: r.ID.UUID().String()}
 		switch a.phase {
 		case network.PhaseCreateObject:
-			reply, err := a.rt.CreateNetwork(ctx, r)
+			reply, err := a.rt.Apply(ctx, r)
 			ans.Reply = reply
 			if err != nil {
 				// A failed environment may lack the network, so no report is recorded: the
@@ -262,14 +263,14 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 				targets = append(targets, target)
 			}
 		case network.PhasePurgeObject:
-			if err := a.rt.PurgeNetwork(ctx, target); err != nil {
+			if err := a.rt.Delete(ctx, target); err != nil {
 				ans.Err = err.Error()
 			}
 			targets = append(targets, target)
 		default:
 			// A repair records no report, so a network in ready stays there. An error or a
 			// rejection is a failure row with its code, which the failure backoff spaces out.
-			reply, err := a.rt.RepairNetwork(ctx, r)
+			reply, err := a.rt.Reapply(ctx, r)
 			switch {
 			case err != nil:
 				ans.Err = err.Error()

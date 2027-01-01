@@ -139,6 +139,8 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the default metric data source is created with when there is none (env BACKEND_AI_METRIC_STORE_URL)")
+	fs.StringVar(&o.MetricTargetTokenFile, "metric-target-token-file", getenv("BACKEND_AI_METRIC_TARGET_TOKEN_FILE"), "file of the component token a Prometheus agent reads the metric targets of bare-metal agents with, at least 16 characters; without it they answer 401 (env BACKEND_AI_METRIC_TARGET_TOKEN_FILE)")
+	fs.IntVar(&o.AgentMetricPort, "agent-metric-port", 0, "port the agents serve their metrics on, at the host of their address (default 6003)")
 	fs.IntVar(&o.SessionMetricMaxSessions, "session-metric-max-sessions", 0, "most session ids a metric query of a user that reads only some sessions of a scope holds (default 200); raise -session-metric-max-rewritten-bytes with it")
 	fs.IntVar(&o.SessionMetricMaxRewrittenBytes, "session-metric-max-rewritten-bytes", 0, "longest metric query sent to the metric store with the conditions of the server (default 16384); a query by session ids takes about 37 bytes per session for each series selector, and the store has to take this length (-search.maxQueryLen of VictoriaMetrics)")
 	fs.DurationVar(&o.LogIngestDelay, "log-ingest-delay", 0, "how long a line takes to reach a log store; a session log query reads no line more recent (default 10s)")

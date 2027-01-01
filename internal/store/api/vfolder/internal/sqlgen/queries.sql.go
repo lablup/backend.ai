@@ -270,6 +270,39 @@ func (q *Queries) DeletedFromState(ctx context.Context, db DBTX, id uuid.UUID) (
 	return from_state, err
 }
 
+const deploymentsMountingByReplica = `-- name: DeploymentsMountingByReplica :many
+SELECT DISTINCT r.deployment_id
+FROM replicas r
+WHERE r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    AND r.revision_id IN (
+        SELECT m.deployment_revision_id FROM deployment_revision_mounts m WHERE m.vfolder_id = $1
+        UNION ALL
+        SELECT v.deployment_revision_id FROM model_revisions v WHERE v.model_vfolder_id = $1)
+ORDER BY r.deployment_id
+`
+
+// The deployments with a replica without a session that has not ended and whose revision mounts
+// the vfolder, as a mount or as the model folder.
+func (q *Queries) DeploymentsMountingByReplica(ctx context.Context, db DBTX, id *entity.VFolderID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, deploymentsMountingByReplica, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var deployment_id entity.DeploymentID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const domainHasCountLimit = `-- name: DomainHasCountLimit :one
 SELECT (
     EXISTS (SELECT 1 FROM domains d JOIN storage_policies sp ON sp.id = d.storage_policy_id WHERE d.id = $1 AND sp.max_vfolder_count IS NOT NULL)

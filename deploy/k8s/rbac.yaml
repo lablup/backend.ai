@@ -23,6 +23,10 @@ rules:
   - apiGroups: ["apps"]
     resources: [deployments]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # deployments/scale: the number of replicas of a replica group.
+  - apiGroups: ["apps"]
+    resources: [deployments/scale]
+    verbs: [update]
   # networkpolicies: the isolation of the kernel Pods and the policy of each network (BEP-1099).
   - apiGroups: ["networking.k8s.io"]
     resources: [networkpolicies]

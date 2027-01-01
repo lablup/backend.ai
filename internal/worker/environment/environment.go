@@ -48,11 +48,11 @@ type KernelRuntime interface {
 
 // NetworkRuntime is the runtime of the networks of one execution environment.
 type NetworkRuntime interface {
-	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, name string) error
-	// RepairNetwork creates the network when the runtime does not know it, and otherwise makes the
-	// objects that follow its settings (the allowed scope) what the request says.
-	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	// Apply creates the network that is absent and makes the objects of one that exists what the
+	// request says. Applying the same request again changes nothing.
+	Apply(ctx context.Context, r network.Request) (network.Reply, error)
+	// Delete deletes the network of the name. An absent one is success.
+	Delete(ctx context.Context, name string) error
 	// Observe returns the report of each network of names; a network the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]network.Report, error)

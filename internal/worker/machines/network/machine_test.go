@@ -80,17 +80,17 @@ type fakeRuntime struct {
 
 func (r *fakeRuntime) Loaded() bool { return !r.notLoaded }
 
-func (r *fakeRuntime) CreateNetwork(_ context.Context, req network.Request) (network.Reply, error) {
+func (r *fakeRuntime) Apply(_ context.Context, req network.Request) (network.Reply, error) {
 	r.created = append(r.created, req)
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) PurgeNetwork(_ context.Context, t network.Target) error {
+func (r *fakeRuntime) Delete(_ context.Context, t network.Target) error {
 	r.purged = append(r.purged, t)
 	return r.err
 }
 
-func (r *fakeRuntime) RepairNetwork(context.Context, network.Request) (network.Reply, error) {
+func (r *fakeRuntime) Reapply(context.Context, network.Request) (network.Reply, error) {
 	return r.reply, r.err
 }
 

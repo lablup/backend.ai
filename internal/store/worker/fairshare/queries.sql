@@ -35,6 +35,38 @@ ORDER BY k.terminated_at, k.id
 LIMIT @lim
 FOR UPDATE OF k SKIP LOCKED;
 
+-- name: ObserveRunningReplicas :many
+-- ObserveRunning of the replicas that run without a session; one that runs as a session is
+-- recorded by its kernels. The user is the owner of the deployment, as for a replica session.
+SELECT r.id AS replica_id, d.owner_id AS user_id, d.project_id, d.domain_id, d.resource_group_id,
+    r.started_at, r.last_observed_at, r.terminated_at, sp.fair_share_lookback_days AS lookback_days
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+JOIN resource_groups g ON g.id = d.resource_group_id
+JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+WHERE r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND r.started_at IS NOT NULL AND r.terminated_at IS NULL
+    AND (r.last_observed_at IS NULL OR r.last_observed_at < @boundary::timestamptz)
+    AND COALESCE(r.last_observed_at, r.started_at) < @boundary::timestamptz
+ORDER BY r.last_observed_at NULLS FIRST, r.id
+LIMIT @lim
+FOR UPDATE OF r SKIP LOCKED;
+
+-- name: ObserveTerminatedReplicas :many
+-- ObserveTerminated of the replicas that run without a session.
+SELECT r.id AS replica_id, d.owner_id AS user_id, d.project_id, d.domain_id, d.resource_group_id,
+    r.started_at, r.last_observed_at, r.terminated_at, sp.fair_share_lookback_days AS lookback_days
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+JOIN resource_groups g ON g.id = d.resource_group_id
+JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+WHERE r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+    AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+    AND r.terminated_at >= @since::timestamptz
+    AND r.terminated_at >= sqlc.arg(now)::timestamptz - sp.fair_share_lookback_days * interval '1 day'
+ORDER BY r.terminated_at, r.id
+LIMIT @lim
+FOR UPDATE OF r SKIP LOCKED;
+
 -- name: MaxLookbackDays :one
 -- scheduling_profiles has a few rows and no index on fair_share_lookback_days: delete the mark when it has one.
 /* @sqlc-vet-disable */
@@ -47,10 +79,22 @@ FROM resource_allocations ra
 JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
 WHERE ra.kernel_id = ANY(@kernel_ids::uuid[]) AND ra.used_at IS NOT NULL;
 
+-- name: ReplicaAllocations :many
+-- KernelAllocations of the replicas.
+SELECT ra.replica_id::uuid AS replica_id, t.slot_name, COALESCE(ra.used, 0)::float8 AS amount
+FROM resource_allocations ra
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE ra.replica_id = ANY(@replica_ids::uuid[]) AND ra.used_at IS NOT NULL;
+
 -- name: InsertUsageRecords :exec
 INSERT INTO kernel_usage_records (id, kernel_id, session_id, user_id, project_id, domain_id, resource_group_id, period_start, period_end)
 SELECT u.id, u.kernel_id, u.session_id, u.user_id, u.project_id, u.domain_id, u.resource_group_id, u.period_start, u.period_end
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@kernel_ids::uuid[]) AS kernel_id, unnest(@session_ids::uuid[]) AS session_id, unnest(@user_ids::uuid[]) AS user_id, unnest(@project_ids::uuid[]) AS project_id, unnest(@domain_ids::uuid[]) AS domain_id, unnest(@resource_group_ids::uuid[]) AS resource_group_id, unnest(@period_starts::timestamptz[]) AS period_start, unnest(@period_ends::timestamptz[]) AS period_end) AS u;
+
+-- name: InsertReplicaUsageRecords :exec
+INSERT INTO kernel_usage_records (id, replica_id, user_id, project_id, domain_id, resource_group_id, period_start, period_end)
+SELECT u.id, u.replica_id, u.user_id, u.project_id, u.domain_id, u.resource_group_id, u.period_start, u.period_end
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@replica_ids::uuid[]) AS replica_id, unnest(@user_ids::uuid[]) AS user_id, unnest(@project_ids::uuid[]) AS project_id, unnest(@domain_ids::uuid[]) AS domain_id, unnest(@resource_group_ids::uuid[]) AS resource_group_id, unnest(@period_starts::timestamptz[]) AS period_start, unnest(@period_ends::timestamptz[]) AS period_end) AS u;
 
 -- name: InsertUsageRecordSlots :exec
 INSERT INTO kernel_usage_record_slots (kernel_usage_record_id, resource_slot_type_id, resource_usage)
@@ -128,6 +172,12 @@ UPDATE kernels k
 SET last_observed_at = u.observed_at
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@observed_ats::timestamptz[]) AS observed_at) AS u
 WHERE k.id = u.id;
+
+-- name: MarkReplicasObserved :exec
+UPDATE replicas r
+SET last_observed_at = u.observed_at
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@observed_ats::timestamptz[]) AS observed_at) AS u
+WHERE r.id = u.id;
 
 -- name: ResourceGroups :many
 SELECT g.id FROM resource_groups g ORDER BY g.id;

@@ -14,11 +14,12 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/fairshare/internal/sqlgen"
 )
 
-// Observe records the usage of at most limit running kernels and limit ended kernels since
-// their last observation, up to the last slice boundary before now for a running kernel and up
-// to its end for an ended one. It writes the usage records, adds their usage to the buckets of
-// their day and moves the last observation of each kernel in one transaction, so a kernel is
-// never counted twice: a run with the same input and no new time to observe records nothing.
+// Observe records the usage of at most limit running kernels and limit ended kernels, and of as
+// many replicas that run without a session, since their last observation, up to the last slice
+// boundary before now for a running one and up to its end for an ended one. It writes the usage
+// records, adds their usage to the buckets of their day and moves the last observation of each
+// in one transaction, so none is counted twice: a run with the same input and no new time to
+// observe records nothing.
 func (s *Store) Observe(ctx context.Context, now time.Time, limit int) (fairshare.Observation, error) {
 	var out fairshare.Observation
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -40,36 +41,29 @@ func (s *Store) observe(ctx context.Context, tx pgx.Tx, now time.Time, limit int
 	if len(kernels) == 0 {
 		return fairshare.Observation{}, nil
 	}
-	ids := make([]uuid.UUID, 0, len(kernels))
-	for _, k := range kernels {
-		ids = append(ids, k.Kernel)
-	}
-	allocations, err := s.q.KernelAllocations(ctx, tx, ids)
+	held, err := s.allocations(ctx, tx, kernels)
 	if err != nil {
-		return fairshare.Observation{}, fmt.Errorf("read the allocations of the kernels: %w", err)
-	}
-	held := make(map[uuid.UUID]map[string]float64, len(kernels))
-	for _, a := range allocations {
-		if held[a.KernelID] == nil {
-			held[a.KernelID] = map[string]float64{}
-		}
-		held[a.KernelID][a.SlotName] += a.Amount
+		return fairshare.Observation{}, err
 	}
 
 	var (
 		records  []fairshare.UsageRecord
-		observed []uuid.UUID
-		until    []time.Time
+		observed sqlgen.MarkObservedParams
+		replicas sqlgen.MarkReplicasObservedParams
 		groups   = map[entity.ResourceGroupID]struct{}{}
 	)
 	for _, k := range kernels {
-		k.Allocated = held[k.Kernel]
+		k.Allocated = held[subject(k)]
 		planned, end := k.Plan(now)
 		if len(planned) == 0 {
 			continue
 		}
 		records = append(records, planned...)
-		observed, until = append(observed, k.Kernel), append(until, end)
+		if k.Replica != uuid.Nil {
+			replicas.Ids, replicas.ObservedAts = append(replicas.Ids, k.Replica), append(replicas.ObservedAts, timestamp(end))
+		} else {
+			observed.Ids, observed.ObservedAts = append(observed.Ids, k.Kernel), append(observed.ObservedAts, timestamp(end))
+		}
 		groups[entity.NewID[entity.ResourceGroupKind](k.ResourceGroup)] = struct{}{}
 	}
 	if len(records) == 0 {
@@ -82,10 +76,13 @@ func (s *Store) observe(ctx context.Context, tx pgx.Tx, now time.Time, limit int
 	if err != nil {
 		return fairshare.Observation{}, err
 	}
-	if err := s.q.MarkObserved(ctx, tx, sqlgen.MarkObservedParams{Ids: observed, ObservedAts: timestamps(until)}); err != nil {
+	if err := s.q.MarkObserved(ctx, tx, observed); err != nil {
 		return fairshare.Observation{}, fmt.Errorf("move the last observation of the kernels: %w", err)
 	}
-	out := fairshare.Observation{Kernels: len(observed), ResourceGroups: make([]entity.ResourceGroupID, 0, len(groups))}
+	if err := s.q.MarkReplicasObserved(ctx, tx, replicas); err != nil {
+		return fairshare.Observation{}, fmt.Errorf("move the last observation of the replicas: %w", err)
+	}
+	out := fairshare.Observation{Kernels: len(observed.Ids) + len(replicas.Ids), ResourceGroups: make([]entity.ResourceGroupID, 0, len(groups))}
 	for id := range groups {
 		out.ResourceGroups = append(out.ResourceGroups, id)
 	}
@@ -101,8 +98,50 @@ func (s *Store) observe(ctx context.Context, tx pgx.Tx, now time.Time, limit int
 	return out, nil
 }
 
-// candidates locks the kernels to observe: the running ones and the ones that ended after
-// their last observation, each at most limit.
+// subject is the id of the kernel or of the replica of k.
+func subject(k fairshare.ObservedKernel) uuid.UUID {
+	if k.Replica != uuid.Nil {
+		return k.Replica
+	}
+	return k.Kernel
+}
+
+// allocations returns the amount of each slot each kernel and replica held, by its id.
+func (s *Store) allocations(ctx context.Context, tx pgx.Tx, observed []fairshare.ObservedKernel) (map[uuid.UUID]map[string]float64, error) {
+	var kernels, replicas []uuid.UUID
+	for _, k := range observed {
+		if k.Replica != uuid.Nil {
+			replicas = append(replicas, k.Replica)
+		} else {
+			kernels = append(kernels, k.Kernel)
+		}
+	}
+	held := make(map[uuid.UUID]map[string]float64, len(observed))
+	add := func(id uuid.UUID, slot string, amount float64) {
+		if held[id] == nil {
+			held[id] = map[string]float64{}
+		}
+		held[id][slot] += amount
+	}
+	ofKernels, err := s.q.KernelAllocations(ctx, tx, kernels)
+	if err != nil {
+		return nil, fmt.Errorf("read the allocations of the kernels: %w", err)
+	}
+	for _, a := range ofKernels {
+		add(a.KernelID, a.SlotName, a.Amount)
+	}
+	ofReplicas, err := s.q.ReplicaAllocations(ctx, tx, replicas)
+	if err != nil {
+		return nil, fmt.Errorf("read the allocations of the replicas: %w", err)
+	}
+	for _, a := range ofReplicas {
+		add(a.ReplicaID, a.SlotName, a.Amount)
+	}
+	return held, nil
+}
+
+// candidates locks the kernels and the replicas to observe: the running ones and the ones that
+// ended after their last observation, each at most limit.
 func (s *Store) candidates(ctx context.Context, tx pgx.Tx, now time.Time, limit int) ([]fairshare.ObservedKernel, error) {
 	running, err := s.q.ObserveRunning(ctx, tx, sqlgen.ObserveRunningParams{Boundary: timestamp(fairshare.SliceBoundary(now)), Lim: lim(limit)})
 	if err != nil {
@@ -123,6 +162,20 @@ func (s *Store) candidates(ctx context.Context, tx pgx.Tx, now time.Time, limit 
 	}
 	for _, r := range ended {
 		out = appendKernel(out, sqlgen.ObserveRunningRow(r))
+	}
+	runningReplicas, err := s.q.ObserveRunningReplicas(ctx, tx, sqlgen.ObserveRunningReplicasParams{Boundary: timestamp(fairshare.SliceBoundary(now)), Lim: lim(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("find the running replicas to observe: %w", err)
+	}
+	endedReplicas, err := s.q.ObserveTerminatedReplicas(ctx, tx, sqlgen.ObserveTerminatedReplicasParams{Now: timestamp(now), Since: timestamp(since), Lim: lim(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("find the ended replicas to observe: %w", err)
+	}
+	for _, r := range runningReplicas {
+		out = appendReplica(out, r)
+	}
+	for _, r := range endedReplicas {
+		out = appendReplica(out, sqlgen.ObserveRunningReplicasRow(r))
 	}
 	return out, nil
 }
@@ -146,20 +199,46 @@ func appendKernel(out []fairshare.ObservedKernel, r sqlgen.ObserveRunningRow) []
 	return append(out, k)
 }
 
+// appendReplica adds the replica of r.
+func appendReplica(out []fairshare.ObservedKernel, r sqlgen.ObserveRunningReplicasRow) []fairshare.ObservedKernel {
+	if !r.StartedAt.Valid {
+		return out
+	}
+	k := fairshare.ObservedKernel{
+		Replica: r.ReplicaID, User: r.UserID.UUID(), Project: r.ProjectID.UUID(), Domain: r.DomainID.UUID(),
+		ResourceGroup: r.ResourceGroupID.UUID(), StartedAt: r.StartedAt.Time, LookbackDays: int(r.LookbackDays),
+	}
+	if r.LastObservedAt.Valid {
+		k.LastObservedAt = &r.LastObservedAt.Time
+	}
+	if r.TerminatedAt.Valid {
+		k.TerminatedAt = &r.TerminatedAt.Time
+	}
+	return append(out, k)
+}
+
 // writeRecords inserts the usage records and their slot rows.
 func (s *Store) writeRecords(ctx context.Context, tx pgx.Tx, records []fairshare.UsageRecord) error {
-	p := sqlgen.InsertUsageRecordsParams{}
-	var starts, ends []time.Time
+	var p sqlgen.InsertUsageRecordsParams
+	var replicas sqlgen.InsertReplicaUsageRecordsParams
+	var starts, ends, replicaStarts, replicaEnds []time.Time
 	var slots sqlgen.InsertUsageRecordSlotsParams
 	for _, r := range records {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return fmt.Errorf("make the id of a usage record: %w", err)
 		}
-		p.Ids, p.KernelIds, p.SessionIds = append(p.Ids, id), append(p.KernelIds, r.Kernel), append(p.SessionIds, r.Session)
-		p.UserIds, p.ProjectIds, p.DomainIds = append(p.UserIds, r.User), append(p.ProjectIds, r.Project), append(p.DomainIds, r.Domain)
-		p.ResourceGroupIds = append(p.ResourceGroupIds, r.ResourceGroup)
-		starts, ends = append(starts, r.PeriodStart), append(ends, r.PeriodEnd)
+		if r.Replica != uuid.Nil {
+			replicas.Ids, replicas.ReplicaIds = append(replicas.Ids, id), append(replicas.ReplicaIds, r.Replica)
+			replicas.UserIds, replicas.ProjectIds, replicas.DomainIds = append(replicas.UserIds, r.User), append(replicas.ProjectIds, r.Project), append(replicas.DomainIds, r.Domain)
+			replicas.ResourceGroupIds = append(replicas.ResourceGroupIds, r.ResourceGroup)
+			replicaStarts, replicaEnds = append(replicaStarts, r.PeriodStart), append(replicaEnds, r.PeriodEnd)
+		} else {
+			p.Ids, p.KernelIds, p.SessionIds = append(p.Ids, id), append(p.KernelIds, r.Kernel), append(p.SessionIds, r.Session)
+			p.UserIds, p.ProjectIds, p.DomainIds = append(p.UserIds, r.User), append(p.ProjectIds, r.Project), append(p.DomainIds, r.Domain)
+			p.ResourceGroupIds = append(p.ResourceGroupIds, r.ResourceGroup)
+			starts, ends = append(starts, r.PeriodStart), append(ends, r.PeriodEnd)
+		}
 		for _, name := range fairshare.SortedNames(r.Usage) {
 			slots.RecordIds, slots.SlotNames, slots.Usages = append(slots.RecordIds, id), append(slots.SlotNames, name), append(slots.Usages, r.Usage[name])
 		}
@@ -167,6 +246,10 @@ func (s *Store) writeRecords(ctx context.Context, tx pgx.Tx, records []fairshare
 	p.PeriodStarts, p.PeriodEnds = timestamps(starts), timestamps(ends)
 	if err := s.q.InsertUsageRecords(ctx, tx, p); err != nil {
 		return fmt.Errorf("insert the usage records: %w", err)
+	}
+	replicas.PeriodStarts, replicas.PeriodEnds = timestamps(replicaStarts), timestamps(replicaEnds)
+	if err := s.q.InsertReplicaUsageRecords(ctx, tx, replicas); err != nil {
+		return fmt.Errorf("insert the usage records of the replicas: %w", err)
 	}
 	if err := s.q.InsertUsageRecordSlots(ctx, tx, slots); err != nil {
 		return fmt.Errorf("insert the usage record slots: %w", err)

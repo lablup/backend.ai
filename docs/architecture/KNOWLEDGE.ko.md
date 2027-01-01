@@ -307,6 +307,8 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 커널 Pod 는 label 값이 맞아도 agent 의 자원 그룹이 다른 노드를 이름으로 제외합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
+| Deployment 의 replica 수는 `scale` subresource 로만 쓰고, replica group 의 적용은 수를 변경하지 않음 | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
+| 네트워크의 생성과 복구는 실행 환경의 `Apply` 하나이고, 클러스터에서 변경한 것도 되돌립니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/contracttest` |
 | 앱의 시작과 중지는 `pods/exec` 로 커널 Pod 안에서 kernel entrypoint 의 명령을 실행합니다. 이 호출의 동시 실행 한도는 커널의 생성, 관측과 다르고, 커널의 답은 신뢰하지 않습니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `internal/worker/environment` |
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |

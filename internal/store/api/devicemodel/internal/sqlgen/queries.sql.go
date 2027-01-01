@@ -99,28 +99,6 @@ func (q *Queries) GetDeviceModel(ctx context.Context, db DBTX, id devicemodel.De
 	return i, err
 }
 
-const kernelWaitsForDevice = `-- name: KernelWaitsForDevice :one
-SELECT EXISTS (
-    SELECT 1 FROM kernels k
-    WHERE k.device_model_id IN ($1, $2) AND k.state NOT IN ('terminated', 'cancelled')
-        AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.kernel_id = k.id)
-)
-`
-
-type KernelWaitsForDeviceParams struct {
-	TargetID *devicemodel.DeviceModelID
-	SourceID *devicemodel.DeviceModelID
-}
-
-// A kernel waits for its allocation when its device model is set, it has not ended and no device
-// of it is recorded.
-func (q *Queries) KernelWaitsForDevice(ctx context.Context, db DBTX, arg KernelWaitsForDeviceParams) (bool, error) {
-	row := db.QueryRow(ctx, kernelWaitsForDevice, arg.TargetID, arg.SourceID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const listDeviceModelsByID = `-- name: ListDeviceModelsByID :many
 SELECT id, vendor, display_name, generation, memory, created_at, updated_at
 FROM device_models
@@ -287,6 +265,34 @@ type SetComponentSpecParams struct {
 func (q *Queries) SetComponentSpec(ctx context.Context, db DBTX, arg SetComponentSpecParams) error {
 	_, err := db.Exec(ctx, setComponentSpec, arg.Spec, arg.ID)
 	return err
+}
+
+const subjectWaitsForDevice = `-- name: SubjectWaitsForDevice :one
+SELECT (EXISTS (
+    SELECT 1 FROM kernels k
+    WHERE k.device_model_id IN ($1, $2) AND k.state NOT IN ('terminated', 'cancelled')
+        AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.kernel_id = k.id)
+) OR EXISTS (
+    SELECT 1 FROM deployment_revisions v
+    JOIN replicas r ON r.revision_id = v.id
+    WHERE v.device_model_id IN ($1, $2) AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+        AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.replica_id = r.id)
+))::boolean AS waits
+`
+
+type SubjectWaitsForDeviceParams struct {
+	TargetID *devicemodel.DeviceModelID
+	SourceID *devicemodel.DeviceModelID
+}
+
+// A kernel waits for its allocation when its device model is set, it has not ended and no device
+// of it is recorded. A replica without a session waits the same way for the device model of its
+// revision.
+func (q *Queries) SubjectWaitsForDevice(ctx context.Context, db DBTX, arg SubjectWaitsForDeviceParams) (bool, error) {
+	row := db.QueryRow(ctx, subjectWaitsForDevice, arg.TargetID, arg.SourceID)
+	var waits bool
+	err := row.Scan(&waits)
+	return waits, err
 }
 
 const updateDeviceModel = `-- name: UpdateDeviceModel :execrows

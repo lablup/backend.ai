@@ -21,11 +21,11 @@
 //     of the environment the call names. They take no slot of Options.Concurrency: the runtime
 //     limits them, so that apps that do not answer do not keep kernels from being created.
 //   - A network is made in every environment, because a network is a project entity that exists
-//     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
-//     `PurgeNetwork` go to every environment and to the default runtime when there is one, in
+//     before any session or kernel (a session attaches only a ready network). `Apply` and
+//     `Delete` of the router go to every environment and to the default runtime if any, in
 //     parallel and within the limit of each environment. The result of each environment is
 //     independent: one that fails or is not synced does not stop the others, and the next call asks
-//     every environment again (a create is idempotent). `Observe` sums the environments that
+//     every environment again (`Apply` is idempotent). `Observe` sums the environments that
 //     answered up in one report: created when every one has the network, absent when every one
 //     reports it absent and none is missing, partial when some have it, failed when one says so.
 //     The network is ready once every environment that answered has created it and at least one
@@ -36,10 +36,10 @@
 //     exists: it is not asked for a create, it fails a purge call so the purge waits until the
 //     environment is fixed or removed, and it leaves the network without an absent report. A
 //     kernel of it fails with an error to retry. An environment removed from the registry does not
-//     block, and what it holds stays there (a follow-up). `RepairNetwork`, which the network
-//     Machine runs on a ready network, creates it again in the environments that report it absent
-//     (an environment added later, a deleted Service), sets its NetworkPolicy to the allowed scope
-//     and never moves the network out of ready. A
+//     block, and what it holds stays there (a follow-up). `Reapply`, which the network
+//     Machine runs on a ready network, applies it to every environment that answers: it is created
+//     in the ones that lack it (an environment added later, a deleted Service), its objects are made
+//     what the request says (the allowed scope) and it never moves out of ready. A
 //     worker with no built environment and no default runtime makes the create wait
 //     (`ErrNoEnvironment`, also when every registered environment is a placeholder; a purge then
 //     waits for them) and a purge done when no environment is registered. A network waits with

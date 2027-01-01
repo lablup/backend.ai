@@ -125,11 +125,11 @@ func (n *NetworkRouter) Loaded() bool { return n.reg.Loaded() }
 // timeout when the worker stays so.
 var ErrNoEnvironment = errors.New("no execution environment is built in this worker and there is no default runtime, so the network waits and fails with the create timeout")
 
-// CreateNetwork creates the network in every environment, in parallel and within the call limit
-// of each. An environment that fails is logged and the others are still asked; the call fails
-// when one did, and the next call asks every environment again. A rejection of one environment
-// is the reply.
-func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+// Apply applies a network that is not ready yet to every environment, in parallel and within the
+// call limit of each. An environment that fails is logged and the others are still asked; the
+// call fails when one did, and the next call asks every environment again. A rejection of one
+// environment is the reply.
+func (n *NetworkRouter) Apply(ctx context.Context, r network.Request) (network.Reply, error) {
 	if !n.reg.loaded.Load() {
 		return network.Reply{}, ErrNotLoaded
 	}
@@ -144,7 +144,7 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 		var reply network.Reply
 		err := e.do(ctx, func() error {
 			var callErr error
-			reply, callErr = e.env.Networks().CreateNetwork(ctx, r)
+			reply, callErr = e.env.Networks().Apply(ctx, r)
 			return callErr
 		})
 		return reply, true, err
@@ -161,10 +161,10 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// RepairNetwork asks each environment, in parallel, to create the network when it is absent and
-// to make its objects what the request says otherwise. An environment that cannot answer is left
-// alone. A rejection of one environment is the reply.
-func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+// Reapply applies a ready network again to each environment that can answer, in parallel. An
+// environment that cannot answer is left alone, and a worker with none to ask succeeds. A
+// rejection of one environment is the reply.
+func (n *NetworkRouter) Reapply(ctx context.Context, r network.Request) (network.Reply, error) {
 	if !n.reg.loaded.Load() {
 		return network.Reply{}, ErrNotLoaded
 	}
@@ -175,7 +175,7 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (n
 		var reply network.Reply
 		err := e.do(ctx, func() error {
 			var err error
-			reply, err = e.env.Networks().RepairNetwork(ctx, r)
+			reply, err = e.env.Networks().Apply(ctx, r)
 			return err
 		})
 		return reply, true, err
@@ -192,10 +192,10 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// PurgeNetwork deletes the network in every environment. A registered environment that is not
+// Delete deletes the network in every environment. A registered environment that is not
 // built (unavailable or failed to build) fails the call, so the purge waits for it: the operator
 // fixes or removes the environment.
-func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) error {
+func (n *NetworkRouter) Delete(ctx context.Context, t network.Target) error {
 	if !n.reg.loaded.Load() {
 		return ErrNotLoaded
 	}
@@ -203,7 +203,7 @@ func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) erro
 		if !e.built() {
 			return struct{}{}, false, fmt.Errorf("the environment is not built (%s), so the purge waits", e.unbuilt)
 		}
-		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, t.Name) })
+		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().Delete(ctx, t.Name) })
 	})
 	var errs []error
 	for _, c := range calls {

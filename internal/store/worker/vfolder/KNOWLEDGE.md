@@ -19,3 +19,7 @@ The user directories of vfolders. Background across packages is in the [store la
 ## A user directory has its own Machine
 
 - The user directory (`vfolder_user_directories`) is a field of the vfolder: one row per vfolder and user, with its own Machine in the worker. The API server records the row as `creating` in the session create transaction, whatever the state of the vfolder, and sets a `failed` row back to `creating` (`reset`) unless its `failure_code` is `owner_mismatch` or `vfolder_failed`; the reset also clears the observation of the earlier operation in `runtime_objects`. The API server never writes `storage_proxy_attempts`: the Storage Proxy client marks an attempt dead when it reads a final failed state or a rejected request, so the request after a reset is the next attempt. When a kernel ends because the owner or mode of its user directory is not as expected, the worker sets the `ready` row back to `creating` in the `kernel_terminated` transition of the session, clears the observation and marks the attempt dead.
+
+## A purge waits for what mounts the vfolder
+
+- The worker does not purge a vfolder that a kernel or a replica without a session, not yet ended, mounts unless the purge is forced. The mounts of a replica are those of its revision: `deployment_revision_mounts` and the model folder of `model_revisions`.

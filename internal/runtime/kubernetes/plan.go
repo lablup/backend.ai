@@ -97,15 +97,10 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 		}
 	}
 	if req.Shmem != nil {
-		p.shmem = resource.NewQuantity(*req.Shmem, resource.BinarySI)
-		if p.mem != nil {
-			p.mem = resource.NewQuantity(p.mem.Value()+*req.Shmem, resource.BinarySI)
-		}
+		p.addShmem(*req.Shmem)
 	}
-	for k := range req.Environ {
-		if why := resourceopts.EnvironNameRefusal(k); why != "" {
-			return plan{}, rejected(CodeInvalid, why)
-		}
+	if err := checkEnvironNames(req.Environ); err != nil {
+		return plan{}, err
 	}
 	for _, m := range req.Mounts {
 		mt, err := r.resolveMount(m, req.OwnerID)
@@ -121,6 +116,24 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 		p.gang = true
 	}
 	return p, nil
+}
+
+// addShmem adds the shared memory, which the memory of the container holds too.
+func (p *plan) addShmem(bytes int64) {
+	p.shmem = resource.NewQuantity(bytes, resource.BinarySI)
+	if p.mem != nil {
+		p.mem = resource.NewQuantity(p.mem.Value()+bytes, resource.BinarySI)
+	}
+}
+
+// checkEnvironNames rejects a user environ with a name that may not be set.
+func checkEnvironNames(environ map[string]string) error {
+	for k := range environ {
+		if why := resourceopts.EnvironNameRefusal(k); why != "" {
+			return rejected(CodeInvalid, why)
+		}
+	}
+	return nil
 }
 
 // addSlot adds the slot of a request to the plan. The slot of an accelerator holds the memory of
