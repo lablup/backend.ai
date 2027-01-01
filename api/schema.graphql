@@ -7892,11 +7892,11 @@ input CreateMyChatConnectionInput {
   """
   name: String!
   """
-  An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. User information, a query and a fragment are rejected.
+  An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
   """
   baseUrl: String!
   """
-  The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none.
+  The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with `bai-enc:`.
   """
   apiKey: String = null
   """

@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/chatconnection/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
 // Create saves a connection of the acting user. The gate is the UPDATE of the user. A name the
@@ -55,6 +56,20 @@ func (w createWrite) AuditDetail() string { return "chat connection " + w.id.Str
 func (createWrite) OwnActor() {}
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (chatconnection.ChatConnection, error) {
+	return row.CreateField(ctx, tx, w.user.Runtime(), fieldCreator(w))
+}
+
+// fieldCreator is the row.FieldCreator of a chat connection.
+type fieldCreator struct {
+	s    *Store
+	id   uuid.UUID
+	user entity.UserID
+	in   chatconnection.CreateInput
+}
+
+func (fieldCreator) Preconditions() []row.Precondition { return nil }
+
+func (w fieldCreator) InsertField(ctx context.Context, tx pgx.Tx, _ entity.RuntimeID) (chatconnection.ChatConnection, error) {
 	var zero chatconnection.ChatConnection
 	state, err := w.s.q.LockUserState(ctx, tx, w.user)
 	if err != nil {
@@ -74,12 +89,12 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if w.in.Model != nil {
 		params.Model = pgtype.Text{String: *w.in.Model, Valid: true}
 	}
-	row, err := w.s.q.CreateChatConnection(ctx, tx, params)
+	got, err := w.s.q.CreateChatConnection(ctx, tx, params)
 	if db.UniqueViolated(err) {
 		return zero, chatconnection.NameTaken(errcode.Create)
 	}
 	if err != nil {
 		return zero, db.TranslateError(err, chatconnection.Type(), errcode.Create)
 	}
-	return connectionOf(sqlgen.GetChatConnectionRow(row)), nil
+	return connectionOf(sqlgen.GetChatConnectionRow(got)), nil
 }

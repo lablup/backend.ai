@@ -83,8 +83,8 @@ func New(d Deps) (*Store, error) {
 	}, nil
 }
 
-func connectionID(id uuid.UUID) entity.ChatConnectionID {
-	return entity.NewFieldID[entity.ChatConnectionKind](id)
+func connectionID(id uuid.UUID) chatconnection.ID {
+	return entity.NewFieldID[chatconnection.Kind](id)
 }
 
 // columns are the columns scanner reads, in order. The API key is not among them.
@@ -144,7 +144,7 @@ func reader(ctx context.Context, op errcode.Operation) (entity.UserID, error) {
 
 // Get returns a connection of the acting user. The connection of another user is answered as one
 // that does not exist, to a superadmin too.
-func (s *Store) Get(ctx context.Context, id entity.ChatConnectionID) (chatconnection.ChatConnection, error) {
+func (s *Store) Get(ctx context.Context, id chatconnection.ID) (chatconnection.ChatConnection, error) {
 	u, err := reader(ctx, errcode.Read)
 	if err != nil {
 		return chatconnection.ChatConnection{}, err
@@ -154,7 +154,7 @@ func (s *Store) Get(ctx context.Context, id entity.ChatConnectionID) (chatconnec
 
 type getRead struct {
 	s    *Store
-	id   entity.ChatConnectionID
+	id   chatconnection.ID
 	user entity.UserID
 }
 

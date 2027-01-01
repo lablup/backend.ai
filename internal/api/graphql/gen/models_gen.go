@@ -4736,9 +4736,9 @@ type CreateModelDeploymentInput struct {
 type CreateMyChatConnectionInput struct {
 	// The name, 1 to 64 characters, unique within the caller.
 	Name string `json:"name" validate:"min=1,max=64"`
-	// An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. User information, a query and a fragment are rejected.
+	// An `http` or `https` address of at most 2048 characters. The trailing `/` is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
 	BaseURL string `json:"baseUrl" validate:"min=1,max=2048"`
-	// The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none.
+	// The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with `bai-enc:`.
 	APIKey *string `json:"apiKey,omitempty" validate:"omitnil,min=1,max=8192"`
 	// The model to use, at most 256 characters. An empty one is no model.
 	Model *string `json:"model,omitempty" validate:"omitnil,max=256"`

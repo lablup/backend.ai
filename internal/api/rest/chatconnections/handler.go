@@ -47,7 +47,7 @@ func (h *Handler) CreateMyChatConnection(ctx context.Context, req gen.CreateMyCh
 
 // GetChatConnection reads one connection.
 func (h *Handler) GetChatConnection(ctx context.Context, req gen.GetChatConnectionRequestObject) (gen.GetChatConnectionResponseObject, error) {
-	c, err := h.ops.Get(ctx, entity.NewFieldID[entity.ChatConnectionKind](req.ChatConnectionId))
+	c, err := h.ops.Get(ctx, entity.NewFieldID[chatconnection.Kind](req.ChatConnectionId))
 	if err != nil {
 		return nil, err
 	}

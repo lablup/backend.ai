@@ -10038,12 +10038,12 @@ components:
       description: Input for saving a chat connection of the caller.
       properties:
         api_key:
-          description: The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none.
+          description: The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with bai-enc:.
           maxLength: 8192
           minLength: 1
           type: string
         base_url:
-          description: An http or https address of at most 2048 characters. The trailing / is removed. User information, a query and a fragment are rejected.
+          description: An http or https address of at most 2048 characters. The trailing / is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
           maxLength: 2048
           minLength: 1
           type: string

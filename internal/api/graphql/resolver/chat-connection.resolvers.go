@@ -27,7 +27,7 @@ func (r *mutationResolver) CreateMyChatConnection(ctx context.Context, input gen
 
 // ChatConnection is the resolver for the chatConnection field.
 func (r *queryResolver) ChatConnection(ctx context.Context, id uuid.UUID) (*gen.ChatConnection, error) {
-	c, err := r.ChatConnections.Get(ctx, entity.NewFieldID[entity.ChatConnectionKind](id))
+	c, err := r.ChatConnections.Get(ctx, entity.NewFieldID[chatconnection.Kind](id))
 	if err != nil {
 		return nil, err
 	}

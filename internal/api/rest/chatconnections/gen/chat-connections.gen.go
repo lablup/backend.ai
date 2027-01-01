@@ -105,10 +105,10 @@ type ChatConnectionPage struct {
 
 // CreateMyChatConnectionInput Input for saving a chat connection of the caller.
 type CreateMyChatConnectionInput struct {
-	// ApiKey The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none.
+	// ApiKey The API key of the endpoint, at most 8192 bytes. Leave it out for an endpoint that needs none. It does not begin with bai-enc:.
 	ApiKey *string `json:"api_key,omitempty" validate:"omitnil,min=1,max=8192"`
 
-	// BaseUrl An http or https address of at most 2048 characters. The trailing / is removed. User information, a query and a fragment are rejected.
+	// BaseUrl An http or https address of at most 2048 characters. The trailing / is removed. A space, user information, a query, a fragment, an empty port and a port outside 1 to 65535 are rejected.
 	BaseUrl string `json:"base_url" validate:"min=1,max=2048"`
 
 	// Model The model to use, at most 256 characters. An empty one is no model.

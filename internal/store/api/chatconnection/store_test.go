@@ -233,7 +233,7 @@ func TestNoOtherUserReachesAConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing := entity.NewFieldID[entity.ChatConnectionKind](uuid.Must(uuid.NewV7()))
+	missing := entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
 	// A superadmin gets the miss as it is, and any other role the answer of a key that cannot be
 	// resolved. Each answers the id of another user as an id of no row.
 	for _, c := range []struct {

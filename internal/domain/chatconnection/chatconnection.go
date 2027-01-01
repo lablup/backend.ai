@@ -46,9 +46,19 @@ func (APIKey) LogValue() slog.Value { return slog.StringValue(redacted) }
 // MarshalText implements encoding.TextMarshaler, so that an encoded value has no key.
 func (APIKey) MarshalText() ([]byte, error) { return []byte(redacted), nil }
 
+// Kind is the field kind of a row of chat_connections. The owner of a row is the user who saved
+// the connection.
+type Kind struct{}
+
+// FieldType returns "chat_connection".
+func (Kind) FieldType() entity.Type { return "chat_connection" }
+
+// ID identifies a row of chat_connections.
+type ID = entity.FieldID[Kind]
+
 // ChatConnection is a saved connection as the layers exchange it. The API key is not part of it.
 type ChatConnection struct {
-	ID        entity.ChatConnectionID
+	ID        ID
 	UserID    entity.UserID
 	Name      string
 	BaseURL   string
@@ -60,7 +70,7 @@ type ChatConnection struct {
 }
 
 // Type is the field type of a connection.
-func Type() entity.Type { return entity.ChatConnectionKind{}.FieldType() }
+func Type() entity.Type { return Kind{}.FieldType() }
 
 // CreateInput is the input of a new connection of the acting user.
 type CreateInput struct {

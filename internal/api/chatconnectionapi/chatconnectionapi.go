@@ -1,12 +1,9 @@
-// Package chatconnectionapi holds the operations of the chat connections the REST handler and
-// the GraphQL resolver call.
 package chatconnectionapi
 
 import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/domain/chatconnection"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -17,7 +14,7 @@ type Ops interface {
 	// Create saves a connection of the acting user.
 	Create(ctx context.Context, in chatconnection.CreateInput) (chatconnection.ChatConnection, error)
 	// Get reads a connection.
-	Get(ctx context.Context, id entity.ChatConnectionID) (chatconnection.ChatConnection, error)
+	Get(ctx context.Context, id chatconnection.ID) (chatconnection.ChatConnection, error)
 	// MySearch reads one page of the connections of the acting user.
 	MySearch(ctx context.Context, in chatconnection.SearchInput) (query.Result[chatconnection.ChatConnection], error)
 }
