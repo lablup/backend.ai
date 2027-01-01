@@ -215,18 +215,18 @@ func TestANetworkIsCreatedInEveryEnvironmentAndTheDefaultAndPurgedFromThem(t *te
 	router := environment.NewNetworkRouter(f.reg)
 	id := newNetworkID()
 	name := id.UUID().String()
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	for label, env := range map[string]*environment.FakeEnvironment{"a": f.a, "b": f.b, "default": f.def} {
-		if got := env.Network.Creates(name); got != 1 {
+		if got := env.Network.Writes(name); got != 1 {
 			t.Errorf("creates in %s = %d, want 1", label, got)
 		}
 	}
 	if got := observedOf(t, router, name); got != network.ObservedCreated {
 		t.Fatalf("state = %q, want created", got)
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
+	if err := router.Delete(t.Context(), network.Target{Name: name}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observedOf(t, router, name); got != network.ObservedAbsent {
@@ -240,16 +240,16 @@ func TestACreateThatFailsInOneEnvironmentStillCreatesInTheOthersAndIsRetriedAlon
 	id := newNetworkID()
 	name := id.UUID().String()
 	f.b.Network.FailNext(errors.New("unreachable"))
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err == nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err == nil {
 		t.Fatal("a create that failed in one environment succeeded")
 	}
-	if f.a.Network.Creates(name) != 1 || f.def.Network.Creates(name) != 1 {
+	if f.a.Network.Writes(name) != 1 || f.def.Network.Writes(name) != 1 {
 		t.Fatal("the other environments were not asked")
 	}
 	if got := observedOf(t, router, name); got != network.ObservedPartial {
 		t.Fatalf("state = %q, want partial: one environment has no network", got)
 	}
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observedOf(t, router, name); got != network.ObservedCreated {
@@ -262,7 +262,7 @@ func TestARejectionOfOneEnvironmentIsTheReply(t *testing.T) {
 	router := environment.NewNetworkRouter(f.reg)
 	id := newNetworkID()
 	f.a.Network.Reject(id.UUID().String(), "bad_driver", "no such driver")
-	reply, err := router.CreateNetwork(t.Context(), network.Request{ID: id})
+	reply, err := router.Apply(t.Context(), network.Request{ID: id})
 	if err != nil || !reply.Rejected || reply.Code != "bad_driver" {
 		t.Fatalf("reply = %+v, %v, want the rejection", reply, err)
 	}
@@ -273,14 +273,14 @@ func TestAnEnvironmentThatCannotAnswerDoesNotBlockReadyAndBlocksTheDeletion(t *t
 	router := environment.NewNetworkRouter(f.reg)
 	id := newNetworkID()
 	name := id.UUID().String()
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	f.a.SetSynced(false)
 	if got := observedOf(t, router, name); got != network.ObservedCreated {
 		t.Fatalf("state with an environment not synced = %q, want created: the repair covers it later", got)
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
+	if err := router.Delete(t.Context(), network.Target{Name: name}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observedOf(t, router, name); got != network.ObservedPartial {
@@ -293,13 +293,13 @@ func TestAPurgeIsNotBlockedByAnEnvironmentThatIsNotBuilt(t *testing.T) {
 	router := environment.NewNetworkRouter(f.reg)
 	id := newNetworkID()
 	name := id.UUID().String()
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.reg.Sync(t.Context(), []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
+	if err := router.Delete(t.Context(), network.Target{Name: name}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observedOf(t, router, name); got != network.ObservedAbsent {
@@ -317,10 +317,10 @@ func TestWithNoEnvironmentAndNoDefaultACreateWaitsAndAPurgeIsDone(t *testing.T) 
 	}
 	router := environment.NewNetworkRouter(reg)
 	id := newNetworkID()
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNoEnvironment) {
-		t.Fatalf("CreateNetwork = %v, want ErrNoEnvironment", err)
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNoEnvironment) {
+		t.Fatalf("Apply = %v, want ErrNoEnvironment", err)
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: id.UUID().String()}); err != nil {
+	if err := router.Delete(t.Context(), network.Target{Name: id.UUID().String()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observedOf(t, router, id.UUID().String()); got != network.ObservedAbsent {
@@ -539,14 +539,14 @@ func TestBeforeTheFirstLoadNothingIsAnsweredAndNothingIsAbsentOrDeleted(t *testi
 	kernels := environment.NewSessionRouter(reg)
 	id := newNetworkID()
 	name := id.UUID().String()
-	if err := networks.PurgeNetwork(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
-		t.Fatalf("PurgeNetwork before the first load = %v, want ErrNotLoaded", err)
+	if err := networks.Delete(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("Delete before the first load = %v, want ErrNotLoaded", err)
 	}
-	if _, err := networks.CreateNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
-		t.Fatalf("CreateNetwork before the first load = %v, want ErrNotLoaded", err)
+	if _, err := networks.Apply(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("Apply before the first load = %v, want ErrNotLoaded", err)
 	}
-	if _, err := networks.RepairNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
-		t.Fatalf("RepairNetwork before the first load = %v, want ErrNotLoaded", err)
+	if _, err := networks.Reapply(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("Reapply before the first load = %v, want ErrNotLoaded", err)
 	}
 	if reports, err := networks.Observe(t.Context(), []network.Target{{Name: name}}); err != nil || len(reports) != 0 {
 		t.Fatalf("network Observe before the first load = %+v, %v, want no report: not absent", reports, err)
@@ -560,7 +560,7 @@ func TestBeforeTheFirstLoadNothingIsAnsweredAndNothingIsAbsentOrDeleted(t *testi
 	if reports, err := kernels.Observe(t.Context(), []session.KernelTarget{target("k", nil)}); err != nil || len(reports) != 0 {
 		t.Fatalf("kernel Observe before the first load = %+v, %v, want no report: not absent", reports, err)
 	}
-	if def.Network.Creates(name) != 0 {
+	if def.Network.Writes(name) != 0 {
 		t.Fatal("a runtime was asked before the first load")
 	}
 }
@@ -594,8 +594,8 @@ func TestAFailedLoadKeepsTheLastLoadedSetAndTheFirstFailedLoadAnswersNothing(t *
 	if err := syncer.Sync(t.Context()); err == nil {
 		t.Fatal("a failed load was not reported")
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
-		t.Fatalf("PurgeNetwork after a failed first load = %v, want ErrNotLoaded", err)
+	if err := router.Delete(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("Delete after a failed first load = %v, want ErrNotLoaded", err)
 	}
 	src.failing = false
 	if err := syncer.Sync(t.Context()); err != nil {
@@ -628,13 +628,13 @@ func TestAnUnavailableOrUnbuiltEnvironmentIsAPlaceholderThatBlocksAPurgeButNotAR
 	if ids := f.reg.IDs(); len(ids) != 2 {
 		t.Fatalf("IDs = %v, want the two built environments", ids)
 	}
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	if _, err := router.Apply(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatalf("create with a placeholder: %v, want the built environments to take it", err)
 	}
 	if got := observedOf(t, router, name); got != network.ObservedCreated {
 		t.Fatalf("state = %q, want created: a placeholder does not block ready", got)
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err == nil {
+	if err := router.Delete(t.Context(), network.Target{Name: name}); err == nil {
 		t.Fatal("a purge was completed while a registered environment is not built")
 	}
 	if got := observedOf(t, router, name); got == network.ObservedAbsent {
@@ -663,7 +663,7 @@ func TestWithOnlyPlaceholdersACreateWaits(t *testing.T) {
 		t.Fatal("an unavailable environment was not reported")
 	}
 	router := environment.NewNetworkRouter(reg)
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: newNetworkID()}); !errors.Is(err, environment.ErrNoEnvironment) {
+	if _, err := router.Apply(t.Context(), network.Request{ID: newNetworkID()}); !errors.Is(err, environment.ErrNoEnvironment) {
 		t.Fatalf("create = %v, want ErrNoEnvironment", err)
 	}
 }

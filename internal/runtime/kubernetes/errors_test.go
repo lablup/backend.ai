@@ -101,14 +101,14 @@ func TestDeleteOfAnAbsentObjectIsSuccessAndAServerErrorIsRetried(t *testing.T) {
 	if err := gone.rt.Kernels().TerminateKernel(t.Context(), "k"); err != nil {
 		t.Errorf("TerminateKernel with every object absent = %v, want success", err)
 	}
-	if err := gone.rt.Networks().PurgeNetwork(t.Context(), "n"); err != nil {
-		t.Errorf("PurgeNetwork with the Service absent = %v, want success", err)
+	if err := gone.rt.Networks().Delete(t.Context(), "n"); err != nil {
+		t.Errorf("Delete with the Service absent = %v, want success", err)
 	}
 	broken := newRemoteEnv(t, statusHandler(500, metav1.StatusReasonInternalError, "boom"))
 	if err := broken.rt.Kernels().TerminateKernel(t.Context(), "k"); err == nil {
 		t.Error("TerminateKernel on a 500 succeeded, want an error to retry")
 	}
-	if err := broken.rt.Networks().PurgeNetwork(t.Context(), "n"); err == nil {
-		t.Error("PurgeNetwork on a 500 succeeded, want an error to retry")
+	if err := broken.rt.Networks().Delete(t.Context(), "n"); err == nil {
+		t.Error("Delete on a 500 succeeded, want an error to retry")
 	}
 }
