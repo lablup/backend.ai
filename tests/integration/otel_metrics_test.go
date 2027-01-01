@@ -62,12 +62,7 @@ func TestCollectorMetrics(t *testing.T) {
 	node := newFakeNode(t, []corev1.Pod{a, b, stray})
 	certPEM, cert := selfSigned(t)
 	server := httptest.NewUnstartedServer(node)
-	listener, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = server.Listener.Close()
-	server.Listener = listener
+	listener := replaceListener(t, server)
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	server.StartTLS()
 	t.Cleanup(server.Close)
@@ -104,8 +99,9 @@ func TestCollectorMetrics(t *testing.T) {
 	docker(t, "network", "create", network)
 	t.Cleanup(func() { docker(t, "network", "rm", network) })
 	vm := store.Spec.Template.Spec.Containers[0]
-	storeID := strings.TrimSpace(docker(t, "run", "-d", "--network", network,
-		"--network-alias", "victoriametrics.bai-metrics.svc", "-p", "127.0.0.1::8428", vm.Image))
+	storeArgs := append([]string{"run", "-d", "--network", network,
+		"--network-alias", "victoriametrics.bai-metrics.svc", "-p", "127.0.0.1::8428", vm.Image}, vm.Args...)
+	storeID := strings.TrimSpace(docker(t, storeArgs...))
 	t.Cleanup(func() { docker(t, "rm", "-f", "-v", storeID) })
 	address := "http://" + strings.TrimSpace(strings.Split(docker(t, "port", storeID, "8428/tcp"), "\n")[0])
 	waitUntil(t, "VictoriaMetrics", time.Minute, func() bool {
@@ -135,8 +131,9 @@ func TestCollectorMetrics(t *testing.T) {
 		docker(t, "rm", "-f", collectorID)
 	})
 
-	// Two scrapes give the rate; the third gets the samples of the second again.
-	waitUntil(t, "three scrapes", 2*time.Minute, func() bool { return node.scrapeCount() >= 3 })
+	// Two scrapes give the rate; the third gets the samples of the second again, and is stored by
+	// the time of the fourth.
+	waitUntil(t, "four scrapes", 2*time.Minute, func() bool { return node.scrapeCount() >= 4 })
 	const want = 10
 	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= want })
 
@@ -169,6 +166,9 @@ func TestCollectorMetrics(t *testing.T) {
 		if !maps.Equal(s.Metric, labels) {
 			t.Errorf("labels of a series of %s:\n got %v\nwant %v", pod.Name, s.Metric, labels)
 		}
+		if times := slices.Compact(slices.Sorted(slices.Values(s.Timestamps))); len(times) != len(s.Timestamps) {
+			t.Errorf("%s %v: samples of one time: %v", pod.Name, s.Metric, s.Timestamps)
+		}
 		for _, v := range s.Values {
 			if v != s.Values[0] {
 				t.Errorf("%s %v: the values differ: %v", pod.Name, s.Metric, s.Values)
@@ -196,6 +196,20 @@ func TestCollectorMetrics(t *testing.T) {
 	if !maps.EqualFunc(got, expected, slices.Equal[[]sample]) {
 		t.Errorf("series:\n got %v\nwant %v", got, expected)
 	}
+}
+
+// replaceListener makes server listen on every address of the host, which a container reaches,
+// and returns the listener.
+func replaceListener(t *testing.T, server *httptest.Server) net.Listener {
+	t.Helper()
+	loopback := server.Listener
+	defer func() { _ = loopback.Close() }()
+	listener, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Listener = listener
+	return listener
 }
 
 // manifest decodes into out the first object of the kind in the file of deploy/k8s/local.
@@ -274,13 +288,7 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		n.mu.Lock()
-		n.scrapes++
-		body := n.second
-		if n.scrapes == 1 {
-			body = n.first
-		}
-		n.mu.Unlock()
+		body := n.scrape()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = io.WriteString(w, body)
 	case r.URL.Path != "/api/v1/namespaces/bai-kernel/pods":
@@ -306,6 +314,17 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Items:    n.pods,
 		})
 	}
+}
+
+// scrape counts a scrape and returns the input it reads.
+func (n *fakeNode) scrape() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.scrapes++
+	if n.scrapes == 1 {
+		return n.first
+	}
+	return n.second
 }
 
 func (n *fakeNode) scrapeCount() int {
@@ -338,8 +357,9 @@ func selfSigned(t *testing.T) ([]byte, tls.Certificate) {
 
 // series is one series of VictoriaMetrics.
 type series struct {
-	Metric map[string]string `json:"metric"`
-	Values []float64         `json:"values"`
+	Metric     map[string]string `json:"metric"`
+	Values     []float64         `json:"values"`
+	Timestamps []int64           `json:"timestamps"`
 }
 
 // exportSeries is every series the VictoriaMetrics at address holds.

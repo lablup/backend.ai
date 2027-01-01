@@ -98,7 +98,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 | 추론 엔진의 metric preset | 엔진별 category 로 기본 포함(요청 수, KV cache 사용률, 첫 token 지연, 초당 token) | 사용자가 PromQL 로 조회 |
 | recording rule | 긴 기간 그래프용 scope 합계, 무거운 percentile. scope 의 label 을 유지. 세션별 label 이 없는 합계는 agent, resource group, global scope 의 세션 지표 조회에 나오지 않음 | 원래 series 로 계산 |
 | 제외하는 series | Backend.AI 가 만들지 않은 Pod 의 series, container id 와 image 같은 label | 해당 없음 |
-| 로컬 k8s 스택 | `scripts/k8s-local-stack.sh` 의 선택 변수로 kind 에 VictoriaMetrics, Collector, node-exporter 를 띄우고 Manager, worker 에 저장소 주소를 전달 | 지표 결과가 비어 있음 |
+| 로컬 k8s 스택 | `scripts/k8s-local-stack.sh` 의 선택 변수로 kind 에 VictoriaMetrics, Collector, node-exporter 를 띄우고 저장소를 기본 지표 data source 로 등록 | 지표 결과가 비어 있음 |
 
 기각한 대안: 세션마다 sidecar. 노드에서 하나가 모든 컨테이너를 읽을 수 있고, sidecar 는 세션마다 자원을 사용하며 GPU 를 읽을 장치 권한이 더 필요합니다.
 

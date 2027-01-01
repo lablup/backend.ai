@@ -38,6 +38,9 @@ spec:
           args:
             - -storageDataPath=/data
             - -httpListenAddr=:8428
+            # A scrape that gets the cAdvisor sample of the one before writes the memory series
+            # again at the same time: keep one.
+            - -dedup.minScrapeInterval=1ms
           ports:
             - name: http
               containerPort: 8428

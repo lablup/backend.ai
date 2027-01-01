@@ -1717,9 +1717,17 @@ scope_sessions_are() {
 	echo "  $scope: the sessions of the scope alone"
 }
 
-# kernel_gets succeeds when the kernel of the pod ($1) gets an answer from the URL ($2).
-kernel_gets() {
-	kc --request-timeout=30s exec -n "$namespace" "$1" -c kernel -- wget -q -T 3 -O /dev/null "$2" >/dev/null 2>&1
+# kernel_connection prints reached or refused: whether the kernel of the pod ($1) gets an answer
+# from the URL ($2). It fails when the command does not run in the kernel.
+kernel_connection() {
+	# shellcheck disable=SC2016 # $1 is that of the shell in the kernel
+	kc --request-timeout=30s exec -n "$namespace" "$1" -c kernel -- \
+		sh -c 'if wget -q -T 3 -O /dev/null "$1" 2>/dev/null; then echo reached; else echo refused; fi' sh "$2"
+}
+
+# kernel_reaches succeeds when kernel_connection prints reached.
+kernel_reaches() {
+	[ "$(kernel_connection "$1" "$2")" = reached ]
 }
 
 # unmanaged_pod creates a Pod of the name ($1) that Backend.AI did not make: a busy container
@@ -1736,7 +1744,7 @@ unmanaged_pod() {
 
 # smoke_session_metrics checks the metrics of sessions. Args: the suffix of the run.
 smoke_session_metrics() {
-	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service
+	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service answer
 	echo "session metrics:"
 	# The Pod runs before the sessions, so it is scraped by the time their values are there.
 	stray=bai-smoke-unmanaged-$sfx
@@ -1802,10 +1810,11 @@ smoke_session_metrics() {
 	dns_pod=$(kc get pods -n kube-system -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}')
 	dns_service=$(kc get service kube-dns -n kube-system -o jsonpath='{.spec.clusterIP}')
 	for got in "$dns_pod" "$dns_service"; do
-		poll_until "the kernel of $a to reach $got" 30 kernel_gets "$pod" "http://$got:9153/metrics"
+		poll_until "the kernel of $a to reach $got" 30 kernel_reaches "$pod" "http://$got:9153/metrics"
 	done
 	for got in "$vm_pod" "$vm_service"; do
-		! kernel_gets "$pod" "http://$got:8428/health" || smoke_fail "the kernel of $a reaches VictoriaMetrics at $got"
+		answer=$(kernel_connection "$pod" "http://$got:8428/health") || smoke_fail "connect from the kernel of $a to $got"
+		[ "$answer" = refused ] || smoke_fail "the kernel of $a to VictoriaMetrics at $got: $answer, want refused"
 	done
 	echo "  refused at $vm_pod and $vm_service, answered by CoreDNS"
 
