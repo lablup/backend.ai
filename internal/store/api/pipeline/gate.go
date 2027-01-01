@@ -81,6 +81,8 @@ func (c *call) adopt(option rbac.Requirement) {
 // Gate.Bulk. A row that does not exist and a refused owner are the same InvalidInput, except
 // for a superadmin, who gets the miss as it is, and for a caller that holds r.Read on the refused
 // owners, who gets Forbidden. The audit entry of a write names the owners.
+// A writer of OwnRowsOnly is the exception: a missing row, another owner and a refusal of the bit
+// are Forbidden for every role, recorded as a refusal.
 func (c *call) decideFieldOwner(ctx context.Context, r rbac.FieldOwnerRequirement) error {
 	op := r.Op.Operation
 	if c.owners == nil {

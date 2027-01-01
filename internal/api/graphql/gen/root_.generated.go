@@ -39469,7 +39469,7 @@ type ChatConnection {
   """
   baseUrl: String!
   """
-  Whether an API key is stored. The key is never returned.
+  Whether an API key is stored. Reads and searches do not return the key; only ` + "`" + `revealChatConnectionApiKey` + "`" + ` returns it.
   """
   hasApiKey: Boolean!
   """

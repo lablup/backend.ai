@@ -14,6 +14,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
 
+// sessionReply is the answer to a request of a login session.
+type sessionReply struct {
+	status int
+	body   string
+	header http.Header
+}
+
 // The key is revealed over REST and GraphQL to a login session of the owner and not to a token.
 // No answer but the successful one, no log and no audit record holds the key.
 func TestRevealChatConnectionAPIKeyOverRESTAndGraphQL(t *testing.T) {
@@ -46,9 +53,15 @@ func TestRevealChatConnectionAPIKeyOverRESTAndGraphQL(t *testing.T) {
 	created := token.do(http.MethodPost, rest+"/my", `{"name":"one","base_url":"https://llm.example.com","api_key":"`+key+`"}`)
 	wantStatus(t, "create", created, http.StatusCreated)
 	id, _ := created.body["id"].(string)
-	mutation := `{"query":"mutation { revealChatConnectionApiKey(id: \"` + id + `\") { apiKey } }"}`
+	keyless := token.do(http.MethodPost, rest+"/my", `{"name":"keyless","base_url":"https://llm.example.com"}`)
+	wantStatus(t, "create with no key", keyless, http.StatusCreated)
+	keylessID, _ := keyless.body["id"].(string)
+	revealMutation := func(id string) string {
+		return `{"query":"mutation { revealChatConnectionApiKey(id: \"` + id + `\") { apiKey } }"}`
+	}
+	mutation := revealMutation(id)
 
-	session := func(url, body string) (int, string, http.Header) {
+	session := func(url, body string) sessionReply {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
 		if err != nil {
@@ -65,15 +78,25 @@ func TestRevealChatConnectionAPIKeyOverRESTAndGraphQL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return res.StatusCode, string(raw), res.Header
+		return sessionReply{status: res.StatusCode, body: string(raw), header: res.Header}
 	}
 
-	status, body, header := session(rest+"/"+id+"/reveal-api-key", "")
-	if status != http.StatusOK || !strings.Contains(body, `"api_key":"`+key+`"`) || header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("REST reveal = %d %s %v", status, body, header)
+	got := session(rest+"/"+id+"/reveal-api-key", "")
+	if got.status != http.StatusOK || !strings.Contains(got.body, `"api_key":"`+key+`"`) || got.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("REST reveal = %+v", got)
 	}
-	if status, body, _ = session(gqlURL, mutation); status != http.StatusOK || !strings.Contains(body, `"apiKey":"`+key+`"`) {
-		t.Fatalf("GraphQL reveal = %d %s", status, body)
+	if got = session(gqlURL, mutation); got.status != http.StatusOK || !strings.Contains(got.body, `"apiKey":"`+key+`"`) {
+		t.Fatalf("GraphQL reveal = %+v", got)
+	}
+
+	// With no stored key the field is there and null.
+	got = session(rest+"/"+keylessID+"/reveal-api-key", "")
+	if got.status != http.StatusOK || strings.TrimSpace(got.body) != `{"api_key":null}` {
+		t.Errorf("REST reveal with no key = %+v", got)
+	}
+	got = session(gqlURL, revealMutation(keylessID))
+	if got.status != http.StatusOK || !strings.Contains(got.body, `"apiKey":null`) || strings.Contains(got.body, "errors") {
+		t.Errorf("GraphQL reveal with no key = %+v", got)
 	}
 
 	refusals := []any{}
@@ -89,8 +112,8 @@ func TestRevealChatConnectionAPIKeyOverRESTAndGraphQL(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE chat_connections SET api_key = 'bai-enc:1:config:v1:AAAA:AAAA:Q0lQSEVS' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	_, restFailure, _ := session(rest+"/"+id+"/reveal-api-key", "")
-	_, gqlFailure, _ := session(gqlURL, mutation)
+	restFailure := session(rest+"/"+id+"/reveal-api-key", "").body
+	gqlFailure := session(gqlURL, mutation).body
 	for _, body := range []string{restFailure, gqlFailure} {
 		if strings.Contains(body, "bai-enc:") {
 			t.Errorf("a decrypt failure answers %s", body)
@@ -108,7 +131,7 @@ func TestRevealChatConnectionAPIKeyOverRESTAndGraphQL(t *testing.T) {
 		FROM audit_logs a WHERE action_name = 'reveal_chat_connection_api_key'`, key).Scan(&records, &leaked); err != nil {
 		t.Fatal(err)
 	}
-	if records != 6 || leaked != 0 {
-		t.Errorf("audit records = %d, with the key = %d; want 6 and 0", records, leaked)
+	if records != 8 || leaked != 0 {
+		t.Errorf("audit records = %d, with the key = %d; want 8 and 0", records, leaked)
 	}
 }

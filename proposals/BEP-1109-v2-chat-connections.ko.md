@@ -33,7 +33,7 @@
 | `user_id`(`userId`) | 소유자. 만든 뒤 변경하지 않음. 사용자를 purge 하면 함께 삭제(FK `ON DELETE CASCADE`) |
 | `name` | 필수, 1~64자, 사용자 안에서 유일. 겹치면 409 |
 | `base_url`(`baseUrl`) | 필수, 2048자 이하의 `http`, `https` 주소. 끝의 `/` 는 제거. 사용자 정보, query, fragment, 공백이 있거나 port 가 비었거나 1~65535 밖이면 400 |
-| `api_key`(`apiKey`, `hasApiKey`) | 선택, 8192 byte 이하. 응답에는 `hasApiKey` 만 있음 |
+| `api_key`(`apiKey`, `hasApiKey`) | 선택, 8192 byte 이하. 조회와 검색 응답에는 `hasApiKey` 만 있고 원문은 원문 조회 동작으로만 받음 |
 | `model` | 선택, 256자 이하. 비우면 화면이 endpoint 의 모델 목록에서 선택 |
 
 | 동작(GraphQL) | 규칙 |

@@ -42,7 +42,7 @@ A connection is a field of the user, like an SSH key or a personal token, and on
 | `user_id` (`userId`) | Owner. Not changed after create. Deleted with the user on a user purge (FK `ON DELETE CASCADE`) |
 | `name` | Required, 1 to 64 characters, unique within the user. A duplicate is 409 |
 | `base_url` (`baseUrl`) | Required `http` or `https` address, up to 2048 characters. A trailing `/` is removed. User info, a query, a fragment, a space, an empty port or a port outside 1 to 65535 is 400 |
-| `api_key` (`apiKey`, `hasApiKey`) | Optional, up to 8192 bytes. A response has only `hasApiKey` |
+| `api_key` (`apiKey`, `hasApiKey`) | Optional, up to 8192 bytes. Reads and searches answer `hasApiKey` only; the plaintext comes from the plaintext read only |
 | `model` | Optional, up to 256 characters. When empty, the page picks from the model list of the endpoint |
 
 | Operation (GraphQL) | Rule |

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/chatconnection"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -102,6 +103,61 @@ func TestRevealRefusesARequestWithoutALoginSession(t *testing.T) {
 		requestctx.AuthMethodAppAccessToken, requestctx.AuthMethodAppCookie,
 	} {
 		wantRefused(t, e, withMethod(actorCtx(u, rbac.User), method), created.ID)
+	}
+}
+
+// domainAdmin makes a user with a role of the domain of owner that holds the UPDATE on the users
+// of the domain, owner included, and checks that the gate allows it.
+func domainAdmin(t *testing.T, e *env, owner entity.UserID) entity.UserID {
+	t.Helper()
+	admin := insertUser(t, e.pool, "chat-reveal-domain-admin")
+	var domain uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT domain_id FROM users WHERE id = $1`, owner.UUID()).Scan(&domain); err != nil {
+		t.Fatal(err)
+	}
+	var node, role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('domain', $1) RETURNING id`, domain).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, e.pool, `INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`, node)
+	exec(t, e.pool, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+		SELECT $1, id, false FROM virtual_entities WHERE entity_type = 'user' AND entity_id = $2`, node, owner.UUID())
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('domain-admin-' || gen_random_uuid()::text, 'custom', 'ready', 'domain', $1) RETURNING id`, domain).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, e.pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(entity.UserKind{}.Type()), int16(rbac.PermissionUpdate))
+	exec(t, e.pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, admin.UUID(), role)
+
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return gate.Single(actorCtx(admin, rbac.User), tx, chatconnection.RevealAPIKeyOperation(), owner.Runtime())
+	})
+	if err != nil {
+		t.Fatalf("the domain admin has no UPDATE on the owner: %v", err)
+	}
+	return admin
+}
+
+// A domain admin with the UPDATE on the owner is refused as any other user.
+func TestRevealRefusesADomainAdminOfTheOwner(t *testing.T) {
+	e := newEnv(t)
+	u := owner(t, e.pool, "chat-reveal-managed")
+	created, err := e.store.Create(actorCtx(u, rbac.User), create("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := sessionCtx(domainAdmin(t, e, u), rbac.User)
+	missing := entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
+	ofOwner := wantRefused(t, e, ctx, created.ID)
+	ofNone := wantRefused(t, e, ctx, missing)
+	if ofOwner != ofNone {
+		t.Errorf("another user = %q, no row = %q", ofOwner, ofNone)
 	}
 }
 

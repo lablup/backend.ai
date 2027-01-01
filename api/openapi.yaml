@@ -7964,7 +7964,7 @@ components:
           format: date-time
           type: string
         has_api_key:
-          description: Whether an API key is stored. The key is never returned.
+          description: Whether an API key is stored. Reads and searches do not return the key; only the reveal-api-key operation returns it.
           type: boolean
         id:
           description: UUID of the connection.

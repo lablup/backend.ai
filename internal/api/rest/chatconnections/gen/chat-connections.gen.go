@@ -42,7 +42,7 @@ type ChatConnection struct {
 	// CreatedAt Time the connection was created.
 	CreatedAt time.Time `json:"created_at"`
 
-	// HasApiKey Whether an API key is stored. The key is never returned.
+	// HasApiKey Whether an API key is stored. Reads and searches do not return the key; only the reveal-api-key operation returns it.
 	HasApiKey bool `json:"has_api_key"`
 
 	// Id UUID of the connection.

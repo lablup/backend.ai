@@ -3684,7 +3684,7 @@ type ChatConnection struct {
 	Name string `json:"name"`
 	// The address of the endpoint, with no trailing `/`.
 	BaseURL string `json:"baseUrl"`
-	// Whether an API key is stored. The key is never returned.
+	// Whether an API key is stored. Reads and searches do not return the key; only `revealChatConnectionApiKey` returns it.
 	HasAPIKey bool `json:"hasApiKey"`
 	// The model to use. `null` when the connection names none.
 	Model *string `json:"model,omitempty"`
