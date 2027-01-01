@@ -3,6 +3,7 @@ package chatconnectionstore_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
@@ -129,30 +131,82 @@ func TestTheOwnerUpdatesAndPurges(t *testing.T) {
 	noSecretIn(t, "the errors", fmt.Sprint(refused, conflict))
 }
 
-// Another user, a superadmin and a monitor do not change the connection, and an id of another
-// user is answered as an id of no row.
+// holds reports whether the gate passes the update of the user target for the user actor.
+func holds(t *testing.T, e *env, actor, target entity.UserID) bool {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	op := rbac.SingleOp{Operation: rbac.Operation{EntityType: entity.UserKind{}.Type(), Permission: rbac.PermissionUpdate, CodeOperation: errcode.Update}}
+	return gate.Single(actorCtx(actor, rbac.User), tx, op, target.Runtime()) == nil
+}
+
+// Another user, one who may update the user of the connection, a superadmin and a monitor do
+// not change it. Each gets for its id the answer of an id of no row, and the audit entry names
+// its user.
 func TestNoOtherUserChangesAConnection(t *testing.T) {
 	e := newEnv(t)
 	u := owner(t, e.pool, "chat-upd-owner")
 	other := owner(t, e.pool, "chat-upd-other")
+	admin := owner(t, e.pool, "chat-upd-domain-admin")
+	grant(t, e.pool, roleGrant{holder: admin, scope: u, permission: rbac.PermissionUpdate})
 	created, err := e.store.Create(actorCtx(u, rbac.User), create("one"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !holds(t, e, admin, u) {
+		t.Fatal("the domain admin does not hold the update of the user")
+	}
 	before := storedRow(t, e, created.ID).key
 	missing := entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
 	name := "taken-over"
-	in := chatconnection.UpdateInput{Name: &name}
+	writes := map[string]func(context.Context, chatconnection.ID) error{
+		"Update": func(ctx context.Context, id chatconnection.ID) error {
+			_, err := e.store.Update(ctx, id, chatconnection.UpdateInput{Name: &name})
+			return err
+		},
+		"Purge": func(ctx context.Context, id chatconnection.ID) error {
+			_, err := e.store.Purge(ctx, id)
+			return err
+		},
+	}
 	for _, c := range []struct {
-		role rbac.SystemRole
-		want errcode.Kind
-	}{{rbac.User, errcode.InvalidInput}, {rbac.Superadmin, errcode.NotFound}, {rbac.Monitor, errcode.InvalidInput}} {
-		ctx := actorCtx(other, c.role)
-		for label, id := range map[string]chatconnection.ID{"another user": created.ID, "no row": missing} {
-			_, err := e.store.Update(ctx, id, in)
-			wantKind(t, fmt.Sprintf("%v: Update of %s", c.role, label), err, c.want)
-			_, err = e.store.Purge(ctx, id)
-			wantKind(t, fmt.Sprintf("%v: Purge of %s", c.role, label), err, c.want)
+		label  string
+		actor  entity.UserID
+		role   rbac.SystemRole
+		want   errcode.Kind
+		result audit.Result
+	}{
+		{"user", other, rbac.User, errcode.InvalidInput, audit.Refused},
+		{"domain admin", admin, rbac.User, errcode.InvalidInput, audit.Refused},
+		{"monitor", other, rbac.Monitor, errcode.InvalidInput, audit.Refused},
+		{"superadmin", other, rbac.Superadmin, errcode.NotFound, audit.Failed},
+	} {
+		ctx := actorCtx(c.actor, c.role)
+		for write, run := range writes {
+			step := c.label + ": " + write
+			ofOther := run(ctx, created.ID)
+			entry := e.audit.entries[len(e.audit.entries)-1]
+			if entry.Result != c.result || !slices.Equal(entry.Targets, []entity.RuntimeID{u.Runtime()}) {
+				t.Errorf("%s of another user: audit result %d targets %v", step, entry.Result, entry.Targets)
+			}
+			ofNone := run(ctx, missing)
+			entry = e.audit.entries[len(e.audit.entries)-1]
+			if entry.Result != audit.Failed || len(entry.Targets) != 0 {
+				t.Errorf("%s of no row: audit result %d targets %v", step, entry.Result, entry.Targets)
+			}
+			wantKind(t, step+" of another user", ofOther, c.want)
+			wantKind(t, step+" of no row", ofNone, c.want)
+			if ofOther == nil || ofNone == nil || ofOther.Error() != ofNone.Error() {
+				t.Errorf("%s: another user = %v, no row = %v", step, ofOther, ofNone)
+			}
 		}
 	}
 	if r := storedRow(t, e, created.ID); r.name != "one" || r.key != before {

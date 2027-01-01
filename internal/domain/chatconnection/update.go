@@ -134,12 +134,20 @@ func lowerASCII(s string) string {
 	}, s)
 }
 
-// UpdateOperation is the change of a connection: an update of the user.
+// UpdateOperation is the change of a connection: an update of the user, by that user.
 func UpdateOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_chat_connection", errcode.Update)}
+	return ownerOperation("update_chat_connection", errcode.Update)
 }
 
-// PurgeOperation is the delete of a connection: an update of the user.
+// PurgeOperation is the delete of a connection: an update of the user, by that user.
 func PurgeOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "purge_chat_connection", errcode.Purge)}
+	return ownerOperation("purge_chat_connection", errcode.Purge)
+}
+
+// ownerOperation is a write that only the user of the connection and a superadmin pass the gate
+// of (rbac.Operation.SelfOnly).
+func ownerOperation(action string, code errcode.Operation) rbac.SingleOp {
+	op := operation(rbac.PermissionUpdate, action, code)
+	op.SelfOnly = true
+	return rbac.SingleOp{Operation: op}
 }

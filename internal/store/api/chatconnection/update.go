@@ -56,16 +56,19 @@ func (ownedRow) OwnActor() {}
 
 func (w ownedRow) AuditDetail() string { return "chat connection " + w.id.String() }
 
-// owners is the acting user when the row is one of its own, else NotFound.
+// owners is the user of the row, or NotFound for an id of no row. The operations are SelfOnly, so
+// the gate refuses the row of another user, with its user in the audit entry, before a lock is
+// taken. A superadmin passes the gate and the body, which reads the rows of the acting user
+// only, answers NotFound.
 func (w ownedRow) owners(ctx context.Context, tx pgx.Tx, op errcode.Operation) ([]entity.RuntimeID, error) {
 	row, found, err := db.Optional(w.s.q.GetChatConnection(ctx, tx, w.id.UUID()))
 	if err != nil {
 		return nil, db.TranslateError(err, chatconnection.Type(), op)
 	}
-	if !found || row.UserID != w.user {
+	if !found {
 		return nil, errcode.NewEntity(chatconnection.Type(), op, errcode.NotFound)
 	}
-	return []entity.RuntimeID{w.user.Runtime()}, nil
+	return []entity.RuntimeID{row.UserID.Runtime()}, nil
 }
 
 // userReady locks the user and fails when it is not ready. The user is locked before the
