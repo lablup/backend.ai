@@ -1,0 +1,104 @@
+# VictoriaMetrics of the local stack (BEP-1097), applied with BAI_K8S_METRICS=1: one instance that
+# keeps the metrics of the kernels in an emptyDir. It accepts connections from the Collector
+# (otel-collector-metrics.yaml) alone; the Manager on the host reaches it through
+# `kubectl port-forward`, which goes through the kubelet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bai-metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victoriametrics
+  namespace: bai-metrics
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: victoriametrics
+  template:
+    metadata:
+      labels:
+        app: victoriametrics
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: victoriametrics
+          image: victoriametrics/victoria-metrics:v1.159.0
+          args:
+            - -storageDataPath=/data
+            - -httpListenAddr=:8428
+            # A scrape that gets the cAdvisor sample of the one before writes the memory series
+            # again at the same time: keep one.
+            - -dedup.minScrapeInterval=1ms
+          ports:
+            - name: http
+              containerPort: 8428
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victoriametrics
+  namespace: bai-metrics
+spec:
+  selector:
+    app: victoriametrics
+  ports:
+    - name: http
+      port: 8428
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victoriametrics
+  namespace: bai-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app: victoriametrics
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: bai-logs
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 8428

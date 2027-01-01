@@ -2,7 +2,9 @@
 # Starts and stops the whole local v2 stack on the kind cluster of k8s-local.sh: the cluster and the
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
-# and a user token. Sessions and vfolders are then
+# and a user token. With BAI_K8S_METRICS=1, also the collection of the CPU and memory metrics of
+# kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
+# the state directory. Sessions and vfolders are then
 # called with curl and the token on the REST API of the Manager (<api>/api/v2). The main CLI
 # (./bai) is not used.
 #
@@ -18,16 +20,20 @@
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
 #                sessions, a deployment of two
 #                replicas (scaled to one and terminated), the public addresses of sessions and the
-#                apps Jupyter and ttyd started through the API, and the session logs (smoke-logs), with
-#                curl and the token; exit non-zero on a failure
+#                apps Jupyter and ttyd started through the API, the session logs (smoke-logs) and, on a
+#                stack with metrics, the session metrics (smoke-metrics), with curl and the token; exit
+#                non-zero on a failure
 #   smoke-address  run the public addresses of sessions alone
 #   smoke-logs   run the session logs alone: the lines of ended batch sessions read through REST and
 #                GraphQL after their Pods are deleted, the refusal of a plain user and the share of a
 #                session to it, the text of the lines, the paging and the release of the GPU during the
 #                grace time
+#   smoke-metrics  run the session metrics alone (a stack with metrics): CPU and memory of a session
+#                through GraphQL, the project and resource group scopes, no series of a Pod
+#                Backend.AI did not make, and no connection from a kernel to VictoriaMetrics
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
-#   logs <name>  print a log: manager, worker, logs-forward
+#   logs <name>  print a log: manager, worker, logs-forward, metrics-forward
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
@@ -40,14 +46,16 @@
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
-#   6. `kubectl port-forward` to VictoriaLogs (`logs-forward`), then the Manager, with the Storage
+#   6. `kubectl port-forward` to VictoriaLogs (`logs-forward`) and, with metrics, to VictoriaMetrics
+#      (`metrics-forward`), then the Manager, with the Storage
 #      Proxy and its file token key, and its token for `setup`
 #   7. through the API as `setup`: the domain default, the policies named local (a migration makes
 #      the ones named default, and the slot types cpu and mem), the
 #      credential and the execution environment of the cluster, the resource groups default and
 #      kernel-b (the nodes of one node label value each), the project, the user admin@example.com (a
 #      superadmin), the user viewer@example.com (a plain user in no project), the log data source of
-#      VictoriaLogs, the container registry and its global namespace; by SQL
+#      VictoriaLogs, with metrics the default metric data source of VictoriaMetrics, the container
+#      registry and its global namespace; by SQL
 #      the storage volume and the image rows of the kernel and the Jupyter image (no API registers
 #      them)
 #   8. the worker, and `manager token issue` for admin@example.com and viewer@example.com
@@ -62,8 +70,8 @@
 #
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, openssl, psql and uuidgen. Two stacks
 # at once need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
-# BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_GATEWAY_PORT and
-# BAI_LOCAL_LOGS_PORT. Run from any
+# BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_GATEWAY_PORT,
+# BAI_LOCAL_LOGS_PORT and, with metrics, BAI_LOCAL_METRICS_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -74,6 +82,7 @@
 #   BAI_LOCAL_GATEWAY_PORT   port on 127.0.0.1 that the smoke of the session addresses forwards to
 #                            the Gateway (default 18443)
 #   BAI_LOCAL_LOGS_PORT      port on 127.0.0.1 forwarded to VictoriaLogs (default 19428)
+#   BAI_LOCAL_METRICS_PORT   port on 127.0.0.1 forwarded to VictoriaMetrics (default 18428)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
 #                            cluster; the command of the image runs `httpd` and `sleep infinity`,
@@ -99,6 +108,8 @@ db_port=${BAI_LOCAL_DB_PORT:-18432}
 manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
 logs_port=${BAI_LOCAL_LOGS_PORT:-19428}
+metrics_port=${BAI_LOCAL_METRICS_PORT:-18428}
+metrics=${BAI_K8S_METRICS:-}
 db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 
@@ -145,7 +156,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-terminal|logs <manager|worker|logs-forward>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-metrics|smoke-terminal|logs <manager|worker|logs-forward|metrics-forward>" >&2
 	exit 2
 }
 
@@ -171,16 +182,24 @@ validate() {
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $gateway_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_PORT must be a number: $gateway_port"
 	[[ $logs_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_LOGS_PORT must be a number: $logs_port"
+	[[ $metrics_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_METRICS_PORT must be a number: $metrics_port"
+	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
+}
+
+# metrics_on succeeds when `up` made the stack with metrics.
+metrics_on() {
+	[ -e "$stack_dir/metrics" ]
 }
 
 # pid_running returns 0 when the pid file names a live process of this stack (its binary, or the
 # port-forward of its cluster), so a recycled pid is never signalled.
 pid_running() {
 	local pid mark=$bin_dir/$1
-	if [ "$1" = logs-forward ]; then
-		mark="--kubeconfig $kubeconfig port-forward -n bai-logs"
-	fi
+	case $1 in
+	logs-forward) mark="--kubeconfig $kubeconfig port-forward -n bai-logs" ;;
+	metrics-forward) mark="--kubeconfig $kubeconfig port-forward -n bai-metrics" ;;
+	esac
 	[ -f "$stack_dir/$1.pid" ] || return 1
 	pid=$(cat "$stack_dir/$1.pid")
 	[[ $pid =~ ^[0-9]+$ ]] || return 1
@@ -225,6 +244,7 @@ preflight() {
 	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port"; do
 		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT or BAI_LOCAL_LOGS_PORT"
 	done
+	[ -z "$metrics" ] || ! port_in_use "$metrics_port" || die "the port $metrics_port is in use; set BAI_LOCAL_METRICS_PORT"
 }
 
 # start_process starts a command in the background with the log and pid file of the name. Job
@@ -250,6 +270,14 @@ start_logs_forward() {
 	start_process logs-forward kubectl --kubeconfig "$kubeconfig" port-forward -n bai-logs \
 		--address 127.0.0.1 service/victorialogs "$logs_port:9428"
 	wait_started logs-forward curl -fs "http://127.0.0.1:$logs_port/health"
+}
+
+# start_metrics_forward forwards metrics_port of the host to VictoriaMetrics and waits until it
+# answers.
+start_metrics_forward() {
+	start_process metrics-forward kubectl --kubeconfig "$kubeconfig" port-forward -n bai-metrics \
+		--address 127.0.0.1 service/victoriametrics "$metrics_port:8428"
+	wait_started metrics-forward curl -fs "http://127.0.0.1:$metrics_port/health"
 }
 
 wait_for() {
@@ -485,6 +513,11 @@ configure() {
 	# The Manager queries VictoriaLogs through logs-forward.
 	call_api "$token" POST /data-sources 201 "$(jq -n --arg u "http://127.0.0.1:$logs_port" \
 		'{name: "local", signal: "log", kind: "victorialogs", config: {query_urls: [$u]}}')" >/dev/null
+	# A metric query with no data source reads the default one.
+	if metrics_on; then
+		call_api "$token" POST /data-sources 201 "$(jq -n --arg u "http://127.0.0.1:$metrics_port" \
+			'{name: "local-metrics", signal: "metric", kind: "prometheus", config: {query_url: $u}, is_default: true}')" >/dev/null
+	fi
 
 	# A service declares a volume; the row stands for the volume of the Storage Proxy. Its id names
 	# the PVC of the cluster.
@@ -572,6 +605,7 @@ up() {
 	mkdir -p "$stack_dir"
 	chmod 700 "$stack_dir"
 	: >"$stack_dir/up"
+	[ -z "$metrics" ] || : >"$stack_dir/metrics"
 
 	"$k8s_local" up
 	"$k8s_local" proxy-up
@@ -590,6 +624,9 @@ up() {
 	write_worker_files
 	write_manager_files
 	start_logs_forward
+	if metrics_on; then
+		start_metrics_forward
+	fi
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
 	BACKEND_AI_STORAGE_PROXIES_FILE=$stack_dir/manager-storage-proxies.json \
@@ -608,6 +645,9 @@ up() {
 	echo "  user:  $user_email"
 	echo "  token: $user_token"
 	echo "  logs:  http://127.0.0.1:$logs_port (VictoriaLogs)"
+	if metrics_on; then
+		echo "  metrics: http://127.0.0.1:$metrics_port (VictoriaMetrics)"
+	fi
 	echo "  next:  $0 smoke   (or curl -H 'Authorization: Bearer <token>' $api/sessions)"
 }
 
@@ -618,6 +658,7 @@ down() {
 	stop_one manager
 	stop_one worker
 	stop_one logs-forward
+	stop_one metrics-forward
 	if db_exists; then
 		docker rm -f -v "$db_name" >/dev/null
 	fi
@@ -638,8 +679,11 @@ down() {
 
 status() {
 	validate
-	local name
-	for name in manager worker logs-forward; do
+	local name names="manager worker logs-forward"
+	if metrics_on; then
+		names="$names metrics-forward"
+	fi
+	for name in $names; do
 		if pid_running "$name"; then
 			echo "$name: running (pid $(cat "$stack_dir/$name.pid"))"
 		else
@@ -724,6 +768,8 @@ smoke_sessions=
 smoke_vfolders=
 # The deployments of a smoke run that are not terminated yet.
 smoke_deployments=
+# The Pods a smoke run made itself and has not deleted yet.
+smoke_pods=
 # The projects a smoke run joined the user of the stack to and has not left yet.
 smoke_joined_projects=
 # The networks of a smoke run that are not purged yet.
@@ -764,6 +810,10 @@ delete_gateway_objects() {
 smoke_cleanup() {
 	local id ids left
 	stop_forward
+	# They need no Manager.
+	for id in $smoke_pods; do
+		kc delete pod "$id" -n "$namespace" --ignore-not-found --wait=false >/dev/null || true
+	done
 	left="isolation-off:$smoke_isolation_off deployments:$smoke_deployments sessions:$smoke_sessions"
 	left="$left projects:$smoke_joined_projects networks:$smoke_networks vfolders:$smoke_vfolders"
 	left="$left ingress-gateway:$smoke_gateway ingress-gateway-group:$smoke_gateway_group"
@@ -933,6 +983,9 @@ smoke() {
 	smoke_batch "batch-ok-$sfx" 0
 	smoke_batch "batch-fail-$sfx" 3
 	smoke_session_logs "$sfx"
+	if metrics_on; then
+		smoke_session_metrics "$sfx"
+	fi
 	smoke_environment_settings
 	smoke_isolation "$sfx"
 	smoke_cluster "cluster-$sfx" size
@@ -1608,6 +1661,181 @@ printf 'long-$sfx-'; head -c 40000 /dev/zero | tr '\\0' x; echo -end" "echo boot
 	echo "session logs: ok"
 }
 
+# --- smoke: the metrics of sessions ---
+
+# The memory a session of session_body asks, its limit.
+session_mem=67108864
+
+# shellcheck disable=SC2016 # the variables are those of GraphQL
+metric_query='query($scope: SessionMetricScope!, $input: SessionMetricQueryInput!) {
+  scopedSessionMetric(scope: $scope, input: $input) { result { metric { key value } values { value } } }
+}'
+
+# session_metrics prints the utilization series of the scope ($1, such as {"sessionId":"..."}) as
+# [{<label>: ..., value: <number>}].
+session_metrics() {
+	local out
+	out=$(gql_call "$token" "$metric_query" "$(jq -n --argjson s "$1" '{scope: $s, input: {query: "backendai_container_utilization"}}')") || return 1
+	if jq -e '.errors' >/dev/null <<<"$out"; then
+		echo "GraphQL: $out" >&2
+		return 1
+	fi
+	jq -c '[.data.scopedSessionMetric.result[] | (.metric | from_entries) + {value: (.values[-1].value | tonumber)}]' <<<"$out"
+}
+
+# metrics_ready succeeds when the session ($1) has the six series of CPU and memory, each once, and
+# uses CPU (more than 10 millicores); it keeps them in read_metrics.
+read_metrics=
+metrics_ready() {
+	read_metrics=$(session_metrics "{\"sessionId\":\"$1\"}") || return 1
+	jq -e 'length == 6 and ([.[] | .container_metric_name + "/" + .value_type] | unique | length) == 6
+		and any(.[]; .container_metric_name == "cpu_util" and .value_type == "current" and .value > 10)' <<<"$read_metrics" >/dev/null
+}
+
+# scope_sessions_are waits until the series of the scope ($1) hold each session of $2 and none of
+# $3 (ids separated by a space), then checks that every session of them has the value ($5) in the
+# column ($4) of sessions.
+scope_sessions_are() {
+	local scope=$1 in=$2 out=$3 column=$4 value=$5 got="" id ids other _
+	for _ in $(seq 1 120); do
+		got=$(session_metrics "$scope" | jq -r '[.[].backendai_session_id] | unique | join(" ")') || got=
+		ids=1
+		for id in $in; do
+			[[ " $got " == *" $id "* ]] || ids=
+		done
+		[ -z "$ids" ] || break
+		sleep 1
+	done
+	for id in $in; do
+		[[ " $got " == *" $id "* ]] || smoke_fail "the scope $scope has no series of the session $id: $got"
+	done
+	for id in $out; do
+		[[ " $got " != *" $id "* ]] || smoke_fail "the scope $scope has series of the session $id of another scope"
+	done
+	other=$(sql -c "SELECT count(*) FROM sessions WHERE id = ANY(string_to_array('$got', ' ')::uuid[]) AND $column <> '$value'")
+	[ "$other" = 0 ] || smoke_fail "the scope $scope has series of $other sessions of another $column: $got"
+	echo "  $scope: the sessions of the scope alone"
+}
+
+# kernel_connection prints reached or refused: whether the kernel of the pod ($1) gets an answer
+# from the URL ($2). It fails when the command does not run in the kernel.
+kernel_connection() {
+	# shellcheck disable=SC2016 # $1 is that of the shell in the kernel
+	kc --request-timeout=30s exec -n "$namespace" "$1" -c kernel -- \
+		sh -c 'if wget -q -T 3 -O /dev/null "$1" 2>/dev/null; then echo reached; else echo refused; fi' sh "$2"
+}
+
+# kernel_reaches succeeds when kernel_connection prints reached.
+kernel_reaches() {
+	[ "$(kernel_connection "$1" "$2")" = reached ]
+}
+
+# unmanaged_pod creates a Pod of the name ($1) that Backend.AI did not make: a busy container
+# `kernel` with the session id label ($2) alone.
+unmanaged_pod() {
+	smoke_pods="$smoke_pods $1"
+	jq -n --arg n "$1" --arg s "$2" --arg i "$kernel_image" --arg ns "$namespace" '
+		{apiVersion: "v1", kind: "Pod", metadata: {name: $n, namespace: $ns, labels: {"backend.ai/session-id": $s}},
+		 spec: {automountServiceAccountToken: false, terminationGracePeriodSeconds: 0,
+		   containers: [{name: "kernel", image: $i, command: ["sh", "-c", "while :; do :; done"],
+		     resources: {limits: {cpu: "100m", memory: "64Mi"}}}]}}' | kc create -f - >/dev/null || smoke_fail "create the unmanaged Pod"
+	kc wait --for=condition=Ready "pod/$1" -n "$namespace" --timeout=90s >/dev/null || smoke_fail "the unmanaged Pod is not ready"
+}
+
+# smoke_session_metrics checks the metrics of sessions. Args: the suffix of the run.
+smoke_session_metrics() {
+	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service answer
+	echo "session metrics:"
+	# The Pod runs before the sessions, so it is scraped by the time their values are there.
+	stray=bai-smoke-unmanaged-$sfx
+	stray_id=$(uuidgen | tr "[:upper:]" "[:lower:]")
+	unmanaged_pod "$stray" "$stray_id"
+
+	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
+	other=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" --arg n "metrics-$sfx" '{domain_id: $d, name: $n}')" | id_of) || smoke_fail "create the other project"
+	# Join before the link, as in smoke_isolation.
+	project_membership "$other" join >/dev/null || smoke_fail "join the other project"
+	smoke_joined_projects="$smoke_joined_projects $other"
+	group_a=$BAI_LOCAL_RESOURCE_GROUP_ID
+	group_b=$BAI_LOCAL_RESOURCE_GROUP_B_ID
+	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$other" --arg g "$group_a" '{project_id: $p, resource_group_id: $g}')" >/dev/null || smoke_fail "link the other project"
+
+	isolation_session "metrics-a-$sfx"
+	a=$created_id
+	b=$(call_api "$token" POST /sessions 201 "$(session_body "metrics-b-$sfx" "" | jq --arg g "$group_b" '.resource_group_id = $g')" | id_of) || smoke_fail "create the session of kernel-b"
+	smoke_sessions="$smoke_sessions $b"
+	poll_until "the session of kernel-b to be running" 90 state_is "/sessions/$b" running
+	isolation_session "metrics-c-$sfx" "" "$other"
+	c=$created_id
+	pod=$(kernel_pod "$a")
+	for got in "$a" "$b" "$c"; do
+		kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$got")" -c kernel -- sh -c 'nohup sh -c "while :; do :; done" >/dev/null 2>&1 &' || smoke_fail "use CPU in the session $got"
+	done
+
+	echo "1. CPU and memory of a session through GraphQL"
+	poll_until "the CPU and memory series of the session $a" 180 metrics_ready "$a"
+	limit=$(kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- cat /sys/fs/cgroup/memory.max)
+	[ "$limit" = "$session_mem" ] || smoke_fail "the kernel of $a has the memory limit $limit, want $session_mem"
+	jq -e --argjson limit "$limit" '
+		(map({key: (.container_metric_name + "/" + .value_type), value: .value}) | from_entries) as $v |
+		$v["cpu_util/capacity"] == 1000 and $v["mem/capacity"] == $limit and
+		$v["mem/current"] > 0 and
+		(($v["cpu_util/pct"] - $v["cpu_util/current"] / 10) | fabs) < 0.001 and
+		(($v["mem/pct"] - $v["mem/current"] * 100 / $limit) | fabs) < 0.001' <<<"$read_metrics" >/dev/null ||
+		smoke_fail "the values of $a are wrong: $read_metrics"
+	jq -e --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$group_a" 'all(.[]; .backendai_project_id == $p and .backendai_resource_group_id == $g and .backendai_deployment_id == "undefined")' <<<"$read_metrics" >/dev/null ||
+		smoke_fail "the labels of $a are wrong: $read_metrics"
+	echo "  $(jq -c 'map({(.container_metric_name + "/" + .value_type): .value}) | add' <<<"$read_metrics")"
+
+	echo "2. the scopes"
+	scope_sessions_are "{\"projectId\":\"$BAI_LOCAL_PROJECT_ID\"}" "$a $b" "$c" project_id "$BAI_LOCAL_PROJECT_ID"
+	scope_sessions_are "{\"projectId\":\"$other\"}" "$c" "$a $b" project_id "$other"
+	scope_sessions_are "{\"resourceGroupId\":\"$group_b\"}" "$b" "$a $c" resource_group_id "$group_b"
+	scope_sessions_are "{\"resourceGroupId\":\"$group_a\"}" "$a $c" "$b" resource_group_id "$group_a"
+
+	echo "3. no series of a Pod Backend.AI did not make"
+	url="http://127.0.0.1:$metrics_port/api/v1"
+	got=$(curl -fsS --max-time 30 "$url/series" --data-urlencode "match[]={backendai_session_id=\"$stray_id\"}" | jq -c .data) || smoke_fail "read the series of VictoriaMetrics"
+	[ "$got" = '[]' ] || smoke_fail "VictoriaMetrics holds series of the unmanaged Pod: $got"
+	got=$(curl -fsS --max-time 30 "$url/label/__name__/values" | jq -c .data) || smoke_fail "read the names of VictoriaMetrics"
+	[ "$got" = '["backendai_container_utilization"]' ] || smoke_fail "VictoriaMetrics holds other metrics: $got"
+	kc delete pod "$stray" -n "$namespace" --wait=false >/dev/null || smoke_fail "delete the unmanaged Pod"
+	smoke_pods=${smoke_pods/ $stray/}
+	echo "  the store holds backendai_container_utilization alone, none of the session id of the unmanaged Pod"
+
+	echo "4. no connection from a kernel to VictoriaMetrics"
+	vm_pod=$(kc get pods -n bai-metrics -l app=victoriametrics -o jsonpath='{.items[0].status.podIP}')
+	vm_service=$(kc get service victoriametrics -n bai-metrics -o jsonpath='{.spec.clusterIP}')
+	# The control: CoreDNS, in another namespace with no NetworkPolicy, by its Pod and its Service.
+	dns_pod=$(kc get pods -n kube-system -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}')
+	dns_service=$(kc get service kube-dns -n kube-system -o jsonpath='{.spec.clusterIP}')
+	for got in "$dns_pod" "$dns_service"; do
+		poll_until "the kernel of $a to reach $got" 30 kernel_reaches "$pod" "http://$got:9153/metrics"
+	done
+	for got in "$vm_pod" "$vm_service"; do
+		answer=$(kernel_connection "$pod" "http://$got:8428/health") || smoke_fail "connect from the kernel of $a to $got"
+		[ "$answer" = refused ] || smoke_fail "the kernel of $a to VictoriaMetrics at $got: $answer, want refused"
+	done
+	echo "  refused at $vm_pod and $vm_service, answered by CoreDNS"
+
+	for got in $a $b $c; do
+		call_api "$token" POST "/sessions/$got/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session $got"
+	done
+	for got in $a $b $c; do
+		poll_until "the session $got to be terminated" 90 state_is "/sessions/$got" terminated
+		smoke_sessions=${smoke_sessions/ $got/}
+	done
+	project_membership "$other" leave >/dev/null || smoke_fail "leave the other project"
+	smoke_joined_projects=${smoke_joined_projects/ $other/}
+	echo "session metrics: ok"
+}
+
+smoke_metrics() {
+	metrics_on || die "the stack has no metrics: make it with BAI_K8S_METRICS=1 $0 up"
+	smoke_setup
+	smoke_session_metrics "$(date +%s)-$RANDOM"
+}
+
 smoke_logs() {
 	smoke_setup
 	smoke_session_logs "$(date +%s)-$RANDOM"
@@ -2163,11 +2391,12 @@ token) new_token ;;
 smoke) smoke ;;
 smoke-address) smoke_address ;;
 smoke-logs) smoke_logs ;;
+smoke-metrics) smoke_metrics ;;
 smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
 	case "$2" in
-	manager | worker | logs-forward) cat "$stack_dir/$2.log" ;;
+	manager | worker | logs-forward | metrics-forward) cat "$stack_dir/$2.log" ;;
 	*) usage ;;
 	esac
 	;;

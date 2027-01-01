@@ -1,0 +1,36 @@
+# HELP container_cpu_usage_seconds_total Cumulative cpu time consumed in seconds.
+# TYPE container_cpu_usage_seconds_total counter
+container_cpu_usage_seconds_total{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a",cpu="total"} 10 __TIME__
+container_cpu_usage_seconds_total{container="",id="/kubepods/kernel-a/",image="docker.io/library/busybox:1.37",name="",namespace="bai-kernel",pod="kernel-a",cpu="total"} 100 __TIME__
+container_cpu_usage_seconds_total{container="POD",id="/kubepods/kernel-a/POD",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a",cpu="total"} 1 __TIME__
+container_cpu_usage_seconds_total{container="kernel",id="/kubepods/kernel-b/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b",backendai_session_id="forged",exported_backendai_project_id="forged",backendai_agent_id="forged",cpu="total"} 5 __TIME__
+container_cpu_usage_seconds_total{container="kernel",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray",cpu="total"} 7 __TIME__
+container_cpu_usage_seconds_total{container="kernel",id="/kubepods/gone/kernel",image="docker.io/library/busybox:1.37",name="c-gone",namespace="bai-kernel",pod="gone",cpu="total"} 3 __TIME__
+container_cpu_usage_seconds_total{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a",cpu="total"} 40 __TIME__
+# HELP container_memory_working_set_bytes Current working set in bytes.
+# TYPE container_memory_working_set_bytes gauge
+container_memory_working_set_bytes{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 33554432 __TIME__
+container_memory_working_set_bytes{container="",id="/kubepods/kernel-a/",image="docker.io/library/busybox:1.37",name="",namespace="bai-kernel",pod="kernel-a"} 99999999 __TIME__
+container_memory_working_set_bytes{container="POD",id="/kubepods/kernel-a/POD",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 1048576 __TIME__
+container_memory_working_set_bytes{container="kernel",id="/kubepods/kernel-b/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b",backendai_session_id="forged",exported_backendai_project_id="forged",backendai_agent_id="forged"} 16777216 __TIME__
+container_memory_working_set_bytes{container="kernel",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 8388608 __TIME__
+container_memory_working_set_bytes{container="kernel",id="/kubepods/gone/kernel",image="docker.io/library/busybox:1.37",name="c-gone",namespace="bai-kernel",pod="gone"} 8388608 __TIME__
+container_memory_working_set_bytes{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 8388608 __TIME__
+# HELP container_spec_memory_limit_bytes Memory limit for the container.
+# TYPE container_spec_memory_limit_bytes gauge
+container_spec_memory_limit_bytes{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 67108864 __TIME__
+container_spec_memory_limit_bytes{container="",id="/kubepods/kernel-a/",image="docker.io/library/busybox:1.37",name="",namespace="bai-kernel",pod="kernel-a"} 134217728 __TIME__
+container_spec_memory_limit_bytes{container="POD",id="/kubepods/kernel-a/POD",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 0 __TIME__
+container_spec_memory_limit_bytes{container="kernel",id="/kubepods/kernel-b/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b",backendai_session_id="forged",exported_backendai_project_id="forged",backendai_agent_id="forged"} 0 __TIME__
+container_spec_memory_limit_bytes{container="kernel",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 67108864 __TIME__
+container_spec_memory_limit_bytes{container="kernel",id="/kubepods/gone/kernel",image="docker.io/library/busybox:1.37",name="c-gone",namespace="bai-kernel",pod="gone"} 67108864 __TIME__
+container_spec_memory_limit_bytes{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 67108864 __TIME__
+# HELP container_memory_rss Size of RSS in bytes.
+# TYPE container_memory_rss gauge
+container_memory_rss{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 33554432 __TIME__
+container_memory_rss{container="",id="/kubepods/kernel-a/",image="docker.io/library/busybox:1.37",name="",namespace="bai-kernel",pod="kernel-a"} 99999999 __TIME__
+container_memory_rss{container="POD",id="/kubepods/kernel-a/POD",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 1048576 __TIME__
+container_memory_rss{container="kernel",id="/kubepods/kernel-b/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b",backendai_session_id="forged",exported_backendai_project_id="forged",backendai_agent_id="forged"} 16777216 __TIME__
+container_memory_rss{container="kernel",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 8388608 __TIME__
+container_memory_rss{container="kernel",id="/kubepods/gone/kernel",image="docker.io/library/busybox:1.37",name="c-gone",namespace="bai-kernel",pod="gone"} 8388608 __TIME__
+container_memory_rss{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 8388608 __TIME__

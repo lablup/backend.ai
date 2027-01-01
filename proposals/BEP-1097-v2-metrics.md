@@ -107,7 +107,7 @@ On Kubernetes, one OpenTelemetry Collector per node reads kubelet `/metrics/cadv
 | Inference engine metric presets | Included by default as a category per engine (requests, KV cache usage, time to first token, tokens per second) | Users query with PromQL |
 | Recording rules | Scope sums for long-range graphs and heavy percentiles, keeping the scope labels. Sums without per-session labels do not show in session metric queries of agent, resource group and global scopes | Computed from the original series |
 | Dropped series | Series of Pods Backend.AI did not create, and labels such as container id and image | Not applicable |
-| Local k8s stack | An optional variable of `scripts/k8s-local-stack.sh` runs Prometheus, the Collector and node-exporter in kind and passes the store address to Manager and worker | Metric results are empty |
+| Local k8s stack | An optional variable of `scripts/k8s-local-stack.sh` runs VictoriaMetrics, the Collector and node-exporter in kind and registers the store as the default metric data source | Metric results are empty |
 
 Rejected: a sidecar per session. One process per node can read all containers, while a sidecar uses resources per session and needs extra device permission to read GPUs.
 
