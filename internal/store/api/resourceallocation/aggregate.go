@@ -120,7 +120,7 @@ func groupIDsOf(f *query.UUIDFilter) []uuid.UUID {
 // aggregate runs the aggregate under the filter and the extra condition. The groups by slot
 // name are by slot type id, and the keys are turned into names afterwards.
 func (s *Store) aggregate(ctx context.Context, tx pgx.Tx, in resourceallocation.AggregateInput, extra search.Cond) (query.AggregateResult, error) {
-	where, err := s.cond(ctx, tx, in.Filter)
+	where, err := s.cond(ctx, tx, in.Filter, false)
 	if err != nil {
 		return query.AggregateResult{}, err
 	}

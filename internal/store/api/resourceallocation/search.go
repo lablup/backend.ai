@@ -116,7 +116,7 @@ func (s *Store) page(ctx context.Context, tx pgx.Tx, in resourceallocation.Searc
 	if err != nil {
 		return query.Result[resourceallocation.Allocation]{}, err
 	}
-	where, err := s.cond(ctx, tx, in.Filter)
+	where, err := s.cond(ctx, tx, in.Filter, true)
 	if err != nil {
 		return query.Result[resourceallocation.Allocation]{}, err
 	}
@@ -172,8 +172,8 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 
 // cond turns a filter into a condition. The slot name is read into the slot types it selects,
 // and the resource group into the kernels of its sessions and the replicas of its deployments,
-// before the search.
-func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter) (search.Cond, error) {
+// before the search. With kernelsOnly, for a search, the replicas are not read.
+func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter, kernelsOnly bool) (search.Cond, error) {
 	var cs []search.Cond
 	if f.ID != nil {
 		cs = append(cs, uuidCond(*f.ID, func(id uuid.UUID) search.Cond { return search.Eq(schema.ResourceAllocationsID, id) }))
@@ -185,7 +185,7 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 		}))
 	}
 	if f.ResourceGroupID != nil {
-		c, err := s.groupCond(ctx, tx, *f.ResourceGroupID)
+		c, err := s.groupCond(ctx, tx, *f.ResourceGroupID, kernelsOnly)
 		if err != nil {
 			return search.Cond{}, err
 		}
@@ -220,14 +220,14 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 		if sub.list == nil {
 			continue
 		}
-		c, err := s.conds(ctx, tx, sub.list)
+		c, err := s.conds(ctx, tx, sub.list, kernelsOnly)
 		if err != nil {
 			return search.Cond{}, err
 		}
 		cs = append(cs, sub.mode(c...))
 	}
 	if f.Not != nil {
-		c, err := s.conds(ctx, tx, f.Not)
+		c, err := s.conds(ctx, tx, f.Not, kernelsOnly)
 		if err != nil {
 			return search.Cond{}, err
 		}
@@ -236,10 +236,10 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 	return search.And(cs...), nil
 }
 
-func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Filter) ([]search.Cond, error) {
+func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Filter, kernelsOnly bool) ([]search.Cond, error) {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		c, err := s.cond(ctx, tx, f)
+		c, err := s.cond(ctx, tx, f, kernelsOnly)
 		if err != nil {
 			return nil, err
 		}
@@ -250,10 +250,10 @@ func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Fi
 
 // groupCond matches the rows of the kernels of the sessions and of the replicas of the
 // deployments in the resource groups the filter names. A negated operator excludes those rows.
-func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter) (search.Cond, error) {
+func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter, kernelsOnly bool) (search.Cond, error) {
 	var cs []search.Cond
 	add := func(ids []uuid.UUID, negate bool) error {
-		c, err := s.subjectCond(ctx, tx, subjectScope{kind: scopeGroup, ids: ids})
+		c, err := s.subjectCond(ctx, tx, subjectScope{kind: scopeGroup, ids: ids, kernelsOnly: kernelsOnly})
 		if err != nil {
 			return err
 		}
@@ -296,6 +296,8 @@ type subjectScope struct {
 	kind   string
 	ids    []uuid.UUID
 	groups []uuid.UUID
+	// kernelsOnly leaves the replicas of the resource groups unread.
+	kernelsOnly bool
 }
 
 const (
@@ -332,7 +334,7 @@ func (s *Store) subjectCond(ctx context.Context, tx pgx.Tx, scope subjectScope) 
 		}
 	default:
 		kernels, err = s.q.KernelIDsOfResourceGroups(ctx, tx, scope.ids)
-		if err == nil {
+		if err == nil && !scope.kernelsOnly {
 			replicas, err = s.q.ReplicaIDsOfResourceGroups(ctx, tx, scope.ids)
 		}
 	}
