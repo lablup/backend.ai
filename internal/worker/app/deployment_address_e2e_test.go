@@ -208,6 +208,7 @@ func (a *addressed) weights(frontend uuid.UUID) []int32 {
 }
 
 func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "apps.example.com")
 	a.ingressGateway(group)
@@ -250,6 +251,7 @@ func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
 }
 
 func TestAnAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	noIngressGateway, group := a.publish("public", "a.example.com")
 	a.pass()
@@ -272,6 +274,7 @@ func TestAnAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T
 }
 
 func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("authenticated", "auth.example.com")
 	ingressGateway := a.ingressGateway(group)
@@ -299,6 +302,7 @@ func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
 }
 
 func TestARatioThatChangesDuringAWriteIsWrittenAgain(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "b.example.com")
 	a.ingressGateway(group)
@@ -320,6 +324,7 @@ func TestARatioThatChangesDuringAWriteIsWrittenAgain(t *testing.T) {
 }
 
 func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	a.retry = true
 	frontend, group := a.publish("public", "c.example.com")
@@ -351,6 +356,7 @@ func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
 }
 
 func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "d.example.com")
 	a.ingressGateway(group)
@@ -413,6 +419,7 @@ func (a *addressed) run(batch int) chan<- worker.Notification {
 // An applied deployment is not kept out of the candidates for the poll interval, so a ratio that
 // changes after it is written at the next wake-up.
 func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "e.example.com")
 	a.ingressGateway(group)
@@ -433,6 +440,7 @@ func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
 }
 
 func TestARatioThatChangesWhileTheClusterHasNotAnsweredIsWrittenAtTheNextWakeUp(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	a.accept = false
 	frontend, group := a.publish("public", "f.example.com")
@@ -453,6 +461,7 @@ func TestARatioThatChangesWhileTheClusterHasNotAnsweredIsWrittenAtTheNextWakeUp(
 }
 
 func TestAWaitingAddressIsNotReadAgainUntilTheRecheckTime(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	waiting, _ := a.publish("public", "g.example.com")
 	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet' WHERE id = $1`, waiting)
@@ -483,6 +492,7 @@ func TestAWaitingAddressIsNotReadAgainUntilTheRecheckTime(t *testing.T) {
 }
 
 func TestAWakeUpReadsNoWaitingAddressAgain(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	a.accept = false
 	first, group := a.publish("public", "i.example.com")
@@ -519,6 +529,7 @@ func TestAWakeUpReadsNoWaitingAddressAgain(t *testing.T) {
 }
 
 func TestMoreDeploymentsThanAScanTakesAreWrittenWithoutThePoll(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	var frontends []uuid.UUID
 	for i := range 5 {
@@ -575,6 +586,7 @@ func (a *addressed) forward(notes chan<- worker.Notification) {
 }
 
 func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	waiting, group := a.publish("public", "p.example.com")
 	a.ingressGateway(group)
@@ -602,6 +614,7 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 }
 
 func TestARecordThatLeavesAFrontendNotTriedWakesTheMachine(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	_, group := a.publish("public", "q.example.com")
 	a.ingressGateway(group)
@@ -643,6 +656,7 @@ func (a *addressed) drain(notes <-chan worker.Notification) []entity.Type {
 }
 
 func TestARecordThatChangesTheURLWakesTheDeploymentGroups(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	a.accept = true
 	frontend, group := a.publish("public", "u.example.com")

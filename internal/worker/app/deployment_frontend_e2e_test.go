@@ -51,6 +51,7 @@ func (h *harness) canary() (deployed, uuid.UUID) {
 }
 
 func TestARolloutPendsTheFrontendsWhenItsGroupsOrTheirRatioChange(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
 	d := h.newDeployed(deployment.StrategyCanary, settings, 2)
@@ -99,6 +100,7 @@ func TestARolloutPendsTheFrontendsWhenItsGroupsOrTheirRatioChange(t *testing.T) 
 }
 
 func TestAReplicaThatStopsTakingTrafficPendsTheFrontendsInARollout(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, _ := h.canary()
 	frontend := h.frontend(d.id)
@@ -121,6 +123,7 @@ func TestAReplicaThatStopsTakingTrafficPendsTheFrontendsInARollout(t *testing.T)
 }
 
 func TestReplicasOutsideARolloutLeaveTheFrontendsApplied(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	frontend := h.frontend(d.id)
@@ -138,6 +141,7 @@ func TestReplicasOutsideARolloutLeaveTheFrontendsApplied(t *testing.T) {
 }
 
 func TestTheTerminationOfADeploymentPendsItsFrontendsButNotTheReleasingOnes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	frontend := h.frontend(d.id)
