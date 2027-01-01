@@ -126,12 +126,13 @@ func (a *AppAddresses) ObserveRoutes(_ context.Context, routes []appaddress.Rout
 	}
 	out := make([]appaddress.RouteReport, 0, len(routes))
 	for _, key := range routes {
-		address, status, ok := a.route(key)
+		cur, ok := a.route(key)
+		status := cur.status
 		switch {
 		case !ok:
 			out = append(out, appaddress.RouteReport{Key: key, State: appaddress.RouteAbsent})
 			continue
-		case status.State == appaddress.StateApplied && !a.served(address):
+		case status.State == appaddress.StateApplied && !a.served(cur.address):
 			status = appaddress.Status{State: appaddress.StateRefused, Reason: "a Service has no port of the backend"}
 		}
 		out = append(out, appaddress.RouteReport{Key: key, State: appaddress.RouteState(status.State), Reason: status.Reason})
@@ -154,17 +155,17 @@ func (a *AppAddresses) SetRouteStatus(key appaddress.RouteKey, status appaddress
 }
 
 // route returns what is recorded for the key, false when there is no route.
-func (a *AppAddresses) route(key appaddress.RouteKey) (appaddress.Address, appaddress.Status, bool) {
+func (a *AppAddresses) route(key appaddress.RouteKey) (appRoute, bool) {
 	if !key.Previous {
 		cur, ok := a.routes[key.Frontend]
-		return cur.address, cur.status, ok
+		return cur, ok
 	}
 	address, ok := a.previous[key.Frontend]
 	status, set := a.previousStatus[key.Frontend]
 	if !set {
 		status = appaddress.Status{State: appaddress.StatePending, Reason: "not accepted yet"}
 	}
-	return address, status, ok
+	return appRoute{address: address, status: status}, ok
 }
 
 func compareBackends(a, b ingressfrontend.BackendID) int {

@@ -94,7 +94,7 @@ func (e addressEnv) objectsOf(t *testing.T, address appaddress.Address) ([]corev
 func TestTheEndpointAndTheRouteAreTheObjectsOfTheAppAddress(t *testing.T) {
 	session := testAddress()
 	session.Groups, session.AllowedOrigins = nil, nil
-	session.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: uuid.NewString()}
+	session.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: uuid.Must(uuid.NewV7()).String()}
 	session.Backends[0].Port = new(int32(8000))
 	previous := testAddress()
 	previous.Previous, previous.Gateway.Namespace = true, "gateways"
