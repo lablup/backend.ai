@@ -75,6 +75,9 @@ func (in Input) order() logquery.Order {
 // Validate checks the fields that need no cursor and no data.
 func (in Input) Validate() error {
 	f := in.Filter
+	if !storable(f.Since) || !storable(f.Until) {
+		return Invalid("the time range is outside the years 1 to 9999")
+	}
 	if f.Since != nil && f.Until != nil && f.Since.After(*f.Until) {
 		return Invalid("the start of the time range is after its end")
 	}
@@ -92,6 +95,18 @@ func (in Input) Validate() error {
 		return Invalid("the number of lines is 1 or more")
 	}
 	return nil
+}
+
+// maxYear is the last year of a time a query reads.
+const maxYear = 9999
+
+// storable reports whether the database takes t, nil included.
+func storable(t *time.Time) bool {
+	if t == nil {
+		return true
+	}
+	year := t.UTC().Year()
+	return year >= 1 && year <= maxYear
 }
 
 // Line is one line of an answer.
@@ -130,8 +145,8 @@ type Request struct {
 type SessionDefaults struct {
 	// MainKernels are the ids of the main kernels of the session.
 	MainKernels []entity.KernelID
-	// StartedAt is the start of the session.
-	StartedAt time.Time
+	// StartedAt is nil for a session that has not started (`sessions.starts_at` is NULL).
+	StartedAt *time.Time
 	// EndedAt is nil for a session that has not ended.
 	EndedAt *time.Time
 }

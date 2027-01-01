@@ -15,50 +15,64 @@ import (
 // Positions is how far each data source of a query was read.
 type Positions map[datasourceentity.DataSourceID]logquery.Position
 
+// CursorState is what a cursor carries to the next page of its query. A client can change it.
+type CursorState struct {
+	// Positions is how far each data source was read.
+	Positions Positions `json:"p"`
+	// UpperBound is the last time of the lines of the query, chosen at its first page, nil for
+	// none. Every page of a newest first query reads up to it, so that a data source with no line
+	// on an earlier page, and so no Position, gives no line newer than those already returned. An
+	// oldest first query takes none, as it reads on the lines a running session writes. The
+	// query service takes the earlier of it, the Until of the input and the limit of the ingest
+	// delay.
+	UpperBound *time.Time `json:"u,omitempty"`
+}
+
 // cursor is what the text of a cursor holds.
 type cursor struct {
 	// Conditions is the hash of the conditions of the query the cursor is of.
-	Conditions []byte    `json:"c"`
-	Positions  Positions `json:"p"`
+	Conditions []byte      `json:"c"`
+	State      CursorState `json:"s"`
 }
 
-// EncodeCursor returns the cursor of a query of scope and in that was read as far as p.
-func EncodeCursor(scope Scope, in Input, p Positions) (string, error) {
+// EncodeCursor returns the cursor of a query of scope and in that carries state.
+func EncodeCursor(scope Scope, in Input, state CursorState) (string, error) {
 	hash, err := conditionsHash(scope, in)
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(cursor{Conditions: hash, Positions: p})
+	b, err := json.Marshal(cursor{Conditions: hash, State: state})
 	if err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// DecodeCursor returns the positions of the cursor of in, nil when it has none. A text that is
+// DecodeCursor returns the state of the cursor of in, the zero value when it has none. A text that is
 // no cursor, and a cursor of a query with another scope, time range, kernels, stream, contained
 // text or order, is InvalidInput. The number of lines may change between the pages.
-func DecodeCursor(scope Scope, in Input) (Positions, error) {
+func DecodeCursor(scope Scope, in Input) (CursorState, error) {
+	var none CursorState
 	if in.Cursor == "" {
-		return nil, nil
+		return none, nil
 	}
 	invalid := Invalid("the cursor is not valid")
 	b, err := base64.RawURLEncoding.DecodeString(in.Cursor)
 	if err != nil {
-		return nil, invalid
+		return none, invalid
 	}
 	var c cursor
 	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, invalid
+		return none, invalid
 	}
 	hash, err := conditionsHash(scope, in)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if !bytes.Equal(c.Conditions, hash) {
-		return nil, Invalid("the cursor is of a query with other conditions")
+		return none, Invalid("the cursor is of a query with other conditions")
 	}
-	return c.Positions, nil
+	return c.State, nil
 }
 
 // conditionsHash is equal for two queries that read the same lines in the same order.

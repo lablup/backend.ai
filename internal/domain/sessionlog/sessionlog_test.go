@@ -27,6 +27,16 @@ func TestInputRejectsStartAfterEnd(t *testing.T) {
 	}
 }
 
+func TestInputRejectsTimeOutsideTheStorableYears(t *testing.T) {
+	late := time.Date(9999, 12, 31, 23, 59, 59, 0, time.FixedZone("", -3600))
+	early := time.Date(1, 1, 1, 0, 0, 0, 0, time.FixedZone("", 3600))
+	for _, f := range []logquery.Filter{{Since: &late}, {Until: &late}, {Since: &early}, {Until: &early}} {
+		if err := (sessionlog.Input{Filter: f}).Validate(); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("%v: got %v, want InvalidInput", f, err)
+		}
+	}
+}
+
 func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 	since := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	until := since.Add(time.Hour)
@@ -37,7 +47,8 @@ func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 		Since: &since, Until: &until, Kernels: []entity.KernelID{kernel}, Stream: logquery.StreamStdout, Contains: "error",
 	}}
 	positions := sessionlog.Positions{source: logquery.Position{0, 1, 0xff}}
-	text, err := sessionlog.EncodeCursor(scope, in, positions)
+	state := sessionlog.CursorState{Positions: positions, UpperBound: &until}
+	text, err := sessionlog.EncodeCursor(scope, in, state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +59,7 @@ func TestCursorOfOtherConditionsIsInvalid(t *testing.T) {
 	local := since.In(time.FixedZone("", 3600))
 	same.Limit, same.Order, same.Filter.Since = &limit, logquery.OldestFirst, &local
 	got, err := sessionlog.DecodeCursor(scope, same)
-	if err != nil || !reflect.DeepEqual(got, positions) {
+	if err != nil || !reflect.DeepEqual(got, state) {
 		t.Fatalf("same conditions: got %v, %v", got, err)
 	}
 
