@@ -1,0 +1,24 @@
+// Package logquerystore is the store of the queries of session logs (BEP-1103) that the API
+// server uses. It reads only: it decides the permission of a query and reads the log data
+// sources the query reads. A read records no audit entry.
+//
+//   - AuthorizeSessionLogs decides the READ of sessions the scope of the request needs
+//     (internal/domain/sessionlog). A session scope also reads the SessionDefaults: the main
+//     kernels of every generation, the creation and the end of the session.
+//   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
+//     the scope that lived between Since and Until, decided page by page from the newest. More
+//     than MaxSessions readable sessions, and more than MaxScanned sessions to decide, are
+//     refused (400). No readable session is a partial Grant with none, not a refusal, as for a
+//     scope that does not exist.
+//   - The global scope is for a superadmin and a monitor.
+//   - The data sources are every registered one of the signal log, as a node keeps only its
+//     current link: the store of an earlier run of a session is not recorded. None is an empty
+//     list, not an error.
+//
+// pipeline.Authorize decides every scope. The decision of the scope, that of each session and
+// the reads of the data sources, secrets included, are one transaction. A refused query reads no
+// data source. A secret that cannot be read is datasource.Source.Err, not an error of the
+// decision.
+//
+// It imports internal/domain, internal/store/common and internal/store/api.
+package logquerystore

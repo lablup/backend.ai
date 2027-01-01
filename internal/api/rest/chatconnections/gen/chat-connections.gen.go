@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -316,11 +317,29 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
+// UpdateChatConnectionInput Input for changing a chat connection of the caller. A property left out stays as it is. A change of the scheme, host or port of a connection with a saved API key needs api_key, set or null.
+type UpdateChatConnectionInput struct {
+	// ApiKey The API key of the endpoint, at most 8192 bytes. Left out keeps the saved key and null deletes it. An empty one is rejected. It does not begin with bai-enc:.
+	ApiKey patch.Value[string] `json:"api_key,omitzero" validate:"omitnil,min=1,max=8192"`
+
+	// BaseUrl An http or https address of at most 2048 characters, with the rules of a new connection.
+	BaseUrl *string `json:"base_url,omitempty" validate:"omitnil,min=1,max=2048"`
+
+	// Model The model to use, at most 256 characters. Left out keeps it, and null or an empty one is no model.
+	Model patch.Value[string] `json:"model,omitzero" validate:"omitnil,max=256"`
+
+	// Name The name, 1 to 64 characters, unique within the caller.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+}
+
 // CreateMyChatConnectionJSONRequestBody defines body for CreateMyChatConnection for application/json ContentType.
 type CreateMyChatConnectionJSONRequestBody = CreateMyChatConnectionInput
 
 // MySearchChatConnectionsJSONRequestBody defines body for MySearchChatConnections for application/json ContentType.
 type MySearchChatConnectionsJSONRequestBody = MySearchChatConnectionsInput
+
+// UpdateChatConnectionJSONRequestBody defines body for UpdateChatConnection for application/json ContentType.
+type UpdateChatConnectionJSONRequestBody = UpdateChatConnectionInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -333,6 +352,12 @@ type ServerInterface interface {
 	// GetChatConnection Get a chat connection of the caller.
 	// (GET /v2/chat-connections/{chat_connection_id})
 	GetChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
+	// UpdateChatConnection Change a chat connection of the caller.
+	// (PATCH /v2/chat-connections/{chat_connection_id})
+	UpdateChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
+	// PurgeChatConnection Delete a chat connection of the caller at once.
+	// (POST /v2/chat-connections/{chat_connection_id}/purge)
+	PurgeChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
 	// RevealChatConnectionApiKey Get the API key of a chat connection of the caller. Each call leaves an audit log.
 	// (POST /v2/chat-connections/{chat_connection_id}/reveal-api-key)
 	RevealChatConnectionApiKey(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID)
@@ -392,6 +417,58 @@ func (siw *ServerInterfaceWrapper) GetChatConnection(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetChatConnection(w, r, chatConnectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateChatConnection operation middleware
+func (siw *ServerInterfaceWrapper) UpdateChatConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chat_connection_id" -------------
+	var chatConnectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chat_connection_id", r.PathValue("chat_connection_id"), &chatConnectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chat_connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateChatConnection(w, r, chatConnectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeChatConnection operation middleware
+func (siw *ServerInterfaceWrapper) PurgeChatConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chat_connection_id" -------------
+	var chatConnectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chat_connection_id", r.PathValue("chat_connection_id"), &chatConnectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chat_connection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeChatConnection(w, r, chatConnectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -548,6 +625,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}", wrapper.GetChatConnection)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}", wrapper.UpdateChatConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}/purge", wrapper.PurgeChatConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/{chat_connection_id}/reveal-api-key", wrapper.RevealChatConnectionApiKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/my", wrapper.CreateMyChatConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/chat-connections/my/search", wrapper.MySearchChatConnections)
@@ -733,6 +812,163 @@ func (response GetChatConnection404ApplicationProblemPlusJSONResponse) VisitGetC
 	return err
 }
 
+type UpdateChatConnectionRequestObject struct {
+	ChatConnectionId openapi_types.UUID `json:"chat_connection_id"`
+	Body             *UpdateChatConnectionJSONRequestBody
+}
+
+type UpdateChatConnectionResponseObject interface {
+	VisitUpdateChatConnectionResponse(w http.ResponseWriter) error
+}
+
+type UpdateChatConnection200JSONResponse ChatConnection
+
+func (response UpdateChatConnection200JSONResponse) VisitUpdateChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChatConnection400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateChatConnection400ApplicationProblemPlusJSONResponse) VisitUpdateChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChatConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateChatConnection403ApplicationProblemPlusJSONResponse) VisitUpdateChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChatConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateChatConnection404ApplicationProblemPlusJSONResponse) VisitUpdateChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChatConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateChatConnection409ApplicationProblemPlusJSONResponse) VisitUpdateChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeChatConnectionRequestObject struct {
+	ChatConnectionId openapi_types.UUID `json:"chat_connection_id"`
+}
+
+type PurgeChatConnectionResponseObject interface {
+	VisitPurgeChatConnectionResponse(w http.ResponseWriter) error
+}
+
+type PurgeChatConnection200JSONResponse ChatConnection
+
+func (response PurgeChatConnection200JSONResponse) VisitPurgeChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeChatConnection400ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeChatConnection400ApplicationProblemPlusJSONResponse) VisitPurgeChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeChatConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeChatConnection403ApplicationProblemPlusJSONResponse) VisitPurgeChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeChatConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeChatConnection404ApplicationProblemPlusJSONResponse) VisitPurgeChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeChatConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeChatConnection409ApplicationProblemPlusJSONResponse) VisitPurgeChatConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevealChatConnectionApiKeyRequestObject struct {
 	ChatConnectionId openapi_types.UUID `json:"chat_connection_id"`
 }
@@ -810,6 +1046,12 @@ type StrictServerInterface interface {
 	// GetChatConnection Get a chat connection of the caller.
 	// (GET /v2/chat-connections/{chat_connection_id})
 	GetChatConnection(ctx context.Context, request GetChatConnectionRequestObject) (GetChatConnectionResponseObject, error)
+	// UpdateChatConnection Change a chat connection of the caller.
+	// (PATCH /v2/chat-connections/{chat_connection_id})
+	UpdateChatConnection(ctx context.Context, request UpdateChatConnectionRequestObject) (UpdateChatConnectionResponseObject, error)
+	// PurgeChatConnection Delete a chat connection of the caller at once.
+	// (POST /v2/chat-connections/{chat_connection_id}/purge)
+	PurgeChatConnection(ctx context.Context, request PurgeChatConnectionRequestObject) (PurgeChatConnectionResponseObject, error)
 	// RevealChatConnectionApiKey Get the API key of a chat connection of the caller. Each call leaves an audit log.
 	// (POST /v2/chat-connections/{chat_connection_id}/reveal-api-key)
 	RevealChatConnectionApiKey(ctx context.Context, request RevealChatConnectionApiKeyRequestObject) (RevealChatConnectionApiKeyResponseObject, error)
@@ -938,6 +1180,65 @@ func (sh *strictHandler) GetChatConnection(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetChatConnectionResponseObject); ok {
 		if err := validResponse.VisitGetChatConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateChatConnection operation middleware
+func (sh *strictHandler) UpdateChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID) {
+	var request UpdateChatConnectionRequestObject
+
+	request.ChatConnectionId = chatConnectionId
+
+	var body UpdateChatConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateChatConnection(ctx, request.(UpdateChatConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateChatConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateChatConnectionResponseObject); ok {
+		if err := validResponse.VisitUpdateChatConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeChatConnection operation middleware
+func (sh *strictHandler) PurgeChatConnection(w http.ResponseWriter, r *http.Request, chatConnectionId openapi_types.UUID) {
+	var request PurgeChatConnectionRequestObject
+
+	request.ChatConnectionId = chatConnectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeChatConnection(ctx, request.(PurgeChatConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeChatConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeChatConnectionResponseObject); ok {
+		if err := validResponse.VisitPurgeChatConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

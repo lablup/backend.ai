@@ -17,6 +17,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/sessionpage"
 )
 
 // DataSources reads data sources in the transaction of a permission decision. The data source
@@ -43,10 +44,11 @@ const DefaultCandidatePage = 1000
 
 // Store decides the queries of session and node metrics. Build it with New.
 type Store struct {
-	env     pipeline.Env
-	sources DataSources
-	q       *sqlgen.Queries
-	page    int
+	env      pipeline.Env
+	sources  DataSources
+	q        *sqlgen.Queries
+	sessions sessionpage.Lister
+	page     int
 }
 
 // New returns the Store.
@@ -62,7 +64,7 @@ func New(d Deps) (*Store, error) {
 	if d.CandidatePage <= 0 {
 		d.CandidatePage = DefaultCandidatePage
 	}
-	return &Store{env: d.Pipeline, sources: d.Sources, q: sqlgen.New(), page: d.CandidatePage}, nil
+	return &Store{env: d.Pipeline, sources: d.Sources, q: sqlgen.New(), sessions: sessionpage.NewLister(), page: d.CandidatePage}, nil
 }
 
 // choice is the data source a request of the metrics of kind names, nil for none.
@@ -71,15 +73,10 @@ type choice struct {
 	asked *datasourceentity.DataSourceID
 }
 
-// noPages lists no candidate.
-type noPages struct{}
-
-func (noPages) Next(context.Context, pgx.Tx, int) ([]entity.RuntimeID, error) { return nil, nil }
-
 // noCandidates are the candidates of a query that is not narrowed: a refused requirement then
 // reaches Read with nothing readable.
 func noCandidates(op rbac.BulkOp) pipeline.Candidates {
-	return pipeline.Candidates{Op: op, Pages: noPages{}, PageSize: 1, MaxAllowed: 1, MaxDecided: 1}
+	return pipeline.Candidates{Op: op, Pages: sessionpage.Empty{}, PageSize: 1, MaxAllowed: 1, MaxDecided: 1}
 }
 
 // nodeSources are the data sources the nodes of a scope are linked to, the nil id for a node

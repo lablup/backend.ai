@@ -40,7 +40,7 @@
 | 항목 | 규칙 |
 |---|---|
 | API | GraphQL `scopedSessionLogConnection(scope: SessionLogScope)`, `scopedAgentLogConnection(scope: AgentLogScope)`, global 은 `admin` 접두어. REST `POST /v2/session-logs/scoped/search/cursor`, agent 도 같은 모양 |
-| 조건 | 기간, kernel, stream(stdout, stderr), 포함 문자열. session 조회의 기본은 main kernel 과 세션의 시작부터 끝까지 |
+| 조건 | 기간, kernel, stream(stdout, stderr), 포함 문자열. session 조회의 기본은 main kernel 과 세션의 생성부터 끝까지 |
 | 결과 | 시각, session, kernel, stream, 본문의 줄 목록. 시각 순 |
 | 커서 | 저장소마다 읽은 위치(시각과 같은 시각 안의 순번). 같은 조건으로만 이어 읽고, 실행 중 세션도 커서로 이어 읽음(follow 없음). 현재 시각에서 수집 지연(서버 설정)보다 이전의 줄만 반환. 조회 인스턴스가 바뀌면 커서를 거절(409)하고 클라이언트가 다시 조회 |
 | scope 조건 | plugin 이 사용자 조건과 별도로 전달(VictoriaLogs 는 `extra_stream_filters`). 포함 문자열은 phrase filter 로 escape |
@@ -55,7 +55,7 @@
 
 ![로그 data source 와 조회 경로](BEP-1103/stores.ko.svg)
 
-로그 저장소는 BEP-1097 의 data source(signal `log`)이고, 노드마다 data source 를 선택하며 조회는 scope 안 kernel 의 노드들의 data source 결과를 시각 순으로 합칩니다. 첫 plugin 은 `victorialogs` 이고, 다른 저장소는 같은 조회 계약의 plugin 을 추가합니다. data source 가 없는 설치는 BEP-1099 의 커널 로그 요청으로 실행 중 kernel 의 로그만 받습니다.
+로그 저장소는 BEP-1097 의 data source(signal `log`)이고, 노드마다 data source 를 선택하지만 세션이 실행될 때의 노드의 data source 는 저장하지 않으므로, 조회는 등록된 로그 data source 를 모두 조회해 결과를 시각 순으로 합칩니다. 첫 plugin 은 `victorialogs` 이고, 다른 저장소는 같은 조회 계약의 plugin 을 추가합니다. data source 가 없는 설치는 BEP-1099 의 커널 로그 요청으로 실행 중 kernel 의 로그만 받습니다.
 
 | 항목 | 규칙 |
 |---|---|

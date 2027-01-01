@@ -34,6 +34,24 @@ func (r *mutationResolver) RevealChatConnectionAPIKey(ctx context.Context, id uu
 	return &gen.RevealChatConnectionAPIKeyPayload{APIKey: (*string)(key)}, nil
 }
 
+// UpdateChatConnection is the resolver for the updateChatConnection field.
+func (r *mutationResolver) UpdateChatConnection(ctx context.Context, id uuid.UUID, input gen.UpdateChatConnectionInput) (*gen.ChatConnection, error) {
+	c, err := r.ChatConnections.Update(ctx, entity.NewFieldID[chatconnection.Kind](id), chatConnectionUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return chatConnectionNode(c), nil
+}
+
+// PurgeChatConnection is the resolver for the purgeChatConnection field.
+func (r *mutationResolver) PurgeChatConnection(ctx context.Context, id uuid.UUID) (*gen.ChatConnection, error) {
+	c, err := r.ChatConnections.Purge(ctx, entity.NewFieldID[chatconnection.Kind](id))
+	if err != nil {
+		return nil, err
+	}
+	return chatConnectionNode(c), nil
+}
+
 // ChatConnection is the resolver for the chatConnection field.
 func (r *queryResolver) ChatConnection(ctx context.Context, id uuid.UUID) (*gen.ChatConnection, error) {
 	c, err := r.ChatConnections.Get(ctx, entity.NewFieldID[chatconnection.Kind](id))

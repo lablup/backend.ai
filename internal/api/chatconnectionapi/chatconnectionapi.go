@@ -16,6 +16,10 @@ type Ops interface {
 	Revealer
 	// Create saves a connection of the acting user.
 	Create(ctx context.Context, in chatconnection.CreateInput) (chatconnection.ChatConnection, error)
+	// Update changes a connection of the acting user.
+	Update(ctx context.Context, id chatconnection.ID, in chatconnection.UpdateInput) (chatconnection.ChatConnection, error)
+	// Purge deletes a connection of the acting user and returns it as it was.
+	Purge(ctx context.Context, id chatconnection.ID) (chatconnection.ChatConnection, error)
 	// Getter reads connections by id.
 	capability.Getter[chatconnection.ID, chatconnection.ChatConnection]
 	// MySearch reads one page of the connections of the acting user.

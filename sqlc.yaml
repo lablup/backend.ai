@@ -830,6 +830,10 @@ sql:
   - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
   # sessiongroup
   - {<<: *store, queries: internal/store/api/sessiongroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiongroup/internal/sqlgen}}}
+  # logquery
+  - {<<: *store, queries: internal/store/api/logquery/queries.sql, gen: {go: {<<: *go, out: internal/store/api/logquery/internal/sqlgen}}}
+  # sessionpage
+  - {<<: *store, queries: internal/store/common/sessionpage/queries.sql, gen: {go: {<<: *go, out: internal/store/common/sessionpage/internal/sqlgen}}}
   # metricquery
   - {<<: *store, queries: internal/store/api/metricquery/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricquery/internal/sqlgen}}}
   # sessionprofile

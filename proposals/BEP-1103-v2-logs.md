@@ -49,7 +49,7 @@ Session logs (`session_log`) and node logs (`agent_log`) are dangling fields of 
 | Item | Rule |
 |---|---|
 | API | GraphQL `scopedSessionLogConnection(scope: SessionLogScope)`, `scopedAgentLogConnection(scope: AgentLogScope)`, global with the `admin` prefix. REST `POST /v2/session-logs/scoped/search/cursor`, and the same shape for agents |
-| Conditions | Time range, kernel, stream (stdout, stderr), contained text. A session query defaults to the main kernel from the session's start to its end |
+| Conditions | Time range, kernel, stream (stdout, stderr), contained text. A session query defaults to the main kernel from the session's creation to its end |
 | Result | Lines of time, session, kernel, stream and body, in time order |
 | Cursor | The read position per store (time and the sequence within the same time). Continues only with the same conditions, and running sessions are read on with the cursor (no follow). Returns only lines older than the current time minus the ingest delay (server setting). When the query instance changes, the cursor is rejected (409) and the client queries again |
 | Scope conditions | The plugin passes them apart from the user's conditions (`extra_stream_filters` for VictoriaLogs). Contained text is escaped as a phrase filter |
@@ -64,7 +64,7 @@ Rejected: a log-only permission type (`session_log` READ). There is no need to b
 
 ![Log data sources and the query path](BEP-1103/stores.svg)
 
-The log store is a BEP-1097 data source (signal `log`), a data source is selected per node, and a query merges in time order the results from the data sources of the nodes of the kernels in the scope. The first plugin is `victorialogs`, and other stores add a plugin with the same query contract. An install without a data source receives only the logs of running kernels through the kernel log request of BEP-1099.
+The log store is a BEP-1097 data source (signal `log`), a data source is selected per node, and a query reads every registered log data source and merges the results in time order, as the data source of a node at the time a session ran is not stored. The first plugin is `victorialogs`, and other stores add a plugin with the same query contract. An install without a data source receives only the logs of running kernels through the kernel log request of BEP-1099.
 
 | Item | Rule |
 |---|---|

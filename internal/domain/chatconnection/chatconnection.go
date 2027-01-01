@@ -87,62 +87,83 @@ type CreateInput struct {
 // Validate checks the input and returns it as it is stored: the base URL with no trailing `/`
 // and no model for an empty one.
 func (in CreateInput) Validate() (CreateInput, error) {
-	if n := utf8.RuneCountInString(in.Name); n < 1 || n > MaxNameLength {
-		return in, invalid(errcode.Create, fmt.Sprintf("the name has %d characters, not between 1 and %d", n, MaxNameLength))
+	if err := validateName(errcode.Create, in.Name); err != nil {
+		return in, err
 	}
-	base, err := parseBaseURL(in.BaseURL)
+	base, err := parseBaseURL(errcode.Create, in.BaseURL)
 	if err != nil {
 		return in, err
 	}
 	in.BaseURL = base
 	if in.APIKey != nil {
-		switch k := string(*in.APIKey); {
-		case k == "" || len(k) > MaxAPIKeyBytes:
-			return in, invalid(errcode.Create, fmt.Sprintf("the API key is not between 1 and %d bytes", MaxAPIKeyBytes))
-		case strings.HasPrefix(k, secretMarker):
-			return in, invalid(errcode.Create, "the API key begins with the marker of an encrypted secret")
+		if err := validateAPIKey(errcode.Create, *in.APIKey); err != nil {
+			return in, err
 		}
 	}
 	if in.Model != nil {
-		switch n := utf8.RuneCountInString(*in.Model); {
-		case n == 0:
+		if err := validateModel(errcode.Create, *in.Model); err != nil {
+			return in, err
+		}
+		if *in.Model == "" {
 			in.Model = nil
-		case n > MaxModelLength:
-			return in, invalid(errcode.Create, fmt.Sprintf("the model has %d characters, over the limit %d", n, MaxModelLength))
 		}
 	}
 	return in, nil
 }
 
+func validateName(op errcode.Operation, name string) error {
+	if n := utf8.RuneCountInString(name); n < 1 || n > MaxNameLength {
+		return invalid(op, fmt.Sprintf("the name has %d characters, not between 1 and %d", n, MaxNameLength))
+	}
+	return nil
+}
+
+func validateAPIKey(op errcode.Operation, key APIKey) error {
+	switch k := string(key); {
+	case k == "" || len(k) > MaxAPIKeyBytes:
+		return invalid(op, fmt.Sprintf("the API key is not between 1 and %d bytes", MaxAPIKeyBytes))
+	case strings.HasPrefix(k, secretMarker):
+		return invalid(op, "the API key begins with the marker of an encrypted secret")
+	}
+	return nil
+}
+
+func validateModel(op errcode.Operation, model string) error {
+	if n := utf8.RuneCountInString(model); n > MaxModelLength {
+		return invalid(op, fmt.Sprintf("the model has %d characters, over the limit %d", n, MaxModelLength))
+	}
+	return nil
+}
+
 // parseBaseURL checks s and returns it with no trailing `/`. The errors do not repeat s, which
 // may hold a password, and do not wrap the error of url.Parse, which quotes it.
-func parseBaseURL(s string) (string, error) {
+func parseBaseURL(op errcode.Operation, s string) (string, error) {
 	if n := utf8.RuneCountInString(s); n < 1 || n > MaxBaseURLLength {
-		return "", invalid(errcode.Create, fmt.Sprintf("the base URL has %d characters, not between 1 and %d", n, MaxBaseURLLength))
+		return "", invalid(op, fmt.Sprintf("the base URL has %d characters, not between 1 and %d", n, MaxBaseURLLength))
 	}
 	// url.Parse drops an empty fragment, so the mark is looked for in the text.
 	if strings.Contains(s, "#") {
-		return "", invalid(errcode.Create, "the base URL has a fragment")
+		return "", invalid(op, "the base URL has a fragment")
 	}
 	// Spaces are refused and not removed, as a name is not trimmed.
 	if strings.ContainsFunc(s, unicode.IsSpace) {
-		return "", invalid(errcode.Create, "the base URL has a space")
+		return "", invalid(op, "the base URL has a space")
 	}
 	trimmed := strings.TrimRight(s, "/")
 	u, err := url.Parse(trimmed)
 	switch {
 	case err != nil:
-		return "", invalid(errcode.Create, "the base URL is not a URL")
+		return "", invalid(op, "the base URL is not a URL")
 	case u.Scheme != "http" && u.Scheme != "https":
-		return "", invalid(errcode.Create, "the base URL is not an http or https address")
+		return "", invalid(op, "the base URL is not an http or https address")
 	case u.Hostname() == "":
-		return "", invalid(errcode.Create, "the base URL names no host")
+		return "", invalid(op, "the base URL names no host")
 	case !validPort(u):
-		return "", invalid(errcode.Create, "the base URL has a port that is not between 1 and 65535")
+		return "", invalid(op, "the base URL has a port that is not between 1 and 65535")
 	case u.User != nil:
-		return "", invalid(errcode.Create, "the base URL has user information")
+		return "", invalid(op, "the base URL has user information")
 	case u.RawQuery != "" || u.ForceQuery:
-		return "", invalid(errcode.Create, "the base URL has a query")
+		return "", invalid(op, "the base URL has a query")
 	}
 	return trimmed, nil
 }

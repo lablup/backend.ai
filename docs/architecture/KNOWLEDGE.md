@@ -246,9 +246,9 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 - After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
 - The metrics of a purged session are also read in the scope of the user, project or domain it was created in, with the session READ of that scope.
-- The metric and log stores are registered as data sources. Their data is not copied into the manager DB.
+- The metric and log stores are registered as data sources. Their data is not copied into the manager DB. A session log query reads every registered log data source, as the data source of a node at the time a session ran is not stored.
 - The node log is an exception: only a superadmin or a monitor reads it, because it holds content of other projects.
-- The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query.
+- The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query, and a query of the logs of one session reads its main kernel by default, from the creation of the session.
 
 ## The figure of each group has every entity and field
 
@@ -301,7 +301,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 - A domain is outermost and has many projects and many users. A project and a user belong to one domain.
 - A user becomes a member of a project. A user can be a member of many projects and is not contained in one.
 - A role is created for one domain, project or user and applies only inside it. A public role applies to what is public.
-- A chat connection is a field of its user, who alone reads and creates it. A request that acts as another user is rejected.
+- A chat connection is a field of its user, who alone reads, creates, changes and deletes it. A request that acts as another user is rejected.
 
 ### Resources and access
 
