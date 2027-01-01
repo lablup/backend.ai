@@ -43,6 +43,17 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - `docs-only` runs `go run ./tools/docsonly` on a pull request: 'true' when every changed path against the base, a rename's old path included, is under `proposals/` or `changes/unreleased/` and is not a Go file.
   - `test-db` is skipped on 'true' and runs otherwise. It always runs on a push to `v2`, which saves the cache.
   - `ci-gate` accepts a skipped `test-db` only when `docs-only` succeeded with 'true'. A failed or cancelled `docs-only` and any value but 'true' or 'false' fail it.
+- `test-short` runs the tests with `-short`.
+  - A push to `v2` runs `go test -short ./...`.
+  - A pull request runs what `go run ./tools/prtests short HEAD` prints:
+    - The packages with a changed file in their directory, by the rules of `test-db` below for documents, `testdata`, `internal/sqlgen`, deleted packages and importers.
+    - The tests of the tables of `tools/prtests/inputs.go`, which read files or compare code outside their package.
+    - Not `internal/store/common/sql`: `sql-check` runs all of its tests on every pull request, without `-short` and with a database.
+  - A change of `go.mod`, `go.sum`, `ci.yml`, `.github/actions`, `.github/scripts` or a file of `tools/prtests` that is not a document, a changed, renamed or deleted migration
+    and a base that cannot be compared run every package but `internal/store/common/sql`.
+  - The step fails when `tools/prtests` fails or prints nothing, and when any of its `go test` runs fails.
+  - A new test that compares a list or a constant of another package goes in `comparingTests`: no check finds it.
+    A test that reads a file outside its package goes in `comparingTests` or `pathInputs`, and `TestEveryOutsideReadIsListed` fails without it.
 - `test-db` runs the tests without `-short` and without `-race`.
   - A push to `v2` runs every package but `internal/store/common/sql`.
   - A pull request runs what `go run ./tools/prtests HEAD` prints: one line per `go test` run, with the same flags and environment as the push so the saved results are used.

@@ -45,11 +45,12 @@ func comparingTests() []comparing {
 				"TestRuntimeVariantSeedFilesOfTheRepositoryAreValid",
 				"TestSchemaInputExclusionsAreGroupedByEntity",
 				"TestSchemaInputsAreAccepted",
+				"TestTheAuthProviderKindOfTheDomainIsTheKindOfThePlugins",
 				"TestUserOwnerSeedGivesEveryOperationOnACredential",
 			},
 			reads: []string{"api/openapi.yaml", "internal/api/rest", "seeds/manager"},
 		},
-		{dir: "internal/runtime/kubernetes", tests: []string{"TestTheMountKindsOfTheContractAreThoseOfTheDomain"}},
+		{dir: "internal/runtime/kubernetes", tests: []string{"TestTheEnvironNameRuleOfTheDomainIsTheOneOfTheRuntime", "TestTheMountKindsOfTheContractAreThoseOfTheDomain"}},
 		{dir: "internal/store/api/agent", tests: []string{"TestFilterColumns"}},
 		{dir: "internal/store/api/credential", tests: []string{"TestServerTypesTakeKnownKinds"}},
 		{dir: "internal/store/api/datasource", tests: []string{"TestPublicDataSourceHoldsNoSetting"}},
@@ -126,11 +127,11 @@ func covers(path, file string) bool {
 	return file == path || strings.HasPrefix(file, path+"/")
 }
 
-// inputRuns returns the runs of `go test` of the tables for the changed files, each as its
-// arguments: the whole packages on one line, and the named tests with their packages on the next.
-// One line for the named tests lets go test build and run their packages side by side.
-func inputRuns(changes []change) [][]string {
-	var whole []string
+// inputRuns returns the runs of `go test` of the tables for the changed files and of the whole
+// packages of also, each as its arguments: the whole packages on one line, and the named tests with
+// their packages on the next. One line for the named tests lets go test build and run their packages side by side.
+func inputRuns(changes []change, also []string) [][]string {
+	whole := slices.Clone(also)
 	for _, in := range pathInputs() {
 		if slices.ContainsFunc(changes, func(c change) bool { return covers(in.path, c.path) }) {
 			whole = append(whole, in.dirs...)

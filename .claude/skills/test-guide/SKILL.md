@@ -261,7 +261,12 @@ Run only the tests you changed or added.
 | API scenarios | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> go test -tags integration -count=1 -timeout 4h -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
-- The PR checks of CI are `docs-only`, lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
+- The PR checks of CI are `docs-only`, lint, build, `test-short`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
+- `test-short` runs `go test -short`.
+  - A push to `v2` runs every package.
+  - A pull request runs the packages with a changed file and the tests of `tools/prtests/inputs.go`, without `internal/store/common/sql` (`.github/AGENTS.md`).
+- When you write a test that compares a list or a constant of another package, add it to `comparingTests` in `tools/prtests/inputs.go`, or a pull request that changes only that package skips it.
+  - A test that reads a file outside its package goes in `comparingTests` or `pathInputs`; `TestEveryOutsideReadIsListed` fails without it.
 - `test-db` runs `go test` with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
   - A push to `v2` runs every package except `internal/store/common/sql` (which `sql-check` runs).
   - A pull request runs the packages with a changed file, and of `internal/worker/app`, `internal/manager/app` and `tools/v1db` the tests their changed test files ask for.
