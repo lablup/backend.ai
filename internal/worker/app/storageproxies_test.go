@@ -35,7 +35,6 @@ func keyEncryptionBody() string {
 }
 
 func TestStorageProxyFilesFlagsAndEnv(t *testing.T) {
-	t.Parallel()
 	id := uuid.Must(uuid.NewV7())
 	proxies := writeFile(t, "proxies.json", proxiesBody(id))
 	keys := writeFile(t, "keys.json", keyEncryptionBody())
@@ -62,7 +61,6 @@ func TestStorageProxyFilesFlagsAndEnv(t *testing.T) {
 }
 
 func TestStorageProxyFilesRejectAWrongFile(t *testing.T) {
-	t.Parallel()
 	id := uuid.Must(uuid.NewV7())
 	for name, body := range map[string]string{
 		"unknown key": strings.Replace(proxiesBody(id), `"api"`, `"url":"x","api"`, 1),
@@ -76,7 +74,6 @@ func TestStorageProxyFilesRejectAWrongFile(t *testing.T) {
 }
 
 func TestStorageProxiesNeedTheKeyEncryptionKeysAndAValidEntry(t *testing.T) {
-	t.Parallel()
 	id := uuid.Must(uuid.NewV7())
 	valid := app.StorageProxies{Proxies: map[string]app.StorageProxyEntry{
 		"sp": {ID: id, API: "https://sp.example.com", ComponentToken: "t", RequesterUID: 1000, Volumes: []string{"v"}},
@@ -106,7 +103,6 @@ func TestStorageProxiesNeedTheKeyEncryptionKeysAndAValidEntry(t *testing.T) {
 }
 
 func TestWorkerStartsAndStopsWithAStorageProxy(t *testing.T) {
-	t.Parallel()
 	id := uuid.Must(uuid.NewV7())
 	opts, err := app.ParseOptions([]string{
 		"-storage-proxies-file", writeFile(t, "proxies.json", proxiesBody(id)),
@@ -130,7 +126,6 @@ func TestWorkerStartsAndStopsWithAStorageProxy(t *testing.T) {
 }
 
 func TestStorageProxyClientFlags(t *testing.T) {
-	t.Parallel()
 	o, err := app.ParseOptions([]string{"-storage-proxy-timeout", "3s", "-storage-proxy-request-ttl", "20m", "-storage-proxy-key-refresh", "30s"})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +141,6 @@ func TestStorageProxyClientFlags(t *testing.T) {
 }
 
 func TestStorageProxyKeyCommandChecksItsArguments(t *testing.T) {
-	t.Parallel()
 	keyFile := writeFile(t, "key.b64", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
 	shortKey := writeFile(t, "short.b64", base64.StdEncoding.EncodeToString([]byte("short")))
 	notBase64 := writeFile(t, "bad.b64", "***")

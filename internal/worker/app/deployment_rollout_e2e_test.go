@@ -103,7 +103,6 @@ func (h *harness) keepSkips() {
 }
 
 func TestThePreviousReplicasStayUntilTheRatioIsApplied(t *testing.T) {
-	t.Parallel()
 	for name, keep := range map[string]bool{"every scan": false, "label skips kept": true} {
 		t.Run(name, func(t *testing.T) {
 			r := newRollout(t, deployment.StrategyBlueGreen, `{}`)
@@ -123,7 +122,6 @@ func TestThePreviousReplicasStayUntilTheRatioIsApplied(t *testing.T) {
 }
 
 func TestARollbackEndsTheNewReplicasAfterTheRatioIsApplied(t *testing.T) {
-	t.Parallel()
 	r := newRollout(t, deployment.StrategyCanary, hourlyCanary)
 	r.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours' WHERE id = $1`, r.target)
 	r.pass()
@@ -145,7 +143,6 @@ func TestARollbackEndsTheNewReplicasAfterTheRatioIsApplied(t *testing.T) {
 }
 
 func TestARolloutDoesNotWaitForAFailedFrontendOrATermination(t *testing.T) {
-	t.Parallel()
 	t.Run("failed", func(t *testing.T) {
 		a := newAddressed(t)
 		settings := `{"auto_promote": true}`
@@ -205,7 +202,6 @@ func (r *rollout) appliedAt() string {
 }
 
 func TestTheTimeToTheNextStepCountsFromTheAppliedRatio(t *testing.T) {
-	t.Parallel()
 	r := step(t)
 	before := r.appliedAt()
 	r.ago("3 hours", "3 hours")
@@ -238,7 +234,6 @@ func TestTheTimeToTheNextStepCountsFromTheAppliedRatio(t *testing.T) {
 }
 
 func TestTheAppliedRatioWaitsForEveryFrontend(t *testing.T) {
-	t.Parallel()
 	r := step(t)
 	second := r.another(r.frontend)
 	r.ago("2 hours", "2 hours")
@@ -277,7 +272,6 @@ func TestTheAppliedRatioWaitsForEveryFrontend(t *testing.T) {
 }
 
 func TestARatioWrittenWithNoFrontendCountsFromItsWrite(t *testing.T) {
-	t.Parallel()
 	a := newAddressed(t)
 	d, target := a.canary()
 	a.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours' WHERE id = $1`, target)
@@ -295,7 +289,6 @@ func TestARatioWrittenWithNoFrontendCountsFromItsWrite(t *testing.T) {
 }
 
 func TestAnEnvironmentThatDoesNotAnswerIsReadAgainForOneAddressOfAScan(t *testing.T) {
-	t.Parallel()
 	a := newAddressed(t)
 	a.accept = false
 	first, group := a.publish("public", "u"+tail()+".example.com")
@@ -312,7 +305,6 @@ func TestAnEnvironmentThatDoesNotAnswerIsReadAgainForOneAddressOfAScan(t *testin
 // A ratio written after a wait for the lock is later than the time the ratio before was recorded
 // applied during that wait.
 func TestAStepIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d, target := h.canary()
 	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours' WHERE id = $1`, target)
@@ -359,7 +351,6 @@ func TestAStepIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
 }
 
 func TestAWrittenAddressIsReadAgainUntilTheClusterAnswers(t *testing.T) {
-	t.Parallel()
 	a := newAddressed(t)
 	a.accept, a.answerAt = false, 3
 	frontend, group := a.publish("public", "x"+tail()+".example.com")

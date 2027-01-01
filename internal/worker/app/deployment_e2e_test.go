@@ -69,7 +69,6 @@ func (s deviceSessions) Create(ctx context.Context, tx pgx.Tx, in deployment.Rep
 }
 
 func TestReplicaSessionsTakeTheDeviceModelOfTheRevision(t *testing.T) {
-	t.Parallel()
 	var asked []uuid.UUID
 	h := newHarnessWith(t, deviceSessions{asked: &asked})
 	d := h.newDeployed("rolling", "{}", 0)
@@ -416,7 +415,6 @@ func runWork[S, D ~string](h *harness, m reconcile.Machine[S, D], w work[S, D]) 
 }
 
 func TestADeploymentOfThreeReplicasBecomesReadyAndServesThem(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
@@ -433,7 +431,6 @@ func TestADeploymentOfThreeReplicasBecomesReadyAndServesThem(t *testing.T) {
 }
 
 func TestAManualBlueGreenSwitchesWhenTheWeightIsSetTo100(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyBlueGreen, `{}`, 2)
 	next := h.activate(d.id, 2, deployment.StrategyBlueGreen, `{}`)
@@ -470,7 +467,6 @@ func (h *harness) age(group uuid.UUID) {
 }
 
 func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
 	d := h.newDeployed(deployment.StrategyCanary, settings, 2)
@@ -506,7 +502,6 @@ func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
 }
 
 func TestADeploymentNotReadyInTimeRollsBackAndRecordsWhy(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1 WHERE id = $1`, d.id)
@@ -526,7 +521,6 @@ func TestADeploymentNotReadyInTimeRollsBackAndRecordsWhy(t *testing.T) {
 }
 
 func TestABlueGreenOrCanaryNotReadyInTimeRollsBackToThePrimaryGroup(t *testing.T) {
-	t.Parallel()
 	for _, c := range []struct{ strategy, settings string }{
 		{deployment.StrategyBlueGreen, `{}`},
 		{deployment.StrategyCanary, `{"step_weight": 25, "step_interval_seconds": 3600}`},
@@ -560,7 +554,6 @@ func TestABlueGreenOrCanaryNotReadyInTimeRollsBackToThePrimaryGroup(t *testing.T
 }
 
 func TestANewTargetGivesTheTrafficBackToThePrimaryGroup(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
 	d := h.newDeployed(deployment.StrategyCanary, settings, 2)
@@ -586,7 +579,6 @@ func TestANewTargetGivesTheTrafficBackToThePrimaryGroup(t *testing.T) {
 }
 
 func TestReactivatingTheCurrentRevisionWhileDeployingFillsTheCurrentSide(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
@@ -605,7 +597,6 @@ func TestReactivatingTheCurrentRevisionWhileDeployingFillsTheCurrentSide(t *test
 }
 
 func TestAFailedReplicaBacksOffTheScalingOfItsGroupUntilAReplicaRuns(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	h.settle(false, func() bool {
@@ -650,7 +641,6 @@ func TestAFailedReplicaBacksOffTheScalingOfItsGroupUntilAReplicaRuns(t *testing.
 }
 
 func TestARejectedSessionCreationEndsItsReplicaWithTheResultFailure(t *testing.T) {
-	t.Parallel()
 	h := newHarnessWith(t, rejectSessions{})
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
@@ -679,7 +669,6 @@ func TestARejectedSessionCreationEndsItsReplicaWithTheResultFailure(t *testing.T
 }
 
 func TestAForcedTerminationEndsTheGroupsReplicasAndSessionsAtOnce(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
@@ -700,7 +689,6 @@ func TestAForcedTerminationEndsTheGroupsReplicasAndSessionsAtOnce(t *testing.T) 
 }
 
 func TestABlueGreenGoingBackToTheCurrentRevisionDropsTheTargetGroupOnly(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyBlueGreen, `{}`, 2)
 	h.activate(d.id, 2, deployment.StrategyBlueGreen, `{}`)

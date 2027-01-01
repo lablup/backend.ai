@@ -108,7 +108,6 @@ func newRouter(t *testing.T, withDefault bool) (*environment.NetworkRouter, []*e
 }
 
 func TestCreateFansOutToEveryEnvironmentAndTheDefaultAndRecordsTheSumAsCreated(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, true)
 	s := &networkStore{reqs: []network.Request{{ID: id}}, changed: []entity.NetworkID{id}}
@@ -134,7 +133,6 @@ func TestCreateFansOutToEveryEnvironmentAndTheDefaultAndRecordsTheSumAsCreated(t
 }
 
 func TestACreateThatFailsInOneEnvironmentIsRecordedAsAnErrorAndNotReady(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, true)
 	envs[1].Network.FailNext(errors.New("unreachable"))
@@ -167,7 +165,6 @@ func TestACreateThatFailsInOneEnvironmentIsRecordedAsAnErrorAndNotReady(t *testi
 }
 
 func TestWithNoEnvironmentAndNoDefaultACreateWaitsWithAReason(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
 	if err != nil {
@@ -191,7 +188,6 @@ func TestWithNoEnvironmentAndNoDefaultACreateWaitsWithAReason(t *testing.T) {
 }
 
 func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, false)
 	s := &networkStore{reqs: []network.Request{{ID: id}}}
@@ -231,7 +227,6 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 }
 
 func TestRepairOfARejectedCreateIsAFailureRowWithItsCodeAndKeepsReady(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, false)
 	envs[1].Network.Reject(id.UUID().String(), "bad", "rejected")
@@ -253,7 +248,6 @@ func TestRepairOfARejectedCreateIsAFailureRowWithItsCodeAndKeepsReady(t *testing
 }
 
 func TestACreateRejectedByAnEnvironmentFailsTheNetwork(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, false)
 	envs[0].Network.Reject(id.UUID().String(), "bad", "rejected")
@@ -271,7 +265,6 @@ func TestACreateRejectedByAnEnvironmentFailsTheNetwork(t *testing.T) {
 }
 
 func TestPurgeIsDoneWhenEveryBuiltEnvironmentReportsAbsent(t *testing.T) {
-	t.Parallel()
 	id := newNetwork()
 	router, envs := newRouter(t, true)
 	for _, env := range envs {
