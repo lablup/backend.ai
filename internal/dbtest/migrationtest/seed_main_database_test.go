@@ -1,11 +1,9 @@
 package migrationtest_test
 
 import (
-	"io/fs"
 	"os"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/stdlib"
 
@@ -13,28 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
-	"github.com/lablup/backend.ai/migrations"
 )
-
-// filesBefore returns the migrations whose number is below number.
-func filesBefore(t *testing.T, number string) fs.FS {
-	t.Helper()
-	names, err := fs.Glob(migrations.Files, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := fstest.MapFS{}
-	for _, name := range names {
-		if prefix, _, _ := strings.Cut(name, "_"); prefix < number {
-			data, err := fs.ReadFile(migrations.Files, name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			files[name] = &fstest.MapFile{Data: data}
-		}
-	}
-	return files
-}
 
 // captureStderr runs run with os.Stderr in a file and returns its answer and what it wrote.
 func captureStderr(t *testing.T, run func() int) (int, string) {
@@ -60,7 +37,7 @@ func captureStderr(t *testing.T, run func() int) (int, string) {
 // It is not parallel: it replaces os.Stderr, where the command writes its error.
 func TestSeedApplyRunsOnADatabaseMovedFromMain(t *testing.T) {
 	// 0047 renames the tables of main.
-	pool := migrationtest.NewFrom(t, filesBefore(t, "0047"))
+	pool := migrationtest.NewFrom(t, migrationsBefore(t, "0047"))
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	exec(t, pool, `INSERT INTO public.prometheus_query_preset_categories (name) VALUES ('container'), ('vllm-inference')`)
@@ -68,7 +45,7 @@ func TestSeedApplyRunsOnADatabaseMovedFromMain(t *testing.T) {
 		SELECT 'Per-Kernel Resource Metric — Instant Value (sum)', 'backendai_container_utilization',
 			'sum by (${{group_by}})(backendai_container_utilization{${{labels}}})', id, '{"filter_labels": [], "group_labels": []}'
 		FROM public.prometheus_query_preset_categories WHERE name = 'container'`)
-	if err := migrate.UpFS(t.Context(), db, filesBefore(t, "0153")); err != nil {
+	if err := migrate.UpFS(t.Context(), db, migrationsBefore(t, "0153")); err != nil {
 		t.Fatal(err)
 	}
 	seed := func() int {
