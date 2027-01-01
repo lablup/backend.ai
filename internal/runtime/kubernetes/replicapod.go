@@ -130,6 +130,13 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, rev replic
 		TerminationGracePeriodSeconds: &grace,
 		Volumes:                       append(dataVolumes(p), r.entrypointVolumes()...),
 		InitContainers:                r.entrypointInit(),
+		// A node taken out of the environment keeps the label of its resource group. The value of
+		// NodeLabelKey is not named: the template stays when the values of the group change.
+		Affinity: &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+				MatchExpressions: []corev1.NodeSelectorRequirement{{Key: o.NodeLabelKey, Operator: corev1.NodeSelectorOpExists}},
+			}}},
+		}},
 	}
 	if o.ownToleration {
 		pod.Tolerations = append(pod.Tolerations, *o.NodePoolToleration)

@@ -138,7 +138,7 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 	if cur.DeletionTimestamp != nil {
 		return fmt.Errorf("the Deployment %s is being deleted", name)
 	}
-	patch := groupPatch{uid: cur.UID, labels: map[string]string{}}
+	patch := groupPatch{resourceVersion: cur.ResourceVersion, labels: map[string]string{}}
 	if strategy := rollingUpdate(spec); !sameStrategy(cur.Spec.Strategy, strategy) {
 		patch.strategy = &strategy
 	}
@@ -184,10 +184,10 @@ func (r *Runtime) createGroup(ctx context.Context, spec replicagroup.ReplicaGrou
 
 // groupPatch is what an apply changes of a Deployment; a nil field is left.
 type groupPatch struct {
-	uid      types.UID
-	template *corev1.PodTemplateSpec
-	strategy *appsv1.DeploymentStrategy
-	labels   map[string]string
+	resourceVersion string
+	template        *corev1.PodTemplateSpec
+	strategy        *appsv1.DeploymentStrategy
+	labels          map[string]string
 }
 
 // patchOp is an operation of a JSON patch.
@@ -197,14 +197,15 @@ type patchOp struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// body is the JSON patch. `add` replaces a member that exists, and the uid makes the patch of
-// another Deployment of the name a conflict.
+// body is the JSON patch. `add` replaces a member that exists, and the resourceVersion makes the
+// patch of a Deployment that changed since the read, or of another one of the name, a conflict, an
+// error to retry.
 func (p groupPatch) body() ([]byte, error) {
-	uid, err := json.Marshal(p.uid)
+	version, err := json.Marshal(p.resourceVersion)
 	if err != nil {
-		return nil, fmt.Errorf("encode the uid: %w", err)
+		return nil, fmt.Errorf("encode the resourceVersion: %w", err)
 	}
-	ops := []patchOp{{Op: "add", Path: "/metadata/uid", Value: uid}}
+	ops := []patchOp{{Op: "add", Path: "/metadata/resourceVersion", Value: version}}
 	if p.template != nil {
 		b, err := json.Marshal(p.template)
 		if err != nil {

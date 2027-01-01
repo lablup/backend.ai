@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,8 +13,10 @@ import (
 	autoscalingv1 "k8s.io/api/autoscaling/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	k8sfake "k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/lablup/backend.ai/internal/domain/container"
@@ -65,20 +68,34 @@ func retarget(spec replicagroup.ReplicaGroupSpec) replicagroup.ReplicaGroupSpec 
 func groupEnv(t *testing.T, mod func(*kubernetes.Options), objs ...k8sruntime.Object) *env {
 	t.Helper()
 	e := newEnv(t, mod, objs...)
-	e.client.PrependReactor("update", "deployments", func(a clienttesting.Action) (bool, k8sruntime.Object, error) {
-		if a.GetSubresource() != "scale" {
-			return false, nil, nil
-		}
-		scale := a.(clienttesting.UpdateAction).GetObject().(*autoscalingv1.Scale)
-		obj, err := e.client.Tracker().Get(a.GetResource(), a.GetNamespace(), scale.Name)
-		if err != nil {
-			return true, nil, err
-		}
-		d := obj.(*appsv1.Deployment).DeepCopy()
-		d.Spec.Replicas = &scale.Spec.Replicas
-		return true, scale, e.client.Tracker().Update(a.GetResource(), d, a.GetNamespace())
-	})
+	e.client.PrependReactor("update", "deployments", serveScale(e.client))
 	return e
+}
+
+// serveScale answers an update of the `scale` subresource and leaves every other update.
+func serveScale(client *k8sfake.Clientset) clienttesting.ReactionFunc {
+	reaction := reflect.TypeOf(clienttesting.ReactionFunc(nil))
+	fn := reflect.MakeFunc(reaction, func(args []reflect.Value) []reflect.Value {
+		obj, err := updateScale(client, args[0].Interface().(clienttesting.Action))
+		handled := obj != nil || err != nil
+		return []reflect.Value{reflect.ValueOf(handled), reflect.ValueOf(&obj).Elem(), reflect.ValueOf(&err).Elem()}
+	})
+	return fn.Interface().(clienttesting.ReactionFunc)
+}
+
+// updateScale writes the number of a Scale to its Deployment. It returns nil for another update.
+func updateScale(client *k8sfake.Clientset, a clienttesting.Action) (k8sruntime.Object, error) {
+	if a.GetSubresource() != "scale" {
+		return nil, nil
+	}
+	scale := a.(clienttesting.UpdateAction).GetObject().(*autoscalingv1.Scale)
+	obj, err := client.Tracker().Get(a.GetResource(), a.GetNamespace(), scale.Name)
+	if err != nil {
+		return nil, err
+	}
+	d := obj.(*appsv1.Deployment).DeepCopy()
+	d.Spec.Replicas = &scale.Spec.Replicas
+	return scale, client.Tracker().Update(a.GetResource(), d, a.GetNamespace())
 }
 
 func applyGroup(t *testing.T, e *env, spec replicagroup.ReplicaGroupSpec) {
@@ -197,6 +214,28 @@ func TestANewTargetReplacesTheTemplateAndKeepsTheNumber(t *testing.T) {
 	}
 	if p := patches(e); len(p) != 1 || strings.Contains(p[0], "/spec/replicas") || strings.Contains(p[0], `"replicas"`) {
 		t.Errorf("patches = %v, want one without the number", p)
+	}
+}
+
+func TestAConflictOfThePatchOfAReplicaGroupIsRetried(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	applyGroup(t, e, spec)
+	d := deploymentOf(t, e, spec.Group)
+	d.ResourceVersion = "7"
+	if _, err := e.client.AppsV1().Deployments(testNamespace).Update(t.Context(), d, metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("update the Deployment: %v", err)
+	}
+	conflict := apierrors.NewConflict(appsv1.Resource("deployments"), d.Name, errors.New("changed"))
+	e.client.PrependReactor("patch", "deployments", failWith(conflict))
+	e.client.ClearActions()
+	reply, err := e.rt.ReplicaGroups().Apply(t.Context(), retarget(spec))
+	if err == nil || reply.Rejected {
+		t.Errorf("Apply = %+v, %v, want an error to retry", reply, err)
+	}
+	version := `{"op":"add","path":"/metadata/resourceVersion","value":"` + deploymentOf(t, e, spec.Group).ResourceVersion + `"}`
+	if p := patches(e); len(p) != 1 || !strings.Contains(p[0], version) {
+		t.Errorf("patches = %v, want one with %s", p, version)
 	}
 }
 
@@ -353,6 +392,13 @@ func TestThePodTemplateOfAReplicaGroup(t *testing.T) {
 	wantNodes := map[string]string{kubernetes.LabelResourceGroup: spec.ResourceGroup.String(), "kubernetes.io/arch": "amd64"}
 	if !equality.Semantic.DeepEqual(pod.NodeSelector, wantNodes) {
 		t.Errorf("node selector = %v, want %v", pod.NodeSelector, wantNodes)
+	}
+	wantRequired := []corev1.NodeSelectorTerm{{
+		MatchExpressions: []corev1.NodeSelectorRequirement{{Key: "example.com/pool", Operator: corev1.NodeSelectorOpExists}},
+	}}
+	required := pod.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution
+	if !equality.Semantic.DeepEqual(required.NodeSelectorTerms, wantRequired) {
+		t.Errorf("node affinity = %+v, want %+v", required.NodeSelectorTerms, wantRequired)
 	}
 	wantTaints := []corev1.Toleration{{Key: "example.com/pool", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}}
 	if !equality.Semantic.DeepEqual(pod.Tolerations, wantTaints) {
