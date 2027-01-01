@@ -71,7 +71,7 @@ api 서버와 worker 는 전역 값을 메모리에 보관하지 않고, 값을 
 
 ![접근 토큰 발급과 최대 만료 일수](BEP-1108/token.ko.svg)
 
-발급은 서버의 365일 상수 대신 저장한 최대 일수를 사용합니다. 최대를 줄여도 이미 발급한 토큰의 만료는 유지하고, 바로 차단해야 하는 토큰은 purge 합니다. 일반 사용자의 화면은 `globalSettings` 의 `maxAccessTokenLifetimeDays` 를 만료 입력의 상한으로 사용합니다.
+발급은 저장한 최대 일수를 사용합니다. 최대를 줄여도 이미 발급한 토큰의 만료는 유지하고, 바로 차단해야 하는 토큰은 purge 합니다. 일반 사용자의 화면은 `globalSettings` 의 `maxAccessTokenLifetimeDays` 를 만료 입력의 상한으로 사용합니다.
 
 | 경우 | 결과 |
 |---|---|

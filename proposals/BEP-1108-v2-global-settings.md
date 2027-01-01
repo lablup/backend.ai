@@ -80,7 +80,7 @@ The api server and the worker do not keep global settings in memory, and read th
 
 ![Access token issue and the longest expiry](BEP-1108/token.svg)
 
-An issue uses the stored maximum instead of the server constant of 365 days. Lowering the maximum keeps the expiry of issued tokens, and a token to be blocked at once is purged. The screens of ordinary users take `maxAccessTokenLifetimeDays` of `globalSettings` as the upper bound of the expiry input.
+An issue uses the stored maximum. Lowering the maximum keeps the expiry of issued tokens, and a token to be blocked at once is purged. The screens of ordinary users take `maxAccessTokenLifetimeDays` of `globalSettings` as the upper bound of the expiry input.
 
 | Case | Result |
 |---|---|
