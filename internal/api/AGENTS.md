@@ -1,6 +1,6 @@
 # internal/api: Guardrails
 
-> Layer figures: [entry](../../docs/architecture/code/entry.svg), [operation](../../docs/architecture/code/operation.svg), [shared](../../docs/architecture/code/shared.svg), [Storage Proxy](../../docs/architecture/code/storage-proxy.svg). Schema rules: `api/AGENTS.md`.
+> Layer figures: [entry](../../docs/architecture/code/entry.svg), [operation](../../docs/architecture/code/operation.svg), [shared](../../docs/architecture/code/shared.svg), [Storage Proxy](../../docs/architecture/code/storage-proxy.svg). Schema rules: [`../../api/AGENTS.md`](../../api/AGENTS.md).
 
 | Package | Does | Does not | Defines |
 |---|---|---|---|

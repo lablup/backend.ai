@@ -51,7 +51,8 @@ The rules of each package (does, does not, defines) are in the `AGENTS.md` of it
 - `service/<entity>` imports only `domain` and the library of the call, and reaches the database through a store interface it defines (`depguard` rule `service`).
 - The store of the entity implements the interface and `manager/app` connects them.
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`), so it does not collide with the `domain` type package.
-- `api/storageproxy/gen`, `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
+- `api/storageproxy/gen`, `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them.
+  - How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in [`../api/AGENTS.md`](../api/AGENTS.md).
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
 - Packages of different entities under `domain/` do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
   - The shared packages are exempt: `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`.
@@ -107,6 +108,6 @@ Names:
   - `ParseDomainName`: 1 to 64 characters, valid UTF-8, no NUL, the size of `domains.name`.
 - A constant (a string literal or a `const`) converts directly. The `bai` analyzer `nameconversion` rejects any other conversion.
 - A value read from the database is not checked again.
-- An API input takes a name as a `string` and its conversion code calls `Parse<Name>` (`api/AGENTS.md`, Input validation).
+- An API input takes a name as a `string` and its conversion code calls `Parse<Name>` ([`../api/AGENTS.md`](../api/AGENTS.md), Input validation).
 
 The `sqlc.yaml` overrides that type the columns are in `store/common/sql/AGENTS.md`. A new entity puts its kind and ID type in `domain/entity/<entity>` (`domain/AGENTS.md`).
