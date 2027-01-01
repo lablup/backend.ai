@@ -176,15 +176,26 @@ func addNode(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
 // grantSelf gives the user a role of its own scope that holds the permission on the user type.
 func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, p rbac.Permission) {
 	t.Helper()
+	grant(t, pool, roleGrant{holder: user, scope: user, permission: p})
+}
+
+// roleGrant is a role of the scope of a user that holds a permission on the user type.
+type roleGrant struct {
+	holder, scope entity.UserID
+	permission    rbac.Permission
+}
+
+func grant(t *testing.T, pool *pgxpool.Pool, g roleGrant) {
+	t.Helper()
 	var role uuid.UUID
 	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
-		"role-"+uuid.Must(uuid.NewV7()).String(), string(user.Runtime().Type), user.UUID()).Scan(&role)
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(g.scope.Runtime().Type), g.scope.UUID()).Scan(&role)
 	if err != nil {
 		t.Fatal(err)
 	}
 	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(entity.UserKind{}.Type()), int16(p))
-	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+		role, string(entity.UserKind{}.Type()), int16(g.permission))
+	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, g.holder.UUID(), role)
 }
 
 func TestTheOwnerCreatesGetsAndSearches(t *testing.T) {

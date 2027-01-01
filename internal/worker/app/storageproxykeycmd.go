@@ -17,7 +17,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol/secretfile"
 	workerstorageproxy "github.com/lablup/backend.ai/internal/store/worker/storageproxy"
 )
 
@@ -161,7 +161,7 @@ func openKeyStore(ctx context.Context, f keyFlags) (keyStore, error) {
 	if f.postgresURL == "" || f.encryption == "" {
 		return keyStore{}, errors.New("--postgres-url and --storage-proxy-key-encryption-file are required")
 	}
-	cfg, err := secretcol.ReadConfig(f.encryption)
+	cfg, err := secretfile.Read(f.encryption)
 	if err != nil {
 		return keyStore{}, err
 	}

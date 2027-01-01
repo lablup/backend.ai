@@ -301,7 +301,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 - A domain is outermost and has many projects and many users. A project and a user belong to one domain.
 - A user becomes a member of a project. A user can be a member of many projects and is not contained in one.
 - A role is created for one domain, project or user and applies only inside it. A public role applies to what is public.
-- A chat connection is a field of its user, who alone reads and creates it. A request that acts as another user is rejected.
+- A chat connection is a field of its user, who alone reads, creates, changes and deletes it. A request that acts as another user is rejected.
 
 ### Resources and access
 
@@ -378,7 +378,7 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
-The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it. The VictoriaLogs plugin that answers it is `internal/datasourceplugin/victorialogs`, in the box of the implementations to move; it matches the contained text of a query with a substring filter.
 
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 

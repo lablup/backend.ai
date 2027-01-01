@@ -16,8 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/domain/rolepreset"
-	"github.com/lablup/backend.ai/internal/manager/roleseed"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
@@ -74,9 +72,4 @@ func IsModel(g gpufit.Group, model uuid.UUID) bool {
 // Owned returns what the permission gate of the API server grants the user on the entities.
 func Owned(ctx context.Context, tx pgx.Tx, user requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	return rbacstore.NewReader().Owned(ctx, tx, user, ids)
-}
-
-// RolePresets reads the role preset seed files of dir.
-func RolePresets(dir string) ([]rolepreset.CreateInput, error) {
-	return roleseed.Read(dir)
 }

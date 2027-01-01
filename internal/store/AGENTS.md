@@ -142,3 +142,4 @@ The criteria are in "Database tests of an entity" of `/test-guide`.
 | `api/entityext/AGENTS.md` | The enabled states of the entity extensions (BEP-1096): enable and disable by a superadmin, the `NOTIFY` and the listener that keep the API servers in step, and the load at startup |
 
 `common/secretcol` encrypts and decrypts one `secret` column with `domain/secret`; the store that owns the table builds one `Column` per secret column, and the associated data is `<table>.<column>`.
+`common/secretcol/secretfile` reads the config file for the `app` packages. A store does not import it (`tools/dbuses`).

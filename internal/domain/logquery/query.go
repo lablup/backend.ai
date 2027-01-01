@@ -42,8 +42,8 @@ type Filter struct {
 	Since, Until *time.Time
 	Kernels      []entity.KernelID
 	Stream       Stream
-	// Contains is text the body of a line holds. A store takes it as text, not as a pattern or a
-	// part of its query language.
+	// Contains is text the body of a line holds: anywhere in it, inside a word too, and
+	// case-sensitive. A store takes it as text, not as a pattern or a part of its query language.
 	Contains string
 }
 

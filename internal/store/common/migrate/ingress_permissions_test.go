@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
-	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
+	"github.com/lablup/backend.ai/internal/dbtest/presettest"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -51,7 +51,7 @@ func presetID(n int) string { return fmt.Sprintf("0192a1b2-1390-7000-8000-%012d"
 // one.
 func TestMigration0139UpgradedDefaultRolesGetTheIngressPermissionsOfTheSeeds(t *testing.T) {
 	t.Parallel()
-	presets, err := ruletest.RolePresets("../../../../seeds/manager/role_preset")
+	presets, err := presettest.RolePresets("../../../../seeds/manager/role_preset")
 	if err != nil {
 		t.Fatal(err)
 	}

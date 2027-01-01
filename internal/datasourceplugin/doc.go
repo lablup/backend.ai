@@ -22,5 +22,6 @@
 //
 // The errors of Instant and Range are those of domain/metricpreset (StoreDownError and its
 // constructors), and those of MetricSource.Query are those of domain/metric.
-// The subpackage prometheus is the plugin of a store with the Prometheus query API.
+// The subpackage prometheus is the plugin of a store with the Prometheus query API, and
+// victorialogs that of VictoriaLogs.
 package datasourceplugin

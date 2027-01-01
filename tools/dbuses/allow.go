@@ -33,36 +33,19 @@ type cause struct {
 const allowFile = "tools/dbuses/allow.go"
 
 // wholeSchemaPackages is the packages allowed to register the whole schema, by directory, with
-// every reason of each.
+// every reason of each. A test of store/api/entityshare reads its queries.sql, and the SQL
+// checks of store/common/sql read the query files and sqlc.yaml.
 func wholeSchemaPackages() map[string][]reason {
 	return map[string][]reason{
-		"internal/dbtest":                                      {outsideStore, readsCatalog, readsFile},
-		"internal/dbtest/migrationtest":                        {outsideStore, readsFile},
-		"internal/dbtest/seed":                                 {outsideStore},
-		"internal/example":                                     {outsideStore},
-		"internal/store/api/authprovider":                      {readsFile},
-		"internal/store/api/chatconnection":                    {readsFile},
-		"internal/store/api/containerregistrynamespace":        {readsFile},
-		"internal/store/api/credential":                        {readsFile},
-		"internal/store/api/datasource":                        {readsFile},
-		"internal/store/api/devicemodel":                       {readsCatalog, buildsName},
-		"internal/store/api/entityshare":                       {readsFile},
-		"internal/store/api/login":                             {readsFile},
-		"internal/store/api/notificationchannel":               {readsFile},
-		"internal/store/api/runtimevariant":                    {readsCatalog, buildsName},
-		"internal/store/api/secretreencrypt":                   {readsFile},
-		"internal/store/api/useridentity":                      {readsFile},
-		"internal/store/common/devicecount":                    {readsFile},
-		"internal/store/common/ingressclaim":                   {readsFile},
-		"internal/store/common/sql":                            {readsFile},
-		"internal/store/worker/containerregistrynamespacescan": {readsFile},
-		"internal/store/worker/datasource":                     {readsFile},
-		"internal/store/worker/executionenvironment":           {readsFile},
-		"internal/store/worker/identityrecheck":                {readsFile},
-		"internal/store/worker/notification":                   {readsFile},
-		"internal/store/worker/registrycredential":             {readsFile},
-		"internal/store/worker/session":                        {readsFile},
-		"internal/store/worker/storageproxy":                   {readsCatalog, readsFile},
+		"internal/dbtest":                    {outsideStore, readsCatalog, readsFile},
+		"internal/dbtest/migrationtest":      {outsideStore, readsFile},
+		"internal/dbtest/seed":               {outsideStore},
+		"internal/example":                   {outsideStore},
+		"internal/store/api/devicemodel":     {readsCatalog, buildsName},
+		"internal/store/api/entityshare":     {readsFile},
+		"internal/store/api/runtimevariant":  {readsCatalog, buildsName},
+		"internal/store/common/sql":          {readsFile},
+		"internal/store/worker/storageproxy": {readsCatalog},
 	}
 }
 

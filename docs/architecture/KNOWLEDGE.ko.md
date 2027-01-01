@@ -271,7 +271,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 - 도메인이 가장 바깥이고, 그 안에 여러 프로젝트와 여러 사용자가 있습니다. 프로젝트와 사용자는 도메인 하나에 속합니다.
 - 사용자는 프로젝트의 멤버가 됩니다. 한 사용자가 여러 프로젝트의 멤버가 될 수 있고, 프로젝트에 포함되지는 않습니다.
 - 역할은 도메인, 프로젝트, 사용자마다 따로 만들고, 만든 범위 안에서만 적용합니다. 공용 역할은 공용으로 공개한 대상에 적용합니다.
-- 채팅 연결은 사용자의 field 이고 본인이 읽고 생성합니다. 다른 사용자의 대리 실행 요청은 거부합니다.
+- 채팅 연결은 사용자의 field 이고 본인이 읽고 생성, 수정, 삭제합니다. 다른 사용자의 대리 실행 요청은 거부합니다.
 
 ### 자원과 허용
 
@@ -348,7 +348,7 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
 
-로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다.
+로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다. 그 조회에 답하는 VictoriaLogs plugin 은 `internal/datasourceplugin/victorialogs` 이고, 이동할 종류별 구현 box 에 속하며, 조회의 포함 문자열을 substring filter 로 일치시킵니다.
 
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 
