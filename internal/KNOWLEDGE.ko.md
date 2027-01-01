@@ -12,6 +12,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 - [로그인의 결정](domain/login/KNOWLEDGE.ko.md)
 - [image 의 결정](domain/image/KNOWLEDGE.ko.md)
 - [metric 과 data source 의 결정](domain/metric/KNOWLEDGE.ko.md)
+- [세션 로그 조회의 결정](domain/sessionlog/KNOWLEDGE.ko.md)
 - [Storage Proxy 를 통한 파일 접근](storageproxy/KNOWLEDGE.ko.md)
 - [worker 의 volume 사용량 작업](worker/volumeusage/KNOWLEDGE.ko.md)
 - [해제 대기 ingress frontend 작업](worker/periodic/releasedfrontend/KNOWLEDGE.ko.md)

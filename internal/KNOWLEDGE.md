@@ -59,6 +59,7 @@ Decisions of the domains and jobs listed below are in the documents of their pac
 - [Login decisions](domain/login/KNOWLEDGE.md)
 - [Image decisions](domain/image/KNOWLEDGE.md)
 - [Metric and data source decisions](domain/metric/KNOWLEDGE.md)
+- [Session log query decisions](domain/sessionlog/KNOWLEDGE.md)
 - [File access through the Storage Proxy](storageproxy/KNOWLEDGE.md)
 - [Volume usage job of the worker](worker/volumeusage/KNOWLEDGE.md)
 - [Releasing ingress frontend job](worker/periodic/releasedfrontend/KNOWLEDGE.md)

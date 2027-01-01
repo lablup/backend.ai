@@ -346,6 +346,8 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
 
+로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다.
+
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
