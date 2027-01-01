@@ -504,7 +504,7 @@ func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
 func TestADeploymentNotReadyInTimeRollsBackAndRecordsWhy(t *testing.T) {
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1 WHERE id = $1`, d.id)
+	h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1800 WHERE id = $1`, d.id)
 	h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
 	h.settle(false, func() bool { return h.depState(d.id) == "deploying" })
 	h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 hour' WHERE id = $1`, d.id)
@@ -528,7 +528,7 @@ func TestABlueGreenOrCanaryNotReadyInTimeRollsBackToThePrimaryGroup(t *testing.T
 		t.Run(c.strategy, func(t *testing.T) {
 			h := newHarness(t)
 			d := h.newDeployed(c.strategy, c.settings, 2)
-			h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1 WHERE id = $1`, d.id)
+			h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1800 WHERE id = $1`, d.id)
 			h.activate(d.id, 2, c.strategy, c.settings)
 			h.settle(false, func() bool { return h.depState(d.id) == "deploying" && h.targetGroup(d.id) != uuid.Nil })
 			tg := h.targetGroup(d.id)
