@@ -117,3 +117,15 @@ LIMIT @page_size;
 UPDATE deployment_group_dependencies
 SET token = @new_value
 WHERE id = @id::uuid AND token = @old_value;
+
+-- name: ListChatConnectionAPIKeys :many
+SELECT id::uuid AS id, api_key::text AS stored
+FROM chat_connections
+WHERE id > @after::uuid AND api_key IS NOT NULL
+ORDER BY id
+LIMIT @page_size;
+
+-- name: ReplaceChatConnectionAPIKey :execrows
+UPDATE chat_connections
+SET api_key = @new_value
+WHERE id = @id::uuid AND api_key = @old_value;

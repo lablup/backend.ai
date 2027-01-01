@@ -160,6 +160,7 @@ func (e *storeComputeEnv) agentWithID(t *testing.T, id uuid.UUID, model devicemo
 // The computation and the placement of the worker pick the same agent and device model, one
 // session after another.
 func TestComputeScheduleAndThePlacementPickTheSameAgentAndModel(t *testing.T) {
+	t.Parallel()
 	e := newStoreComputeEnv(t)
 	e.ProvisionUser(t)
 	h100 := e.ModelAgent(t, "H100", 4, 80)
@@ -209,6 +210,7 @@ func TestComputeScheduleAndThePlacementPickTheSameAgentAndModel(t *testing.T) {
 // A computation of a device model answers whether a device of it is free, and how many devices
 // of it are short when none is.
 func TestComputeScheduleOfADeviceModel(t *testing.T) {
+	t.Parallel()
 	e := newStoreComputeEnv(t)
 	e.ProvisionUser(t)
 	h100 := e.ModelAgent(t, "H100", 2, 80)
@@ -245,6 +247,7 @@ func TestComputeScheduleOfADeviceModel(t *testing.T) {
 
 // The computation takes the agents in the order of the placement, whatever order they are read in.
 func TestComputeScheduleTakesTheAgentThePlacementTakes(t *testing.T) {
+	t.Parallel()
 	e := newStoreComputeEnv(t)
 	h100, a100 := e.NewModel(t, "H100", 80), e.NewModel(t, "A100", 80)
 	// The higher id goes in first.

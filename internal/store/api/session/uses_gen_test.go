@@ -114,7 +114,7 @@ func TestMain(m *testing.M) {
 		"user_resource_group_relations b29fce80d4049973870c57ddcd4da725276a527554bb0857f0b89e69f901fe28",
 		"user_resource_policies 893e7f7e394aa2f1dd1baea3633bec3882d68c4474dd010c1d3f3901e6a25a1a",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"vfolder_user_directories ee92efa7aab903317848f027b0601a4d7f47b72dc8c955619c9b0ab107e8b825",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",

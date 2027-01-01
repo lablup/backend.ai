@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	sessionlogsrest "github.com/lablup/backend.ai/internal/api/rest/sessionlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	logqueryservice "github.com/lablup/backend.ai/internal/service/logquery"
 	logquerystore "github.com/lablup/backend.ai/internal/store/api/logquery"
@@ -32,8 +33,9 @@ func (s *logQuerySlot) build(d storeDeps) error {
 	return err
 }
 
-// mount registers nothing: the session log queries have no REST schema yet.
-func (s *logQuerySlot) mount(*http.ServeMux, string, *validate.Validator) {}
+func (s *logQuerySlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+	sessionlogsrest.Mount(mux, baseURL, s.sessions, v)
+}
 
 func (s *logQuerySlot) connect(r *resolver.Resolver) error {
 	if s.sessions == nil {

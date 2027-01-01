@@ -386,6 +386,7 @@ overrides:
       - {column: user_storage_group_assignments.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
       - {column: user_storage_group_assignments.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
       - {column: user_tokens.user_id, go_type: *user_id}
+      - {column: chat_connections.user_id, go_type: *user_id}
       - {column: user_usage_bucket_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
       - {column: user_usage_buckets.domain_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
       - {column: user_usage_buckets.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
@@ -865,6 +866,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/user/queries.sql, gen: {go: {<<: *go, out: internal/store/api/user/internal/sqlgen}}}
   # useridentity
   - {<<: *store, queries: internal/store/api/useridentity/queries.sql, gen: {go: {<<: *go, out: internal/store/api/useridentity/internal/sqlgen}}}
+  # chatconnection
+  - {<<: *store, queries: internal/store/api/chatconnection/queries.sql, gen: {go: {<<: *go, out: internal/store/api/chatconnection/internal/sqlgen}}}
   # usertoken
   - {<<: *store, queries: internal/store/api/usertoken/queries.sql, gen: {go: {<<: *go, out: internal/store/api/usertoken/internal/sqlgen}}}
   # userusagebucket

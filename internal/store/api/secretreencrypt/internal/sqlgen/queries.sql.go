@@ -50,6 +50,44 @@ func (q *Queries) ListAuthProviderSecrets(ctx context.Context, db DBTX, arg List
 	return items, nil
 }
 
+const listChatConnectionAPIKeys = `-- name: ListChatConnectionAPIKeys :many
+SELECT id::uuid AS id, api_key::text AS stored
+FROM chat_connections
+WHERE id > $1::uuid AND api_key IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListChatConnectionAPIKeysParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListChatConnectionAPIKeysRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListChatConnectionAPIKeys(ctx context.Context, db DBTX, arg ListChatConnectionAPIKeysParams) ([]ListChatConnectionAPIKeysRow, error) {
+	rows, err := db.Query(ctx, listChatConnectionAPIKeys, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChatConnectionAPIKeysRow{}
+	for rows.Next() {
+		var i ListChatConnectionAPIKeysRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCredentialSecrets = `-- name: ListCredentialSecrets :many
 SELECT id::uuid AS id, secret::text AS stored
 FROM credentials
@@ -406,6 +444,26 @@ type ReplaceAuthProviderSecretParams struct {
 
 func (q *Queries) ReplaceAuthProviderSecret(ctx context.Context, db DBTX, arg ReplaceAuthProviderSecretParams) (int64, error) {
 	result, err := db.Exec(ctx, replaceAuthProviderSecret, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceChatConnectionAPIKey = `-- name: ReplaceChatConnectionAPIKey :execrows
+UPDATE chat_connections
+SET api_key = $1
+WHERE id = $2::uuid AND api_key = $3
+`
+
+type ReplaceChatConnectionAPIKeyParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceChatConnectionAPIKey(ctx context.Context, db DBTX, arg ReplaceChatConnectionAPIKeyParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceChatConnectionAPIKey, arg.NewValue, arg.ID, arg.OldValue)
 	if err != nil {
 		return 0, err
 	}
