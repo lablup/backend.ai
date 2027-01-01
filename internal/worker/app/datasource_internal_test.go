@@ -26,6 +26,7 @@ func (w warnings) WithAttrs([]slog.Attr) slog.Handler { return w }
 
 func (w warnings) WithGroup(string) slog.Handler { return w }
 
+//nolint:paralleltest // replaces the default logger to count its warnings
 func TestAFailureThatDiffersByThePortWarnsOnce(t *testing.T) {
 	n := 0
 	previous := slog.Default()
@@ -50,6 +51,7 @@ func TestAFailureThatDiffersByThePortWarnsOnce(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // replaces the default logger to count its warnings
 func TestADNSFailureThatDiffersByThePortWarnsOnce(t *testing.T) {
 	n := 0
 	previous := slog.Default()
