@@ -419,11 +419,16 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 		require.Equal(t, http.StatusUnprocessableEntity, a.status, field)
 	}
 
-	// An expiry that is past or more than 365 days away is refused.
+	// An expiry that is past or more than the maximum of 365 days away is refused.
 	for _, expires := range []string{at(-time.Hour), at(366 * day)} {
 		rest, gql := f.issue("editor", f.deployment, expires)
 		f.refused(expires, refusal{http.StatusBadRequest, "ingress-access-token_create_bad-request"}, rest, gql)
 	}
+
+	// The permission is decided before the expiry: an issue without it is forbidden, not a bad
+	// request.
+	over, overGQL := f.issue("reader", f.deployment, at(366*day))
+	f.refused("reader issue over the maximum", refusal{http.StatusForbidden, "ingress-access-token_create_forbidden"}, over, overGQL)
 
 	// With the READ of the ingress only the issue is forbidden. Without it an ingress answers as
 	// one that does not exist, and so does a token: every permission on the target is no help.
