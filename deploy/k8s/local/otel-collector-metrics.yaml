@@ -266,7 +266,7 @@ data:
           - statements:
               - keep_keys(resource.attributes, [])
     exporters:
-      prometheus_remote_write:
+      prometheus_remote_write: &remote_write
         endpoint: http://victoriametrics.bai-metrics.svc:8428/api/v1/write
         translation_strategy: UnderscoreEscapingWithoutSuffixes
         disable_scope_info: true
@@ -280,6 +280,8 @@ data:
           enabled: true
           queue_size: 100
           num_consumers: 1
+      # A queue of its own: what one kernel sends never fills that of the session and node metrics.
+      prometheus_remote_write/otlp: *remote_write
     service:
       pipelines:
         metrics:
@@ -307,4 +309,4 @@ data:
             - k8s_attributes/otlp
             - filter/unmanaged
             - transform/otlp_ids
-          exporters: [prometheus_remote_write]
+          exporters: [prometheus_remote_write/otlp]
