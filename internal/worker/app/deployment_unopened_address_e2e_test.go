@@ -240,3 +240,36 @@ func TestAWaitingAddressOpensWithThePresentRatio(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnsyncedEnvironmentLeavesAnUnopenedAddressAsItIs(t *testing.T) {
+	u := newUnopened(t, true, deployment.StrategyCanary, hourlyCanary)
+	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
+	u.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE id = $1`, u.frontend)
+	u.due(u.frontend)
+	row := func() string {
+		return u.text(`SELECT concat_ws('|', state, failure_reason, changed_at, updated_at) FROM ingress_frontends WHERE id = $1`, u.frontend)
+	}
+	failures := func() string {
+		return u.text(`SELECT coalesce(sum(attempts), 0)::text FROM transition_history WHERE target_id = $1 AND result = 'failure'`, u.dep)
+	}
+	before, failed, writes := row(), failures(), u.calls(u.frontend)
+
+	u.env.SetSynced(false)
+	u.pass()
+	if u.calls(u.frontend) == writes {
+		t.Fatal("the address was not written")
+	}
+	if got := row(); got != before {
+		t.Fatalf("frontend = %q, want %q", got, before)
+	}
+	if got := failures(); got != failed {
+		t.Fatalf("failed attempts = %s, want %s", got, failed)
+	}
+	u.round(true)
+	u.wantWeight(25, "with the environment not synced")
+
+	u.env.SetSynced(true)
+	u.silent = false
+	u.answer()
+	u.wantState(u.frontend, "applied")
+}

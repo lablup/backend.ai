@@ -15,7 +15,7 @@
 //     the deployment, the endpoint and then the route (BEP-1110), and the replicas are labelled
 //     through `Environment.AppAddresses`. `AppAddressRouter` takes that environment with each
 //     call. A written route is read with `ObserveRoutes`, which fails while the environment is
-//     not synced: the write is then tried again.
+//     not synced: the writer then records nothing of the write, asking `Synced` first.
 //   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`
 //     of the environment of the Gateway. No router dispatches it.
 //   - The start and stop of an app go through `AppRouter` to `KernelRuntime.StartApp` and `StopApp`

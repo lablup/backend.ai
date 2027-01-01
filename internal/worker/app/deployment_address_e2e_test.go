@@ -93,6 +93,8 @@ func (a *addressed) ApplyEndpoint(ctx context.Context, _ *entity.ExecutionEnviro
 	return a.router.ApplyEndpoint(ctx, nil, endpoint)
 }
 
+func (a *addressed) Synced(*entity.ExecutionEnvironmentID) bool { return a.router.Synced(nil) }
+
 // addressOf is what the checks read of a route: its frontend, host name, Gateway and origins.
 func addressOf(route appaddress.Route) appaddress.Address {
 	namespace, name, _ := strings.Cut(string(route.Gateway), "/")

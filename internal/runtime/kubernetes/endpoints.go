@@ -28,6 +28,10 @@ func (a *Addresses) ApplyEndpoint(ctx context.Context, e appaddress.Endpoint) (a
 }
 
 func (a *Addresses) applyEndpoint(ctx context.Context, e appaddress.Endpoint) error {
+	// A runtime that cannot write an HTTPRoute writes no Service for one.
+	if a.rt.opts.DynamicClient == nil {
+		return ErrNoDynamicClient
+	}
 	if message := e.Invalid(); message != "" {
 		return rejected(CodeInvalid, message)
 	}

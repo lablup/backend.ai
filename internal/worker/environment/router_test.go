@@ -785,3 +785,13 @@ func TestAnAppAddressCallOfAnUnregisteredEnvironmentFails(t *testing.T) {
 		t.Error("the default runtime has the address")
 	}
 }
+
+func TestTheRoutesOfAnUnsyncedEnvironmentAreNotObservable(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewAppAddressRouter(f.reg)
+	f.a.SetSynced(false)
+	missing := newID()
+	if router.Synced(&f.aID) || !router.Synced(nil) || !router.Synced(&missing) {
+		t.Fatalf("synced = %t, %t, %t", router.Synced(&f.aID), router.Synced(nil), router.Synced(&missing))
+	}
+}

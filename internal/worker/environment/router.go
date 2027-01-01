@@ -464,6 +464,13 @@ func (a *AppAddressRouter) on(ctx context.Context, env *entity.ExecutionEnvironm
 	return e.do(ctx, func() error { return call(e.env) })
 }
 
+// Synced reports whether the routes of the environment env can be observed. It is true for one
+// that cannot be asked at all, whose calls give the error.
+func (a *AppAddressRouter) Synced(env *entity.ExecutionEnvironmentID) bool {
+	e, err := a.reg.target(env)
+	return err != nil || synced(e.env)
+}
+
 // ApplyEndpoint applies the endpoint in the environment env.
 func (a *AppAddressRouter) ApplyEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, endpoint appaddress.Endpoint) (appaddress.Reply, error) {
 	var reply appaddress.Reply

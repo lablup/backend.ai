@@ -57,6 +57,8 @@ func (a acceptingAddresses) ObserveRoutes(ctx context.Context, _ *entity.Executi
 	return a.apps.ObserveRoutes(ctx, routes)
 }
 
+func (acceptingAddresses) Synced(*entity.ExecutionEnvironmentID) bool { return true }
+
 func (a acceptingAddresses) DeleteRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error {
 	return a.apps.DeleteRoute(ctx, route)
 }

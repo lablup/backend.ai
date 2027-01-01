@@ -196,6 +196,9 @@ type Write struct {
 	// Unreached is a cluster that could not be asked: the write is tried again after the
 	// backoff.
 	Unreached bool
+	// Deferred is a write whose result cannot be read yet, as the environment is not synced:
+	// nothing is recorded of it, and the frontend is written again.
+	Deferred bool
 }
 
 // Record is what is recorded of a Write on its frontend.

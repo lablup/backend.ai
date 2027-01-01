@@ -33,8 +33,10 @@ func (s *addressStore) PendingFrontends(_ context.Context, id entity.DeploymentI
 
 func (s *addressStore) AddressTarget(_ context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error) {
 	env := s.envs[id]
+	backend := entity.NewFieldID[ingressfrontend.BackendKind](id.UUID())
 	return appaddress.Target{Frontend: id, EnvironmentID: &env, Domain: "example.com", HasIngressGateway: true,
-		Groups: []appaddress.TargetGroup{{Weight: 100}}, Timeout: 10 * time.Millisecond}, true, nil
+		Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
+		Groups: []appaddress.TargetGroup{{ID: id.UUID(), Weight: 100}}, Timeout: 10 * time.Millisecond}, true, nil
 }
 
 func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
@@ -46,6 +48,8 @@ func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id
 type stuckAddresses struct {
 	stuck entity.ExecutionEnvironmentID
 	asked []entity.ExecutionEnvironmentID
+	// unsynced is the environment whose routes cannot be observed, zero for none.
+	unsynced entity.ExecutionEnvironmentID
 }
 
 func (a *stuckAddresses) ApplyEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, _ appaddress.Endpoint) (appaddress.Reply, error) {
@@ -64,6 +68,8 @@ func (*stuckAddresses) ApplyRoute(context.Context, *entity.ExecutionEnvironmentI
 func (*stuckAddresses) ObserveRoutes(_ context.Context, _ *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error) {
 	return []appaddress.RouteReport{{Key: routes[0], State: appaddress.RouteApplied}}, nil
 }
+
+func (a *stuckAddresses) Synced(env *entity.ExecutionEnvironmentID) bool { return *env != a.unsynced }
 
 func (*stuckAddresses) DeleteRoute(context.Context, *entity.ExecutionEnvironmentID, appaddress.RouteKey) error {
 	return nil
@@ -107,5 +113,38 @@ func TestAnEnvironmentThatTimesOutDoesNotDelayTheOthers(t *testing.T) {
 	}
 	if got := store.recorded[ids[2]]; got != appaddress.FrontendApplied {
 		t.Fatalf("state of the healthy one = %s, want applied", got)
+	}
+}
+
+func TestAWriteInAnUnsyncedEnvironmentIsNotRecorded(t *testing.T) {
+	env := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	id := newID()
+	frontend := entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7()))
+	store := &addressStore{
+		frontends: map[entity.DeploymentID]ingressfrontend.FrontendID{id: frontend},
+		envs:      map[ingressfrontend.FrontendID]entity.ExecutionEnvironmentID{frontend: env},
+		recorded:  map[entity.DeploymentID]appaddress.FrontendState{},
+	}
+	writer, err := appwrite.New(appwrite.Options{Addresses: &stuckAddresses{unsynced: env}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := deploymentmachine.New(store, deploymentmachine.Options{AddressWriter: writer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(m.Actions(), func(a reconcile.Action[deployment.State, deployment.DesiredState]) bool {
+		return a.Phase() == deployment.PhaseWriteAddress && a.State() == deployment.StateReady
+	})
+
+	results, err := m.Actions()[i].Apply(t.Context(), rows(deployment.StateReady, deployment.DesiredReady, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Wait}; !slices.Equal(kinds(results), want) {
+		t.Fatalf("results = %v, want %v", kinds(results), want)
+	}
+	if len(store.recorded) != 0 {
+		t.Fatalf("recorded = %v, want nothing", store.recorded)
 	}
 }
