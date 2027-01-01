@@ -41,9 +41,9 @@ current, see `AGENTS.md` in this directory.
 | Script | What it does | Called by |
 |---|---|---|
 | `pre-commit` | Hook stub copied into `.git/hooks/` that calls `pre-commit.sh` | auto: git, installed by `install-dev.sh` |
-| `pre-commit.sh` | Runs `ruff format`, `ruff check` and `flake8` over the staged Python and BUILD files with the `lint` group of `pyproject.toml` installed into `dist/devtools-venv`, and `./ty check` over the staged Python files | auto: `pre-commit` |
+| `pre-commit.sh` | Checks the format of the staged Python and BUILD files with `./ruff format`, and the words of the staged documents with `knowledge/check_words.py --staged` | auto: `pre-commit` |
 | `pre-push` | Hook stub copied into `.git/hooks/` that calls `pre-push.sh` | auto: git, installed by `install-dev.sh` |
-| `pre-push.sh` | Runs `knowledge/check_words.py` against the PR's base branch. CI runs lint, type checking and tests | auto: `pre-push` |
+| `pre-push.sh` | Runs no check. It stays because installed hooks call it | auto: `pre-push` |
 
 ## Pull-request CI
 
@@ -54,7 +54,7 @@ current, see `AGENTS.md` in this directory.
 | `check-alembic-revision.py` | Rejects a migration whose `upgrade()` / `downgrade()` is empty | auto: `ci.yml` |
 | `knowledge/check.py` | Validates `KNOWLEDGE.md` frontmatter, paths, and body links | auto: `knowledge-check.yml`; person |
 | `knowledge/check_bilingual.py` | Validates `.md` and `.ko.md` pairs and rejects Korean added to a `.md` file | auto: `knowledge-check.yml`; person |
-| `knowledge/check_words.py` | Finds the words the glossary rejects in added document lines or given files | auto: `knowledge-check.yml`, `pre-push.sh`; person |
+| `knowledge/check_words.py` | Finds the words the glossary rejects in added or staged document lines or given files | auto: `knowledge-check.yml`, `pre-commit.sh`; person |
 | `knowledge/check_bep_length.py` | Checks the length limits of BEP-1080 and later BEPs: lines, list items, design subsections | auto: `knowledge-check.yml`; person |
 | `get-platform-suffix.py` | Prints the `<os>-<arch>` suffix used in artifact names | auto: `ci.yml`, `build-test.yml` |
 | `.github/scripts/decide-backport-targets.sh` | Reads `.github/maintained-versions.yml` and the `Backport:` trailer to decide the target branches. On a push to `main` it finds the merged pull request of the pushed commit first | auto: `backport.yml` |
@@ -103,6 +103,7 @@ own `gh` login. The commands are in the `/release` skill.
 | `determine-release-type.py` | Prints `RELEASE_AUDIENCE` and `IS_PRERELEASE` for the `VERSION` file; rejects a version that is neither an alpha, a release candidate nor a final release | auto: `ci.yml` (`determine-release-grade`) |
 | `test_determine_release_type.py` | Checks `determine-release-type.py` against every classified and rejected version | auto: `ci.yml` (`lint-src`) |
 | `test_freeze_release_version.py` | Checks `freeze_release_version.py` against standalone, one-line and multi-line imports | auto: `ci.yml` (`lint-src`) |
+| `test_check_words.py` | Checks `knowledge/check_words.py --staged` in temporary repositories | auto: `ci.yml` (`lint-src`) |
 | `normalize-version.py` | Prints the PEP 440-normalized version used for docker image tags, rejecting local segments (`+` is not a legal docker tag character) | auto: `docker-images.yml` |
 | `build-wheels.sh` | Builds the platform-specific and generic wheels | auto: `ci.yml` (release job) |
 | `build-scies.sh` | Builds the scie executables locally (CI runs the equivalent pants commands inline) | person |

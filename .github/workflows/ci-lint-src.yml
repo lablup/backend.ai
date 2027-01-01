@@ -39,6 +39,8 @@ jobs:
       run: python ./scripts/test_determine_release_type.py
     - name: Test the NEXT_RELEASE_VERSION freeze
       run: python ./scripts/test_freeze_release_version.py
+    - name: Test the word check of staged documents
+      run: python ./scripts/test_check_words.py
     - name: Check the changelog fragment names
       run: python ./scripts/validate-changelog-fragments.py
     - name: Install the `lint` group

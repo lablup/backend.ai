@@ -1,6 +1,6 @@
 # flake8-bai
 
-Repository rules that ruff cannot express. The `lint` group of `pyproject.toml` installs this package with flake8; CI and the pre-commit hook run `flake8` (`BUILDING.md`).
+Repository rules that ruff cannot express. The `lint` group of `pyproject.toml` installs this package with flake8; CI and the `flake8` check of `.devflow.yaml` run `flake8` (`BUILDING.md`).
 
 | Code | Rule | On |
 |---|---|---|

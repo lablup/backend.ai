@@ -42,6 +42,7 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       models: ${{ steps.filter.outputs.models }}
       seeds: ${{ steps.filter.outputs.seeds }}
+      python: ${{ steps.filter.outputs.python }}
       release: ${{ steps.release.outputs.release }}
       full-run: ${{ steps.full.outputs.full-run }}
       base-ref: ${{ steps.base.outputs.ref }}
@@ -110,6 +111,11 @@ jobs:
             - 'src/ai/backend/manager/models/**'
           seeds:
             - 'seeds/**'
+          # `lint-src` also covers the Python files outside `code` (`scripts/`, `stubs/`, `tools/`).
+          python:
+            - '**/*.py'
+            - '**/*.pyi'
+            - 'pyproject.toml'
 
   # A run `detect-changes` marks `full-run` checks every target; anything else only what
   # changed since `base-ref`. Only a push to a branch passes `cache-branch`, and the caches
@@ -225,6 +231,7 @@ jobs:
       needs.detect-changes.result == 'success'
       && (
         needs.detect-changes.outputs.code == 'true'
+        || needs.detect-changes.outputs.python == 'true'
         || startsWith(github.ref, 'refs/tags/')
         || needs.detect-changes.outputs.release == 'true'
       )

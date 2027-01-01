@@ -20,7 +20,7 @@ select = ["BAI001", "BAI104", "BAI401"]
 filename = ["*.py", "*.pyi"]
 # The paths pants_ignore keeps out of Pants (pants.toml) and the gitignored directories, since
 # flake8 does not read .gitignore. A directory pattern ends in /* so that it also excludes a file
-# named on the command line (the pre-commit hook).
+# named on the command line (the `flake8` check of .devflow.yaml).
 extend-exclude = [
     "./.*",
     "./*/.*",

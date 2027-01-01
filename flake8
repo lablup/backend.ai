@@ -1,0 +1,19 @@
+#! /bin/bash
+# Run the flake8 that the `lint` group of pyproject.toml pins, from dist/devtools-venv.
+# Installs the `lint` group (ruff, flake8, import-linter) there first when flake8 is missing or another version,
+# or the repository plugin flake8-bai is missing.
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+VENV="$ROOT/dist/devtools-venv"
+WANT=$(python3 -I -c 'import re,sys;m=re.search(r"\"flake8==([^\"]+)\"", open(sys.argv[1]).read());print(m.group(1) if m else sys.exit(1))' "$ROOT/pyproject.toml")
+if [ $? -ne 0 ]; then
+  >&2 echo "Could not read the flake8 version from the lint group of pyproject.toml"
+  exit 1
+fi
+HAVE=$("$VENV/bin/python" -I -c 'import importlib.metadata as m, flake8_bai;print(m.version("flake8"))' 2>/dev/null)
+if [ "$HAVE" != "$WANT" ]; then
+  >&2 echo "Installing flake8 $WANT and flake8-bai into dist/devtools-venv"
+  uv venv -q --allow-existing "$VENV" \
+    && uv pip install -q --reinstall-package flake8 --reinstall-package flake8-bai --python "$VENV" --group "$ROOT/pyproject.toml:lint" \
+    || exit 1
+fi
+exec "$VENV/bin/flake8" "$@"
