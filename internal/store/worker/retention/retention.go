@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -178,6 +179,23 @@ func (s *Store) within(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, l
 	return ids, nil
 }
 
+// unawaited returns the ids that no pending or stopped session depends on, in the order of ids.
+// It reads in a statement after the lock of ids, so it sees a dependency committed after the
+// snapshot of the lock.
+func (s *Store) unawaited(ctx context.Context, tx pgx.Tx, ids []entity.SessionID) ([]entity.SessionID, error) {
+	raw := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		raw = append(raw, id.UUID())
+	}
+	awaited, err := s.q.AwaitedSessions(ctx, tx, raw)
+	if err != nil {
+		return nil, fmt.Errorf("read the sessions others depend on: %w", err)
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id entity.SessionID) bool {
+		return slices.Contains(awaited, id)
+	}), nil
+}
+
 // deleteSessions deletes a batch of finished sessions in one transaction: the kernels, the
 // sessions (the kernel groups and the other child rows go with them), their ingresses and the
 // graph nodes.
@@ -188,6 +206,10 @@ func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Res
 		ids, err := s.q.LockFinishedSessions(ctx, tx, sqlgen.LockFinishedSessionsParams{PolicyID: b.id, Lim: b.lim})
 		if err != nil {
 			return fmt.Errorf("lock the finished sessions: %w", err)
+		}
+		ids, err = s.unawaited(ctx, tx, ids)
+		if err != nil {
+			return err
 		}
 		if len(ids) == 0 {
 			return nil
