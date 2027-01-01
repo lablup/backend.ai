@@ -45,6 +45,7 @@ func TestTheIntervalFlagsSetTheIntervalsAndTheEnvironmentIntervalsNeedTheEnviron
 }
 
 func TestTheReleaseGraceFlagTellsZeroFromNotGivenAndRejectsANegativeOne(t *testing.T) {
+	t.Parallel()
 	o, err := app.ParseOptions(nil)
 	if err != nil || o.ReleaseGrace != nil {
 		t.Fatalf("no flag: %v, %v, want the release grace not set", o.ReleaseGrace, err)
