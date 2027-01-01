@@ -119,17 +119,9 @@ func groupNode(g deployment.Group) *gen.ReplicaGroup {
 		ID: compat.EncodeRelayID(replicaGroupTypeName, g.ID.UUID()), FieldID: g.ID.UUID(), DeploymentID: g.DeploymentID.UUID(),
 		CurrentRevisionID: g.CurrentRevisionID, TargetRevisionID: g.TargetRevisionID,
 		DesiredCurrentReplicaCount: int(g.DesiredCurrentReplicaCount), DesiredTargetReplicaCount: int(g.DesiredTargetReplicaCount),
-		TrafficWeight: int(g.TrafficWeight), SessionGroupID: sessionGroupUUID(g.SessionGroupID), State: gen.ReplicaGroupState(upper(string(g.State))),
+		TrafficWeight: int(g.TrafficWeight), SessionGroupID: uuidOf(g.SessionGroupID), State: gen.ReplicaGroupState(upper(string(g.State))),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 	}
-}
-
-func sessionGroupUUID(id *entity.SessionGroupID) *uuid.UUID {
-	if id == nil {
-		return nil
-	}
-	v := id.UUID()
-	return &v
 }
 
 func replicaNode(r deployment.Replica) *gen.Replica {
