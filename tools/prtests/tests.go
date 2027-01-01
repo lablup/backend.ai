@@ -52,7 +52,8 @@ func selectTests(root string, changes migrateChanges) (selection, error) {
 	for _, number := range changes.numbers {
 		if !tested[number] {
 			return selection{}, fmt.Errorf(
-				"migration %s has no test: add a test named TestMigration%s... to %s", number, number, migrateDir)
+				"migration %s has no test: name one TestMigration%s... in %s (add it, or rename the tests of a renumbered migration)",
+				number, number, migrateDir)
 		}
 	}
 	if changes.all != "" {

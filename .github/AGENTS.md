@@ -50,7 +50,7 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - `internal/store/common/migrate` runs only when the pull request changes a migration, its tests or what they run with, and then with `-run` when the migrations are all new.
     - What they run with is also what they read: `seeds/manager/`, `migrations/docs/upgrade.md`, the metric preset testdata and `internal/domain/recipe` (`aroundTheTests` of `tools/prtests`).
   - A changed, renamed or deleted migration, and a base that cannot be compared, run everything a push runs.
-  - A new migration without a test `TestMigration<number>...` fails `test-db`, and so `ci-gate`.
+  - A new migration without a test `TestMigration<number>...` fails `test-db`, and so `ci-gate`, whatever else runs; a renumbered one is new.
 - The race run of the database tests (the `test` job) runs on a push to `v2` and on a release; it does not run on a pull request or block it.
 - CI does not run `tests/integration/`: they run locally, against a server (`INTEGRATION_ENDPOINT`) or with the servers started in the test on a test database (`TEST_DATABASE_URL`).
 - `go generate ./...` also runs `tools/dbschema` and `go tool sqlc generate` (`internal/store/common/sql/AGENTS.md`, "Store generation").

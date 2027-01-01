@@ -158,10 +158,24 @@ func TestDecide(t *testing.T) {
 }
 
 func TestDecideRefusesAMigrationWithoutATest(t *testing.T) {
-	changes := []change{{added, "migrations/0009_untested.sql"}, {"M", "go.mod"}}
-	_, err := decide(checkout(t), testPackages(), changes)
-	if err == nil || !strings.Contains(err.Error(), "migration 0009 has no test") {
-		t.Errorf("error = %v, want one naming migration 0009", err)
+	untested := change{added, "migrations/0009_untested.sql"}
+	cases := []struct {
+		name    string
+		changes []change
+	}{
+		{"alone", []change{untested}},
+		{"with code every test runs for", []change{untested, {"M", "go.mod"}}},
+		{"with a changed migration", []change{{"M", "migrations/0002_old.sql"}, untested}},
+		{"with a file that has no number", []change{untested, {added, "migrations/later.sql"}}},
+		{"renumbered", []change{{deleted, "migrations/0002_old.sql"}, {added, "migrations/0009_old.sql"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decide(checkout(t), testPackages(), tc.changes)
+			if err == nil || !strings.Contains(err.Error(), "migration 0009 has no test") {
+				t.Errorf("error = %v, want one naming migration 0009", err)
+			}
+		})
 	}
 }
 

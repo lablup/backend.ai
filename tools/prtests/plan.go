@@ -87,7 +87,8 @@ type migrateChanges struct {
 	testFiles []string
 }
 
-// sortChanges sorts the changes. rewritten is the first migration that is not a new one.
+// sortChanges sorts the changes. rewritten is a migration that is not a new one: changed, deleted
+// or under a name without a number. The numbers of the new ones are collected either way.
 func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 	number := regexp.MustCompile(`^(\d{4})_[^/]*\.sql$`)
 	for _, c := range changes {
@@ -96,7 +97,8 @@ func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 		case isMigration(c.path):
 			m := number.FindStringSubmatch(path.Base(c.path))
 			if c.status != added || m == nil {
-				return sorted, c.path
+				rewritten = c.path
+				continue
 			}
 			sorted.numbers = append(sorted.numbers, m[1])
 		case testFile && c.status == deleted:
@@ -107,7 +109,7 @@ func sortChanges(changes []change) (sorted migrateChanges, rewritten string) {
 			sorted.all = "the tests depend on " + c.path
 		}
 	}
-	return sorted, ""
+	return sorted, rewritten
 }
 
 // changedSlowDirs returns the slow packages with a changed test file.
@@ -122,12 +124,13 @@ func changedSlowDirs(changes []change) []string {
 // decide returns the runs for the changes of a pull request; root is its checkout.
 func decide(root string, pkgs []string, changes []change) (plan, error) {
 	sorted, rewritten := sortChanges(changes)
-	if rewritten != "" {
-		return everything(pkgs, "a merged migration is changed: "+rewritten), nil
-	}
+	// A new migration needs its test whatever runs.
 	selected, err := selectTests(root, sorted)
 	if err != nil {
 		return plan{}, err
+	}
+	if rewritten != "" {
+		return everything(pkgs, "a merged migration is changed: "+rewritten), nil
 	}
 
 	left := []string{sqlDir}
