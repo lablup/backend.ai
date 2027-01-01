@@ -7,7 +7,7 @@
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | 커널 시작 설정 | 일부. uid, gid, bootstrap, 준비 완료가 있고 sshd 는 없음(`internal/kernelentrypoint/app/`) | uid, gid, bootstrap, sshd 기동 후 준비 완료를 알림 | BAI-1728 |
-| 앱 시작과 중지 | 일부. Kubernetes 는 요청의 기록과 `pods/exec` 전달이 있고 bare-metal 은 없음(`internal/worker/periodic/sessionapp/`) | 앱 시작 요청으로 앱이 뜨고, 죽은 앱은 다음 시작 요청 때 다시 뜸 | BAI-1728 |
+| 앱 시작과 중지 | 일부. api 의 요청 기록과 Kubernetes 의 `pods/exec` 전달이 있고 bare-metal 의 전달은 없음(`internal/store/api/session/apprequest.go`, `internal/runtime/kubernetes/appexec.go`) | 앱 시작 요청으로 앱이 뜨고, 죽은 앱은 다음 시작 요청 때 다시 뜸 | BAI-1728 |
 | 커널의 명령 | 시작 명령과 이미지의 명령을 자식으로 실행(`internal/kernelentrypoint/app/command.go`) | 명령이 자식 프로세스로 실행되고 batch 와 replica 의 종료 코드가 세션 결과에 반영 | BAI-1728 |
 | bare-metal 과 Kubernetes 주입 | 일부. Kubernetes 는 entrypoint 이미지를 설정한 실행 환경에 주입하고 bare-metal runtime 은 없음(`internal/runtime/kubernetes/pod.go`) | 두 runtime 에서 같은 바이너리로 커널이 시작 | BAI-1728 |
 

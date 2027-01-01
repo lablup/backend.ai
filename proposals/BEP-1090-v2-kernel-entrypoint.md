@@ -16,7 +16,7 @@ A static Go kernel entrypoint that stays resident in every kernel handles startu
 | Goal | Current | Done when | Issue |
 |---|---|---|---|
 | Kernel startup setup | Partly. uid, gid, bootstrap and readiness are there, without sshd (`internal/kernelentrypoint/app/`) | uid, gid, bootstrap and sshd start, then readiness is reported | BAI-1728 |
-| App start and stop | Partly. Kubernetes records requests and delivers them over `pods/exec`, bare-metal does not (`internal/worker/periodic/sessionapp/`) | An app start request starts the app; a dead app starts again on the next request | BAI-1728 |
+| App start and stop | Partly. The api records requests and Kubernetes delivers them over `pods/exec`, without delivery on bare-metal (`internal/store/api/session/apprequest.go`, `internal/runtime/kubernetes/appexec.go`) | An app start request starts the app; a dead app starts again on the next request | BAI-1728 |
 | Commands of the kernel | The startup command and the command of the image run as children (`internal/kernelentrypoint/app/command.go`) | A command runs as a child process, and the exit code of a batch session or a replica sets the session result | BAI-1728 |
 | Bare-metal and Kubernetes injection | Partly. Kubernetes injects into environments that set an entrypoint image, and there is no bare-metal runtime (`internal/runtime/kubernetes/pod.go`) | Kernels start on both runtimes with the same binary | BAI-1728 |
 
