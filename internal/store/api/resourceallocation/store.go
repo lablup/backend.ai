@@ -51,6 +51,8 @@ func New(d Deps) (*Store, error) {
 		Table: schema.ResourceAllocations, Entity: resourceallocation.Type(),
 		ID: schema.ResourceAllocationsID, CreatedAt: schema.ResourceAllocationsCreatedAt,
 		Joins: []search.Join{{Local: schema.ResourceAllocationsResourceSlotTypeID, Remote: schema.ResourceSlotTypesID}},
+		// The allocations of replicas are not read.
+		Exclude: search.Not(search.IsNull(kernelIDCol)),
 	})
 	if err != nil {
 		return nil, err
