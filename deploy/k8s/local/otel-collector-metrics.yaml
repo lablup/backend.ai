@@ -1,9 +1,12 @@
-# The CPU and memory metrics of kernels (BEP-1097), applied with BAI_K8S_METRICS=1. The Collector of
+# The CPU, memory, network and disk metrics of kernels (BEP-1097), applied with BAI_K8S_METRICS=1. The Collector of
 # otel-collector.yaml takes this config as a second --config (scripts/k8s-local.sh patches the
 # DaemonSet): it merges the maps of the two, so the log pipeline and the extensions stay. Each
 # Collector reads the cAdvisor metrics of the kubelet of its node and sends
 # backendai_container_utilization{container_metric_name, value_type} with the ids of the Pod labels
-# to VictoriaMetrics (victoriametrics.yaml). The Role of otel-collector.yaml reads the Pods.
+# and the agent id of the node label to VictoriaMetrics (victoriametrics.yaml). The Role of
+# otel-collector.yaml reads the Pods.
+# The disk metrics count the block device I/O alone: tmpfs, network file systems and reads served by
+# the page cache are not in them, and a kernel with no block I/O has no disk series.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -13,6 +16,11 @@ rules:
   - apiGroups: [""]
     resources: ["nodes/metrics"]
     verbs: ["get"]
+  # The agent id label of the node. The Collector watches its own node alone (filter of
+  # k8s_attributes/metrics), but RBAC cannot name it in a manifest.
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -55,12 +63,18 @@ data:
                 - targets: ["${env:KUBE_NODE_IP}:10250"]
               metric_relabel_configs:
                 # The kernel containers alone: the series of a whole Pod would count them twice.
+                # The network is of the Pod: cAdvisor gives it with no container name alone.
                 - source_labels: [__name__, namespace, container]
-                  regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|spec_memory_limit_bytes);bai-kernel;kernel
+                  regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|spec_memory_limit_bytes|fs_reads_bytes_total|fs_writes_bytes_total);bai-kernel;kernel|container_network_(receive|transmit)_bytes_total;bai-kernel;
                   action: keep
+                # The loopback traffic is not network traffic; no other metric has an interface.
+                - source_labels: [interface]
+                  regex: lo
+                  action: drop
     processors:
       # Drops every label the target gave but the two that name the Pod, backendai_* and
-      # exported_backendai_* included.
+      # exported_backendai_* included. interface and device stay until transform/sum, which tells
+      # the series of one kernel apart until then.
       transform/pod:
         error_mode: propagate
         metric_statements:
@@ -68,7 +82,7 @@ data:
               - keep_keys(resource.attributes, [])
               - set(datapoint.attributes["k8s.pod.name"], datapoint.attributes["pod"])
               - set(datapoint.attributes["k8s.namespace.name"], datapoint.attributes["namespace"])
-              - keep_keys(datapoint.attributes, ["k8s.pod.name", "k8s.namespace.name"])
+              - keep_keys(datapoint.attributes, ["k8s.pod.name", "k8s.namespace.name", "interface", "device"])
       groupbyattrs/pod:
         keys: [k8s.pod.name, k8s.namespace.name]
       k8s_attributes/metrics:
@@ -86,6 +100,8 @@ data:
         extract:
           metadata:
             - k8s.pod.uid
+            # The processor finds the node labels by this.
+            - k8s.node.name
           labels:
             - {tag_name: bai_managed, key: backend.ai/managed, from: pod}
             - {tag_name: backendai_domain_id, key: backend.ai/domain-id, from: pod}
@@ -95,15 +111,17 @@ data:
             - {tag_name: backendai_deployment_id, key: backend.ai/deployment-id, from: pod}
             - {tag_name: backendai_session_id, key: backend.ai/session-id, from: pod}
             - {tag_name: backendai_kernel_id, key: backend.ai/kernel-id, from: pod}
+            - {tag_name: backendai_agent_id, key: backend.ai/agent-id, from: node}
       # The Pods Backend.AI made, by their label: any Pod can carry a session id.
       filter/unmanaged:
         error_mode: propagate
         metrics:
           datapoint:
             - resource.attributes["bai_managed"] != "true"
-      cumulative_to_delta/cpu:
+      # The disk bytes stay cumulative.
+      cumulative_to_delta/rate:
         include:
-          metrics: [container_cpu_usage_seconds_total]
+          metrics: [container_cpu_usage_seconds_total, container_network_receive_bytes_total, container_network_transmit_bytes_total]
           match_type: strict
         initial_value: drop
       filter/empty:
@@ -111,11 +129,18 @@ data:
         metrics:
           datapoint:
             # A scrape that got the sample of the one before has no time to divide by.
-            - metric.name == "container_cpu_usage_seconds_total" and datapoint.time_unix_nano == datapoint.start_time_unix_nano
+            - IsMatch(metric.name, "^container_(cpu_usage_seconds|network_receive_bytes|network_transmit_bytes)_total$$") and datapoint.time_unix_nano == datapoint.start_time_unix_nano
             # A container with no memory limit has no capacity and no pct.
             - metric.name == "container_spec_memory_limit_bytes" and datapoint.value_double == 0.0
-      delta_to_rate/cpu:
-        metrics: [container_cpu_usage_seconds_total]
+      delta_to_rate/rate:
+        metrics: [container_cpu_usage_seconds_total, container_network_receive_bytes_total, container_network_transmit_bytes_total]
+      # One value a kernel: the interfaces and the devices summed. The network is summed after the
+      # rate, as the counter of each interface resets on its own.
+      transform/sum:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^container_(network|fs)_")
       # CPU seconds a second to millicores, and the capacity of one core.
       transform/cpu:
         error_mode: propagate
@@ -126,7 +151,8 @@ data:
               - copy_metric(name="cpu_capacity") where metric.name == "container_cpu_usage_seconds_total"
           - statements:
               - set(datapoint.value_double, 1000.0) where metric.name == "cpu_capacity"
-      # A resource holds one Pod with one kernel container, so each metric has one data point.
+      # A resource holds one Pod with one kernel container, so each CPU and memory metric has one
+      # data point.
       metricsgeneration:
         rules:
           - name: cpu_pct
@@ -145,7 +171,11 @@ data:
           - statements:
               - set(datapoint.attributes["container_metric_name"], "cpu_util") where IsMatch(metric.name, "^(container_cpu_usage_seconds_total|cpu_capacity|cpu_pct)$$")
               - set(datapoint.attributes["container_metric_name"], "mem") where IsMatch(metric.name, "^(container_memory_working_set_bytes|container_spec_memory_limit_bytes|mem_pct)$$")
-              - set(datapoint.attributes["value_type"], "current") where IsMatch(metric.name, "^(container_cpu_usage_seconds_total|container_memory_working_set_bytes)$$")
+              - set(datapoint.attributes["container_metric_name"], "net_rx") where metric.name == "container_network_receive_bytes_total"
+              - set(datapoint.attributes["container_metric_name"], "net_tx") where metric.name == "container_network_transmit_bytes_total"
+              - set(datapoint.attributes["container_metric_name"], "io_read") where metric.name == "container_fs_reads_bytes_total"
+              - set(datapoint.attributes["container_metric_name"], "io_write") where metric.name == "container_fs_writes_bytes_total"
+              - set(datapoint.attributes["value_type"], "current") where IsMatch(metric.name, "^(container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_fs_reads_bytes_total|container_fs_writes_bytes_total)$$")
               - set(datapoint.attributes["value_type"], "capacity") where IsMatch(metric.name, "^(cpu_capacity|container_spec_memory_limit_bytes)$$")
               - set(datapoint.attributes["value_type"], "pct") where IsMatch(metric.name, "^(cpu_pct|mem_pct)$$")
               - set(datapoint.attributes["backendai_domain_id"], resource.attributes["backendai_domain_id"])
@@ -156,6 +186,8 @@ data:
               - set(datapoint.attributes["backendai_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_deployment_id"] != nil
               - set(datapoint.attributes["backendai_session_id"], resource.attributes["backendai_session_id"])
               - set(datapoint.attributes["backendai_kernel_id"], resource.attributes["backendai_kernel_id"])
+              # None while the node has no label.
+              - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
           - statements:
               - set(metric.name, "backendai_container_utilization")
               - set(metric.unit, "")
@@ -187,9 +219,10 @@ data:
             - groupbyattrs/pod
             - k8s_attributes/metrics
             - filter/unmanaged
-            - cumulative_to_delta/cpu
+            - cumulative_to_delta/rate
             - filter/empty
-            - delta_to_rate/cpu
+            - delta_to_rate/rate
+            - transform/sum
             - transform/cpu
             - metricsgeneration
             - transform/utilization

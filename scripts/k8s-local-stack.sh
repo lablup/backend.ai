@@ -2,8 +2,8 @@
 # Starts and stops the whole local v2 stack on the kind cluster of k8s-local.sh: the cluster and the
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
-# and a user token. With BAI_K8S_METRICS=1, also the collection of the CPU and memory metrics of
-# kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
+# and a user token. With BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
+# metrics of kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
 # the state directory. Sessions and vfolders are then
 # called with curl and the token on the REST API of the Manager (<api>/api/v2). The main CLI
 # (./bai) is not used.
@@ -28,9 +28,9 @@
 #                GraphQL after their Pods are deleted, the refusal of a plain user and the share of a
 #                session to it, the text of the lines, the paging and the release of the GPU during the
 #                grace time
-#   smoke-metrics  run the session metrics alone (a stack with metrics): CPU and memory of a session
-#                through GraphQL, the project and resource group scopes, no series of a Pod
-#                Backend.AI did not make, and no connection from a kernel to VictoriaMetrics
+#   smoke-metrics  run the session metrics alone (a stack with metrics): CPU, memory, network and
+#                disk of sessions through GraphQL, the project, resource group and agent scopes, no
+#                series of a Pod Backend.AI did not make, and no connection from a kernel to VictoriaMetrics
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
 #   logs <name>  print a log: manager, worker, logs-forward, metrics-forward
@@ -1688,15 +1688,45 @@ session_metrics() {
 read_metrics=
 metrics_ready() {
 	read_metrics=$(session_metrics "{\"sessionId\":\"$1\"}") || return 1
-	jq -e 'length == 6 and ([.[] | .container_metric_name + "/" + .value_type] | unique | length) == 6
+	jq -e '[.[] | select(.container_metric_name == "cpu_util" or .container_metric_name == "mem")] | length == 6 and ([.[] | .container_metric_name + "/" + .value_type] | unique | length) == 6
 		and any(.[]; .container_metric_name == "cpu_util" and .value_type == "current" and .value > 10)' <<<"$read_metrics" >/dev/null
+}
+
+# metric_value prints the current value of the metric ($2) of the session ($1), and fails when the
+# session has none.
+metric_value() {
+	session_metrics "{\"sessionId\":\"$1\"}" | jq -e --arg m "$2" '.[] | select(.container_metric_name == $m and .value_type == "current") | .value'
+}
+
+# metric_above succeeds when the session ($1) has one current value of the metric ($2) and it is
+# more than the bound ($3).
+metric_above() {
+	local value
+	value=$(metric_value "$1" "$2") || return 1
+	jq -en --argjson v "$value" --argjson b "$3" '$v > $b' >/dev/null
+}
+
+# node_agent prints the agent id label of the node of the Pod ($1).
+node_agent() {
+	local node
+	node=$(kc get pod "$1" -n "$namespace" -o jsonpath='{.spec.nodeName}') || return 1
+	kc get node "$node" -o jsonpath='{.metadata.labels.backend\.ai/agent-id}'
+}
+
+# send_traffic makes the kernel of the session ($2) send to that of the session ($1) until they end.
+send_traffic() {
+	local ip
+	ip=$(pod_ip "$(kernel_pod "$1")") || return 1
+	# The open stdin keeps the listener from closing the connection.
+	kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$1")" -c kernel -- sh -c 'nohup sh -c "while true; do tail -f /dev/null | nc -l -p 9000 >/dev/null; done" >/dev/null 2>&1 &' || return 1
+	kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$2")" -c kernel -- sh -c "nohup sh -c 'while true; do nc -w 3 $ip 9000 </dev/zero >/dev/null; sleep 1; done' >/dev/null 2>&1 &"
 }
 
 # scope_sessions_are waits until the series of the scope ($1) hold each session of $2 and none of
 # $3 (ids separated by a space), then checks that every session of them has the value ($5) in the
-# column ($4) of sessions.
+# column ($4) of sessions; no column is checked when $4 is left out.
 scope_sessions_are() {
-	local scope=$1 in=$2 out=$3 column=$4 value=$5 got="" id ids other _
+	local scope=$1 in=$2 out=$3 column=${4:-} value=${5:-} got="" id ids other _
 	for _ in $(seq 1 120); do
 		got=$(session_metrics "$scope" | jq -r '[.[].backendai_session_id] | unique | join(" ")') || got=
 		ids=1
@@ -1712,8 +1742,10 @@ scope_sessions_are() {
 	for id in $out; do
 		[[ " $got " != *" $id "* ]] || smoke_fail "the scope $scope has series of the session $id of another scope"
 	done
-	other=$(sql -c "SELECT count(*) FROM sessions WHERE id = ANY(string_to_array('$got', ' ')::uuid[]) AND $column <> '$value'")
-	[ "$other" = 0 ] || smoke_fail "the scope $scope has series of $other sessions of another $column: $got"
+	if [ -n "$column" ]; then
+		other=$(sql -c "SELECT count(*) FROM sessions WHERE id = ANY(string_to_array('$got', ' ')::uuid[]) AND $column <> '$value'")
+		[ "$other" = 0 ] || smoke_fail "the scope $scope has series of $other sessions of another $column: $got"
+	fi
 	echo "  $scope: the sessions of the scope alone"
 }
 
@@ -1744,7 +1776,7 @@ unmanaged_pod() {
 
 # smoke_session_metrics checks the metrics of sessions. Args: the suffix of the run.
 smoke_session_metrics() {
-	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service answer
+	local sfx=$1 stray stray_id a b c pod limit other domain group_a group_b got url vm_pod vm_service dns_pod dns_service answer net agent_a agent_b written
 	echo "session metrics:"
 	# The Pod runs before the sessions, so it is scraped by the time their values are there.
 	stray=bai-smoke-unmanaged-$sfx
@@ -1760,9 +1792,12 @@ smoke_session_metrics() {
 	group_b=$BAI_LOCAL_RESOURCE_GROUP_B_ID
 	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$other" --arg g "$group_a" '{project_id: $p, resource_group_id: $g}')" >/dev/null || smoke_fail "link the other project"
 
-	isolation_session "metrics-a-$sfx"
+	# a and b are on one network, on the two nodes.
+	isolation_network "metrics-$sfx"
+	net=$created_id
+	isolation_session "metrics-a-$sfx" "$net"
 	a=$created_id
-	b=$(call_api "$token" POST /sessions 201 "$(session_body "metrics-b-$sfx" "" | jq --arg g "$group_b" '.resource_group_id = $g')" | id_of) || smoke_fail "create the session of kernel-b"
+	b=$(call_api "$token" POST /sessions 201 "$(session_body "metrics-b-$sfx" "" | jq --arg g "$group_b" --arg n "$net" '.resource_group_id = $g | .network_id = $n')" | id_of) || smoke_fail "create the session of kernel-b"
 	smoke_sessions="$smoke_sessions $b"
 	poll_until "the session of kernel-b to be running" 90 state_is "/sessions/$b" running
 	isolation_session "metrics-c-$sfx" "" "$other"
@@ -1771,6 +1806,10 @@ smoke_session_metrics() {
 	for got in "$a" "$b" "$c"; do
 		kc --request-timeout=30s exec -n "$namespace" "$(kernel_pod "$got")" -c kernel -- sh -c 'nohup sh -c "while :; do :; done" >/dev/null 2>&1 &' || smoke_fail "use CPU in the session $got"
 	done
+
+	send_traffic "$b" "$a" || smoke_fail "send from the session $a to $b"
+	# Written to the disk of the container, not to a tmpfs, over one file so that it stays small.
+	kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- sh -c 'nohup sh -c "while true; do dd if=/dev/zero of=/tmp/bai-smoke-io bs=1M count=8 conv=fsync; sleep 1; done" >/dev/null 2>&1 &' || smoke_fail "write to the disk in the session $a"
 
 	echo "1. CPU and memory of a session through GraphQL"
 	poll_until "the CPU and memory series of the session $a" 180 metrics_ready "$a"
@@ -1787,13 +1826,28 @@ smoke_session_metrics() {
 		smoke_fail "the labels of $a are wrong: $read_metrics"
 	echo "  $(jq -c 'map({(.container_metric_name + "/" + .value_type): .value}) | add' <<<"$read_metrics")"
 
-	echo "2. the scopes"
+	echo "2. network and disk through GraphQL"
+	# Far above the traffic of a session that sends nothing.
+	poll_until "the net_tx of the session $a" 180 metric_above "$a" net_tx 100000
+	poll_until "the net_rx of the session $b" 180 metric_above "$b" net_rx 100000
+	poll_until "the io_write of the session $a" 180 metric_above "$a" io_write 0
+	written=$(metric_value "$a" io_write) || smoke_fail "read the io_write of $a"
+	# The bytes are cumulative: they grow while the session writes.
+	poll_until "the io_write of the session $a to grow" 90 metric_above "$a" io_write "$(jq -n --argjson w "$written" '$w + 8388608')"
+	echo "  net_tx $(metric_value "$a" net_tx), net_rx $(metric_value "$b" net_rx), io_write $(metric_value "$a" io_write)"
+
+	echo "3. the scopes"
 	scope_sessions_are "{\"projectId\":\"$BAI_LOCAL_PROJECT_ID\"}" "$a $b" "$c" project_id "$BAI_LOCAL_PROJECT_ID"
 	scope_sessions_are "{\"projectId\":\"$other\"}" "$c" "$a $b" project_id "$other"
 	scope_sessions_are "{\"resourceGroupId\":\"$group_b\"}" "$b" "$a $c" resource_group_id "$group_b"
 	scope_sessions_are "{\"resourceGroupId\":\"$group_a\"}" "$a $c" "$b" resource_group_id "$group_a"
+	agent_a=$(node_agent "$pod") || smoke_fail "read the agent id of the node of $a"
+	agent_b=$(node_agent "$(kernel_pod "$b")") || smoke_fail "read the agent id of the node of $b"
+	[ -n "$agent_a" ] && [ -n "$agent_b" ] && [ "$agent_a" != "$agent_b" ] || smoke_fail "the nodes of $a and $b have the agent ids '$agent_a' and '$agent_b'"
+	scope_sessions_are "{\"agentId\":\"$agent_a\"}" "$a $c" "$b"
+	scope_sessions_are "{\"agentId\":\"$agent_b\"}" "$b" "$a $c"
 
-	echo "3. no series of a Pod Backend.AI did not make"
+	echo "4. no series of a Pod Backend.AI did not make"
 	url="http://127.0.0.1:$metrics_port/api/v1"
 	got=$(curl -fsS --max-time 30 "$url/series" --data-urlencode "match[]={backendai_session_id=\"$stray_id\"}" | jq -c .data) || smoke_fail "read the series of VictoriaMetrics"
 	[ "$got" = '[]' ] || smoke_fail "VictoriaMetrics holds series of the unmanaged Pod: $got"
@@ -1803,7 +1857,7 @@ smoke_session_metrics() {
 	smoke_pods=${smoke_pods/ $stray/}
 	echo "  the store holds backendai_container_utilization alone, none of the session id of the unmanaged Pod"
 
-	echo "4. no connection from a kernel to VictoriaMetrics"
+	echo "5. no connection from a kernel to VictoriaMetrics"
 	vm_pod=$(kc get pods -n bai-metrics -l app=victoriametrics -o jsonpath='{.items[0].status.podIP}')
 	vm_service=$(kc get service victoriametrics -n bai-metrics -o jsonpath='{.spec.clusterIP}')
 	# The control: CoreDNS, in another namespace with no NetworkPolicy, by its Pod and its Service.
@@ -1827,6 +1881,9 @@ smoke_session_metrics() {
 	done
 	project_membership "$other" leave >/dev/null || smoke_fail "leave the other project"
 	smoke_joined_projects=${smoke_joined_projects/ $other/}
+	call_api "$token" POST "/networks/$net/purge" 202 >/dev/null || smoke_fail "purge the network $net"
+	poll_until "the network $net and its objects to be gone" 90 network_gone "$net"
+	smoke_networks=${smoke_networks/ $net/}
 	echo "session metrics: ok"
 }
 

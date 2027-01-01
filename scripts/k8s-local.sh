@@ -18,7 +18,8 @@
 # OpenTelemetry Collector on every node (deploy/k8s/local/otel-collector.yaml). VictoriaLogs
 # accepts connections from the Collector alone; query it from the host with
 #   kubectl port-forward -n bai-logs service/victorialogs 9428:9428
-# With BAI_K8S_METRICS=1 it also collects the CPU and memory metrics of kernels (BEP-1097):
+# With BAI_K8S_METRICS=1 it also collects the CPU, memory, network and disk metrics of
+# kernels (BEP-1097):
 # VictoriaMetrics in the namespace bai-metrics (deploy/k8s/local/victoriametrics.yaml), which the
 # Collector alone reaches, and the metrics config of the Collector
 # (deploy/k8s/local/otel-collector-metrics.yaml); query it from the host with
