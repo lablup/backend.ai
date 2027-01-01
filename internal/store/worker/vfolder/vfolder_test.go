@@ -1,10 +1,12 @@
 package workervfolder_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -307,5 +309,68 @@ func TestTheOperationKeysAreTheContractNames(t *testing.T) {
 	}
 	if ids, err = s.CreateFolderCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 0 {
 		t.Errorf("CreateFolderCandidates = %v, %v, want none after a report", ids, err)
+	}
+}
+
+// replicaMounting makes a running replica without a session whose revision uses the vfolder
+// by use, and returns its id.
+func replicaMounting(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID, use string) uuid.UUID {
+	t.Helper()
+	replica, revision := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		for _, st := range []struct {
+			sql  string
+			args []any
+		}{
+			// The rows name no deployment, revision or replica group.
+			{`SET LOCAL session_replication_role = replica`, nil},
+			{`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+				VALUES ($1, gen_random_uuid(), gen_random_uuid(), $2, 'running', now(), 'active', 'pod')`, []any{replica, revision}},
+			{use, []any{revision, id.UUID()}},
+		} {
+			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return replica
+}
+
+func TestPurgeWaitsForTheReplicasThatMountTheVFolder(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	for name, use := range map[string]string{
+		"a mount": `INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+			VALUES ($1, $2, '/data', 'ro')`,
+		"a model folder": `INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, model_vfolder_id)
+			VALUES (gen_random_uuid(), 1, $1, $2)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := newVFolder(t, pool, shape{state: "purging", desired: "purged"})
+			replica := replicaMounting(t, pool, id, use)
+			if ids, err := s.PurgeFolderCandidates(ctx, time.Second, time.Minute, 10); err != nil || slices.Contains(ids, id) {
+				t.Fatalf("folder purge candidates with a replica = %v, %v", ids, err)
+			}
+			if err := s.Observe(ctx, vfolder.OperationPurgeFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded}}); err != nil {
+				t.Fatal(err)
+			}
+			if ids, err := s.PurgeCandidates(ctx, time.Second, time.Minute, 10); err != nil || slices.Contains(ids, id) {
+				t.Fatalf("purge candidates with a replica = %v, %v", ids, err)
+			}
+			if res, err := s.Purge(ctx, []entity.VFolderID{id}); err != nil || len(res.Purged) != 0 || len(res.Waiting) != 1 {
+				t.Fatalf("purge with a replica = %+v, %v", res, err)
+			}
+			if _, err := pool.Exec(t.Context(), `UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE id = $1`, replica); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := s.Purge(ctx, []entity.VFolderID{id}); err != nil || len(res.Purged) != 1 {
+				t.Fatalf("purge after the replica ended = %+v, %v", res, err)
+			}
+		})
 	}
 }

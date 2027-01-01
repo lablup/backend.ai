@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -270,6 +271,17 @@ func ErrCloneSource() error {
 // ErrMounted is the conflict of a soft delete of a vfolder a session mounts.
 func ErrMounted() error {
 	return errcode.NewEntity(Type(), errcode.SoftDelete, errcode.Conflict).WithMsg("a session that is not finished mounts the vfolder")
+}
+
+// ErrMountedByDeployment is the conflict of a soft delete of a vfolder a replica without a
+// session mounts. The message names the deployments.
+func ErrMountedByDeployment(deployments []entity.DeploymentID) error {
+	ids := make([]string, len(deployments))
+	for i, d := range deployments {
+		ids[i] = d.UUID().String()
+	}
+	msg := "a deployment with a replica that has not ended mounts the vfolder: " + strings.Join(ids, ", ")
+	return errcode.NewEntity(Type(), errcode.SoftDelete, errcode.Conflict).WithMsg(msg)
 }
 
 // ErrCloneSourceOf is the conflict of a soft delete of the source of a clone in progress.
