@@ -112,6 +112,16 @@ func (*authSlot) openPaths() []string {
 	}
 }
 
+// actAsUsers returns the login store as the users a request may act as.
+func (st stores) actAsUsers() (middleware.ActAsUsers, error) {
+	for _, sl := range st.slots {
+		if s, ok := sl.(*authSlot); ok && s.store != nil {
+			return s.store, nil
+		}
+	}
+	return nil, errors.New("the login store is not built")
+}
+
 // failureCounter adapts the store of the failed logins to loginservice.Failures: the store reports
 // a blocked key as loginfailure.ErrBlocked.
 type failureCounter struct {

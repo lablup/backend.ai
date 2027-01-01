@@ -154,8 +154,7 @@ func identify(a Authenticator, r *http.Request) (Identity, error) {
 
 // Authenticate puts the actor of the request in its context, or answers with the error of
 // the authenticator: an errcode.Error as it is, any other error as a 401. The authenticated
-// user is both the requester and the user the request runs as (an act-as header is not
-// implemented).
+// user is both the requester and the user the request runs as; ActAs changes the latter.
 func Authenticate(a Authenticator) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

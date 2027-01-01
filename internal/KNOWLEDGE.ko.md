@@ -105,7 +105,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | history 의 `category` 는 `desired_state`, `state`, `observed_state` 세 계층이다. health 는 관측값이다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
 | purge 완료는 `state` 의 `purging` → `purged` 로 기록한다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
 | actor 는 GraphQL interface(user, worker)이고 REST 는 oneOf 다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
-| 요청 context 의 actor 는 요청한 user 와 실행할 user 를 함께 가지고, 각각 id, 시스템 역할, domain 이다. gate 는 실행할 user 로 판정하고, 감사 기록은 `triggered_by` 에 요청한 user, `acted_as` 에 실행할 user 를 남긴다. 인증 방법(`Actor.Method`)도 가지며, 설정하지 않은 값은 방법을 요구하는 동작(채팅 연결의 API key 조회)이 거부한다 | `internal/domain/requestctx/actor.go`, `internal/store/api/rbac/gate.go`, `internal/store/api/audit/store.go` |
+| 요청 context 의 actor 는 요청한 user 와 실행할 user 를 함께 가지고, 각각 id, 시스템 역할, domain 이다. 둘은 superadmin 의 로그인 세션이 `X-BackendAI-Act-As` 를 보낸 요청에서 다르다(`ActAs`). gate 는 실행할 user 로 판정하고, 감사 기록은 `triggered_by` 에 요청한 user, `acted_as` 에 실행할 user 를 남긴다. 인증 방법(`Actor.Method`)도 가지며, 설정하지 않은 값은 방법을 요구하는 동작(채팅 연결의 API key 조회)이 거부한다 | `internal/domain/requestctx/actor.go`, `internal/store/api/rbac/gate.go`, `internal/store/api/audit/store.go` |
 
 ## DataLoader 와 GraphQL 선택 읽기
 

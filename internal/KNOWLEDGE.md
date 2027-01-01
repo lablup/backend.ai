@@ -153,7 +153,7 @@ Decisions of the domains and jobs listed below are in the documents of their pac
 | The `category` of history has three layers: `desired_state`, `state` and `observed_state`. health is an observed value | `proposals/BEP-1095-v2-transition-history.md` |
 | The completion of a purge is recorded as `purging` → `purged` of `state` | `proposals/BEP-1095-v2-transition-history.md` |
 | The actor is a GraphQL interface (user, worker) and REST uses oneOf | `proposals/BEP-1095-v2-transition-history.md` |
-| The actor of the request context holds the user who sent the request and the user it runs as, each an id, a system role and a domain. The gate decides for the user it runs as, and the audit record puts the requester in `triggered_by` and the user it runs as in `acted_as`. It also holds the authentication method (`Actor.Method`), and an operation that asks for a method (the reveal of the API key of a chat connection) rejects the unset value | `internal/domain/requestctx/actor.go`, `internal/store/api/rbac/gate.go`, `internal/store/api/audit/store.go` |
+| The actor of the request context holds the user who sent the request and the user it runs as, each an id, a system role and a domain. The two differ only when a login session of a superadmin sends `X-BackendAI-Act-As` (`ActAs`). The gate decides for the user it runs as, and the audit record puts the requester in `triggered_by` and the user it runs as in `acted_as`. It also holds the authentication method (`Actor.Method`), and an operation that asks for a method (the reveal of the API key of a chat connection) rejects the unset value | `internal/domain/requestctx/actor.go`, `internal/store/api/rbac/gate.go`, `internal/store/api/audit/store.go` |
 
 ## DataLoader and GraphQL selected reads
 
