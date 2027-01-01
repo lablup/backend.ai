@@ -1273,17 +1273,17 @@ WHERE k.id = ANY(@kernel_ids::uuid[])
 ON CONFLICT (external_kind, external_id) DO NOTHING;
 
 -- name: GetReplicaOwner :one
-SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.domain_id, u.resource_policy_id
 FROM users u
 WHERE u.id = @id;
 
 -- name: GetReplicaProject :one
-SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+SELECT p.state, p.domain_id, p.resource_policy_id
 FROM projects p
 WHERE p.id = @id;
 
 -- name: GetReplicaDomain :one
-SELECT d.resource_policy_id, d.session_profile_id
+SELECT d.resource_policy_id
 FROM domains d
 WHERE d.id = @id;
 
@@ -1294,40 +1294,6 @@ SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.proj
                JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
                JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
-
--- name: GetReplicaProjectAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM project_resource_group_assignments
-WHERE project_id = @project_id AND resource_group_id = @resource_group_id;
-
--- name: GetReplicaUserAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM user_resource_group_assignments
-WHERE user_id = @user_id AND resource_group_id = @resource_group_id;
-
--- name: GetReplicaDomainAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM domain_resource_group_assignments
-WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id;
-
--- name: GetReplicaProfile :one
-SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
-    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
-FROM session_profiles
-WHERE id = @id;
-
--- name: ListReplicaProfileSlots :many
-SELECT t.slot_name, p.quantity::text AS quantity
-FROM session_profile_kernel_slots p
-JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
-WHERE p.session_profile_id = @session_profile_id
-ORDER BY t.slot_name;
-
--- name: ListReplicaProfileMounts :many
-SELECT vfolder_id, subpath, mount_destination, mount_permission
-FROM session_profile_mounts
-WHERE session_profile_id = @session_profile_id
-ORDER BY id;
 
 -- name: GetReplicaPolicy :one
 SELECT id, has_pending_resource_limit, max_containers_per_session, max_pending_session_count, max_tier,
@@ -1445,7 +1411,7 @@ WHERE d.id = ANY(@ids::uuid[])
     AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
 
 -- name: GetReplicaResourceGroup :one
-SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id

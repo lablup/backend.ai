@@ -1600,44 +1600,16 @@ func (q *Queries) FreeAllocations(ctx context.Context, db DBTX, kernelIds []uuid
 }
 
 const getReplicaDomain = `-- name: GetReplicaDomain :one
-SELECT d.resource_policy_id, d.session_profile_id
+SELECT d.resource_policy_id
 FROM domains d
 WHERE d.id = $1
 `
 
-type GetReplicaDomainRow struct {
-	ResourcePolicyID *entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
-}
-
-func (q *Queries) GetReplicaDomain(ctx context.Context, db DBTX, id entity.DomainID) (GetReplicaDomainRow, error) {
+func (q *Queries) GetReplicaDomain(ctx context.Context, db DBTX, id entity.DomainID) (*entity.ResourcePolicyID, error) {
 	row := db.QueryRow(ctx, getReplicaDomain, id)
-	var i GetReplicaDomainRow
-	err := row.Scan(&i.ResourcePolicyID, &i.SessionProfileID)
-	return i, err
-}
-
-const getReplicaDomainAssignment = `-- name: GetReplicaDomainAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM domain_resource_group_assignments
-WHERE domain_id = $1 AND resource_group_id = $2
-`
-
-type GetReplicaDomainAssignmentParams struct {
-	DomainID        entity.DomainID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetReplicaDomainAssignmentRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetReplicaDomainAssignment(ctx context.Context, db DBTX, arg GetReplicaDomainAssignmentParams) (GetReplicaDomainAssignmentRow, error) {
-	row := db.QueryRow(ctx, getReplicaDomainAssignment, arg.DomainID, arg.ResourceGroupID)
-	var i GetReplicaDomainAssignmentRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
-	return i, err
+	var resource_policy_id *entity.ResourcePolicyID
+	err := row.Scan(&resource_policy_id)
+	return resource_policy_id, err
 }
 
 const getReplicaImage = `-- name: GetReplicaImage :one
@@ -1679,7 +1651,7 @@ func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, arg GetReplicaIm
 }
 
 const getReplicaOwner = `-- name: GetReplicaOwner :one
-SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.domain_id, u.resource_policy_id
 FROM users u
 WHERE u.id = $1
 `
@@ -1688,24 +1660,12 @@ type GetReplicaOwnerRow struct {
 	State            string
 	DomainID         entity.DomainID
 	ResourcePolicyID entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
-	ContainerUid     pgtype.Int4
-	ContainerMainGid pgtype.Int4
-	ContainerGids    []int32
 }
 
 func (q *Queries) GetReplicaOwner(ctx context.Context, db DBTX, id entity.UserID) (GetReplicaOwnerRow, error) {
 	row := db.QueryRow(ctx, getReplicaOwner, id)
 	var i GetReplicaOwnerRow
-	err := row.Scan(
-		&i.State,
-		&i.DomainID,
-		&i.ResourcePolicyID,
-		&i.SessionProfileID,
-		&i.ContainerUid,
-		&i.ContainerMainGid,
-		&i.ContainerGids,
-	)
+	err := row.Scan(&i.State, &i.DomainID, &i.ResourcePolicyID)
 	return i, err
 }
 
@@ -1743,52 +1703,8 @@ func (q *Queries) GetReplicaPolicy(ctx context.Context, db DBTX, id entity.Resou
 	return i, err
 }
 
-const getReplicaProfile = `-- name: GetReplicaProfile :one
-SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
-    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
-FROM session_profiles
-WHERE id = $1
-`
-
-type GetReplicaProfileRow struct {
-	ID                        entity.SessionProfileID
-	ContainerUid              pgtype.Int4
-	ContainerMainGid          pgtype.Int4
-	UseSudo                   pgtype.Bool
-	ClusterMode               pgtype.Text
-	InterpolationDelimiters   []byte
-	KernelImageID             *entity.ImageID
-	SupplementaryGids         []int32
-	KernelEnviron             []byte
-	KernelSharedMemory        pgtype.Int8
-	KernelStartupCommand      pgtype.Text
-	KernelBootstrapScript     pgtype.Text
-	KernelBatchTimeoutSeconds pgtype.Int4
-}
-
-func (q *Queries) GetReplicaProfile(ctx context.Context, db DBTX, id entity.SessionProfileID) (GetReplicaProfileRow, error) {
-	row := db.QueryRow(ctx, getReplicaProfile, id)
-	var i GetReplicaProfileRow
-	err := row.Scan(
-		&i.ID,
-		&i.ContainerUid,
-		&i.ContainerMainGid,
-		&i.UseSudo,
-		&i.ClusterMode,
-		&i.InterpolationDelimiters,
-		&i.KernelImageID,
-		&i.SupplementaryGids,
-		&i.KernelEnviron,
-		&i.KernelSharedMemory,
-		&i.KernelStartupCommand,
-		&i.KernelBootstrapScript,
-		&i.KernelBatchTimeoutSeconds,
-	)
-	return i, err
-}
-
 const getReplicaProject = `-- name: GetReplicaProject :one
-SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+SELECT p.state, p.domain_id, p.resource_policy_id
 FROM projects p
 WHERE p.id = $1
 `
@@ -1797,46 +1713,17 @@ type GetReplicaProjectRow struct {
 	State            string
 	DomainID         entity.DomainID
 	ResourcePolicyID *entity.ResourcePolicyID
-	SessionProfileID *entity.SessionProfileID
 }
 
 func (q *Queries) GetReplicaProject(ctx context.Context, db DBTX, id entity.ProjectID) (GetReplicaProjectRow, error) {
 	row := db.QueryRow(ctx, getReplicaProject, id)
 	var i GetReplicaProjectRow
-	err := row.Scan(
-		&i.State,
-		&i.DomainID,
-		&i.ResourcePolicyID,
-		&i.SessionProfileID,
-	)
-	return i, err
-}
-
-const getReplicaProjectAssignment = `-- name: GetReplicaProjectAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM project_resource_group_assignments
-WHERE project_id = $1 AND resource_group_id = $2
-`
-
-type GetReplicaProjectAssignmentParams struct {
-	ProjectID       entity.ProjectID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetReplicaProjectAssignmentRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetReplicaProjectAssignment(ctx context.Context, db DBTX, arg GetReplicaProjectAssignmentParams) (GetReplicaProjectAssignmentRow, error) {
-	row := db.QueryRow(ctx, getReplicaProjectAssignment, arg.ProjectID, arg.ResourceGroupID)
-	var i GetReplicaProjectAssignmentRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
+	err := row.Scan(&i.State, &i.DomainID, &i.ResourcePolicyID)
 	return i, err
 }
 
 const getReplicaResourceGroup = `-- name: GetReplicaResourceGroup :one
-SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
@@ -1848,7 +1735,6 @@ type GetReplicaResourceGroupRow struct {
 	UseHostNetwork       bool
 	NetworkDriver        pgtype.Text
 	AllowedSessionTypes  []string
-	SessionProfileID     *entity.SessionProfileID
 	DefaultTier          pgtype.Int4
 	DefaultPriority      pgtype.Int4
 	DefaultIsPreemptible pgtype.Bool
@@ -1864,36 +1750,12 @@ func (q *Queries) GetReplicaResourceGroup(ctx context.Context, db DBTX, id entit
 		&i.UseHostNetwork,
 		&i.NetworkDriver,
 		&i.AllowedSessionTypes,
-		&i.SessionProfileID,
 		&i.DefaultTier,
 		&i.DefaultPriority,
 		&i.DefaultIsPreemptible,
 		&i.HandlerOptions,
 		&i.CudaShareUnitMemory,
 	)
-	return i, err
-}
-
-const getReplicaUserAssignment = `-- name: GetReplicaUserAssignment :one
-SELECT session_profile_id, resource_policy_id
-FROM user_resource_group_assignments
-WHERE user_id = $1 AND resource_group_id = $2
-`
-
-type GetReplicaUserAssignmentParams struct {
-	UserID          entity.UserID
-	ResourceGroupID entity.ResourceGroupID
-}
-
-type GetReplicaUserAssignmentRow struct {
-	SessionProfileID *entity.SessionProfileID
-	ResourcePolicyID *entity.ResourcePolicyID
-}
-
-func (q *Queries) GetReplicaUserAssignment(ctx context.Context, db DBTX, arg GetReplicaUserAssignmentParams) (GetReplicaUserAssignmentRow, error) {
-	row := db.QueryRow(ctx, getReplicaUserAssignment, arg.UserID, arg.ResourceGroupID)
-	var i GetReplicaUserAssignmentRow
-	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
 }
 
@@ -2730,78 +2592,6 @@ func (q *Queries) ListReplicaPendingSlots(ctx context.Context, db DBTX, arg List
 	for rows.Next() {
 		var i ListReplicaPendingSlotsRow
 		if err := rows.Scan(&i.SlotName, &i.Requested); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listReplicaProfileMounts = `-- name: ListReplicaProfileMounts :many
-SELECT vfolder_id, subpath, mount_destination, mount_permission
-FROM session_profile_mounts
-WHERE session_profile_id = $1
-ORDER BY id
-`
-
-type ListReplicaProfileMountsRow struct {
-	VfolderID        entity.VFolderID
-	Subpath          pgtype.Text
-	MountDestination pgtype.Text
-	MountPermission  pgtype.Text
-}
-
-func (q *Queries) ListReplicaProfileMounts(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListReplicaProfileMountsRow, error) {
-	rows, err := db.Query(ctx, listReplicaProfileMounts, sessionProfileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListReplicaProfileMountsRow{}
-	for rows.Next() {
-		var i ListReplicaProfileMountsRow
-		if err := rows.Scan(
-			&i.VfolderID,
-			&i.Subpath,
-			&i.MountDestination,
-			&i.MountPermission,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listReplicaProfileSlots = `-- name: ListReplicaProfileSlots :many
-SELECT t.slot_name, p.quantity::text AS quantity
-FROM session_profile_kernel_slots p
-JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
-WHERE p.session_profile_id = $1
-ORDER BY t.slot_name
-`
-
-type ListReplicaProfileSlotsRow struct {
-	SlotName string
-	Quantity string
-}
-
-func (q *Queries) ListReplicaProfileSlots(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListReplicaProfileSlotsRow, error) {
-	rows, err := db.Query(ctx, listReplicaProfileSlots, sessionProfileID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListReplicaProfileSlotsRow{}
-	for rows.Next() {
-		var i ListReplicaProfileSlotsRow
-		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

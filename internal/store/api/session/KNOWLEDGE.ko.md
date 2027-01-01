@@ -4,7 +4,7 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 
 ## session 생성은 row 를 채우고 잠근다
 
-- session 의 `kernels.id`, `kernel_groups.id` 는 field id 이고 `entity.KernelID`, `entity.KernelGroupID` 로 읽는다. 값 중 session create 가 정하는 것은 요청, 세션 프로필, resource group 기본값 순서로 채운다.
+- session 의 `kernels.id`, `kernel_groups.id` 는 field id 이고 `entity.KernelID`, `entity.KernelGroupID` 로 읽는다. 값 중 session create 가 정하는 것은 요청, 세션 프로필(`common/sessionprofile` 이 순서대로 읽는다), resource group 기본값 순서로 채운다.
 - session 의 앱(`session_apps`)은 session 의 field 이다. 두 세션 생성 경로가 생성 트랜잭션에서 main 커널 이미지의 label 과 `preopenPorts` 로 기록하므로, 이후에 label 이 바뀌거나 이미지가 삭제되어도 바뀌지 않는다.
 - 이미지의 명령을 실행하는 kernel group(`runs_image_command`)은 세션을 생성할 때 이미지의 ENTRYPOINT 와 CMD 를 `image_command` 에 저장하므로, 이후에 다시 스캔해도 바뀌지 않는다. 시작 명령이 없는 replica 의 group 과 생성 요청에서 선택한 세션의 group 이 이 명령을 실행하고, 저장되지 않은 명령을 선택한 요청은 Conflict 로 거부한다. NULL 은 저장되지 않은 명령이고 빈 배열은 명령이 없는 이미지이다.
 - session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.

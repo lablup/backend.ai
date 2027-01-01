@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -27,6 +28,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
@@ -59,15 +61,16 @@ const networkNamePrefix = "session-"
 // `network_driver` of its resource group (none: no network, the kernels of the session do not
 // resolve each other, and a Warn line says so).
 type ReplicaSessions struct {
-	q       *sqlgen.Queries
-	graph   *graph.Writer
-	history *history.Writer
-	objects *runtimeobject.Writer
+	q        *sqlgen.Queries
+	profiles *sessionprofile.Reader
+	graph    *graph.Writer
+	history  *history.Writer
+	objects  *runtimeobject.Writer
 }
 
 // NewReplicaSessions returns the creation and termination of replica sessions.
 func NewReplicaSessions() *ReplicaSessions {
-	return &ReplicaSessions{q: sqlgen.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New()}
+	return &ReplicaSessions{q: sqlgen.New(), profiles: sessionprofile.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New()}
 }
 
 // Create makes the session of a replica.
@@ -194,36 +197,21 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 		c.refusal = req.refusal
 		return c, err
 	}
-	personal := session.Profile{SupplementaryGIDs: owner.ContainerGids}
-	if owner.ContainerUid.Valid {
-		personal.UID = &owner.ContainerUid.Int32
-	}
-	if owner.ContainerMainGid.Valid {
-		personal.MainGID = &owner.ContainerMainGid.Int32
-	}
 	domain, err := r.q.GetReplicaDomain(ctx, tx, in.DomainID)
 	if err != nil {
 		return c, fmt.Errorf("read the domain of the replica: %w", err)
 	}
-	as, err := r.assignments(ctx, tx, ids)
+	profiles, err := r.profiles.Read(ctx, tx, sessionprofile.Targets{
+		Project: ids.project, User: ids.user, Domain: ids.domain, ResourceGroup: ids.group})
 	if err != nil {
 		return c, err
 	}
-	// The order values are taken in: the project, the personal values of the owner, the owner,
-	// the domain, then the resource group.
-	profiles, err := r.profiles(ctx, tx, []*entity.SessionProfileID{
-		targetProfile(as.profiles.project, project.SessionProfileID), targetProfile(as.profiles.user, owner.SessionProfileID),
-		targetProfile(as.profiles.domain, domain.SessionProfileID), rg.SessionProfileID,
-	}, personal)
-	if err != nil {
-		return c, err
-	}
-	c.plan, err = r.plan(req.input, rg, profiles, in)
+	c.plan, err = r.plan(req.input, rg, profiles.Profiles, in)
 	if err != nil {
 		c.refusal = err.Error()
 		return c, nil
 	}
-	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, as: as}
+	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, assigned: profiles.AssignedPolicies}
 	if c.refusal, err = r.checkPolicies(ctx, tx, scope, c.plan); err != nil || c.refusal != "" {
 		return c, err
 	}
@@ -458,12 +446,8 @@ func (r *ReplicaSessions) settleReferences(ctx context.Context, tx pgx.Tx, c *se
 	for _, f := range rows {
 		names[f.ID] = f.Name
 	}
-	for gi := range c.plan.Groups {
-		mounts := c.plan.Groups[gi].Mounts
-		for mi := range mounts {
-			mounts[mi] = mounts[mi].WithDefaultDestination(names[mounts[mi].VFolderID])
-		}
-		if err := session.CheckMountDestinations(mounts); err != nil {
+	for _, g := range c.plan.Groups {
+		if err := sessionvalues.SettleMountDestinations(g.Mounts, names); err != nil {
 			return err.Error(), nil
 		}
 	}
