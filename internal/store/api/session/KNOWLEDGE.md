@@ -18,6 +18,7 @@ sources:
   - internal/store/api/session/search.go
   - internal/store/api/session/kernelgroup_filter.go
   - internal/store/api/session/store.go
+  - internal/store/common/vfoldermount
   - internal/store/api/session/queries.sql
   - internal/store/api/session/sessionstoretest/world.go
   - internal/store/api/agent/sessions.go
@@ -57,6 +58,10 @@ The create, reads and app requests of sessions on the API server. Background acr
 
 - The session API checks a policy value such as `max_tier` or `max_containers_per_session` against the lowest value of the policies that apply. The domain scope of a search has no form in the common packages and answers `NotImplemented`. The kernel group relation filters (`kernelGroupEnviron`, `kernelGroupResourceSlots`) are two-step relations through the kernel groups of the session. In a scoped search, the agent `sessions` and `kernels` filters and the session group `sessions` filter see only the sessions the acting user may read, so an unreadable related row is seen as absent. A caller that passes `Gate.Unrestricted` and a global (admin) search are not limited. The integer filters and the label filter are handled. The not operators of a column that may be NULL (`tag`, `batch_timeout_sec`, `network_id`, `session_group_id`, `replica_id`, `user_id`, `requested_starts_at`, `started_at`, `terminated_at`) match its NULL rows too.
 - A session create counts the pending sessions of each policy place apart: the own `resourcePolicyId` of the user, the project and the domain counts the owner in every resource group, and the policy of the resource group assignment counts it in that group. Between the count and the insert it holds the advisory locks of the three owners. The READ of the image, vfolders, network, session group and dependent sessions the request names is decided by the pipeline before the write through `References()`, and a rejection is recorded as a rejection. The image and vfolders a session profile fills in are known only after the profiles are resolved, so they are asked with `Gate.Single` inside the write.
+- A mount needs the READ of the vfolder, and a read write mount its UPDATE too, both asked by the gate. The write then decides the mount cap and the storage policy of the session's user with `vfolder.CheckMount` on the values `store/common/vfoldermount` reads, for every mount of the resolved plan.
+  - `vfolder.RequestedMountPermission` reads the asked permission (none asked is `ro`, `wd` is `rw`); the gate, the decision and the stored row use its value. Any other value, `none` included, is Forbidden.
+  - The gate decides the READ of the acting user. For another user of the session the write reads that user's READ from the permission graph, with the system role of its row.
+  - A mount is never lowered to read only, and no role is exempt.
 
 ## Reads of a session go under its READ
 

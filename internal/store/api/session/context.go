@@ -16,10 +16,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
 // scheduling defaults of a resource group that has no scheduling profile: the column defaults
@@ -34,6 +39,7 @@ const (
 type created struct {
 	plan        session.Plan
 	userID      entity.UserID
+	userRole    string
 	domainID    entity.DomainID
 	hostNetwork bool
 	// networkDriver is the default network driver of the resource group. Empty makes no network.
@@ -88,6 +94,7 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	if owner.State != "ready" || owner.DomainID != project.DomainID {
 		return c, bad("the user is not a ready user of the domain of the project")
 	}
+	c.userRole = owner.Role
 	domain, err := s.q.GetCreateDomain(ctx, tx, project.DomainID)
 	if err != nil {
 		return c, db.TranslateError(err, entity.DomainKind{}.Type(), op)
@@ -221,7 +228,10 @@ func (s *Store) settleRefs(ctx context.Context, tx pgx.Tx, in session.CreateInpu
 	if err := s.settleReferences(ctx, tx, in, c); err != nil {
 		return err
 	}
-	return s.checkProfileReferences(ctx, tx, in, *c)
+	if err := s.checkProfileReferences(ctx, tx, in, *c); err != nil {
+		return err
+	}
+	return s.checkMounts(ctx, tx, *c)
 }
 
 // groupDefaults are the defaults of a session in the resource group: those of its scheduling
@@ -703,37 +713,61 @@ func nullID[K entity.Kind](id *entity.ID[K]) uuid.NullUUID {
 	return uuid.NullUUID{UUID: id.UUID(), Valid: true}
 }
 
-// namedReferences lists the entities the request names that a create refers to, in the kernel
-// groups the request makes (none for an input the create rejects): the images, the
+// reference is a permission a create asks on an entity it refers to: the READ, or the UPDATE
+// beside it for a vfolder mounted read write.
+type reference struct {
+	id     entity.RuntimeID
+	update bool
+}
+
+func (r reference) operation() rbac.SingleOp {
+	if r.update {
+		return session.ReferenceUpdateOperation(r.id.Type)
+	}
+	return session.ReferenceReadOperation(r.id.Type)
+}
+
+// mountReferences are the permissions a mount of a vfolder asks.
+func mountReferences(m session.MountInput) []reference {
+	id := m.VFolderID.Runtime()
+	refs := []reference{{id: id}}
+	if vfolder.RequestedMountPermission(m.Permission) == vfolder.MountReadWrite {
+		refs = append(refs, reference{id: id, update: true})
+	}
+	return refs
+}
+
+// namedReferences lists the permissions a create asks on the entities the request names, in the
+// kernel groups the request makes (none for an input the create rejects): the images, the
 // virtual folders, the network, the session group and the sessions this session depends on.
-func namedReferences(in session.CreateInput) []entity.RuntimeID {
-	var refs []entity.RuntimeID
+func namedReferences(in session.CreateInput) []reference {
+	var refs []reference
 	groups, err := in.Groups()
 	if err != nil {
 		return nil
 	}
 	for _, g := range groups {
 		if g.ImageID != nil {
-			refs = append(refs, g.ImageID.Runtime())
+			refs = append(refs, reference{id: g.ImageID.Runtime()})
 		}
 		for _, m := range g.Mounts {
-			refs = append(refs, m.VFolderID.Runtime())
+			refs = append(refs, mountReferences(m)...)
 		}
 	}
 	if in.NetworkID != nil {
-		refs = append(refs, in.NetworkID.Runtime())
+		refs = append(refs, reference{id: in.NetworkID.Runtime()})
 	}
 	if in.SessionGroupID != nil {
-		refs = append(refs, in.SessionGroupID.Runtime())
+		refs = append(refs, reference{id: in.SessionGroupID.Runtime()})
 	}
 	for _, d := range in.Dependencies {
-		refs = append(refs, d.Runtime())
+		refs = append(refs, reference{id: d.Runtime()})
 	}
 	return uniqueRefs(refs)
 }
 
-func uniqueRefs(refs []entity.RuntimeID) []entity.RuntimeID {
-	out := make([]entity.RuntimeID, 0, len(refs))
+func uniqueRefs(refs []reference) []reference {
+	out := make([]reference, 0, len(refs))
 	for _, ref := range refs {
 		if !slices.Contains(out, ref) {
 			out = append(out, ref)
@@ -742,16 +776,17 @@ func uniqueRefs(refs []entity.RuntimeID) []entity.RuntimeID {
 	return out
 }
 
-// checkProfileReferences asks the READ of the entities a profile fills in (an image or a virtual
-// folder the request does not name). The request's own references are decided by the pipeline
-// before the write (`createWrite.References`); these are known only after the profiles are
-// resolved, so the gate is asked here.
+// checkProfileReferences asks the permissions on the entities a profile fills in (an image or a
+// virtual folder the request does not name, or a read write mount of one it names read only).
+// The request's own references are decided by the pipeline before the write
+// (`createWrite.References`); these are known only after the profiles are resolved, so the gate
+// is asked here.
 func (s *Store) checkProfileReferences(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) error {
-	var refs []entity.RuntimeID
+	var refs []reference
 	for _, g := range c.plan.Groups {
-		refs = append(refs, g.ImageID.Runtime())
+		refs = append(refs, reference{id: g.ImageID.Runtime()})
 		for _, m := range g.Mounts {
-			refs = append(refs, m.VFolderID.Runtime())
+			refs = append(refs, mountReferences(m)...)
 		}
 	}
 	named := namedReferences(in)
@@ -759,9 +794,82 @@ func (s *Store) checkProfileReferences(ctx context.Context, tx pgx.Tx, in sessio
 		if slices.Contains(named, ref) {
 			continue
 		}
-		if err := s.gate.Single(ctx, tx, session.ReferenceReadOperation(ref.Type), ref); err != nil {
+		if err := s.gate.Single(ctx, tx, ref.operation(), ref.id); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkMounts refuses a mount of the plan above what the user of the session may mount, or one
+// no storage policy lets the user mount (vfolder.CheckMount).
+func (s *Store) checkMounts(ctx context.Context, tx pgx.Tx, c created) error {
+	var folders []entity.VFolderID
+	for _, g := range c.plan.Groups {
+		for _, m := range g.Mounts {
+			folders = append(folders, m.VFolderID)
+		}
+	}
+	if len(folders) == 0 {
+		return nil
+	}
+	rows, err := s.mounts.Access(ctx, tx, c.userID, folders)
+	if err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Create)
+	}
+	readable, err := s.readableBySessionUser(ctx, tx, c, folders)
+	if err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Create)
+	}
+	for _, g := range c.plan.Groups {
+		for _, m := range g.Mounts {
+			access := mountAccess(rows[m.VFolderID])
+			access.Readable = readable[m.VFolderID]
+			requested := vfolder.RequestedMountPermission(m.Permission)
+			if err := vfolder.CheckMount(errcode.Create, m.VFolderID, requested, access); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// readableBySessionUser reads which of the folders the user of the session holds the READ of.
+// The gate has decided the READ of the acting user only, so another user of the session is read
+// here, with the system role of its row: a superadmin and a monitor read every vfolder, as the
+// gate has them.
+func (s *Store) readableBySessionUser(ctx context.Context, tx pgx.Tx, c created, folders []entity.VFolderID) (map[entity.VFolderID]bool, error) {
+	out := make(map[entity.VFolderID]bool, len(folders))
+	acting, ok := requestctx.ActingUser(ctx)
+	role := user.Role(c.userRole)
+	if (ok && acting.ID == c.userID) || role == user.RoleSuperadmin || role == user.RoleMonitor {
+		for _, id := range folders {
+			out[id] = true
+		}
+		return out, nil
+	}
+	ids := make([]entity.RuntimeID, len(folders))
+	for i, id := range folders {
+		ids[i] = id.Runtime()
+	}
+	owned, err := s.reader.Owned(ctx, tx, requestctx.ActorUser{ID: c.userID, Role: rbac.User}, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range folders {
+		out[id] = owned[id.Runtime()].Covers(rbac.PermissionRead)
+	}
+	return out, nil
+}
+
+// mountAccess is what the rows say of a mount; Readable is left to the caller.
+func mountAccess(a vfoldermount.Access) vfolder.MountAccess {
+	out := vfolder.MountAccess{
+		PersonalOwner: a.PersonalOwner, Default: vfolder.MountPermission(a.DefaultPermission), StorageAllowed: a.StorageAllowed,
+	}
+	if a.Policy != nil {
+		policy := vfolder.MountPermission(*a.Policy)
+		out.Policy = &policy
+	}
+	return out
 }

@@ -182,15 +182,14 @@ func setOwner(v *vfolder.VFolder, c sqlgen.MountContextRow) {
 }
 
 func mountLevel(v vfolder.VFolder, c sqlgen.MountContextRow) vfolder.MountPermission {
-	switch {
-	case !v.Permissions.Covers(rbac.PermissionRead):
-		return vfolder.MountNone
-	case c.PersonalOwner:
-		return vfolder.MountReadWrite
-	case c.Policy.Valid:
-		return vfolder.MountPermission(c.Policy.String)
+	access := vfolder.MountAccess{
+		Readable: v.Permissions.Covers(rbac.PermissionRead), PersonalOwner: c.PersonalOwner, Default: v.DefaultMountPermission,
 	}
-	return v.DefaultMountPermission
+	if c.Policy.Valid {
+		policy := vfolder.MountPermission(c.Policy.String)
+		access.Policy = &policy
+	}
+	return access.Level()
 }
 
 // updateSpec is the row.Updater of the fields a user edits. A vfolder that is not ready or

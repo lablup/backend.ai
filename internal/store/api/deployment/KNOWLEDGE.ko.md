@@ -9,6 +9,10 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 - model revision 은 장치 수(`cuda_devices`)도 자신의 column 에 저장합니다. history 한도가 deployment revision 을 삭제해도 값이 남습니다.
 - `0114_model_deployments_as_deployments.sql` 이 `model_deployment` 타입의 node, share, 라벨, field, 감사 기록, 권한 비트를 `deployment` 로 옮겼습니다. graph 간선은 판단에 쓰던 `model_deployment` node 의 것을 따르고, `deployment` node 에만 있던 간선은 삭제합니다. 테스트는 `store/common/migrate/model_deployments_as_deployments_test.go` 입니다.
 
+## revision 의 mount 는 `checkFolders` 에서 판정한다
+
+- mount 는 folder 의 READ 를, rw mount 는 UPDATE 까지 gate 에 묻습니다. 그다음 revision 을 생성하는 모든 경로가 지나는 `checkFolders` 가, `store/common/vfoldermount` 가 읽은 값으로 `vfolder.CheckMount` 를 호출해 요청한 사용자의 mount 상한과 저장소 정책을 판정합니다. 요청 권한은 `vfolder.RequestedMountPermission` 이 해석합니다. ro 로 낮추지 않고 예외 역할이 없습니다.
+
 ## deployment group 의 row
 
 - group row 를 삭제하면 component 와 의존이 cascade 로 삭제됩니다(`migrations/0089_deployment_groups.sql`). 의존 관계의 접근 토큰은 같은 트랜잭션에서 먼저 삭제하며, component 를 삭제할 때도 같습니다. project 와 user 의 purge 는 group row 가 남아 있으면 기다립니다.
