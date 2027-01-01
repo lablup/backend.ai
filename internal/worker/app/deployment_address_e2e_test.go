@@ -40,6 +40,9 @@ type addressed struct {
 	during func()
 	// accept makes the fake cluster serve every address it is written.
 	accept bool
+	// silent makes the fake cluster write no status of a route it is written, as one with no
+	// controller of the Gateway does.
+	silent bool
 	// answerAt, when set, makes the cluster serve a route from that read of it on.
 	answerAt int
 	// reads counts the reads of each route.
@@ -98,6 +101,10 @@ func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvi
 	reply, err := a.router.ApplyAppAddress(ctx, nil, address)
 	if err == nil && a.accept && !address.Previous {
 		err = a.env.AppAddress.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
+	}
+	if err == nil && a.silent && !address.Previous {
+		err = a.env.AppAddress.SetStatus(address.Frontend,
+			appaddress.Status{State: appaddress.StatePending, Reason: appaddress.ReasonNoRouteStatus})
 	}
 	return reply, err
 }

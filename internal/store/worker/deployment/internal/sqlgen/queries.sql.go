@@ -1004,12 +1004,15 @@ JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text
     AND (d.state IN ('terminating', 'terminated')
         -- A group the rollout dropped keeps its replicas while an ingress frontend waits to
-        -- apply the ratio that took its requests.
+        -- apply the ratio that took its requests, by the rule of TrafficTargets.
         OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id
             AND NOT EXISTS (
                 SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)))
-    AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id
+                    AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+                        OR f.failure_reason NOT IN ($2::text, $3::text)
+                        OR f.updated_at < f.changed_at + make_interval(secs => $4::float8)))))
+    AND ($5::uuid[] IS NULL OR g.id = ANY($5::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1021,24 +1024,30 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($6::float8 * power(2, LEAST(l.attempts - 1, $7::int)), $8::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $6
+LIMIT $9
 `
 
 type GroupStepBeginTerminatingParams struct {
-	FromState   string
-	Ids         []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	FromState           string
+	NoExtAuthzReason    string
+	NoRouteStatusReason string
+	RecheckSecs         float64
+	Ids                 []uuid.UUID
+	BaseSeconds         float64
+	MaxExponent         int32
+	MaxSeconds          float64
+	Lim                 int32
 }
 
 func (q *Queries) GroupStepBeginTerminating(ctx context.Context, db DBTX, arg GroupStepBeginTerminatingParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, groupStepBeginTerminating,
 		arg.FromState,
+		arg.NoExtAuthzReason,
+		arg.NoRouteStatusReason,
+		arg.RecheckSecs,
 		arg.Ids,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -1365,22 +1374,6 @@ func (q *Queries) GroupsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
-const hasPendingFrontends = `-- name: HasPendingFrontends :one
-SELECT EXISTS (
-    SELECT 1
-    FROM ingress_backends b
-    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
-)
-`
-
-func (q *Queries) HasPendingFrontends(ctx context.Context, db DBTX, deploymentID uuid.UUID) (bool, error) {
-	row := db.QueryRow(ctx, hasPendingFrontends, deploymentID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
 SELECT EXISTS (
     SELECT 1
@@ -1394,6 +1387,39 @@ SELECT EXISTS (
 // Whether a deployment of the state has a frontend not tried since it became pending.
 func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, fromState string) (bool, error) {
 	row := db.QueryRow(ctx, hasUntriedAddresses, fromState)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasWaitedFrontends = `-- name: HasWaitedFrontends :one
+SELECT EXISTS (
+    SELECT 1
+    FROM ingress_backends b
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
+        AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+            OR f.failure_reason NOT IN ($2::text, $3::text)
+            OR f.updated_at < f.changed_at + make_interval(secs => $4::float8))
+)
+`
+
+type HasWaitedFrontendsParams struct {
+	DeploymentID        uuid.UUID
+	NoExtAuthzReason    string
+	NoRouteStatusReason string
+	RecheckSecs         float64
+}
+
+// Whether a rollout of the deployment waits for a pending frontend, by the rule of
+// TrafficTargets.
+func (q *Queries) HasWaitedFrontends(ctx context.Context, db DBTX, arg HasWaitedFrontendsParams) (bool, error) {
+	row := db.QueryRow(ctx, hasWaitedFrontends,
+		arg.DeploymentID,
+		arg.NoExtAuthzReason,
+		arg.NoRouteStatusReason,
+		arg.RecheckSecs,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -4090,28 +4116,33 @@ LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 CROSS JOIN LATERAL (
     -- When the present ratio was applied, the start of the ratio 0 of a new group. A ratio with
     -- no recorded time, since no write of an address was left to record it, counts from its write
-    -- or from the last change of the state of a frontend, a release included.
+    -- or from the last change of the state of a frontend that is not pending, a release
+    -- included. A pending one left is not waited for, and each pend of it changes its state time.
     SELECT (CASE
         WHEN tg.traffic_weight_changed_at IS NULL THEN tg.state_changed_at
         WHEN d.traffic_applied_at >= tg.traffic_weight_changed_at THEN d.traffic_applied_at
         ELSE GREATEST(tg.traffic_weight_changed_at, (
             SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.state <> 'pending'))
     END)::timestamptz AS at
 ) since
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
     AND (tg.traffic_weight = 100
-        -- The ratio does not move on while an ingress frontend waits to apply.
+        -- The ratio does not move on while an ingress frontend waits to apply. One never
+        -- applied, whose write past the recheck time still says it cannot open, is not waited for.
         OR (NOT EXISTS (
                 SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id
+                    AND (f.url IS NOT NULL OR f.failure_reason IS NULL
+                        OR f.failure_reason NOT IN ($1::text, $2::text)
+                        OR f.updated_at < f.changed_at + make_interval(secs => $3::float8)))
             AND ((d.strategy = 'canary'
                     AND since.at + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
                 OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
                     AND tg.state_changed_at
                         + make_interval(secs => COALESCE((d.strategy_settings ->> 'promote_delay_seconds')::int, 0)) <= now()))))
-    AND ($1::uuid[] IS NULL OR d.id = ANY($1::uuid[]))
-    AND ($2::uuid[] IS NULL OR NOT d.id = ANY($2::uuid[]))
+    AND ($4::uuid[] IS NULL OR d.id = ANY($4::uuid[]))
+    AND ($5::uuid[] IS NULL OR NOT d.id = ANY($5::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -4123,19 +4154,22 @@ WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($6::float8 * power(2, LEAST(l.attempts - 1, $7::int)), $8::float8) * interval '1 second' > now()
     )
 ORDER BY d.id
-LIMIT $6
+LIMIT $9
 `
 
 type TrafficTargetsParams struct {
-	Ids         []uuid.UUID
-	Skip        []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	NoExtAuthzReason    string
+	NoRouteStatusReason string
+	RecheckSecs         float64
+	Ids                 []uuid.UUID
+	Skip                []uuid.UUID
+	BaseSeconds         float64
+	MaxExponent         int32
+	MaxSeconds          float64
+	Lim                 int32
 }
 
 type TrafficTargetsRow struct {
@@ -4151,6 +4185,9 @@ type TrafficTargetsRow struct {
 
 func (q *Queries) TrafficTargets(ctx context.Context, db DBTX, arg TrafficTargetsParams) ([]TrafficTargetsRow, error) {
 	rows, err := db.Query(ctx, trafficTargets,
+		arg.NoExtAuthzReason,
+		arg.NoRouteStatusReason,
+		arg.RecheckSecs,
 		arg.Ids,
 		arg.Skip,
 		arg.BaseSeconds,

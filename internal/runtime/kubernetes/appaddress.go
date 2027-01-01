@@ -451,7 +451,7 @@ func routeStatus(route gwapiv1.HTTPRoute) appaddress.Status {
 			return conditionStatus(route.Generation, parent.Conditions)
 		}
 	}
-	return appaddress.Status{State: appaddress.StatePending, Reason: "no status of Envoy Gateway for the Gateway yet"}
+	return appaddress.Status{State: appaddress.StatePending, Reason: appaddress.ReasonNoRouteStatus}
 }
 
 // conditionStatus is the status the conditions of a route of the generation give. A condition of
