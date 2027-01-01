@@ -63,6 +63,12 @@ type Decided[G any] struct {
 	Source Source
 }
 
+// DecidedSources is Decided for a query that reads several data sources.
+type DecidedSources[G any] struct {
+	Grant   G
+	Sources []Source
+}
+
 // Bootstrap is the data source a process creates when its signal has no default one.
 type Bootstrap struct {
 	Name   string

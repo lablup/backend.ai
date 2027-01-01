@@ -1,5 +1,7 @@
 # reconcile 계층의 구조와 계약
 
+> 층 구조도: [entry](../../docs/architecture/code/entry.ko.svg)
+
 worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다 등록된 Machine 을 실행한다. Reconciler 는 store, runtime 구현, entity 를 알지 않는다.
 
 계약은 `doc.go` 와 `reconcile.go` 에 있다. trigger 와 실패 기록의 구현은 BAI-2199, domain 의 Machine 과 store 는 BAI-2201 이 추가한다.

@@ -203,7 +203,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 
 ### 권한 타입의 예외와 영구 삭제 뒤에 남는 데이터
 
-field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티의 field 가 아니어서 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 모델 배포도 권한 타입이 없고 `deployment` 의 비트로 판정합니다. 새 엔티티는 권한 타입을 가집니다. field 중 `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin 만 통과합니다. 엔티티를 영구 삭제한 뒤에도 남는 데이터는 다음과 같습니다.
+field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)). 스토리지 장비 종류, 지표 프리셋, 지표 프리셋 분류, data source 는 다른 엔티티의 field 가 아니어서 그림에 엔티티로 그리지만, 예외로 권한 타입이 없고 전역 권한으로 관리합니다. 모델 배포도 권한 타입이 없고 `deployment` 의 비트로 판정합니다. 전역 값(`GlobalSettings`)은 entity 도 field 도 아니지만 그림에서는 엔티티 모양으로 그리며 권한 타입이 없습니다. 새 엔티티는 권한 타입을 가집니다. field 중 `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin 만 통과합니다. 엔티티를 영구 삭제한 뒤에도 남는 데이터는 다음과 같습니다.
 
 | 데이터 | 상위 엔티티 | 저장하는 곳 | 상태 |
 |---|---|---|---|
@@ -289,6 +289,8 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![기록과 설정](record.ko.svg)
 
+전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다. 로그인한 사용자가 조회하고 superadmin 이 수정합니다.
+
 ## 엔티티 사이에서 지키는 관계는 다섯 가지다
 
 구조를 변경하는 PR 이 아래 관계를 깨면 BEP 에서 먼저 합의합니다.
@@ -306,7 +308,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
 | Manager worker 의 주기 작업이 인증 용도 ingress gateway 의 ext_authz 설정을 관측해 유지합니다. 컴포넌트 토큰의 hash 를 DB 에 먼저 저장한 뒤 클러스터에 작성하고, 설정을 삭제하기 직전에 lease 를 확인합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/gatewayauth` |
 | Manager worker 의 주기 작업이 앱 쿠키가 되지 않고 코드가 만료된 접근 로그인과 끝난 로그인 세션의 접근 로그인을 삭제합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/accesslogin` |
-| 배포 앱의 주소(route 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
+| 배포 앱의 주소(HTTPRoute 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
@@ -344,6 +346,8 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
 
+로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다.
+
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
@@ -359,7 +363,7 @@ Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고
 | 권한 | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | 권한 타입의 테스트(`internal/domain/permission`). 누가 무엇을 할 수 있는지는 리뷰에서 확인 |
 | 상태 전이와 worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.ko.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | 배포 | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | 없음. 리뷰에서 확인 |
-| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [internal](../../internal/AGENTS.md) 의 "Storage proxy" | `depguard` |
+| 스토리지 | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.ko.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | 앱 접근 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md) | 없음 | 없음. 리뷰에서 확인 |
 
 리뷰에서 지적하는 기준은 [REVIEW.md](../../REVIEW.md) 입니다.

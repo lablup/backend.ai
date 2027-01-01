@@ -54,6 +54,9 @@ type Options struct {
 	// is held, is not read again unless it is pended. Zero means 45s, under the default poll
 	// interval.
 	AddressRecheck time.Duration
+	// ReleaseGrace is how long after a kernel ended on its own its release waits while a log data
+	// source is registered. Zero means no wait.
+	ReleaseGrace time.Duration
 }
 
 // Row is the state and the desired state of one session.
@@ -85,6 +88,8 @@ type Store struct {
 	addresses *ingressaddress.Reader
 	// addressTimeout and addressRecheck are those of Options.
 	addressTimeout, addressRecheck time.Duration
+	// releaseGrace is Options.ReleaseGrace.
+	releaseGrace time.Duration
 }
 
 // New returns a Store on the primary pool. The notifier wakes the Machine of the other entity
@@ -99,6 +104,8 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 		return nil, fmt.Errorf("worker session store: agent page must not be negative: %d", o.AgentPage)
 	case o.AddressTimeout < 0 || o.AddressRecheck < 0:
 		return nil, errors.New("worker session store: a time of the app addresses is negative")
+	case o.ReleaseGrace < 0:
+		return nil, fmt.Errorf("worker session store: release grace must not be negative: %s", o.ReleaseGrace)
 	}
 	if o.AgentPage == 0 {
 		o.AgentPage = defaultAgentPage
@@ -114,7 +121,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
 	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New(),
-		addressTimeout: o.AddressTimeout, addressRecheck: o.AddressRecheck}, nil
+		addressTimeout: o.AddressTimeout, addressRecheck: o.AddressRecheck, releaseGrace: o.ReleaseGrace}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

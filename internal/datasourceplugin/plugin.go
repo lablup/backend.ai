@@ -41,7 +41,8 @@ type Provider interface {
 	// Descriptor declares the kind. It is the same value on every call.
 	Descriptor() Descriptor
 	// Configure makes the Source of one row. It opens no connection: Check does. A Provider of
-	// the signal `metric` returns a MetricSource.
+	// the signal `metric` returns a MetricSource, one of the
+	// signal `log` a LogSource.
 	Configure(cfg Config) (Source, error)
 }
 

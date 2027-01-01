@@ -14,12 +14,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricchart"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/metricchart/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -30,11 +27,8 @@ const DefaultMaxPerUser = 100
 // Deps are the objects the app builds once and shares with the other stores, and the checker of
 // the queries.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
-	Queries   metricchart.QueryChecker
+	Pipeline pipeline.Env
+	Queries  metricchart.QueryChecker
 }
 
 // Options are the settings of the store.
@@ -57,13 +51,13 @@ type Store struct {
 // New returns the Store.
 func New(d Deps, o Options) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("metric chart store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("metric chart store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("metric chart store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("metric chart store: Positions is required")
 	case d.Queries == nil:
 		return nil, errors.New("metric chart store: Queries is required")
@@ -84,7 +78,7 @@ func New(d Deps, o Options) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:        pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		env:        d.Pipeline,
 		checker:    d.Queries,
 		maxPerUser: o.MaxPerUser,
 		q:          sqlgen.New(),

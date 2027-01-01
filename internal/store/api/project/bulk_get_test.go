@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
@@ -46,7 +47,7 @@ func TestBulkGetReadsProjectsWithAFixedNumberOfStatements(t *testing.T) {
 	}
 	reads := &projectReads{}
 	cfg := e.pool.Config()
-	cfg.ConnConfig.Tracer = reads
+	dbtest.Trace(cfg, reads)
 	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

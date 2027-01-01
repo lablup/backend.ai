@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/worker/environment"
@@ -106,6 +107,14 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return nil
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for the loops on stop")
+	fs.Func("release-grace", "how long the Pod or Job of a kernel that ended on its own stays before it is deleted, while a log data source is registered; 0 deletes it at once (default 1m0s)", func(s string) error {
+		d, err := time.ParseDuration(s)
+		if err != nil {
+			return err
+		}
+		o.ReleaseGrace = &d
+		return nil
+	})
 	fs.DurationVar(&o.AcquireDelay, "acquire-delay", 0, "time between the leases the worker takes at start-up (default 1s)")
 	fs.DurationVar(&o.Machine.PollInterval, "poll-interval", 0, "how often a Machine asks again for a target it waits for, such as a folder of a Storage Proxy or a kernel (default 1m)")
 	fs.BoolVar(&o.HistoryImport.Off, "history-import-off", false, "do not copy the old scheduling histories into transition_history at start-up")

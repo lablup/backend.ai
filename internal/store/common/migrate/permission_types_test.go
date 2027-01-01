@@ -9,7 +9,7 @@ func permissionPairs(table string) string {
 	return `SELECT string_agg(entity_type || ':' || permission, ',' ORDER BY entity_type, permission) FROM public.` + table
 }
 
-func TestPermissionTypesDeletesThePairsThatLeftTheMatrix(t *testing.T) {
+func TestMigration0077PermissionTypesDeletesThePairsThatLeftTheMatrix(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, permissionTypesStep)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES
@@ -43,7 +43,7 @@ func TestPermissionTypesDeletesThePairsThatLeftTheMatrix(t *testing.T) {
 	wantText(t, db, "kept:false,p:true", `SELECT string_agg(name || ':' || (updated_at > '2021-01-01')::text, ',' ORDER BY name) FROM public.role_presets WHERE name IN ('kept', 'p')`)
 }
 
-func TestPermissionTypesLeavesNoRemovedPairOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0077PermissionTypesLeavesNoRemovedPairOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, permissionTypesStep)
 	for _, table := range []string{"permissions", "role_permission_presets"} {

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -272,7 +273,7 @@ func tracedStore(t *testing.T, e *env, reader rbacstore.PermissionReader) (*doma
 	t.Helper()
 	tr := &queryTracer{}
 	cfg := e.pool.Config().Copy()
-	cfg.ConnConfig.Tracer = tr
+	dbtest.Trace(cfg, tr)
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)

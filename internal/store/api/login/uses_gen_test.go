@@ -11,7 +11,8 @@ import (
 // The whole schema: the code reads a file, which may hold SQL.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"schema 1dca6c9e02a8bc18854b3dad99d7af00e2d74593e1324a645cf80c08166d0cd4",
+		"schema 03799955ee6767e20d2a4ddacdc87b7c798309ffca5cf18da40a7f59308ae403",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

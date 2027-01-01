@@ -142,7 +142,7 @@ INSERT INTO public.projects (id, name, domain_name, total_resource_slots, allowe
 	('` + pProject3 + `', 'p3', 'd1', '{"cpu": "1"}', '{}', ''::bytea, 'pp2', 'general');
 `
 
-func TestResourcePoliciesMergeThePoliciesOfMain(t *testing.T) {
+func TestMigration0034ResourcePoliciesMergeThePoliciesOfMain(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -194,7 +194,7 @@ func TestResourcePoliciesMergeThePoliciesOfMain(t *testing.T) {
 	})
 }
 
-func TestResourcePoliciesRefuseAnUnregisteredSlot(t *testing.T) {
+func TestMigration0034ResourcePoliciesRefuseAnUnregisteredSlot(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ seed, owner string }{
 		"keypair policy": {`UPDATE public.keypair_resource_policies SET total_resource_slots = '{"ghost": "1"}' WHERE name = 'kp2'`, "keypair resource policy kp2"},
@@ -213,7 +213,7 @@ func TestResourcePoliciesRefuseAnUnregisteredSlot(t *testing.T) {
 	}
 }
 
-func TestResourcePoliciesKeypairPolicyOfAUserWithoutKeypair(t *testing.T) {
+func TestMigration0034ResourcePoliciesKeypairPolicyOfAUserWithoutKeypair(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -222,7 +222,7 @@ func TestResourcePoliciesKeypairPolicyOfAUserWithoutKeypair(t *testing.T) {
 	wantText(t, db, "kp-default", `SELECT p.name FROM public.users u JOIN public.resource_policies p ON p.id = u.resource_policy_id WHERE u.username = 'u1'`)
 }
 
-func TestResourcePoliciesRefuseAUserWithoutAnyKeypairPolicy(t *testing.T) {
+func TestMigration0034ResourcePoliciesRefuseAUserWithoutAnyKeypairPolicy(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -231,7 +231,7 @@ func TestResourcePoliciesRefuseAUserWithoutAnyKeypairPolicy(t *testing.T) {
 	wantError(t, upThrough(t, db, resourcePoliciesStep), "u1", "no keypair resource policy")
 }
 
-func TestResourcePoliciesReadNullAndUnitValues(t *testing.T) {
+func TestMigration0034ResourcePoliciesReadNullAndUnitValues(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -250,7 +250,7 @@ func TestResourcePoliciesReadNullAndUnitValues(t *testing.T) {
 		JOIN public.resource_slot_types t ON t.id = s.resource_slot_type_id JOIN public.domains d ON d.resource_policy_id = s.resource_policy_id WHERE d.name = 'd1'`)
 }
 
-func TestResourcePoliciesLeaveTheUserLimitsNullWhereNoUserPolicyApplies(t *testing.T) {
+func TestMigration0034ResourcePoliciesLeaveTheUserLimitsNullWhereNoUserPolicyApplies(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -263,7 +263,7 @@ func TestResourcePoliciesLeaveTheUserLimitsNullWhereNoUserPolicyApplies(t *testi
 	}
 }
 
-func TestResourcePoliciesRefuseValuesThatCannotMove(t *testing.T) {
+func TestMigration0034ResourcePoliciesRefuseValuesThatCannotMove(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		update string
@@ -300,7 +300,7 @@ UPDATE public.projects SET allowed_vfolder_hosts = '{"local:vol1": ["upload-file
 UPDATE public.keypair_resource_policies SET allowed_vfolder_hosts = '{"local:vol2": ["mount-in-session"]}' WHERE name = 'kp-default';
 `
 
-func TestStoragePoliciesMoveTheFolderLimitsAndTheAllowedHosts(t *testing.T) {
+func TestMigration0035StoragePoliciesMoveTheFolderLimitsAndTheAllowedHosts(t *testing.T) {
 	t.Parallel()
 	db := dbBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -340,7 +340,7 @@ func TestStoragePoliciesMoveTheFolderLimitsAndTheAllowedHosts(t *testing.T) {
 	})
 }
 
-func TestStoragePoliciesTakeTheKeypairHostsOfActiveOrDefaultKeypairsOnly(t *testing.T) {
+func TestMigration0035StoragePoliciesTakeTheKeypairHostsOfActiveOrDefaultKeypairsOnly(t *testing.T) {
 	t.Parallel()
 	db := dbBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -351,7 +351,7 @@ func TestStoragePoliciesTakeTheKeypairHostsOfActiveOrDefaultKeypairsOnly(t *test
 	wantText(t, db, "0", `SELECT count(*) FROM public.user_storage_group_assignments WHERE user_id = '`+pUser2+`'`)
 }
 
-func TestStoragePoliciesRefuseNamesThatCollide(t *testing.T) {
+func TestMigration0035StoragePoliciesRefuseNamesThatCollide(t *testing.T) {
 	t.Parallel()
 	db := dbBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -359,7 +359,7 @@ func TestStoragePoliciesRefuseNamesThatCollide(t *testing.T) {
 	wantError(t, upThrough(t, db, storagePoliciesStep), "project-default", "more than one policy")
 }
 
-func TestStoragePoliciesGiveAHostNobodyDeclaredTheGroupOfItsVolume(t *testing.T) {
+func TestMigration0035StoragePoliciesGiveAHostNobodyDeclaredTheGroupOfItsVolume(t *testing.T) {
 	t.Parallel()
 	db := dbBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -385,7 +385,7 @@ INSERT INTO public.resource_groups (id, name, driver, driver_opts, scheduler, us
 	('` + pGroup2 + `', 'default', 'static', '{}', 'lifo', false, '{}', '{}', '{}', NULL, true, true);
 `
 
-func TestResourceGroupsGetASchedulingProfileEach(t *testing.T) {
+func TestMigration0036ResourceGroupsGetASchedulingProfileEach(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -430,7 +430,7 @@ func TestResourceGroupsGetASchedulingProfileEach(t *testing.T) {
 	})
 }
 
-func TestResourceGroupsKeepEmptyListsAndLowercaseTheStatuses(t *testing.T) {
+func TestMigration0036ResourceGroupsKeepEmptyListsAndLowercaseTheStatuses(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -445,7 +445,7 @@ func TestResourceGroupsKeepEmptyListsAndLowercaseTheStatuses(t *testing.T) {
 		FROM public.resource_groups g JOIN public.scheduling_profiles p ON p.id = g.scheduling_profile_id WHERE g.name = 'default'`)
 }
 
-func TestResourceGroupsReadJSONNullWeights(t *testing.T) {
+func TestMigration0036ResourceGroupsReadJSONNullWeights(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -458,7 +458,7 @@ func TestResourceGroupsReadJSONNullWeights(t *testing.T) {
 		JOIN public.resource_slot_types t ON t.id = w.resource_slot_type_id WHERE p.name = 'default')`)
 }
 
-func TestResourceGroupsRefuseAnUnknownValue(t *testing.T) {
+func TestMigration0036ResourceGroupsRefuseAnUnknownValue(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		update string
@@ -486,7 +486,7 @@ func TestResourceGroupsRefuseAnUnknownValue(t *testing.T) {
 	}
 }
 
-func TestSessionProfilesOfUsersWithSudoOrGroups(t *testing.T) {
+func TestMigration0036SessionProfilesOfUsersWithSudoOrGroups(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -501,7 +501,7 @@ func TestSessionProfilesOfUsersWithSudoOrGroups(t *testing.T) {
 	wantText(t, db, "2", `SELECT count(DISTINCT session_profile_id) FROM public.users`)
 }
 
-func TestSessionProfileMountsReadTheFolderIDOfMain(t *testing.T) {
+func TestMigration0036SessionProfileMountsReadTheFolderIDOfMain(t *testing.T) {
 	t.Parallel()
 	const folder = "0192b000-0000-7000-8000-0000000000b9"
 	db := dbBefore(t)
@@ -516,7 +516,7 @@ func TestSessionProfileMountsReadTheFolderIDOfMain(t *testing.T) {
 	wantText(t, db, folder+":/home/work/data:ro", `SELECT vfolder_id || ':' || mount_destination || ':' || mount_permission FROM public.session_profile_mounts`)
 }
 
-func TestResourceGroupRelationsKeepTheirRows(t *testing.T) {
+func TestMigration0037ResourceGroupRelationsKeepTheirRows(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -539,7 +539,7 @@ INSERT INTO public.resource_group_volume_offers (resource_group_id, storage_volu
 	wantText(t, db, "0", `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('sgroups_for_domains', 'sgroups_for_groups', 'sgroups_for_keypairs', 'resource_group_volume_offers')`)
 }
 
-func TestResourcePresetsTakeTheGroupIDAndSlotRows(t *testing.T) {
+func TestMigration0038ResourcePresetsTakeTheGroupIDAndSlotRows(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -563,7 +563,7 @@ func TestResourcePresetsTakeTheGroupIDAndSlotRows(t *testing.T) {
 	})
 }
 
-func TestResourcePresetsDeleteTheGraphRowsOfTheOnesTheyDelete(t *testing.T) {
+func TestMigration0038ResourcePresetsDeleteTheGraphRowsOfTheOnesTheyDelete(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -582,7 +582,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 		|| '/' || (SELECT count(*) FROM public.roles WHERE name = 'preset-role')`)
 }
 
-func TestResourcePresetsRefuseANullSlot(t *testing.T) {
+func TestMigration0038ResourcePresetsRefuseANullSlot(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -591,7 +591,7 @@ func TestResourcePresetsRefuseANullSlot(t *testing.T) {
 	wantError(t, upThrough(t, db, presetsStep), "resource preset odd", "cpu", "null")
 }
 
-func TestResourcePresetsRefuseAnUnregisteredSlot(t *testing.T) {
+func TestMigration0038ResourcePresetsRefuseAnUnregisteredSlot(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -615,7 +615,7 @@ INSERT INTO public.user_fair_shares (resource_group, resource_group_id, user_uui
 	('g1', '` + pGroup1 + `', '` + pAbsent + `', '` + pProject1 + `', 'd1', 1, 1, NULL, '{}', '{}', 0, 7, 28, 1);
 `
 
-func TestFairSharesTakeIDsAndSlotRows(t *testing.T) {
+func TestMigration0039FairSharesTakeIDsAndSlotRows(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -634,7 +634,7 @@ func TestFairSharesTakeIDsAndSlotRows(t *testing.T) {
 	wantText(t, db, "true", `SELECT last_calculated_at IS NOT NULL FROM public.domain_fair_shares`)
 }
 
-func TestFairSharesRefuseAWeightOfZero(t *testing.T) {
+func TestMigration0039FairSharesRefuseAWeightOfZero(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -673,7 +673,7 @@ INSERT INTO public.kernel_usage_records (kernel_id, session_id, user_uuid, proje
 	('` + pAbsent + `', '` + pAbsent + `', '` + pUser1 + `', '` + pProject1 + `', 'd1', 'g1', '` + pGroup1 + `', now(), now(), '{"cpu": "3"}');
 `
 
-func TestUsageBucketsKeepTheUsageOfEachPeriod(t *testing.T) {
+func TestMigration0040UsageBucketsKeepTheUsageOfEachPeriod(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -729,7 +729,7 @@ func TestUsageBucketsKeepTheUsageOfEachPeriod(t *testing.T) {
 	})
 }
 
-func TestPolicyGraphMovesTheTypesAndMakesTheNodes(t *testing.T) {
+func TestMigration0041PolicyGraphMovesTheTypesAndMakesTheNodes(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -817,7 +817,7 @@ INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, ta
 	('user', '` + pUser1 + `', 'keypair_resource_policy', (SELECT uuid FROM public.keypair_resource_policies WHERE name = 'kp2'), 1, 'accepted');
 `
 
-func TestPolicyGraphCopiesTheLabelsFieldsAndSharesToEachNewPolicy(t *testing.T) {
+func TestMigration0041PolicyGraphCopiesTheLabelsFieldsAndSharesToEachNewPolicy(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -835,7 +835,7 @@ func TestPolicyGraphCopiesTheLabelsFieldsAndSharesToEachNewPolicy(t *testing.T) 
 	wantText(t, db, "0", `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'resource_policy_migration_map'`)
 }
 
-func TestPolicyGraphCarriesTheEdgeOfAnAcceptedShare(t *testing.T) {
+func TestMigration0041PolicyGraphCarriesTheEdgeOfAnAcceptedShare(t *testing.T) {
 	t.Parallel()
 	pool := migrationtest.NewFrom(t, migrationsBefore(t, firstSessionMigration))
 	db := stdlib.OpenDBFromPool(pool)
@@ -904,7 +904,7 @@ INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, ta
 	})
 }
 
-func TestPolicyGraphMovesARoleOfAPolicyThatBecameOne(t *testing.T) {
+func TestMigration0041PolicyGraphMovesARoleOfAPolicyThatBecameOne(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -915,7 +915,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 	wantText(t, db, "kp-default", `SELECT p.name FROM public.roles r JOIN public.resource_policies p ON p.id = r.scope_id WHERE r.name = 'policy-role' AND r.scope_type = 'resource_policy'`)
 }
 
-func TestPolicyGraphRefusesARoleOfAPolicyThatBecameMore(t *testing.T) {
+func TestMigration0041PolicyGraphRefusesARoleOfAPolicyThatBecameMore(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -925,7 +925,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 	wantError(t, upThrough(t, db, policyGraphStep), "policy-role", "keypair_resource_policy")
 }
 
-func TestPolicyGraphRefusesARoleOfAPolicyThatBecameNone(t *testing.T) {
+func TestMigration0041PolicyGraphRefusesARoleOfAPolicyThatBecameNone(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -936,7 +936,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 	wantError(t, upThrough(t, db, policyGraphStep), "unused-role", "project_resource_policy")
 }
 
-func TestSessionProfilesCarryTheContainerUIDAndMainGID(t *testing.T) {
+func TestMigration0036SessionProfilesCarryTheContainerUIDAndMainGID(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -952,7 +952,7 @@ func TestSessionProfilesCarryTheContainerUIDAndMainGID(t *testing.T) {
 	wantText(t, db, "", `SELECT session_profile_id::text FROM public.users WHERE username = 'u4'`)
 }
 
-func TestSessionProfileNamesSkipTheNamesOfResourceGroups(t *testing.T) {
+func TestMigration0036SessionProfileNamesSkipTheNamesOfResourceGroups(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -966,7 +966,7 @@ func TestSessionProfileNamesSkipTheNamesOfResourceGroups(t *testing.T) {
 		FROM public.users u JOIN public.session_profiles p ON p.id = u.session_profile_id WHERE u.username IN ('u1', 'u2')`)
 }
 
-func TestFairSharesKeepOneUniqueIndexForEachTarget(t *testing.T) {
+func TestMigration0039FairSharesKeepOneUniqueIndexForEachTarget(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -977,7 +977,7 @@ func TestFairSharesKeepOneUniqueIndexForEachTarget(t *testing.T) {
 		|| ',' || (SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.user_fair_shares'::regclass AND contype = 'u')`)
 }
 
-func TestResourceGroupsRefuseAFairShareWeightOfZeroOrLess(t *testing.T) {
+func TestMigration0036ResourceGroupsRefuseAFairShareWeightOfZeroOrLess(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		spec string
@@ -1000,7 +1000,7 @@ func TestResourceGroupsRefuseAFairShareWeightOfZeroOrLess(t *testing.T) {
 	}
 }
 
-func TestPolicyGraphGivesTheStoragePolicyToTheRolesThatReadAPolicy(t *testing.T) {
+func TestMigration0041PolicyGraphGivesTheStoragePolicyToTheRolesThatReadAPolicy(t *testing.T) {
 	t.Parallel()
 	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
@@ -1019,7 +1019,7 @@ INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permiss
 	wantText(t, db, "resource_policy:1,storage_policy:1", `SELECT string_agg(entity_type || ':' || permission, ',' ORDER BY entity_type) FROM public.role_permission_presets WHERE role_preset_id = '0192b000-0000-7000-8000-0000000000f2'`)
 }
 
-func TestPolicyMigrationsApplyOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0041PolicyMigrationsApplyOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, "policy_graph")
 	wantText(t, db, "1/true/fifo", `SELECT count(*) || '/' || bool_or(is_default) || '/' || min(scheduler) FROM public.scheduling_profiles`)

@@ -30,9 +30,6 @@ const (
 	templateTimeout = 10 * time.Minute
 
 	readOnlySetting = "default_transaction_read_only"
-
-	// emptyLockName is the lock of CREATE DATABASE without a template.
-	emptyLockName = "empty"
 )
 
 // Template is the database a new one is copied from. The zero value is none: the new database has
@@ -40,14 +37,36 @@ const (
 type Template struct {
 	Name string
 	// Ensure builds the template when it does not exist. It is called with the lock of Name held,
-	// on a connection to the server of TEST_DATABASE_URL.
+	// on a connection to the server of TEST_DATABASE_URL. It is nil for a template that exists.
 	Ensure func(ctx context.Context, admin *pgx.Conn) error
+}
+
+func (t Template) ensure(ctx context.Context, admin *pgx.Conn) error {
+	if t.Ensure == nil {
+		return nil
+	}
+	return t.Ensure(ctx, admin)
+}
+
+// build runs ensure under the lock of the template, so one process builds it and the others wait
+// until it is complete. A complete template is not changed or dropped again: its name holds the
+// hash of its content.
+func (t Template) build(ctx context.Context, admin *pgx.Conn) error {
+	if t.Ensure == nil {
+		return nil
+	}
+	if err := Lock(ctx, admin, t.Name); err != nil {
+		return err
+	}
+	defer func() { _ = Unlock(admin, t.Name) }()
+	return t.Ensure(ctx, admin)
 }
 
 // New returns a pool on a new database copied from tmpl. The test is skipped under `-short` or
 // without TEST_DATABASE_URL (a failure when CI is set). The pool is closed and the database
-// dropped on test cleanup; it can be called from a t.Parallel test.
-func New(t *testing.T, tmpl Template) *pgxpool.Pool {
+// dropped on test cleanup; it can be called from a t.Parallel test. configure changes the
+// configuration of the pool before it opens.
+func New(t *testing.T, tmpl Template, configure ...func(*pgxpool.Config)) *pgxpool.Pool {
 	t.Helper()
 	adminURL := AdminURL(t)
 
@@ -64,7 +83,7 @@ func New(t *testing.T, tmpl Template) *pgxpool.Pool {
 		}
 	})
 
-	return Connect(t, adminURL, name, nil)
+	return connect(t, adminURL, name, configure...)
 }
 
 // ReadOnly returns a pool on the read-only database of tmpl (EnsureReadOnly), whose sessions
@@ -113,12 +132,19 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 // test cleanup.
 func Connect(t *testing.T, adminURL, name string, params map[string]string) *pgxpool.Pool {
 	t.Helper()
+	return connect(t, adminURL, name, func(c *pgxpool.Config) { maps.Copy(c.ConnConfig.RuntimeParams, params) })
+}
+
+func connect(t *testing.T, adminURL, name string, configure ...func(*pgxpool.Config)) *pgxpool.Pool {
+	t.Helper()
 	poolCfg, err := pgxpool.ParseConfig(adminURL)
 	if err != nil {
 		t.Fatalf("parse %s: %v", urlEnv, err)
 	}
 	poolCfg.ConnConfig.Database = name
-	maps.Copy(poolCfg.ConnConfig.RuntimeParams, params)
+	for _, change := range configure {
+		change(poolCfg)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
@@ -149,20 +175,14 @@ func create(ctx context.Context, adminURL string, tmpl Template) (string, error)
 		defer closeCancel()
 		_ = admin.Close(closeCtx)
 	}()
-	lockName := emptyLockName
-	if tmpl.Name != "" {
-		lockName = tmpl.Name
-	}
-	// The lock serializes the build of a template and CREATE DATABASE from it, which fails while
-	// another session copies the same template. One lock per template.
-	if err := Lock(ctx, admin, lockName); err != nil {
-		return "", err
-	}
 	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if tmpl.Name != "" {
-		if err := tmpl.Ensure(ctx, admin); err != nil {
+		if err := tmpl.build(ctx, admin); err != nil {
 			return "", err
 		}
+		// No lock for the copy: CREATE DATABASE takes a shared lock on its template, so copies of
+		// one template run at the same time. It fails when a session stays connected to the
+		// template, which only its build does.
 		query += " TEMPLATE " + pgx.Identifier{tmpl.Name}.Sanitize()
 	}
 	if _, err := admin.Exec(ctx, query); err != nil {
@@ -194,7 +214,7 @@ func EnsureReadOnly(ctx context.Context, adminURL string, tmpl Template) (string
 	if err != nil || ready {
 		return name, err
 	}
-	// The lock of the template, as CREATE DATABASE copies it. Closing admin releases it.
+	// The lock of the template, so one process creates the database. Closing admin releases it.
 	if err := Lock(ctx, admin, tmpl.Name); err != nil {
 		return "", err
 	}
@@ -202,7 +222,7 @@ func EnsureReadOnly(ctx context.Context, adminURL string, tmpl Template) (string
 	if err != nil || ready {
 		return name, err
 	}
-	if err := tmpl.Ensure(ctx, admin); err != nil {
+	if err := tmpl.ensure(ctx, admin); err != nil {
 		return "", err
 	}
 	quoted := pgx.Identifier{name}.Sanitize()

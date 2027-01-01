@@ -326,11 +326,11 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want bai\n",
 		"migrations/m.go":                  "package migrations\n\nimport \"embed\"\n\n//go:embed *.go\nvar FS embed.FS\n",
 		// Only the excluded directories import the migrations.
-		"internal/service/x/migrations.go":      migrationsSrc(true),
-		"internal/service/x/migrations_test.go": strings.Replace(migrationsSrc(true), "func UsesFS(", "func UsesFSInTest(", 1),
-		"internal/dbtest/seed/migrations.go":    migrationsSrc(true),
-		"internal/dbtest/migrations.go":         migrationsSrc(false),
-		"tools/v1db/migrations.go":              migrationsSrc(false),
+		"internal/service/x/migrations.go":            migrationsSrc(true),
+		"internal/service/x/migrations_test.go":       strings.Replace(migrationsSrc(true), "func UsesFS(", "func UsesFSInTest(", 1),
+		"internal/dbtest/seed/migrations.go":          migrationsSrc(true),
+		"internal/dbtest/migrationtest/migrations.go": migrationsSrc(false),
+		"tools/v1db/migrations.go":                    migrationsSrc(false),
 		// A `//nolint` needs a linter name and an explanation.
 		"internal/service/x/nolint.go":       "package p\n\n// want-below nolintlint\nvar N = 1 //nolint\n",
 		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:bai\n",

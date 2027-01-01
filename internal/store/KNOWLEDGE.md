@@ -6,7 +6,9 @@ scope: internal/store
 keywords: [store/api, store/worker, store/common, capability, row, search, history, purge, row.Conflict, common/row]
 sources:
   - internal/store/api/audit
-  - internal/store/api/entityext
+  - internal/store/api/entityext/listener.go
+  - internal/store/api/entityext/notifier.go
+  - internal/store/api/entityext/store.go
   - internal/store/api/pipeline/operation.go
   - internal/store/api/pipeline/public.go
   - internal/store/api/pipeline/readable.go
@@ -61,6 +63,8 @@ status: draft
 ---
 
 # store layout
+
+> Layer figures: [implementation](../../docs/architecture/code/implementation.svg)
 
 The store is split by the server that uses it. A package only the Manager api uses is under `store/api`, one only the Manager worker uses is under `store/worker`, and one both servers use is under `store/common`.
 

@@ -66,7 +66,7 @@ func withoutForeignKeys(t *testing.T, db *sql.DB, queries ...string) {
 	mustExec(t, db, `SET session_replication_role = origin`)
 }
 
-func TestARecipeNameIsUniqueInItsScope(t *testing.T) {
+func TestMigration0101ARecipeNameIsUniqueInItsScope(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, recipesStep)
 	db.SetMaxOpenConns(1)
@@ -86,7 +86,7 @@ func TestARecipeNameIsUniqueInItsScope(t *testing.T) {
 	wantRefused(t, execError(t, db, insertRecipe, "m", "user", "", "", "ready"), "ck_recipes_user_id")
 }
 
-func TestADeviceIsSupportedOnceAndACurrentRevisionIsOfItsRecipe(t *testing.T) {
+func TestMigration0101ADeviceIsSupportedOnceAndACurrentRevisionIsOfItsRecipe(t *testing.T) {
 	t.Parallel()
 	db := recipeDB(t)
 	const insert = `INSERT INTO public.recipe_device_supports (revision_id, configuration_id, device_model_id, status, reason)
@@ -104,7 +104,7 @@ func TestADeviceIsSupportedOnceAndACurrentRevisionIsOfItsRecipe(t *testing.T) {
 	wantRefused(t, execError(t, db, current, rcForeign, rcRecipe), "fk_recipes_current_revision_id_recipe_revisions")
 }
 
-func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
+func TestMigration0101ADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 	t.Parallel()
 	db := recipeDB(t)
 	withoutForeignKeys(t, db,
@@ -140,7 +140,7 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 // The values a CHECK of the recipe tables lists are the constants of their type in the domain,
 // so a value added on one side only fails. The schema is that of the last step that writes one of
 // those checks.
-func TestTheRecipeChecksHoldTheValuesOfTheDomain(t *testing.T) {
+func TestMigration0151TheRecipeChecksHoldTheValuesOfTheDomain(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, recipeFrontendsStep)
 	constants := domainConstants(t, "../../../domain/recipe")
@@ -207,7 +207,7 @@ func domainConstants(t *testing.T, dir string) map[string][]string {
 
 // The presets of an existing installation and their roles get the bits of `recipe` that the
 // seed files give a new installation.
-func TestRecipePermissionsAreThoseOfTheSeedFiles(t *testing.T) {
+func TestMigration0101RecipePermissionsAreThoseOfTheSeedFiles(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, recipesStep)
 	bit := map[string]string{"read": "1", "update": "2", "create": "4", "soft_delete": "8", "hard_delete": "16"}

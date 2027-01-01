@@ -1,5 +1,20 @@
 # domain: Guardrails
 
+> Layer figures: [shared](../../docs/architecture/code/shared.svg).
+
+## Layer rules
+
+| Package | Does | Does not | Defines |
+|---|---|---|---|
+| `domain/...` (with `query`, `patch`, `errcode`) | the types every layer uses and the pure rules | open a transaction, run SQL, call outside | none |
+| `domain/storageproxy` | the files of the Storage Proxy operations (BEP-1100) as pure functions | read or write a file, open a connection, read the clock or import a store or an api package | the types the Manager worker and the Storage Proxy share |
+| `domain/kernelentrypoint/servicedef` | app command and variables from a service definition (`doc.go`) | read a file, run a process or a prepare action; import more than the standard library and `domain/kernelentrypoint` | `Runner` for a prepare action |
+
+- A rule reads in the store, computes in a domain function and writes in the store.
+- What a shared package of `domain` holds is in its package comment.
+- `domain/worker` holds the values the reconcile layer and the worker stores exchange (`Lease`, `Notification`, `Failure`) and the values an entity declares (`Row`, `Transition`).
+- `domain/worker` imports only `domain/entity` and the standard library, and `domain/lifecycle` declares the purge transitions with it.
+
 ## Where an entity ID type lives
 
 | Type | Location |

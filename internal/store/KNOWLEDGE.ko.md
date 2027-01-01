@@ -1,5 +1,7 @@
 # store 패키지 배치
 
+> 층 구조도: [implementation](../../docs/architecture/code/implementation.ko.svg)
+
 store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `store/api`, Manager worker 만 쓰는 패키지는 `store/worker`, 두 서버가 같이 쓰는 패키지는 `store/common` 에 둡니다.
 
 ## package 하나의 내용은 그 package 의 문서에 있다

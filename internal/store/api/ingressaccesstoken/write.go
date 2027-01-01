@@ -2,6 +2,7 @@ package ingressaccesstokenstore
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -103,7 +104,15 @@ func (w issueWrite) issue(ctx context.Context, tx pgx.Tx, user *entity.UserID) (
 	if err := w.checkOpen(ctx, tx); err != nil {
 		return ingressfrontend.IssuedToken{}, err
 	}
-	expiry, err := w.s.lifetime.Expiry(w.s.now(), w.in.ExpiresAt)
+	settings, err := w.s.settings.Read(ctx, tx)
+	if err != nil {
+		return ingressfrontend.IssuedToken{}, err
+	}
+	lifetime := ingressfrontend.TokenLifetime{
+		Default: w.s.defaultLifetime,
+		Max:     time.Duration(settings.MaxAccessTokenLifetimeDays) * 24 * time.Hour,
+	}
+	expiry, err := lifetime.Expiry(w.s.now(), w.in.ExpiresAt)
 	if err != nil {
 		return ingressfrontend.IssuedToken{}, err
 	}

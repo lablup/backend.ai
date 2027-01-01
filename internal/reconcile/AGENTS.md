@@ -2,6 +2,16 @@
 
 The contract of the worker's reconcile layer is in `doc.go`; the background is in `KNOWLEDGE.md`. The layer and import rules are in `internal/AGENTS.md`.
 
+> Layer figures: [entry](../../docs/architecture/code/entry.svg).
+
+## Layer rules
+
+| Package | Does | Does not | Defines |
+|---|---|---|---|
+| `reconcile` | the worker's Reconciler | import a store, a runtime implementation, an entity package, the DB driver or `database/sql` | the interfaces of the triggers, the Machine and the failure record |
+
+- The contract is in `doc.go`: `Machine`, `Step`, `Action`, `LeaseStore`, `FailureStore`.
+
 ## Attach an entity
 
 In this order:
@@ -36,4 +46,4 @@ A `Job` of `RegisterLeasedSet` receives the acquired `worker.Lease`; a write con
 
 ## Change the contract
 
-- When you change the contract in `doc.go`, change the contract section of `KNOWLEDGE.ko.md` and `KNOWLEDGE.md` in the same change. `go run ./tools/doclint check --base origin/v2` (pre-push and CI) and `--staged` (pre-commit) fail when a source of a `KNOWLEDGE.md` changes without it.
+- When you change the contract in `doc.go`, change the contract section of `KNOWLEDGE.ko.md` and `KNOWLEDGE.md` in the same change. `go run ./tools/doclint check --base origin/v2` (CI) and `--staged` (pre-commit) fail when a source of a `KNOWLEDGE.md` changes without it.

@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/secretreencrypt"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	secretreencryptstore "github.com/lablup/backend.ai/internal/store/api/secretreencrypt"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -123,11 +124,8 @@ func (e *env) store(t *testing.T, p *secret.Pool) *secretreencryptstore.Store {
 		t.Fatal(err)
 	}
 	s, err := secretreencryptstore.New(secretreencryptstore.Deps{
-		Pools:     db.NewPools(e.pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder{},
-		Positions: writepos.New(),
-		Secrets:   p,
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder{}, Positions: writepos.New()},
+		Secrets:  p,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -197,8 +195,17 @@ func (e *env) encrypt(t *testing.T, p *secret.Pool, col schema.Col[string], plai
 // stored reads the stored value of a row.
 func (e *env) stored(t *testing.T, table, column string, id uuid.UUID) string {
 	t.Helper()
+	// The queries are spelled for tools/dbuses to read the tables.
+	query, ok := map[string]string{
+		"credentials.secret":           `SELECT secret FROM credentials WHERE id = $1`,
+		"notification_channels.secret": `SELECT secret FROM notification_channels WHERE id = $1`,
+		"ssh_keypairs.private_key":     `SELECT private_key FROM ssh_keypairs WHERE id = $1`,
+	}[table+"."+column]
+	if !ok {
+		t.Fatalf("no query of %s.%s", table, column)
+	}
 	var v string
-	if err := e.pool.QueryRow(t.Context(), `SELECT `+column+` FROM `+table+` WHERE id = $1`, id).Scan(&v); err != nil {
+	if err := e.pool.QueryRow(t.Context(), query, id).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
 	return v

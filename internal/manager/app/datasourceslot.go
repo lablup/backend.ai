@@ -22,7 +22,7 @@ func (s *dataSourceSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := newDataSourceStore(datasourcestore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Graph: graph.New(), Positions: d.positions, Secrets: d.secrets}, registry)
+	store, err := newDataSourceStore(datasourcestore.Deps{Pipeline: d.env, Graph: graph.New(), Secrets: d.secrets}, registry)
 	if err != nil {
 		return err
 	}

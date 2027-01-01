@@ -28,15 +28,12 @@ func (s *schedulingProfileSlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := schedulingprofilestore.New(schedulingprofilestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
-		Kinds:     kinds,
-		Lists:     d.entityExt,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
+		Kinds:    kinds,
+		Lists:    d.entityExt,
 	})
 	if err != nil {
 		return err

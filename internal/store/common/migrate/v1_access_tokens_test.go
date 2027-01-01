@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
-	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 )
 
 const v1AccessTokensStep = "v1_access_tokens"
@@ -83,7 +82,7 @@ func saveHash(t *testing.T, db *sql.DB, h savedHash) {
 
 // The token goes to the frontend the url of the deployment is of: the order of
 // ingressfrontend.PublicAddressOf.
-func TestV1AccessTokensGoToTheFrontendOfTheURL(t *testing.T) {
+func TestMigration0127V1AccessTokensGoToTheFrontendOfTheURL(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, v1AccessTokensStep)
 	mustExec(t, db, `SET session_replication_role = replica`)
@@ -150,7 +149,7 @@ func wantNotices(t *testing.T, got []string, want ...string) {
 // Of one hash on one deployment the one that expires last is moved, an expired one and one of a
 // deployment with no frontend are counted, a JWT with no expiry gets the longest lifetime, and the
 // saved table is dropped. No notice holds a hash.
-func TestV1AccessTokensAreMovedAndCounted(t *testing.T) {
+func TestMigration0127V1AccessTokensAreMovedAndCounted(t *testing.T) {
 	t.Parallel()
 	db, notices := openWithNotices(t)
 	mustExec(t, db, `SET session_replication_role = replica`)
@@ -203,7 +202,7 @@ func TestV1AccessTokensAreMovedAndCounted(t *testing.T) {
 	}
 	// The clocks of the database and of the test may differ.
 	const skew = time.Minute
-	longest := ruletest.MaxTokenLifetime
+	const longest = 365 * 24 * time.Hour // the lifetime 0127 writes
 	if expiry[1].Before(before.Add(longest-skew)) || expiry[1].After(after.Add(longest+skew)) {
 		t.Errorf("lasting: expires_at = %v, want %v from now", expiry[1], longest)
 	}
@@ -212,7 +211,7 @@ func TestV1AccessTokensAreMovedAndCounted(t *testing.T) {
 }
 
 // A database that applied 0051 before it saved the hashes has no table.
-func TestV1AccessTokensWithNoSavedTable(t *testing.T) {
+func TestMigration0127V1AccessTokensWithNoSavedTable(t *testing.T) {
 	t.Parallel()
 	db, notices := openWithNotices(t)
 	mustExec(t, db, `DROP TABLE public.v1_access_token_hashes`)

@@ -50,7 +50,7 @@ The Go types of ids and names are in `internal/AGENTS.md` ("Typed ids and names"
 - `TestVetQueriesNoSeqScan` reads the `queries.sql` of every `sqlc.yaml` entry through `sqlc generate` (JSON output), plans each query with `EXPLAIN (GENERIC_PLAN, FORMAT JSON)` and sequential scans turned off, and fails on a `Seq Scan` at any step of the plan (CTE, subquery, join).
 - There is no CEL rule for it in `sqlc.yaml`, which cannot recurse.
 - A query that must scan a table takes the comment `/* @sqlc-vet-disable */`. A full index scan that only filters (no `Index Cond`) is not a `Seq Scan` and passes.
-- The tests are in `common/sql` and run with a database: in the `sql-check` job of the pull request gate, in the `test` job on a push to `v2`, and locally with `TEST_DATABASE_URL`. `TestVetQueries` vets every entry.
+- The tests are in `common/sql` and run with a database: in the `sql-check` job on a pull request and on a push to `v2`, and locally with `TEST_DATABASE_URL`. `TestVetQueries` vets every entry.
 - `TestSeqScanDeepSteps` runs the check on `testdata/seqscan`: a scan in a CTE, a subquery and a deep join fails; an indexed deep plan and a disabled query pass.
 - To vet by hand, set `SQLC_VET_DATABASE_URL` to a migrated database and run `go tool sqlc vet -f sqlc.yaml`.
 - `tools/dbschema` follows CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO, ADD and DROP CONSTRAINT, RENAME CONSTRAINT). Another statement form leaves the constants wrong; `tools/dbschema` `TestMatchesDatabase` compares them with the database and fails then.

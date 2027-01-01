@@ -4,7 +4,7 @@ import "testing"
 
 // A ratio written before the step, with no frontend of the deployment waiting, is recorded applied
 // at the later of its write and the last change of a frontend.
-func TestDeploymentTrafficAppliedAtMigration(t *testing.T) {
+func TestMigration0137DeploymentTrafficAppliedAtMigration(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ state, want string }{
 		"no frontend waits": {"applied", "frontend"},

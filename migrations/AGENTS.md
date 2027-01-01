@@ -86,8 +86,12 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 ## Tests
 
-- `internal/dbtest` builds its template database from the same files as production, then keeps the rows of `internal/dbtest/seed/minimum` only.
+- `tools/dbtemplate`, which `internal/dbtest` runs, builds the template database from the same files as production, then keeps the rows of `internal/dbtest/seed/minimum` only.
 - A migration that deletes or changes one of those rows changes `internal/dbtest/seed/minimum` in the same PR.
+- A migration changes the `uses_gen_test.go` files (`go generate ./tools/dbuses`). The stored result of a test of queries is dropped when a table its package registers changes, or the whole schema when it registers that.
+- Name the test of a migration `TestMigration<NNNN>...`, `NNNN` being the number of the latest migration file the test applies. The tests of a new migration carry its number.
+- When the test runs the SQL, a block or a guide query of another file itself, `NNNN` is the number of that file, not of the latest one applied.
+- A test of how the migrations apply, and one that applies every migration (`migrate.Up`, `migrationtest.New`), has a name without a number.
 - A migration test that needs the schema before a file starts from `migrationtest.NewFrom` and applies through the file it checks.
 - With `migrationtest.NewSeeded`, `through` is the migration before the area when the test applies the rest itself, and the last migration of the area when the test only reads the result.
 - A test that counts graph rows deletes every `virtual_entities` row the migrations insert first (the edges go by FK), or counts rows of other types.

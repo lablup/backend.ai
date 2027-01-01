@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	schedulingprofilestore "github.com/lablup/backend.ai/internal/store/api/schedulingprofile"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -64,15 +65,12 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	store, err := schedulingprofilestore.New(schedulingprofilestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    dropWake{},
-		Kinds:     kinds,
-		Lists:     listsNone{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   dropWake{},
+		Kinds:    kinds,
+		Lists:    listsNone{},
 	})
 	if err != nil {
 		t.Fatal(err)

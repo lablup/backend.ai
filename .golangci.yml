@@ -100,18 +100,6 @@ linters:
           - forbidigo
         text: holds no db.Pools
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
-      # The stores that still take db.Pools, grouped by entity. A pull request moves one or more
-      # groups and removes their entries; do not add one.
-      # metrics and notifications
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(datasource|metricchart|metricpreset|metricpresetcategory|notificationchannel|notificationrule)/
-      # system settings
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(appconfig|entityext|entitylabel|idlechecker|retentionpolicy|schedulingprofile|secretreencrypt)/
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive
@@ -185,11 +173,11 @@ linters:
         migrations:
           files:
             - $all
-            - "!${base-path}/internal/dbtest/*.go"
             - "!${base-path}/internal/dbtest/migrationtest/*.go"
             - "!${base-path}/internal/dbtest/templatedb/*.go"
             - "!${base-path}/internal/store/common/migrate/*.go"
             - "!${base-path}/tools/dbschema/*.go"
+            - "!${base-path}/tools/dbtemplate/*.go"
             - "!${base-path}/tools/v1db/*.go"
           deny:
             - pkg: github.com/lablup/backend.ai/migrations
@@ -256,6 +244,16 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/kernelentrypoint/app
+        # The layers a client may import are the lines of docs/architecture/code (BEP-1107); test
+        # files are under this rule too.
+        clients:
+          files:
+            - ${base-path}/internal/clients/**
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: a client of an outside system does not import the DB driver
+            - pkg: database/sql
+              desc: a client of an outside system does not import the SQL packages
         # The kernel entrypoint is a static binary with the standard library alone.
         kernel-entrypoint:
           list-mode: original
@@ -359,6 +357,7 @@ linters:
             - "!${base-path}/internal/domain/lifecycle/**"
             - "!${base-path}/internal/domain/export/**"
             - "!${base-path}/internal/domain/metric/**"
+            - "!${base-path}/internal/domain/logquery/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -381,9 +380,10 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/metricsendpoint$
             - github.com/lablup/backend.ai/internal/domain/export$
             - github.com/lablup/backend.ai/internal/domain/metric$
+            - github.com/lablup/backend.ai/internal/domain/logquery$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export and metric of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric and logquery of domain
         api:
           list-mode: lax
           files:
@@ -610,6 +610,7 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/datasource
             - github.com/lablup/backend.ai/internal/domain/entityext
             - github.com/lablup/backend.ai/internal/domain/errcode
+            - github.com/lablup/backend.ai/internal/domain/logquery$
             - github.com/lablup/backend.ai/internal/domain/metric$
             - github.com/lablup/backend.ai/internal/domain/metricpreset
         contract:

@@ -1,6 +1,7 @@
 name: ci
 
-# The Go checks of `v2`.
+# The Go checks of `v2`. No job runs with the race detector: `v2-full-check.yml` on `main` runs it
+# on the newest commit of `v2` every 3 hours, and `release.yml` on a release.
 
 on:
   push:
@@ -40,6 +41,12 @@ jobs:
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: lint
+      # golangci-lint saves the issues before it applies linters.exclusions: the hash leaves them out.
+      - name: Hash the lint config
+        id: lint-config
+        run: |
+          hash=$(go run ./tools/lintcachekey .golangci.yml)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       # golangci-lint's own key does not see the code of the analyzers, so a cache of other inputs
       # is never restored: the restore key holds the hash too.
       - name: Restore the golangci-lint result cache
@@ -47,8 +54,8 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
         with:
           path: ${{ env.GOLANGCI_LINT_CACHE }}
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: golangci-lint-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
+          key: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.lint-config.outputs.hash }}-${{ hashFiles('tools/lint/**', 'tools/internal/codemap/**', 'docs/architecture/code/**', 'go.mod', 'go.sum') }}-
       - name: Mark the restored lint cache entries as unused
         run: .github/scripts/age-go-cache.sh "$GOLANGCI_LINT_CACHE" "$RUNNER_TEMP/golangci-lint-cache.marker"
       - name: Lint
@@ -130,6 +137,8 @@ jobs:
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
 
+  # The tests under `-short`. A pull request runs what `tools/prtests short` picks from its changes;
+  # any other event runs every package.
   test-short:
     runs-on: ubuntu-latest
     steps:
@@ -137,13 +146,26 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+          # On a pull request HEAD is the merge commit; `tools/prtests` compares it with its first
+          # parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - name: Set up Go
         id: go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-short
       - name: Test
+        if: github.event_name != 'pull_request'
         run: go test -short ./...
+      # One line of the file is the arguments of one `go test`. An empty file fails the step.
+      - name: Test what the pull request changes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          go run ./tools/prtests short HEAD > "$RUNNER_TEMP/prtests"
+          cat "$RUNNER_TEMP/prtests"
+          test -s "$RUNNER_TEMP/prtests"
+          xargs -r -L1 go test -short < "$RUNNER_TEMP/prtests"
       - name: Save the Go build cache
         if: github.event_name == 'push'
         uses: ./.github/actions/go-build-cache-save
@@ -177,19 +199,14 @@ jobs:
           echo "docs-only: $value"
           echo "docs-only=$value" >> "$GITHUB_OUTPUT"
 
-  # The database tests with the race detector run on a push to `v2` and in `release.yml`, not on a
-  # pull request.
-  test:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/test.yml
-
-  # The tests with a database (`go test ./...` without `-short` and `-race`) on a pull request and
-  # on a push to `v2`. The same command in both lets the push save the Go test result cache that a
-  # pull request restores, so a pull request runs the packages its change affects and takes the
-  # others from the cache, except a package that reads module files (it runs every time). The push
-  # saves the cache after a failed test too, as `test.yml` does.
-  # `internal/store/common/sql` is left out: `sql-check` runs it on a pull request and `test` on a
-  # push, and it reads files of the module, so it is never taken from the cache.
+  # The tests with a database (`go test` without `-short` and `-race`) on a pull request and on a
+  # push to `v2`. A push runs every package. A pull request runs what `tools/prtests` picks from its
+  # changes; the rest does not run on it and runs on the push to `v2`. The same flags and
+  # environment in both let the push save the Go test result cache that a pull request restores, so
+  # a picked package whose inputs did not change is taken from it. The push saves the cache after a
+  # failed test too.
+  # `internal/store/common/sql` is left out: `sql-check` runs it, and it reads files of the module,
+  # so it is never taken from the cache.
   # A pull request that changes only documents skips it (`docs-only`). A push always runs it.
   test-db:
     needs: docs-only
@@ -215,6 +232,9 @@ jobs:
         with:
           persist-credentials: false
           lfs: false
+          # On a pull request HEAD is the merge commit; `tools/prtests` compares it with its first
+          # parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
       - name: Set up Go
@@ -224,8 +244,17 @@ jobs:
           cache-prefix: test-db
       - name: Test
         id: test
+        if: github.event_name == 'push'
         shell: bash
         run: go list ./... | grep -v '/internal/store/common/sql$' | xargs go test
+      # One line of the file is the arguments of one `go test`.
+      - name: Test what the pull request changes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          go run ./tools/prtests HEAD > "$RUNNER_TEMP/prtests"
+          cat "$RUNNER_TEMP/prtests"
+          xargs -r -L1 go test < "$RUNNER_TEMP/prtests"
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/go-build-cache-save
@@ -233,16 +262,16 @@ jobs:
           path: ${{ steps.go.outputs.build-cache-path }}
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
-          # As in `test.yml`: after a test step that did not succeed, nothing is deleted when fewer
-          # than 30 percent of the action entries were used.
+          # After a test step that did not succeed, nothing is deleted when fewer than 30 percent of
+          # the action entries were used. A Go version change replaces about half of them, so the
+          # limit is below 50.
           min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
 
   # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
-  # step) on a pull request. On a push the `test` job runs them; `test-db` leaves the package out.
+  # step) on a pull request and on a push to `v2`; `test-db` leaves the package out.
   # The cache is the one `generate` saves: it holds the compiled sqlc tool, which the other jobs do
   # not build.
   sql-check:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     services:
       postgres:

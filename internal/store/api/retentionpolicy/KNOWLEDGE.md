@@ -5,7 +5,8 @@ description: "Retention period as an interval of whole days"
 scope: internal/store/api/retentionpolicy
 keywords: [retention_policies, make_interval]
 sources:
-  - internal/store/api/retentionpolicy
+  - internal/store/api/retentionpolicy/queries.sql
+  - internal/store/api/retentionpolicy/specs.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

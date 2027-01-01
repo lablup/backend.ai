@@ -35,7 +35,7 @@ func policyGraphRows(t *testing.T, db *sql.DB, k policyKind) graphRows {
 	return g
 }
 
-func TestDefaultPoliciesAreMadeOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0072DefaultPoliciesAreMadeOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, defaultPoliciesStep)
 	wantText(t, db, "default|true|true|UNLIMITED", `SELECT name || '|' || is_user_default || '|' || is_project_default || '|' || default_for_unspecified FROM public.resource_policies`)
@@ -49,7 +49,7 @@ func TestDefaultPoliciesAreMadeOnAnEmptyDatabase(t *testing.T) {
 	}
 }
 
-func TestDefaultPoliciesLeaveAnExistingDefaultAlone(t *testing.T) {
+func TestMigration0072DefaultPoliciesLeaveAnExistingDefaultAlone(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, defaultPoliciesStep)
 	mustExec(t, db, `INSERT INTO public.resource_policies (name, default_for_unspecified, is_user_default, is_project_default) VALUES ('mine', 'LIMITED', true, true)`)
@@ -59,7 +59,7 @@ func TestDefaultPoliciesLeaveAnExistingDefaultAlone(t *testing.T) {
 	wantText(t, db, "mine", `SELECT string_agg(name, ',') FROM public.storage_policies`)
 }
 
-func TestDefaultPoliciesFillOnlyTheMarkThatIsMissing(t *testing.T) {
+func TestMigration0072DefaultPoliciesFillOnlyTheMarkThatIsMissing(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, defaultPoliciesStep)
 	mustExec(t, db, `INSERT INTO public.resource_policies (name, default_for_unspecified, is_user_default) VALUES ('mine', 'LIMITED', true)`)
@@ -69,7 +69,7 @@ func TestDefaultPoliciesFillOnlyTheMarkThatIsMissing(t *testing.T) {
 	wantText(t, db, "default|true|false,mine|false|true", `SELECT string_agg(name || '|' || is_user_default || '|' || is_project_default, ',' ORDER BY name) FROM public.storage_policies`)
 }
 
-func TestDefaultPoliciesMarkAnExistingPolicyNamedDefault(t *testing.T) {
+func TestMigration0072DefaultPoliciesMarkAnExistingPolicyNamedDefault(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, defaultPoliciesStep)
 	mustExec(t, db, `INSERT INTO public.resource_policies (name, default_for_unspecified) VALUES ('default', 'LIMITED')`)

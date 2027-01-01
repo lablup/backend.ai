@@ -28,7 +28,7 @@ func adminFixture(t *testing.T, withRole bool) *sql.DB {
 	return db
 }
 
-func TestAdminUsersBecomeUsersWithTheDomainAdminRole(t *testing.T) {
+func TestMigration0079AdminUsersBecomeUsersWithTheDomainAdminRole(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, true)
 	mustUpThrough(t, db, adminRoleDeprecationStep)
@@ -41,7 +41,7 @@ func TestAdminUsersBecomeUsersWithTheDomainAdminRole(t *testing.T) {
 	}
 }
 
-func TestAnAdminUserWhoseDomainHasNoDomainAdminRoleStopsTheMigration(t *testing.T) {
+func TestMigration0079AnAdminUserWhoseDomainHasNoDomainAdminRoleStopsTheMigration(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, false)
 	err := upThrough(t, db, adminRoleDeprecationStep)
@@ -49,7 +49,7 @@ func TestAnAdminUserWhoseDomainHasNoDomainAdminRoleStopsTheMigration(t *testing.
 	wantText(t, db, "admin", `SELECT role FROM public.users WHERE username = 'boss'`)
 }
 
-func TestTheLoginMethodInstancesLoseTheRoleColumns(t *testing.T) {
+func TestMigration0079TheLoginMethodInstancesLoseTheRoleColumns(t *testing.T) {
 	t.Parallel()
 	db := openThrough(t, adminRoleDeprecationStep)
 	wantText(t, db, "0", `SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'auth_providers' AND column_name IN ('role_cap', 'create_role')`)
@@ -61,7 +61,7 @@ func TestTheLoginMethodInstancesLoseTheRoleColumns(t *testing.T) {
 
 // An admin user that is not ready does not need the role: the migration passes, the user becomes
 // a user and gets no role.
-func TestADeletedAdminUserNeedsNoRole(t *testing.T) {
+func TestMigration0079ADeletedAdminUserNeedsNoRole(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, false)
 	mustExec(t, db, `UPDATE public.users SET state = 'deleted', deleted_at = now() WHERE username = 'boss'`)
@@ -71,7 +71,7 @@ func TestADeletedAdminUserNeedsNoRole(t *testing.T) {
 }
 
 // A role made from a preset of another scope type or a deleted preset is not the domain_admin role.
-func TestAPresetOfAnotherScopeTypeIsNotTheDomainAdminRole(t *testing.T) {
+func TestMigration0079APresetOfAnotherScopeTypeIsNotTheDomainAdminRole(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, true)
 	mustExec(t, db, `UPDATE public.role_presets SET scope_type = 'project'`)
@@ -80,7 +80,7 @@ func TestAPresetOfAnotherScopeTypeIsNotTheDomainAdminRole(t *testing.T) {
 
 // The migration that adds scope_admin to the roles of domain_admin applies before this one, so a
 // domain_admin role has scope_admin UPDATE once this file has applied.
-func TestTheDomainAdminRoleHasScopeAdminAfterTheAdminRoleDeprecation(t *testing.T) {
+func TestMigration0079TheDomainAdminRoleHasScopeAdminAfterTheAdminRoleDeprecation(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "scope_admin")
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
@@ -93,7 +93,7 @@ func TestTheDomainAdminRoleHasScopeAdminAfterTheAdminRoleDeprecation(t *testing.
 
 // A domain without the role gets one made from the preset, as the creation of a domain makes it:
 // the name from the template, the graph rows and the permissions of the preset.
-func TestADomainWithoutTheDomainAdminRoleGetsOneFromThePreset(t *testing.T) {
+func TestMigration0079ADomainWithoutTheDomainAdminRoleGetsOneFromThePreset(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, false)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
@@ -121,7 +121,7 @@ func TestADomainWithoutTheDomainAdminRoleGetsOneFromThePreset(t *testing.T) {
 }
 
 // A domain that has the role keeps it and gets no second one.
-func TestADomainWithTheDomainAdminRoleGetsNoSecondRole(t *testing.T) {
+func TestMigration0079ADomainWithTheDomainAdminRoleGetsNoSecondRole(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, true)
 	mustUpThrough(t, db, adminRoleDeprecationStep)
@@ -131,7 +131,7 @@ func TestADomainWithTheDomainAdminRoleGetsNoSecondRole(t *testing.T) {
 
 // A deleted role of the preset is not made again and not restored: the unique index of (preset,
 // scope) counts it, and the user deleted it. The migration stops and names the admin user.
-func TestADeletedDomainAdminRoleStopsTheMigrationAndIsNotRestored(t *testing.T) {
+func TestMigration0079ADeletedDomainAdminRoleStopsTheMigrationAndIsNotRestored(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, true)
 	mustExec(t, db, `UPDATE public.roles SET state = 'deleted', deleted_at = now()`)
@@ -144,7 +144,7 @@ func TestADeletedDomainAdminRoleStopsTheMigrationAndIsNotRestored(t *testing.T) 
 
 // The two ways the message names that need no seed pass the check: restoring the role, and
 // setting the role of the listed user to user.
-func TestTheWaysTheStopMessageNamesPassTheCheck(t *testing.T) {
+func TestMigration0079TheWaysTheStopMessageNamesPassTheCheck(t *testing.T) {
 	t.Parallel()
 	for name, fix := range map[string]string{
 		"restore the role": `UPDATE public.roles SET state = 'ready', deleted_at = NULL`,
@@ -167,7 +167,7 @@ func TestTheWaysTheStopMessageNamesPassTheCheck(t *testing.T) {
 // Each ready preset of the name that fits the domain gets a role, as the creation of a domain
 // makes them: a preset of every domain with no template is named by the preset and the domain id,
 // and a preset of the domain with a template by the template.
-func TestEachFittingPresetGetsARoleInTheDomain(t *testing.T) {
+func TestMigration0079EachFittingPresetGetsARoleInTheDomain(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, false)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
@@ -182,7 +182,7 @@ func TestEachFittingPresetGetsARoleInTheDomain(t *testing.T) {
 	wantText(t, db, "2", `SELECT count(*)::text FROM public.role_user_relations`)
 }
 
-func TestARoleNameTemplateIsReplacedInOnePass(t *testing.T) {
+func TestMigration0079ARoleNameTemplateIsReplacedInOnePass(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, false)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)

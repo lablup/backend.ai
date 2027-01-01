@@ -35,7 +35,7 @@ func accessRows(t *testing.T) (db *sql.DB, second string) {
 
 // Each token and login takes the ingress of its frontend; a login keeps the frontend, which has
 // to be one of its ingress.
-func TestIngressAccessMigrationTakeTheIngressOfTheirFrontend(t *testing.T) {
+func TestMigration0138IngressAccessMigrationTakeTheIngressOfTheirFrontend(t *testing.T) {
 	t.Parallel()
 	db, second := accessRows(t)
 	tokens := queryText(t, db, `SELECT string_agg(concat_ws(' ', t.id, f.ingress_id, t.expires_at, t.created_at, encode(t.token_hash, 'hex') = encode(sha256('one'), 'hex')), ',' ORDER BY t.id)
@@ -57,7 +57,7 @@ func TestIngressAccessMigrationTakeTheIngressOfTheirFrontend(t *testing.T) {
 
 // A token with no frontend and tokens of one ingress with one hash stop the run, which changes
 // nothing. The message names row ids and no hash.
-func TestIngressAccessMigrationStops(t *testing.T) {
+func TestMigration0138IngressAccessMigrationStops(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ change, want, named string }{
 		"a token with no frontend": {
@@ -110,7 +110,7 @@ func TestIngressAccessMigrationStops(t *testing.T) {
 
 // Of the tokens of one ingress with one hash, the one that expires last stays, one without an
 // expiry being the last.
-func TestIngressAccessMigrationKeepsOneOfAHash(t *testing.T) {
+func TestMigration0138IngressAccessMigrationKeepsOneOfAHash(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]string{
 		"a later expiry": `expires_at = now() + interval '30 days'`,

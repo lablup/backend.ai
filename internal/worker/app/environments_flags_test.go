@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -40,5 +41,23 @@ func TestTheIntervalFlagsSetTheIntervalsAndTheEnvironmentIntervalsNeedTheEnviron
 	}
 	if _, err := app.ParseOptions([]string{"-environments-sync-interval", "3s"}); err == nil {
 		t.Error("-environments-sync-interval without -environments must be rejected")
+	}
+}
+
+func TestTheReleaseGraceFlagTellsZeroFromNotGivenAndRejectsANegativeOne(t *testing.T) {
+	o, err := app.ParseOptions(nil)
+	if err != nil || o.ReleaseGrace != nil {
+		t.Fatalf("no flag: %v, %v, want the release grace not set", o.ReleaseGrace, err)
+	}
+	for arg, want := range map[string]time.Duration{"0": 0, "90s": 90 * time.Second, "-1s": -time.Second} {
+		o, err := app.ParseOptions([]string{"-release-grace", arg})
+		if err != nil || o.ReleaseGrace == nil || *o.ReleaseGrace != want {
+			t.Fatalf("-release-grace %s: %v, %v, want %s", arg, o.ReleaseGrace, err, want)
+		}
+	}
+	negative := -time.Second
+	_, err = app.Options{ReleaseGrace: &negative}.Complete()
+	if err == nil || !strings.Contains(err.Error(), "release grace") {
+		t.Fatalf("Complete with a negative release grace: %v, want it rejected", err)
 	}
 }

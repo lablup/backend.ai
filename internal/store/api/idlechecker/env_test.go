@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	idlecheckerstore "github.com/lablup/backend.ai/internal/store/api/idlechecker"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -60,13 +61,10 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *idleche
 		t.Fatal(err)
 	}
 	store, err := idlecheckerstore.New(idlecheckerstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Registry:  registry,
-		Lister:    lister{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Registry: registry,
+		Lister:   lister{},
 	})
 	if err != nil {
 		t.Fatal(err)

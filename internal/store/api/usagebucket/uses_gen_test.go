@@ -8,10 +8,38 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 )
 
-// The whole schema: the code builds the name of a relation.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"schema 1dca6c9e02a8bc18854b3dad99d7af00e2d74593e1324a645cf80c08166d0cd4",
+		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
+		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
+		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
+		"domain_usage_bucket_slots 290ab87708ae2d96e27b03832e7f81f44079712f99db522d357ddfe7bec0eeca",
+		"domain_usage_buckets 6a3c162cc3e7c38ec0d1ae5b76379a3343bc48fa401e51156372ed3d278ad04a",
+		"entity_labels b677d64de48a644d33bb4e042acbdbe00a30be5e6cf0d12e02265a1d857cc8f9",
+		"entity_membership_caps 28f6b3196b34151abe6e0aab79ef510c29ee4f111ab0c1d183a87c41bcd52430",
+		"entity_membership_fields ccd8ed3c1c9e6106774620af606574160f6960b68c436b95cedb5602c3f7cf3d",
+		"entity_memberships 35fb0958520ef9e1b242df1368cec2ddc64abe10030b568d3141f96c9c3153d8",
+		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
+		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
+		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
+		"permission_write_position e2b58cd87b2a9e639d9a7239cb8c06065b6b7ac90664d6573c7ff1fe58457821",
+		"permissions acc98f4fd9e6b631582ff7d3b4a7a3b7dea9dd111ed0c2114b5559798a7a9330",
+		"project_usage_bucket_slots af79f544cdab298c3a8a1ad2cf87770367c519c48e529d4c03095ad212aa2a3d",
+		"project_usage_buckets 92c6d0226dcf22f36929efb6f069c26aa2fa5b83874a867e9005cd76b632a1e7",
+		"resource_slot_types b4421ffb01338fc5297b8a9336f8ec2a0cf909b01999334b73eab900663cd9e1",
+		"role_permission_presets 25f4ea6cc70adac56db73d95446c217058f58993a9037a33afb1ffc3b05f0f81",
+		"role_presets 6c2b41710148d966b349e369e46660e25356451a641e534443fdd7037ab3e879",
+		"role_user_relations 977163ac1c5e859098ed6232624e3d3ffaf6cee413b11e5a731ececdba5088f1",
+		"roles 9018ee29c4e6e93719b9b9af39565f36c20a72e54824993b02410da395b8b872",
+		"scope_bindings 629940047e30ebf2ae219c6bd23b43803a612347279f85fbbc480ca847c9833f",
+		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
+		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
+		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
+		"user_usage_bucket_slots 9a8cbc344622b713349a0405fc5a43ec137db62f765305f3f95103edd865c75c",
+		"user_usage_buckets bc8fbdbeb16f7096e93df2a8ae676d35980594f476078e830c9be1708cc19bd9",
+		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
+		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

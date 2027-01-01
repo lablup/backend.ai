@@ -101,10 +101,12 @@ func TestSlowThing(t *testing.T) {
 
 ### `dbtest.New`
 
-`dbtest.New(t)` returns the `*pgxpool.Pool` of a new PostgreSQL database with the migrations applied.
+`dbtest.New(t)` returns the `*pgxpool.Pool` of a new PostgreSQL database with the schema of the migrations and the rows of `internal/dbtest/seed/minimum`.
+The other rows the migrations insert are not there.
 
 - It skips the test under `-short` or without `TEST_DATABASE_URL`. It fails when `CI` is set and `TEST_DATABASE_URL` is missing.
 - When the test ends, it closes the pool and deletes the database. It can be called from a `t.Parallel` test.
+- After you add a test that calls `dbtest.New` or `dbtest.ReadOnly`, or change SQL, a table constant or a migration, run `go generate ./tools/dbuses` and commit the `uses_gen_test.go` files.
 
 ```go
 func TestCountDomains(t *testing.T) {
@@ -124,7 +126,7 @@ func TestCountDomains(t *testing.T) {
 
 - Put it in `tests/integration/` and add `//go:build integration` at the top of every Go file. `ci-gate` rejects a file without the tag.
 - The test file is `package integration`. A test against a running server gets its address with `Endpoint(t)` and skips without `INTEGRATION_ENDPOINT`.
-- A test that runs several servers together (the manager and the worker) starts them in the test with their `app` packages on `dbtest.New` and skips without `TEST_DATABASE_URL`. It is here because an `app` package does not import another, tests included.
+- A test that runs several servers together (the manager and the worker) starts them in the test with their `app` packages on `migrationtest.New` and skips without `TEST_DATABASE_URL`. It is here because an `app` package does not import another, tests included.
 - CI does not run it.
 
 ```go
@@ -242,7 +244,9 @@ Test data and database:
 - Make domains, users, projects, resource policies and roles with `internal/dbtest/seed` (`seed.NewDomain`, `seed.NewUser`, `seed.NewProject`).
 - Use `dbtest.ReadOnly` for a test that writes nothing, such as a check of query plans. Its database is shared by all tests.
 - A test that runs `ANALYZE`, `VACUUM` or `REINDEX` uses `dbtest.New`: a read-only transaction does not stop them.
-- A test of the migrations uses `internal/dbtest/migrationtest`: `NewFrom` for a set of migration files, `NewSeeded` to add rows between two sets. A test of a migration that needs the server or an entity store is in that package.
+- A test outside `internal/store` that runs the product on an installed database uses `migrationtest.New`, which applies all the files.
+- A test of the migrations uses `internal/dbtest/migrationtest`: `NewFrom` for a set of migration files, `NewSeeded` to add rows between two sets.
+- A test of a migration that needs the server or an entity store is in that package.
 
 ## 5. Run
 
@@ -257,10 +261,19 @@ Run only the tests you changed or added.
 | API scenarios | `INTEGRATION_ENDPOINT=<server address> INTEGRATION_TOKEN=<token> go test -tags integration -count=1 -timeout 4h -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
-- The PR checks of CI are `docs-only`, lint, build, `go test -short ./...`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
-- `test-db` runs `go test` of every package except `internal/store/common/sql` (which `sql-check` runs) with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
+- The PR checks of CI are `docs-only`, lint, build, `test-short`, `test-db`, the generated code diff and `sql-check` (the SQL test against PostgreSQL 16).
+- `test-short` runs `go test -short`.
+  - A push to `v2` runs every package.
+  - A pull request runs the packages with a changed file and the tests of `tools/prtests/inputs.go`, without `internal/store/common/sql` (`.github/AGENTS.md`).
+- When you write a test that compares a list or a constant of another package, add it to `comparingTests` in `tools/prtests/inputs.go`, or a pull request that changes only that package skips it.
+  - A test that reads a file outside its package goes in `comparingTests` or `pathInputs`; `TestEveryOutsideReadIsListed` fails without it.
+- `test-db` runs `go test` with PostgreSQL 16, without `-short` and `-race`. A database test that fails blocks the pull request.
+  - A push to `v2` runs every package except `internal/store/common/sql` (which `sql-check` runs).
+  - A pull request runs the packages with a changed file, and of `internal/worker/app`, `internal/manager/app` and `tools/v1db` the tests their changed test files ask for.
+  - It runs the tests of `internal/store/common/migrate` that its migrations and changed test files need (`.github/AGENTS.md`).
+- Name the test of a migration `TestMigration<number>...`: a pull request that adds a migration fails without one.
 - A pull request that changes only files other than Go under `proposals/` and `changes/unreleased/` skips `test-db` (`.github/AGENTS.md`).
-- The `-race` run (`go test -race ./...` with PostgreSQL 16) runs on a push to `v2` and on a release; it does not block a pull request.
+- The `-race` run (`go test -race ./...` with PostgreSQL 16) runs in `v2-full-check` every 3 hours on the newest commit of `v2` and on a release; it does not run on a pull request or a push.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint` except for a false report of a linter (root `AGENTS.md`).
 
 ## Related documents

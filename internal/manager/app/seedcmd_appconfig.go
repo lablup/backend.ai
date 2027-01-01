@@ -15,6 +15,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	appconfigstore "github.com/lablup/backend.ai/internal/store/api/appconfig"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -176,13 +177,10 @@ func applyAppConfigSeeds(ctx context.Context, pools *db.Pools, seeds appConfigSe
 		return err
 	}
 	deps := appconfigstore.Deps{
-		Pools:     pools,
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	}
 	definitions, err := appconfigstore.New(deps)
 	if err != nil {

@@ -175,7 +175,7 @@ func migratedMainSessions(t *testing.T, seed string) *sql.DB {
 	return db
 }
 
-func TestAnUnfinishedSessionStopsTheMigration(t *testing.T) {
+func TestMigration0015AnUnfinishedSessionStopsTheMigration(t *testing.T) {
 	t.Parallel()
 	db := migratedMainSessions(t, seedMainBase+`
 INSERT INTO public.sessions (id, name, priority, cluster_size, options, resource_group_id, scaling_group_name, domain_name, domain_id, group_id, use_host_network, user_uuid, status)
@@ -214,7 +214,7 @@ func upgradedSessions(t *testing.T) *sql.DB {
 	return upgraded(t, seedMainSessions)
 }
 
-func TestSessionsAreConverted(t *testing.T) {
+func TestMigration0023SessionsAreConverted(t *testing.T) {
 	t.Parallel()
 	db := upgradedSessions(t)
 	checks := map[string][2]string{
@@ -358,7 +358,7 @@ func upgradedOthers(t *testing.T) *sql.DB {
 	return upgraded(t, seedMainOthers)
 }
 
-func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
+func TestMigration0023AgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
 	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
@@ -384,7 +384,7 @@ func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
 	}
 }
 
-func TestIdleCheckersAreConverted(t *testing.T) {
+func TestMigration0023IdleCheckersAreConverted(t *testing.T) {
 	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
@@ -417,7 +417,7 @@ func TestIdleCheckersAreConverted(t *testing.T) {
 	}
 }
 
-func TestScriptsFilesAndEnvironAreConverted(t *testing.T) {
+func TestMigration0023ScriptsFilesAndEnvironAreConverted(t *testing.T) {
 	t.Parallel()
 	db := upgradedOthers(t)
 	checks := map[string][2]string{
@@ -442,7 +442,7 @@ func TestScriptsFilesAndEnvironAreConverted(t *testing.T) {
 	}
 }
 
-func TestSessionTemplatesAreConverted(t *testing.T) {
+func TestMigration0023SessionTemplatesAreConverted(t *testing.T) {
 	t.Parallel()
 	db := upgradedOthers(t)
 	group := func(template, role string) string {
@@ -478,9 +478,9 @@ func TestSessionTemplatesAreConverted(t *testing.T) {
 	}
 }
 
-// TestMigrationsStopOnTheirFailureConditions applies the area to a database with one row of each
+// TestMigration0023MigrationsStopOnTheirFailureConditions applies the area to a database with one row of each
 // kind the migration cannot carry, and expects the message to name it.
-func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
+func TestMigration0023MigrationsStopOnTheirFailureConditions(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ seed, want string }{
 		"a network without a project": {`INSERT INTO public.networks (id, name, ref_name, driver, project, domain_name) VALUES ('` + sNetwork + `', 'n', 'ref-n', 'overlay', '0192a1b2-0000-7000-8000-0000000009cc', 'd1')`, sNetwork},
@@ -523,9 +523,9 @@ func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
 	}
 }
 
-// TestAFreshInstallWithTheSeedsConverts applies the migrations of the session area to an empty database that the seeds
+// TestMigration0023AFreshInstallWithTheSeedsConverts applies the migrations of the session area to an empty database that the seeds
 // of main were loaded into: the default keypair policy and the public system session environ.
-func TestAFreshInstallWithTheSeedsConverts(t *testing.T) {
+func TestMigration0023AFreshInstallWithTheSeedsConverts(t *testing.T) {
 	t.Parallel()
 	db := upgraded(t, `
 INSERT INTO public.keypair_resource_policies (name, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts, max_session_lifetime)

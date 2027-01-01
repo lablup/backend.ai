@@ -181,7 +181,7 @@ func jsonEqual(t *testing.T, got, want string) bool {
 
 // Two rows of one server become one server and two namespaces; the images, the domain
 // relations and the project relations point to the namespace that was the row.
-func TestRowsOfOneServerBecomeOneServerAndTheNamespacesKeepTheirIds(t *testing.T) {
+func TestMigration0029RowsOfOneServerBecomeOneServerAndTheNamespacesKeepTheirIds(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	rows := []mainRegistry{
@@ -267,7 +267,7 @@ func sortedStrings(v ...string) []string {
 }
 
 // A seed of a freshly installed main database (seeds/manager/container_registry) migrates as it is.
-func TestTheSeedRowsOfAFreshInstallMigrate(t *testing.T) {
+func TestMigration0029TheSeedRowsOfAFreshInstallMigrate(t *testing.T) {
 	t.Parallel()
 	rows := []mainRegistry{
 		{name: "cr.backend.ai", typ: "harbor2", url: "https://cr.backend.ai", project: ptr("stable")},
@@ -316,7 +316,7 @@ func TestTheSeedRowsEnteredBeforeTheSessionAreaMigrate(t *testing.T) {
 }
 
 // The migrations apply to an empty database too, and leave the tables of the split.
-func TestTheSplitTablesExistOnAnEmptyDatabase(t *testing.T) {
+func TestMigration0030TheSplitTablesExistOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
 	// Through image_lifecycle_and_limits: image_aliases and image_resource_limits are made there.
 	db := openThrough(t, "image_lifecycle_and_limits")
@@ -335,7 +335,7 @@ func TestTheSplitTablesExistOnAnEmptyDatabase(t *testing.T) {
 	}
 }
 
-func TestEachKindOfRowMigratesToItsCredentialAndSettings(t *testing.T) {
+func TestMigration0029EachKindOfRowMigratesToItsCredentialAndSettings(t *testing.T) {
 	t.Parallel()
 	rows := []mainRegistry{
 		{name: "ecr", typ: "ecr", url: "https://1234.dkr.ecr.ap-northeast-2.amazonaws.com", project: ptr("repo"),
@@ -401,7 +401,7 @@ func TestEachKindOfRowMigratesToItsCredentialAndSettings(t *testing.T) {
 }
 
 // The rows of one server with the same login share one credential, and different logins do not.
-func TestSameLoginsOfOneServerShareACredential(t *testing.T) {
+func TestMigration0029SameLoginsOfOneServerShareACredential(t *testing.T) {
 	t.Parallel()
 	db, ids := migrateRows(t, []mainRegistry{
 		{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a"), username: ptr("u"), password: ptr("p")},
@@ -421,7 +421,7 @@ func TestSameLoginsOfOneServerShareACredential(t *testing.T) {
 	}
 }
 
-func TestTheGraphRowsOfTheRegistriesMoveToTheNamespaceType(t *testing.T) {
+func TestMigration0029TheGraphRowsOfTheRegistriesMoveToTheNamespaceType(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	id := insertMainRegistry(t, db, mainRegistry{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a"), username: ptr("u"), password: ptr("p")})
@@ -493,7 +493,7 @@ func TestTheGraphRowsOfTheRegistriesMoveToTheNamespaceType(t *testing.T) {
 }
 
 // The nodes exist for every server and credential, whatever their number.
-func TestEveryServerAndCredentialHasANode(t *testing.T) {
+func TestMigration0029EveryServerAndCredentialHasANode(t *testing.T) {
 	t.Parallel()
 	db, _ := migrateRows(t, []mainRegistry{
 		{name: "a", typ: "docker", url: "https://a.example.com", project: ptr("x"), username: ptr("u"), password: ptr("p")},
@@ -537,7 +537,7 @@ func relate(t *testing.T, db *sql.DB, r relation) {
 		SELECT $1, id, $3 FROM public.projects WHERE name = $2`, r.registry, r.project, r.isDefault)
 }
 
-func TestTheProjectRelationTableIsRenamedAndKeyedByItsEnds(t *testing.T) {
+func TestMigration0029TheProjectRelationTableIsRenamedAndKeyedByItsEnds(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	seedProjects(t, db)
@@ -573,7 +573,7 @@ func TestTheProjectRelationTableIsRenamedAndKeyedByItsEnds(t *testing.T) {
 	}
 }
 
-func TestTheProjectRegistryValueSetsTheDefaultOfTheRelation(t *testing.T) {
+func TestMigration0029TheProjectRegistryValueSetsTheDefaultOfTheRelation(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	seedProjects(t, db)
@@ -616,7 +616,7 @@ func TestTheProjectRegistryValueSetsTheDefaultOfTheRelation(t *testing.T) {
 	}
 }
 
-func TestTheProjectRegistryValueFailsTheMigrationNamingTheProject(t *testing.T) {
+func TestMigration0029TheProjectRegistryValueFailsTheMigrationNamingTheProject(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		value   string
@@ -675,7 +675,7 @@ func failingRows(t *testing.T, rows []mainRegistry, words ...string) {
 	wantFailure(t, db, words...)
 }
 
-func TestRowsOfOneServerWithDifferentValuesFailTheMigrationNamingThem(t *testing.T) {
+func TestMigration0029RowsOfOneServerWithDifferentValuesFailTheMigrationNamingThem(t *testing.T) {
 	t.Parallel()
 	failingRows(t, []mainRegistry{
 		{name: "split-url", typ: "docker", url: "https://a.example.com", project: ptr("a")},
@@ -695,7 +695,7 @@ func TestRowsOfOneServerWithDifferentValuesFailTheMigrationNamingThem(t *testing
 	}, "split-region", "different server settings")
 }
 
-func TestDuplicateNameAndNamespaceFailTheMigrationListingThem(t *testing.T) {
+func TestMigration0029DuplicateNameAndNamespaceFailTheMigrationListingThem(t *testing.T) {
 	t.Parallel()
 	failingRows(t, []mainRegistry{
 		{name: "dup", typ: "docker", url: "https://a.example.com", project: ptr("x")},
@@ -705,7 +705,7 @@ func TestDuplicateNameAndNamespaceFailTheMigrationListingThem(t *testing.T) {
 	}, "dup / x", "twice-none / <none>")
 }
 
-func TestAnUnknownOrMalformedExtraFailsTheMigrationNamingTheRow(t *testing.T) {
+func TestMigration0029AnUnknownOrMalformedExtraFailsTheMigrationNamingTheRow(t *testing.T) {
 	t.Parallel()
 	failingRows(t, []mainRegistry{
 		{name: "ok", typ: "docker", url: "https://a.example.com", project: ptr("a")},
@@ -719,7 +719,7 @@ func TestAnUnknownOrMalformedExtraFailsTheMigrationNamingTheRow(t *testing.T) {
 	}, "number-region", "region", "not a string")
 }
 
-func TestTheLoginsThatHaveNoPlaceFailTheMigrationNamingTheRow(t *testing.T) {
+func TestMigration0029TheLoginsThatHaveNoPlaceFailTheMigrationNamingTheRow(t *testing.T) {
 	t.Parallel()
 	failingRows(t, []mainRegistry{
 		{name: "half-key", typ: "ecr", url: "https://a.example.com", project: ptr("a"), extra: ptr(`{"access_key": "AK"}`)},
@@ -739,7 +739,7 @@ func TestTheLoginsThatHaveNoPlaceFailTheMigrationNamingTheRow(t *testing.T) {
 }
 
 // A share of a registry goes to the namespace of the same id, whichever side the registry is on.
-func TestTheSharesOfARegistryMoveToItsNamespace(t *testing.T) {
+func TestMigration0029TheSharesOfARegistryMoveToItsNamespace(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	id := insertMainRegistry(t, db, mainRegistry{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a")})
@@ -762,7 +762,7 @@ func TestTheSharesOfARegistryMoveToItsNamespace(t *testing.T) {
 }
 
 // What the schema keeps after the split: the lifecycle checks, the key and the unique indexes.
-func TestTheLifecycleAndTheUniquenessOfTheSplitTables(t *testing.T) {
+func TestMigration0029TheLifecycleAndTheUniquenessOfTheSplitTables(t *testing.T) {
 	t.Parallel()
 	db, ids := migrateRows(t, []mainRegistry{{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a")}})
 	server := readNamespace(t, db, ids["r/a"]).registryID
@@ -816,7 +816,7 @@ func TestTheLifecycleAndTheUniquenessOfTheSplitTables(t *testing.T) {
 }
 
 // The table of the lifecycle columns, and of the pairs of values the tables take.
-func TestTheSplitTablesHaveTheColumnsOfTheSpec(t *testing.T) {
+func TestMigration0029TheSplitTablesHaveTheColumnsOfTheSpec(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
 	mustUpThrough(t, db, "container_registry_split")
@@ -866,7 +866,7 @@ func TestTheSplitTablesHaveTheColumnsOfTheSpec(t *testing.T) {
 	}
 }
 
-func TestThePublicScopeKeepsNoRegistryReadAndTheEdgesStay(t *testing.T) {
+func TestMigration0029ThePublicScopeKeepsNoRegistryReadAndTheEdgesStay(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	id := insertMainRegistry(t, db, mainRegistry{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a")})
@@ -901,7 +901,7 @@ func TestThePublicScopeKeepsNoRegistryReadAndTheEdgesStay(t *testing.T) {
 
 // An access key over the size of the credential settings stops the migration with the name of the
 // registry and without the secret key.
-func TestAnAccessKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTheSecret(t *testing.T) {
+func TestMigration0029AnAccessKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTheSecret(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	insertMainRegistry(t, db, mainRegistry{name: "wide", typ: "ecr", url: "https://r.example.com", project: ptr("a"),
@@ -920,7 +920,7 @@ func TestAnAccessKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTh
 
 // A row that points at a registry node by a foreign key that cannot be deferred stops the migration
 // with the table and the number of rows.
-func TestARowThatPointsAtARegistryNodeByAnUndeferrableKeyStopsTheMigration(t *testing.T) {
+func TestMigration0029ARowThatPointsAtARegistryNodeByAnUndeferrableKeyStopsTheMigration(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	id := insertMainRegistry(t, db, mainRegistry{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a")})
@@ -933,7 +933,7 @@ func TestARowThatPointsAtARegistryNodeByAnUndeferrableKeyStopsTheMigration(t *te
 
 // An accepted share keeps its recipient, its cap and the edge that the acceptance made, now on the
 // namespace.
-func TestAnAcceptedShareOfARegistryKeepsItsEdgeAndCap(t *testing.T) {
+func TestMigration0029AnAcceptedShareOfARegistryKeepsItsEdgeAndCap(t *testing.T) {
 	t.Parallel()
 	db := beforeRegistrySplit(t)
 	id := insertMainRegistry(t, db, mainRegistry{name: "r", typ: "docker", url: "https://r.example.com", project: ptr("a")})
@@ -968,7 +968,7 @@ func TestAnAcceptedShareOfARegistryKeepsItsEdgeAndCap(t *testing.T) {
 
 // An ecr row of main reads both its username and password and the AWS keys of extra. The
 // template keys access_token and secret_access_token are read by no code of main.
-func TestAnEcrRowKeepsItsPasswordAndItsAwsKeysAndDropsTheTemplateTokens(t *testing.T) {
+func TestMigration0029AnEcrRowKeepsItsPasswordAndItsAwsKeysAndDropsTheTemplateTokens(t *testing.T) {
 	t.Parallel()
 	db, ids := migrateRows(t, []mainRegistry{
 		{name: "public.ecr.aws", typ: "ecr", url: "https://public.ecr.aws", project: ptr("alias"), username: ptr("AWS"), password: ptr("pw"),
@@ -999,7 +999,7 @@ func TestAnEcrRowKeepsItsPasswordAndItsAwsKeysAndDropsTheTemplateTokens(t *testi
 }
 
 // The seed template of a local registry names the namespace stable.
-func TestALocalRegistryKeepsItsNamespaceAndHasNoCredential(t *testing.T) {
+func TestMigration0029ALocalRegistryKeepsItsNamespaceAndHasNoCredential(t *testing.T) {
 	t.Parallel()
 	db, ids := migrateRows(t, []mainRegistry{
 		{name: "local", typ: "local", url: "http://localhost", project: ptr("stable")},

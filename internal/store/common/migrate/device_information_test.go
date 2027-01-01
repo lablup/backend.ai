@@ -97,7 +97,7 @@ func deleteRow(t *testing.T, db *sql.DB, table, id string) error {
 	return err
 }
 
-func TestDeviceInformationKeepsTheRows(t *testing.T) {
+func TestMigration0097DeviceInformationKeepsTheRows(t *testing.T) {
 	t.Parallel()
 	db := migrate.Open(migrationtest.NewFrom(t, migrationFiles(t, deviceInformation, false)).Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })

@@ -9,7 +9,10 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
-const testModule = "example.com/m"
+const (
+	testModule   = "example.com/m"
+	testTemplate = "template t"
+)
 
 // fixture is a module of files in a temporary directory. A file whose name ends in _test.go is
 // a test file of its package.
@@ -21,6 +24,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, dir: t.TempDir(), module: module{path: testModule, packages: map[string]goPackage{}, tests: map[string][]string{}}}
+	f.module.root = f.dir
 	f.file("internal/store/common/schema", "tables.go", `package schema
 type Table string
 const Users Table = "users"
@@ -53,6 +57,17 @@ func (f *fixture) depend(pkg, dep string) {
 
 // generate writes the file of the package and returns it, "" when there is none.
 func (f *fixture) generate(pkg string) (string, error) {
+	if _, err := f.scanner().write(testModule + "/" + pkg); err != nil {
+		return "", err
+	}
+	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(out), err
+}
+
+func (f *fixture) scanner() *scanner {
 	s, err := newScanner(f.module, &migration.Hashes{
 		Schema: "all",
 		Tables: map[string]string{"users": "u", "agents": "a", "domains": "d", "kernels": "k"},
@@ -65,14 +80,8 @@ func (f *fixture) generate(pkg string) (string, error) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if err := s.write(testModule + "/" + pkg); err != nil {
-		return "", err
-	}
-	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
-	if os.IsNotExist(err) {
-		return "", nil
-	}
-	return string(out), err
+	s.template = testTemplate
+	return s
 }
 
 const storePackage = "internal/store/api/x"
@@ -159,6 +168,132 @@ func TestWriteTables(t *testing.T) {
 		{name: "format verb", body: `q(fmt.Sprintf("INSERT INTO %s VALUES (1)", name))`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "literal passed on", body: `b.WriteString("DELETE FROM ")`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "identifier function outside the frame", body: `q("SELECT 1 FROM " + tableIdent(name))`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element of a map literal", body: `table := map[int]string{1: "users", 2: "agents"}[n]
+	q("SELECT 1 FROM " + table)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "element of an element of a map literal", body: `table := map[int][2]string{1: {"users", "id"}, 2: {"agents", "name"}}[n]
+	q("INSERT INTO " + table[0] + " (" + table[1] + ") VALUES (1)")`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "element of a map literal in place", body: `q("UPDATE " + map[int]string{1: "users", 2: "agents"}[n] + " SET a = 1")`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over a slice literal", body: `for _, table := range []string{"users", "agents"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over a variable of a slice literal", body: `tables := []string{"users", "agents"}
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}
+	_ = len(tables)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over the keys of a map", body: `cases := map[string]int{"users": 1, "agents": 2}
+	for table := range cases {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "range over the values of a map", body: `for _, table := range map[int]string{1: "users", 2: "agents"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "field of a struct literal", body: `for _, c := range []struct{ table, column string }{{"users", "a"}, {table: "agents"}} {
+		q("SELECT 1 FROM " + c.table + " WHERE a = 1")
+	}`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "revoked role", body: `q("REVOKE pg_monitor FROM " + role)
+	q("SELECT 1 FROM users")`, want: []string{`"users u"`}},
+		{name: "slice with an element written", body: `tables := []string{"users"}
+	tables[0] = name
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice passed to a function", body: `tables := []string{"users"}
+	fill(tables)
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice under a second name", body: `tables := []string{"users"}
+	other := tables
+	other[0] = name
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice appended to", body: `tables := []string{"users"}
+	tables = append(tables, name)
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice with an element that is no literal", body: `for _, table := range []string{"users", name} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "range over a parameter", body: `f := func(tables []string) {
+		for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}
+	}
+	_ = f`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "range over a call", body: `for _, table := range list("users") {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "index of a range over a slice", body: `for table := range []string{"users"} {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "field of a struct literal written", body: `for _, c := range []struct{ table string }{{"users"}} {
+		c.table = name
+		q("SELECT 1 FROM " + c.table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "field of a named struct", body: `for _, c := range []row{{"users"}} {
+		q("SELECT 1 FROM " + c.table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "variable converted to itself", body: `table := "users"
+	table = string(table)
+	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "variable shadowed by its own conversion", body: `table := "users"
+	{
+		table := string(table)
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "literal that holds its own element", body: `table := [1]string{"users"}
+	table = [1]string{table[0]}
+	q("SELECT 1 FROM " + table[0])`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "second name of a slice passed to a function", body: `tables := []string{"users"}
+	other := tables
+	fill(tables)
+	for _, table := range other {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner slice passed to a function", body: `rows := [][]string{{"users"}}
+	fill(rows[0])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice field passed to a function", body: `c := struct{ tables []string }{[]string{"users"}}
+	fill(c.tables)
+	for _, table := range c.tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner slice written through a range variable", body: `rows := [][]string{{"users"}}
+	for _, w := range rows {
+		w[0] = name
+	}
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "inner map passed to a function", body: `rows := []map[int]string{{1: "users"}}
+	fill(rows[0])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[1])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "sliced array", body: `tables := [1]string{"users"}
+	fill(tables[:])
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "sliced inner array", body: `rows := [][1]string{{"users"}}
+	fill(rows[0][:])
+	for _, r := range rows {
+		q("SELECT 1 FROM " + r[0])
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element assigned by a range", body: `tables := []string{"users"}
+	for _, tables[0] = range names {
+	}
+	for _, table := range tables {
+		q("SELECT 1 FROM " + table)
+	}`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "element of a range extended", body: `for _, table := range []string{"users"} {
+		q("SELECT 1 FROM " + table + suffix)
+	}`, want: []string{`"schema all"`, "builds the name"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -173,7 +308,7 @@ func TestWriteTables(t *testing.T) {
 					t.Errorf("no %s in\n%s", want, got)
 				}
 			}
-			if lines := strings.Count(got, "\",\n"); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
+			if lines := strings.Count(got, "\",\n") - strings.Count(got, `"template `); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
 				t.Errorf("%d lines, want %d:\n%s", lines, len(test.want), got)
 			}
 		})
@@ -193,7 +328,6 @@ func build(s spec) { from := tableIdent(s.table); q("SELECT 1 FROM " + from); q(
 	f.file(infra, "templatedb.go", "package templatedb\nconst q = `SELECT 1 FROM pg_database, agents`")
 	f.depend(storePackage, "internal/store/api/x/xtest")
 	f.depend(storePackage, frame)
-	f.depend(storePackage, seed)
 	f.depend(storePackage, infra)
 	f.file(storePackage, "y_test.go", `package x_test
 const q = "SELECT 1 FROM users"`)
@@ -202,7 +336,8 @@ const q = "SELECT 1 FROM users"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, `"domains d"`) || !strings.Contains(got, `"users u"`) || strings.Contains(got, `"agents a"`) || strings.Contains(got, "schema all") {
+	// The rows of minimum and the builder of a template are not what a test reads.
+	if strings.Contains(got, `"domains d"`) || !strings.Contains(got, `"users u"`) || strings.Contains(got, `"agents a"`) || strings.Contains(got, "schema all") {
 		t.Errorf("got\n%s", got)
 	}
 }
@@ -262,5 +397,20 @@ func TestWriteRemovesTheStaleFile(t *testing.T) {
 	got, err := f.generate(storePackage)
 	if err != nil || got != "" {
 		t.Errorf("got %q, error %v, want no file", got, err)
+	}
+}
+
+// The call takes the line of the template, with registered tables and with the whole schema.
+func TestWriteTakesTheTemplate(t *testing.T) {
+	for _, body := range []string{`q("SELECT 1 FROM users")`, `q("SELECT 1 FROM pg_indexes")`} {
+		f := newFixture(t)
+		f.file(storePackage, "x_test.go", testFile(body))
+		got, err := f.generate(storePackage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got, `"`+testTemplate+`"`) {
+			t.Errorf("%s: no line of the template in\n%s", body, got)
+		}
 	}
 }

@@ -5,7 +5,7 @@ description: "Gates of the preset list under categories"
 scope: internal/store/api/metricpreset
 keywords: [metricpreset, ReadNested]
 sources:
-  - internal/store/api/metricpreset
+  - internal/store/api/metricpreset/category_list.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

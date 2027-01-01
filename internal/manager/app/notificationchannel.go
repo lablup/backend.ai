@@ -30,14 +30,11 @@ func (s *notificationChannelSlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := notificationchannelstore.New(notificationchannelstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Registry:  reg,
-		Secrets:   d.secrets,
-		Switcher:  d.entityExt,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Registry: reg,
+		Secrets:  d.secrets,
+		Switcher: d.entityExt,
 	})
 	if err != nil {
 		return err

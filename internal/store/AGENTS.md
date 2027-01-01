@@ -2,6 +2,16 @@
 
 The layout and the design background are in `KNOWLEDGE.md`. This document lists only the rules to keep and the tool that checks each one.
 
+> Layer figures: [implementation](../../docs/architecture/code/implementation.svg).
+
+## Layer rules
+
+| Package | Does | Does not | Defines |
+|---|---|---|---|
+| `store/common/db`, `store/api/<entity>`, `standard`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction; query; error translation | hold a business rule | none |
+| `store/worker/<entity>`, `lease`, `listen`, `history` | the store of the worker: implements the store interfaces of the worker | import `store/api` | none |
+| `store/common/...` | the store code both servers use | import `store/api` or `store/worker` | none |
+
 ## Documents
 
 | Rule | Check |
@@ -81,7 +91,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 
 | Rule | Check |
 |---|---|
-| `row`, `graph`, `history`, `groupcluster`, `ingressuse` and `ingressaddress` run in the transaction of the caller and do not open one | review |
+| `row`, `graph`, `history`, `groupcluster`, `ingressuse`, `ingressaddress` and `globalsettings` run in the transaction of the caller and do not open one | review |
 | Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Lock`, `Set`) | review, tests |
 | A create of a domain or a project links the default authenticated ingress gateway group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
 | A write that moves the default mark of an ingress gateway group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |

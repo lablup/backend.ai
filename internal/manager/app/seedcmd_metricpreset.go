@@ -14,6 +14,7 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	metricpresetcategorystore "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -176,15 +177,18 @@ func applyMetricPresetSeeds(ctx context.Context, pools *db.Pools, seeds metricPr
 	if err != nil {
 		return err
 	}
+	env := pipeline.Env{Pools: pools, Gate: gate, Audit: recorder, Positions: writepos.New()}
 	categories, err := metricpresetcategorystore.New(metricpresetcategorystore.Deps{
-		Pools: pools, Gate: gate, Audit: recorder, Graph: graph.New(), Positions: writepos.New(),
+		Pipeline: env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err
 	}
 	presets, err := metricpresetstore.New(metricpresetstore.Deps{
-		Pools: pools, Gate: gate, Audit: recorder, Graph: graph.New(), Positions: writepos.New(),
-		Queries: metricpresetservice.Parser{},
+		Pipeline: env,
+		Graph:    graph.New(),
+		Queries:  metricpresetservice.Parser{},
 	})
 	if err != nil {
 		return err

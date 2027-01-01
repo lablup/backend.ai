@@ -3,7 +3,7 @@ package migrate_test
 import "testing"
 
 // The columns are added to both revision tables, and a device model is not deleted under them.
-func TestRevisionDeviceModelIsAddedToTheRevisionTables(t *testing.T) {
+func TestMigration0102RevisionDeviceModelIsAddedToTheRevisionTables(t *testing.T) {
 	t.Parallel()
 	const step = "revision_device_model"
 	db := openBefore(t, step)

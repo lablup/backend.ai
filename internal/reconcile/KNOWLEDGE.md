@@ -25,6 +25,8 @@ status: draft
 
 # The structure and contract of the reconcile layer
 
+> Layer figures: [entry](../../docs/architecture/code/entry.svg)
+
 The worker's Reconciler runs on a lease and on notifications, and runs the Machine registered for each entity. The Reconciler does not know a store, a runtime implementation or an entity.
 
 The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementations of the triggers and the failure record, and BAI-2201 the Machine and the store of domain.

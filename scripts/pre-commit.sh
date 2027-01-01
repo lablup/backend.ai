@@ -23,18 +23,13 @@ while IFS= read -r -d '' f; do
 done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.go')
 
 if [ ${#GO_FILES[@]} -eq 0 ]; then
-  echo "No staged Go files; skipping golangci-lint."
+  echo "No staged Go files; skipping the format check."
 else
   echo "Running Go pre-commit checks..."
   echo "✓ Formatting Go..."
   if ! go tool lint fmt --diff "${GO_FILES[@]}" >/dev/null; then
     go tool lint fmt "${GO_FILES[@]}" || true
     echo "❌ Go files were reformatted. Review the changes, stage them with git add and commit again."
-    GO_EXIT=1
-  fi
-  echo "✓ Linting Go..."
-  if ! go tool lint run --fast-only --new-from-rev HEAD; then
-    echo "❌ Go linting failed"
     GO_EXIT=1
   fi
 fi

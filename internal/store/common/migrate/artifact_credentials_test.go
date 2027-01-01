@@ -69,7 +69,7 @@ func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	}
 }
 
-func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
+func TestMigration0031TheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
@@ -109,7 +109,7 @@ func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 	}
 }
 
-func TestTheCredentialsOfTheArtifactSidesHaveTheNodeAndTheEdgesOfAGlobalEntity(t *testing.T) {
+func TestMigration0031TheCredentialsOfTheArtifactSidesHaveTheNodeAndTheEdgesOfAGlobalEntity(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
@@ -153,7 +153,7 @@ func sortedColumn(t *testing.T, db *sql.DB, query string, args ...any) []string 
 	return out
 }
 
-func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *testing.T) {
+func TestMigration0031KeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *testing.T) {
 	db, notices := noticeStorageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
@@ -202,7 +202,7 @@ func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *tes
 
 // A key too long for the settings of a credential stops the migration with the name of the
 // registry and without the key or the secret.
-func TestAKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTheSecret(t *testing.T) {
+func TestMigration0031AKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTheSecret(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, `INSERT INTO public.reservoir_registries (id, endpoint, access_key, secret_key, api_version)

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="314" viewBox="0 0 960 314" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#475569"/></marker></defs>
+<rect width="960" height="314" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" font-weight="700" fill="#0f172a">전역 값의 조회와 수정</text>
+<rect x="24" y="60" width="250" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="149.0" y="90.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">superadmin</text>
+<text x="149.0" y="110.0" font-size="13" fill="#334155" text-anchor="middle">updateGlobalSettings</text>
+<text x="149.0" y="130.0" font-size="13" fill="#334155" text-anchor="middle">PATCH /v2/global-settings</text>
+<rect x="24" y="200" width="250" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="149.0" y="230.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">로그인한 사용자</text>
+<text x="149.0" y="250.0" font-size="13" fill="#334155" text-anchor="middle">globalSettings</text>
+<text x="149.0" y="270.0" font-size="13" fill="#334155" text-anchor="middle">GET /v2/global-settings</text>
+<rect x="365" y="130" width="230" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="480.0" y="170.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">api 서버</text>
+<text x="480.0" y="190.0" font-size="13" fill="#334155" text-anchor="middle">입력 검증, 권한</text>
+<rect x="686" y="60" width="250" height="90" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="811.0" y="100.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">global_settings</text>
+<text x="811.0" y="120.0" font-size="13" fill="#334155" text-anchor="middle">row 하나</text>
+<rect x="686" y="200" width="250" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="811.0" y="240.0" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">audit_logs</text>
+<text x="811.0" y="260.0" font-size="13" fill="#334155" text-anchor="middle">update_global_settings</text>
+<line x1="274" y1="105" x2="365" y2="160" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="335" y="122" font-size="12" fill="#334155" text-anchor="middle">수정</text>
+<line x1="274" y1="245" x2="365" y2="195" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="335" y="240" font-size="12" fill="#334155" text-anchor="middle">조회</text>
+<line x1="595" y1="160" x2="686" y2="105" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="620" y="122" font-size="12" fill="#334155" text-anchor="middle">읽기, 쓰기</text>
+<line x1="595" y1="195" x2="686" y2="245" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="660" y="210" font-size="12" fill="#334155" text-anchor="middle">수정 기록</text>
+</svg>

@@ -3,7 +3,7 @@ package migrate_test
 import "testing"
 
 // The column is added to the existing kernel groups as NULL, and a requested device model stays.
-func TestKernelGroupDeviceModelKeepsTheExistingRows(t *testing.T) {
+func TestMigration0100KernelGroupDeviceModelKeepsTheExistingRows(t *testing.T) {
 	t.Parallel()
 	const step = "kernel_group_device_model"
 	db := openBefore(t, step)

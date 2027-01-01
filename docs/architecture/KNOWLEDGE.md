@@ -24,7 +24,7 @@ generated:
   at: 2026-12-27
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-31
+  at: 2027-01-01
 status: draft
 ---
 
@@ -233,7 +233,7 @@ This structure is partly implemented. An ingress entity exists, and each ingress
 
 ### Permission type exceptions, and data kept after a purge
 
-A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source are no field of another entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A model deployment has no permission type either; the bits of `deployment` decide it. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The data kept after its entity is purged is:
+A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source are no field of another entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A model deployment has no permission type either; the bits of `deployment` decide it. The global settings (`GlobalSettings`) are neither an entity nor a field, but the figures draw them in the shape of an entity, and they have no permission type. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The data kept after its entity is purged is:
 
 | Data | Parent entity | Stored in | State |
 |---|---|---|---|
@@ -319,6 +319,8 @@ A session can use only the volumes and ingress gateways tied to the cluster of i
 
 ![Records and settings](record.svg)
 
+The global settings (`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.md)) are one for the installation and have no permission type. Signed-in users read them and a superadmin updates them.
+
 ## Five relations hold between the entities
 
 Agree in a BEP before a PR breaks one of these.
@@ -336,7 +338,7 @@ Agree in a BEP before a PR breaks one of these.
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
 | A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingress gateways. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
 | A periodic job of the Manager worker deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/accesslogin` |
-| The address of a deployment app (a route and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
+| The address of a deployment app (an HTTPRoute and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies
 
@@ -374,6 +376,8 @@ The boxes and the lines of each layer are in the figures of [assembly](code/asse
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
+
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 
 ## Each part has its documents and checks
@@ -389,7 +393,7 @@ Go through the row of the part you change from the left: whether it differs from
 | Permission | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | The test of the permission types (`internal/domain/permission`). Who may do what is checked in review |
 | State transition and worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |
 | Deployment | [BEP-1104](../../proposals/BEP-1104-v2-deployment-layers.md) | [reconcile](../../internal/reconcile/AGENTS.md) | None. Checked in review |
-| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | "Storage proxy" of [internal](../../internal/AGENTS.md) | `depguard` |
+| Storage | [BEP-1100](../../proposals/BEP-1100-v2-storage-proxy.md) | [storageproxy](../../internal/storageproxy/AGENTS.md) | `depguard` |
 | App access | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md) | None | None. Checked in review |
 
 [REVIEW.md](../../REVIEW.md) has the criteria of a review finding.

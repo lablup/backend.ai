@@ -5,7 +5,7 @@ description: "Permission of the enable and disable of an entity extension"
 scope: internal/store/api/entityext
 keywords: [entityext, SuperadminRequirement]
 sources:
-  - internal/store/api/entityext
+  - internal/store/api/entityext/store.go
   - internal/domain/entityext/operations.go
 generated:
   by: claude-code/sonnet-5.6

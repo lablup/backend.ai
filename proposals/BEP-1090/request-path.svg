@@ -9,7 +9,7 @@
 <text class="t" x="85.0" y="62.0" text-anchor="middle">WebUI, CLI</text>
 <rect class="box" x="190" y="30" width="150" height="56" rx="10"/>
 <text class="t" x="265.0" y="55.0" text-anchor="middle">Manager api</text>
-<text class="s" x="265.0" y="72.0" text-anchor="middle">records the intent</text>
+<text class="s" x="265.0" y="72.0" text-anchor="middle">records a request row</text>
 <rect class="box" x="380" y="30" width="150" height="56" rx="10"/>
 <text class="t" x="455.0" y="55.0" text-anchor="middle">worker</text>
 <text class="s" x="455.0" y="72.0" text-anchor="middle">woken by NOTIFY</text>
@@ -31,19 +31,21 @@
 <polygon class="ah" points="624,304 636,304 630,310"/>
 <text class="h" x="190" y="180" text-anchor="start">Kubernetes</text>
 <rect class="box" x="190" y="190" width="150" height="50" rx="10"/>
-<text class="t" x="265.0" y="219" text-anchor="middle">cluster gateway</text>
-<rect class="acc" x="190" y="310" width="150" height="64" rx="10"/>
+<text class="t" x="265.0" y="219" text-anchor="middle">kube-apiserver</text>
+<rect class="acc" x="180" y="310" width="170" height="64" rx="10"/>
 <text class="t" x="265.0" y="339" text-anchor="middle">kernel entrypoint</text>
-<text class="s" x="265.0" y="356" text-anchor="middle">Pod port, token</text>
+<text class="s" x="265.0" y="356" text-anchor="middle">app command, unix socket</text>
 <path class="ac" d="M265 240 L265 310"/>
 <polygon class="ah" points="259,304 271,304 265,310"/>
 <rect class="ext" x="20" y="390" width="680" height="40" rx="10"/>
-<text class="t" x="360.0" y="414" text-anchor="middle">Result: node agent or cluster gateway report → api → GQL subscription</text>
+<text class="t" x="360.0" y="414" text-anchor="middle">Result: recorded in the request row, read by the client (query polling)</text>
 <path class="ac" d="M455 86 L455 110"/>
 <polygon class="ah" points="449,104 461,104 455,110"/>
-<rect class="acc" x="190" y="110" width="340" height="40" rx="10"/>
-<text class="s" x="360.0" y="135.0" text-anchor="middle">api tunnel (WebSocket opened by the gateway, BEP-1089)</text>
-<path class="ac" d="M265 150 L265 190"/>
+<rect class="acc" x="380" y="110" width="320" height="40" rx="10"/>
+<text class="s" x="540.0" y="127.0" text-anchor="middle">api tunnel</text>
+<text class="s" x="540.0" y="143.0" text-anchor="middle">(WebSocket opened by the gateway, BEP-1089)</text>
+<path class="ac" d="M400 86 L400 98 L265 98 L265 190"/>
+<text class="s" x="275" y="280" text-anchor="start">pods/exec</text>
 <polygon class="ah" points="259,184 271,184 265,190"/>
 <path class="ac" d="M455 150 L455 190"/>
 <polygon class="ah" points="449,184 461,184 455,190"/>
