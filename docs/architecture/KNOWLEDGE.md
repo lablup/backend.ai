@@ -301,7 +301,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 - A domain is outermost and has many projects and many users. A project and a user belong to one domain.
 - A user becomes a member of a project. A user can be a member of many projects and is not contained in one.
 - A role is created for one domain, project or user and applies only inside it. A public role applies to what is public.
-- A chat connection is a field of its user, who alone reads and creates it. A request that acts as another user is rejected.
+- A chat connection is a field of its user, who alone reads, creates, changes and deletes it. A request that acts as another user is rejected.
 
 ### Resources and access
 

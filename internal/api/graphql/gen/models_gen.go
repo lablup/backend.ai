@@ -18754,6 +18754,18 @@ type UpdateArtifactStorageInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
+// Added in 27.01.0. Input for changing a chat connection of the caller. A field left out stays as it is. A change of the scheme, host or port of a connection with a saved API key needs `apiKey`, set or `null`.
+type UpdateChatConnectionInput struct {
+	// The name, 1 to 64 characters, unique within the caller.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+	// An `http` or `https` address of at most 2048 characters, with the rules of a new connection.
+	BaseURL *string `json:"baseUrl,omitempty" validate:"omitnil,min=1,max=2048"`
+	// The API key of the endpoint, at most 8192 bytes. Left out keeps the saved key and `null` deletes it. An empty one is rejected. It does not begin with `bai-enc:`.
+	APIKey graphql.Omittable[*string] `json:"apiKey,omitempty" validate:"omitnil,min=1,max=8192"`
+	// The model to use, at most 256 characters. Left out keeps it, and `null` or an empty one is no model.
+	Model graphql.Omittable[*string] `json:"model,omitempty" validate:"omitnil,max=256"`
+}
+
 // Added in 27.01.0. Input for updating a client IP masking policy. A field left out stays as it is and a prefix sent as `null` goes back to the default. The kind does not change.
 type UpdateClientIPMaskingPolicyInput struct {
 	// How the address is hidden.

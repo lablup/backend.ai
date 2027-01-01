@@ -111,6 +111,29 @@ func TestChatConnectionsOverRESTAndGraphQL(t *testing.T) {
 		t.Errorf("chatConnection of another user = %v", res)
 	}
 
+	// Another user changes nothing; the owner changes and deletes over both APIs.
+	wantStatus(t, "update of another user", bob.do(http.MethodPatch, rest+"/"+id, `{"name":"bob"}`), http.StatusNotFound)
+	wantStatus(t, "purge of another user", bob.do(http.MethodPost, rest+"/"+id+"/purge", ""), http.StatusNotFound)
+	wantStatus(t, "an address with no api_key", alice.do(http.MethodPatch, rest+"/"+id, `{"base_url":"https://other.example.com"}`), http.StatusBadRequest)
+	wantStatus(t, "an empty api_key", alice.do(http.MethodPatch, rest+"/"+id, `{"api_key":""}`), http.StatusBadRequest)
+	r = alice.do(http.MethodPatch, rest+"/"+id, `{"base_url":"https://other.example.com","api_key":"`+key+`","model":"m"}`)
+	wantStatus(t, "update", r, http.StatusOK)
+	if r.body["base_url"] != "https://other.example.com" || r.body["has_api_key"] != true || r.body["model"] != "m" {
+		t.Errorf("update = %v", r.body)
+	}
+	answers = append(answers, r.body)
+	res = query(alice, `mutation { updateChatConnection(id: "`+id+`", input: {apiKey: null, model: null}) `+fields+` }`)
+	data, _ = res["data"].(map[string]any)
+	updated, _ := data["updateChatConnection"].(map[string]any)
+	if res["errors"] != nil || updated["hasApiKey"] != false || updated["model"] != nil {
+		t.Errorf("updateChatConnection = %v", res)
+	}
+	res = query(alice, `mutation { purgeChatConnection(id: "`+id+`") `+fields+` }`)
+	if res["errors"] != nil {
+		t.Errorf("purgeChatConnection = %v", res)
+	}
+	wantStatus(t, "purge of a purged connection", alice.do(http.MethodPost, rest+"/"+id+"/purge", ""), http.StatusNotFound)
+
 	raw, err := json.Marshal(answers)
 	if err != nil {
 		t.Fatal(err)

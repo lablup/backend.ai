@@ -15,6 +15,7 @@ import (
 type captureOps struct {
 	chatconnectionapi.Ops
 	created chatconnection.CreateInput
+	updated chatconnection.UpdateInput
 }
 
 func (c *captureOps) Create(_ context.Context, in chatconnection.CreateInput) (chatconnection.ChatConnection, error) {
