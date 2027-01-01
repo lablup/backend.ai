@@ -18,3 +18,20 @@ extend type Query {
   """
   globalSettings: GlobalSettings!
 }
+
+"""
+Added in 27.01.0. Input for updating the global values. A value left out or sent as `null` stays as it is.
+"""
+input UpdateGlobalSettingsInput {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=3650")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update the global values and answer them. Only the values sent are changed. Only a superadmin may.
+  """
+  updateGlobalSettings(input: UpdateGlobalSettingsInput!): GlobalSettings!
+}

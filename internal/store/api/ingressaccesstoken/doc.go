@@ -6,7 +6,10 @@
 //     the database holds the SHA-256 of its secret part. An ingress whose deletion is wanted and
 //     one whose target is terminated or has a termination request are a conflict: the target and
 //     the ingress rows are locked against a concurrent request. An ingress with no address takes
-//     a token.
+//     a token. The longest lifetime is the global value max_access_token_lifetime_days (BEP-1108)
+//     read in the transaction of the issue; an issue without an expiry gets the shorter of it and
+//     Options.DefaultTokenLifetime. The tokens of deployment groups are made by the worker and do
+//     not expire.
 //   - IssueMyToken is IssueToken for a token that records the acting user. A request that runs as
 //     another user than its requester is refused.
 //   - GetToken and SearchTokens need the READ of the ingress. Expired tokens are answered too.

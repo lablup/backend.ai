@@ -383,6 +383,8 @@ func (e *storeDeploymentEnv) chain(t *testing.T) deploymentgroup.DeploymentGroup
 func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *testing.T) {
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
+	// The tokens of a group have no expiry under the shortest maximum of access tokens too.
+	e.exec(t, `UPDATE global_settings SET max_access_token_lifetime_days = 1`)
 	id := e.chain(t)
 
 	w.pass(t)

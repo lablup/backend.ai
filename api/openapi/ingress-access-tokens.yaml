@@ -4,7 +4,7 @@ components:
       description: "Input for creating an access token of an ingress."
       properties:
         expires_at:
-          description: "Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now."
+          description: "Time the token expires: after now and at most `max_access_token_lifetime_days` of the global settings days from now. Leave it out for the shorter of 90 days and that maximum."
           format: date-time
           nullable: true
           type: string
@@ -217,7 +217,7 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "The expiry is not after now or is more than 365 days from now, or no ingress of this id, or the caller may not read it. The answer does not tell the two apart."
+          description: "The expiry is not after now or is more than `max_access_token_lifetime_days` of the global settings days from now, or no ingress of this id, or the caller may not read it. The answer does not tell the two apart."
         "403":
           content:
             "application/problem+json":
@@ -267,7 +267,7 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "The expiry is not after now or is more than 365 days from now, or no ingress of this id, or the caller may not read it. The answer does not tell the two apart."
+          description: "The expiry is not after now or is more than `max_access_token_lifetime_days` of the global settings days from now, or no ingress of this id, or the caller may not read it. The answer does not tell the two apart."
         "403":
           content:
             "application/problem+json":
