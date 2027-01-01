@@ -2693,6 +2693,7 @@ type ComplexityRoot struct {
 		UpdateDomain                                 func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
 		UpdateErrorLog                               func(childComplexity int, id uuid.UUID, input UpdateErrorLogInput) int
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
+		UpdateGlobalSettings                         func(childComplexity int, input UpdateGlobalSettingsInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateIngressFrontend                        func(childComplexity int, id uuid.UUID, input UpdateIngressFrontendInput) int
@@ -19329,6 +19330,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateExecutionEnvironment(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateExecutionEnvironmentInput)), true
+	case "Mutation.updateGlobalSettings":
+		if e.ComplexityRoot.Mutation.UpdateGlobalSettings == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateGlobalSettings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateGlobalSettings(childComplexity, args["input"].(UpdateGlobalSettingsInput)), true
 	case "Mutation.updateIdleChecker":
 		if e.ComplexityRoot.Mutation.UpdateIdleChecker == nil {
 			break
@@ -34313,6 +34325,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 			graphql.NewInputUnmarshaler("UpdateErrorLogInput", ec.unmarshalInputUpdateErrorLogInput),
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
+			graphql.NewInputUnmarshaler("UpdateGlobalSettingsInput", ec.unmarshalInputUpdateGlobalSettingsInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateIngressFrontendInput", ec.unmarshalInputUpdateIngressFrontendInput),
@@ -47359,6 +47372,23 @@ extend type Query {
   Added in 27.01.0. Read the global values. Every logged-in user may read them.
   """
   globalSettings: GlobalSettings!
+}
+
+"""
+Added in 27.01.0. Input for updating the global values. A value left out or sent as ` + "`" + `null` + "`" + ` stays as it is.
+"""
+input UpdateGlobalSettingsInput {
+  """
+  The maximum lifetime of an access token in days, from 1 to 3650.
+  """
+  maxAccessTokenLifetimeDays: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=3650")
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Update the global values and answer them. Only the values sent are changed. Only a superadmin may.
+  """
+  updateGlobalSettings(input: UpdateGlobalSettingsInput!): GlobalSettings!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/history.graphqls", Input: `"""

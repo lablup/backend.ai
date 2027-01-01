@@ -425,6 +425,14 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 		f.refused(expires, refusal{http.StatusBadRequest, "ingress-access-token_create_bad-request"}, rest, gql)
 	}
 
+	// The next issue follows an update of the maximum.
+	updated := f.rest("admin", http.MethodPatch, "global-settings", `{"max_access_token_lifetime_days":30}`)
+	require.Equal(t, http.StatusOK, updated.status, "code %q", updated.code)
+	lowered, loweredGQL := f.issue("editor", f.deployment, at(31*day))
+	f.refused("issue over the updated maximum", refusal{http.StatusBadRequest, "ingress-access-token_create_bad-request"}, lowered, loweredGQL)
+	updated = f.rest("admin", http.MethodPatch, "global-settings", `{"max_access_token_lifetime_days":365}`)
+	require.Equal(t, http.StatusOK, updated.status, "code %q", updated.code)
+
 	// The permission is decided before the expiry: an issue without it is forbidden, not a bad
 	// request.
 	over, overGQL := f.issue("reader", f.deployment, at(366*day))

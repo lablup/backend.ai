@@ -73,6 +73,48 @@ func (ec *executionContext) fieldContext_GlobalSettings_updatedAt(_ context.Cont
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputUpdateGlobalSettingsInput(ctx context.Context, obj any) (UpdateGlobalSettingsInput, error) {
+	var it UpdateGlobalSettingsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"maxAccessTokenLifetimeDays"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "maxAccessTokenLifetimeDays":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxAccessTokenLifetimeDays"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxAccessTokenLifetimeDays = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateGlobalSettingsInput unmarshals raw into the UpdateGlobalSettingsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateGlobalSettingsInput(ctx context.Context, raw any) (UpdateGlobalSettingsInput, error) {
+	var out UpdateGlobalSettingsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateGlobalSettingsInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -129,6 +171,11 @@ func (ec *executionContext) marshalNGlobalSettings2ᚖgithubᚗcomᚋlablupᚋba
 		return graphql.Null
 	}
 	return ec._GlobalSettings(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNUpdateGlobalSettingsInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateGlobalSettingsInput(ctx context.Context, v any) (UpdateGlobalSettingsInput, error) {
+	res, err := ec.unmarshalInputUpdateGlobalSettingsInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************

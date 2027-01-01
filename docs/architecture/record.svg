@@ -65,7 +65,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="8" y="903" width="370" height="104" rx="8"/>
 <text class="t" x="18" y="922">Global settings</text>
 <text class="s" x="18" y="939">One for the installation</text>
-<g id="global_settings"><rect class="box partial" x="16" y="949" width="342" height="50" rx="7"/><text class="t" x="26" y="970">Global settings (partial)</text><text class="s" x="26" y="987">Read only. No API updates a value yet</text></g>
+<g id="global_settings"><rect class="box exists" x="16" y="949" width="342" height="50" rx="7"/><text class="t" x="26" y="970">Global settings</text><text class="s" x="26" y="987">Read by signed-in users. A superadmin updates them</text></g>
 <rect class="box exists" x="112" y="1019" width="22" height="14" rx="3"/><text x="142" y="1030">exists</text>
 <rect class="box partial" x="212" y="1019" width="22" height="14" rx="3"/><text x="242" y="1030">partial</text>
 <rect class="box planned" x="312" y="1019" width="22" height="14" rx="3"/><text x="342" y="1030">planned</text>

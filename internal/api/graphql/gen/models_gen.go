@@ -18843,6 +18843,12 @@ type UpdateExecutionEnvironmentInput struct {
 	GatewayNamespace graphql.Omittable[*string] `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`
 }
 
+// Added in 27.01.0. Input for updating the global values. A value left out or sent as `null` stays as it is.
+type UpdateGlobalSettingsInput struct {
+	// The maximum lifetime of an access token in days, from 1 to 3650.
+	MaxAccessTokenLifetimeDays *int `json:"maxAccessTokenLifetimeDays,omitempty" validate:"omitnil,min=1,max=3650"`
+}
+
 // Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
 type UpdateIdleCheckerInput struct {
 	// New name. 1 to 128 characters.

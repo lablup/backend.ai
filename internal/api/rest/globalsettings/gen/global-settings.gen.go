@@ -15,6 +15,18 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// FieldError An input field that broke a rule.
+type FieldError struct {
+	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+	Field string `json:"field"`
+
+	// Param The parameter of the rule, for example 64 for max.
+	Param *string `json:"param,omitempty"`
+
+	// Rule The rule the field broke, for example min, max, email.
+	Rule string `json:"rule"`
+}
+
 // GlobalSettings The values of the whole installation. It is not a node.
 type GlobalSettings struct {
 	// MaxAccessTokenLifetimeDays The maximum lifetime of an access token in days, from 1 to 3650.
@@ -24,11 +36,47 @@ type GlobalSettings struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// Problem The body of an error response (application/problem+json).
+type Problem struct {
+	// Data Extra data of a problem.
+	Data *ProblemData `json:"data,omitempty"`
+
+	// ErrorCode {domain}_{operation}_{detail}, for example domain_read_not-found.
+	ErrorCode string `json:"error_code"`
+
+	// Msg The reason. Present on a 4xx response only.
+	Msg *string `json:"msg,omitempty"`
+
+	// Title The HTTP status text.
+	Title string `json:"title"`
+
+	// Type A URI that names the problem.
+	Type string `json:"type"`
+}
+
+// ProblemData Extra data of a problem.
+type ProblemData struct {
+	// Errors The fields that broke a rule, Present on an input validation error.
+	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// UpdateGlobalSettingsInput Input for updating the global values. A value left out or sent as null stays as it is.
+type UpdateGlobalSettingsInput struct {
+	// MaxAccessTokenLifetimeDays The maximum lifetime of an access token in days, from 1 to 3650.
+	MaxAccessTokenLifetimeDays *int `json:"max_access_token_lifetime_days,omitempty" validate:"omitnil,min=1,max=3650"`
+}
+
+// UpdateGlobalSettingsJSONRequestBody defines body for UpdateGlobalSettings for application/json ContentType.
+type UpdateGlobalSettingsJSONRequestBody = UpdateGlobalSettingsInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetGlobalSettings Read the global values. Every logged-in user may read them.
 	// (GET /v2/global-settings)
 	GetGlobalSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateGlobalSettings Update the global values. Only the values sent are changed. Only a superadmin may.
+	// (PATCH /v2/global-settings)
+	UpdateGlobalSettings(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -45,6 +93,20 @@ func (siw *ServerInterfaceWrapper) GetGlobalSettings(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetGlobalSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateGlobalSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateGlobalSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateGlobalSettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -175,6 +237,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/global-settings", wrapper.GetGlobalSettings)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/global-settings", wrapper.UpdateGlobalSettings)
 
 	return m
 }
@@ -200,11 +263,64 @@ func (response GetGlobalSettings200JSONResponse) VisitGetGlobalSettingsResponse(
 	return err
 }
 
+type UpdateGlobalSettingsRequestObject struct {
+	Body *UpdateGlobalSettingsJSONRequestBody
+}
+
+type UpdateGlobalSettingsResponseObject interface {
+	VisitUpdateGlobalSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateGlobalSettings200JSONResponse GlobalSettings
+
+func (response UpdateGlobalSettings200JSONResponse) VisitUpdateGlobalSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGlobalSettings400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGlobalSettings400ApplicationProblemPlusJSONResponse) VisitUpdateGlobalSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGlobalSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGlobalSettings403ApplicationProblemPlusJSONResponse) VisitUpdateGlobalSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetGlobalSettings Read the global values. Every logged-in user may read them.
 	// (GET /v2/global-settings)
 	GetGlobalSettings(ctx context.Context, request GetGlobalSettingsRequestObject) (GetGlobalSettingsResponseObject, error)
+	// UpdateGlobalSettings Update the global values. Only the values sent are changed. Only a superadmin may.
+	// (PATCH /v2/global-settings)
+	UpdateGlobalSettings(ctx context.Context, request UpdateGlobalSettingsRequestObject) (UpdateGlobalSettingsResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -266,6 +382,37 @@ func (sh *strictHandler) GetGlobalSettings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetGlobalSettingsResponseObject); ok {
 		if err := validResponse.VisitGetGlobalSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateGlobalSettings operation middleware
+func (sh *strictHandler) UpdateGlobalSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateGlobalSettingsRequestObject
+
+	var body UpdateGlobalSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateGlobalSettings(ctx, request.(UpdateGlobalSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateGlobalSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateGlobalSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateGlobalSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

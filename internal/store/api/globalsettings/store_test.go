@@ -8,14 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	globalsettingsstore "github.com/lablup/backend.ai/internal/store/api/globalsettings"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 func userCtx() context.Context {
@@ -26,11 +22,7 @@ func userCtx() context.Context {
 }
 
 func TestASignedInUserReadsTheDefault(t *testing.T) {
-	pool := dbtest.New(t)
-	store, err := globalsettingsstore.New(globalsettingsstore.Deps{Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, "")}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	store, pool := newStore(t)
 	got, err := store.Read(userCtx())
 	if err != nil || got.MaxAccessTokenLifetimeDays != 365 || got.UpdatedAt.IsZero() {
 		t.Fatalf("Read = %+v, %v, want 365 days", got, err)
