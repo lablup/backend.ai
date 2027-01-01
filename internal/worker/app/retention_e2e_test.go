@@ -159,6 +159,46 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 	}
 }
 
+// A finished session that a pending or stopped session depends on is kept past the retention
+// period, with the dependency, so that the waiting session does not start. One that only a finished
+// session depends on is deleted.
+func TestSessionsOthersWaitForAreKept(t *testing.T) {
+	pool := migrationtest.New(t)
+	setPolicy(t, pool, policySpec{"sessions", 30, true})
+	dependOn := func(session, dependsOn uuid.UUID) {
+		t.Helper()
+		execSQL(t, pool, `INSERT INTO session_dependencies (session_id, depends_on) VALUES ($1, $2)`, session, dependsOn)
+	}
+	awaitedByPending := addSession(t, pool, "terminated", 60)
+	awaitedByStopped := addSession(t, pool, "terminated", 60)
+	awaitedByCancelled := addSession(t, pool, "terminated", 60)
+	pending := addSession(t, pool, "pending", 0)
+	stopped := addSession(t, pool, "stopped", 0)
+	cancelled := addSession(t, pool, "cancelled", 1)
+	execSQL(t, pool, `UPDATE sessions SET result = 'failure' WHERE id = ANY($1)`, []uuid.UUID{awaitedByPending, awaitedByStopped, awaitedByCancelled})
+	dependOn(pending, awaitedByPending)
+	dependOn(stopped, awaitedByStopped)
+	dependOn(cancelled, awaitedByCancelled)
+
+	if err := retentionJob(t, pool).Once(workerContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		id   uuid.UUID
+		want bool
+	}{"awaited by pending": {awaitedByPending, true}, "awaited by stopped": {awaitedByStopped, true}, "awaited by cancelled": {awaitedByCancelled, false}} {
+		if got := sessionExists(t, pool, tt.id); got != tt.want {
+			t.Errorf("%s: exists = %v, want %v", name, got, tt.want)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM session_dependencies WHERE session_id = ANY($1)`, []uuid.UUID{pending, stopped}); n != 2 {
+		t.Errorf("dependencies of the waiting sessions = %d, want 2", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM retention_policies WHERE category = 'sessions' AND last_swept_at IS NOT NULL`); n != 1 {
+		t.Errorf("swept policies = %d, want 1", n)
+	}
+}
+
 // A disabled policy deletes nothing of its category and is not recorded as swept; an enabled
 // one deletes the old rows of its category and keeps the new ones.
 func TestDisabledPolicyKeepsItsRows(t *testing.T) {
