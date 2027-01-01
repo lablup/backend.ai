@@ -3669,7 +3669,7 @@ components:
           minItems: 1
           type: array
         limit:
-          description: The most lines of the page, at least 1. The server chooses the number when left out.
+          description: The most lines of the page, at least 1 and at most 1000; more is a bad request. 100 when left out.
           type: integer
         order:
           $ref: '#/components/schemas/SessionLogOrder'
@@ -32703,14 +32703,14 @@ components:
           description: Text the body of a line holds.
           type: string
         kernel_ids:
-          description: The kernels of the lines. At least one when set.
+          description: The kernels of the lines. At least one when set. When left out, the session scope reads the main kernels of the session and the other scopes do not limit the kernels.
           items:
             format: uuid
             type: string
           minItems: 1
           type: array
         limit:
-          description: The most lines of the page, at least 1. The server chooses the number when left out.
+          description: The most lines of the page, at least 1 and at most 1000; more is a bad request. 100 when left out.
           type: integer
         order:
           $ref: '#/components/schemas/SessionLogOrder'
@@ -32718,14 +32718,14 @@ components:
         scope:
           $ref: '#/components/schemas/SessionLogScope'
         since:
-          description: The first time of the lines.
+          description: The first time of the lines. When left out, the session scope reads from the creation of the session and the other scopes do not limit the start.
           format: date-time
           type: string
         stream:
           $ref: '#/components/schemas/SessionLogStream'
           description: The stream of the lines. Both when left out.
         until:
-          description: The last time of the lines.
+          description: The last time of the lines. When left out, the session scope reads to the end of the session, including the lines collected late just after it ended, and the other scopes do not limit the end.
           format: date-time
           type: string
       required:
@@ -35023,14 +35023,13 @@ components:
       description: A line with the cursor of its position.
       properties:
         cursor:
-          description: Position of the line. Send it as after, with the same conditions, to read the lines after it.
+          description: Position of the line. Send it as after, with the same conditions, to read the lines after it. Absent when the query cannot be read on from this line.
           type: string
         node:
           $ref: '#/components/schemas/SessionLog'
           description: The line.
       required:
         - node
-        - cursor
       type: object
     SessionLogOrder:
       description: The order of the lines by their time.

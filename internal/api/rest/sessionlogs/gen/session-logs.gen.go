@@ -63,7 +63,7 @@ type AdminSearchSessionLogsCursorInput struct {
 	// KernelIds The kernels of the lines. At least one when set.
 	KernelIds *[]openapi_types.UUID `json:"kernel_ids,omitempty" validate:"omitnil,min=1"`
 
-	// Limit The most lines of the page, at least 1. The server chooses the number when left out.
+	// Limit The most lines of the page, at least 1 and at most 1000; more is a bad request. 100 when left out.
 	Limit *int `json:"limit,omitempty"`
 
 	// Order The order of the lines by their time.
@@ -138,10 +138,10 @@ type ScopedSearchSessionLogsCursorInput struct {
 	// Contains Text the body of a line holds.
 	Contains *string `json:"contains,omitempty"`
 
-	// KernelIds The kernels of the lines. At least one when set.
+	// KernelIds The kernels of the lines. At least one when set. When left out, the session scope reads the main kernels of the session and the other scopes do not limit the kernels.
 	KernelIds *[]openapi_types.UUID `json:"kernel_ids,omitempty" validate:"omitnil,min=1"`
 
-	// Limit The most lines of the page, at least 1. The server chooses the number when left out.
+	// Limit The most lines of the page, at least 1 and at most 1000; more is a bad request. 100 when left out.
 	Limit *int `json:"limit,omitempty"`
 
 	// Order The order of the lines by their time.
@@ -150,13 +150,13 @@ type ScopedSearchSessionLogsCursorInput struct {
 	// Scope The scope a query reads. Set exactly one field: the id of the session, deployment, user, project or domain.
 	Scope *SessionLogScope `json:"scope" validate:"required"`
 
-	// Since The first time of the lines.
+	// Since The first time of the lines. When left out, the session scope reads from the creation of the session and the other scopes do not limit the start.
 	Since *time.Time `json:"since,omitempty"`
 
 	// Stream The output of a kernel a line was written to.
 	Stream *SessionLogStream `json:"stream,omitempty"`
 
-	// Until The last time of the lines.
+	// Until The last time of the lines. When left out, the session scope reads to the end of the session, including the lines collected late just after it ended, and the other scopes do not limit the end.
 	Until *time.Time `json:"until,omitempty"`
 }
 
@@ -189,8 +189,8 @@ type SessionLogConnection struct {
 
 // SessionLogEdge A line with the cursor of its position.
 type SessionLogEdge struct {
-	// Cursor Position of the line. Send it as after, with the same conditions, to read the lines after it.
-	Cursor string `json:"cursor"`
+	// Cursor Position of the line. Send it as after, with the same conditions, to read the lines after it. Absent when the query cannot be read on from this line.
+	Cursor *string `json:"cursor,omitempty"`
 
 	// Node One line of the log of a kernel.
 	Node SessionLog `json:"node"`

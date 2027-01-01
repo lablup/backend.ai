@@ -117,6 +117,21 @@ func TestLinesWithoutTimeAndStreamLeaveThemOut(t *testing.T) {
 	}
 }
 
+// The shared PageInfo writes a cursor left out as null.
+func TestLinesWithoutCursorLeaveItOut(t *testing.T) {
+	session := entity.NewID[entity.SessionKind](uuid.MustParse(sessionID))
+	kernel := entity.NewFieldID[entity.KernelKind](uuid.MustParse(kernelID))
+	runner := &fakeRunner{result: sessionlog.Result{Lines: []sessionlog.Line{
+		{SessionID: session, KernelID: kernel, Body: "a"},
+	}}}
+	rec := post(t, runner, adminPath, `{}`)
+	want := `{"edges":[{"node":{"body":"a","kernel_id":"` + kernelID + `","session_id":"` + sessionID + `"}}],` +
+		`"page_info":{"end_cursor":null,"has_next_page":false,"has_previous_page":false,"start_cursor":null}}`
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
+		t.Fatalf("status %d\n got %s\nwant %s", rec.Code, got, want)
+	}
+}
+
 func TestErrorsOfTheRunnerKeepTheirStatus(t *testing.T) {
 	cause := errors.New("cause")
 	for name, c := range map[string]struct {

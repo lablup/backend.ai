@@ -118,13 +118,21 @@ func connection(r sessionlog.Result) gen.SessionLogConnection {
 		PageInfo: gen.PageInfo{HasNextPage: r.HasNextPage},
 	}
 	for i, l := range r.Lines {
-		out.Edges[i] = gen.SessionLogEdge{Node: line(l), Cursor: l.Cursor}
+		out.Edges[i] = gen.SessionLogEdge{Node: line(l), Cursor: cursor(l)}
 	}
 	if n := len(r.Lines); n > 0 {
-		out.PageInfo.StartCursor = &r.Lines[0].Cursor
-		out.PageInfo.EndCursor = &r.Lines[n-1].Cursor
+		out.PageInfo.StartCursor = cursor(r.Lines[0])
+		out.PageInfo.EndCursor = cursor(r.Lines[n-1])
 	}
 	return out
+}
+
+// cursor is the cursor of a line, nil when the query cannot be read on from it.
+func cursor(l sessionlog.Line) *string {
+	if l.Cursor == "" {
+		return nil
+	}
+	return &l.Cursor
 }
 
 func line(l sessionlog.Line) gen.SessionLog {
