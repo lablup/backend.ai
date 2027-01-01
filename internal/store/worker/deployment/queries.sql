@@ -343,13 +343,14 @@ LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 CROSS JOIN LATERAL (
     -- When the present ratio was applied, the start of the ratio 0 of a new group. A ratio with
     -- no recorded time, since no write of an address was left to record it, counts from its write
-    -- or from the last change of the state of a frontend, a release included.
+    -- or from the last change of the state of a frontend that is not pending, a release
+    -- included. A pending one left is not waited for, and each pend of it changes its state time.
     SELECT (CASE
         WHEN tg.traffic_weight_changed_at IS NULL THEN tg.state_changed_at
         WHEN d.traffic_applied_at >= tg.traffic_weight_changed_at THEN d.traffic_applied_at
         ELSE GREATEST(tg.traffic_weight_changed_at, (
             SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.state <> 'pending'))
     END)::timestamptz AS at
 ) since
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'

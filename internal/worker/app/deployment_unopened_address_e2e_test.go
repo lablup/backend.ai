@@ -8,6 +8,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
 const eagerCanary = `{"step_weight": 25, "step_interval_seconds": 0}`
@@ -103,6 +105,61 @@ func TestARolloutFinishesWithNoStatusOfTheRoute(t *testing.T) {
 	u := newUnopened(t, true, deployment.StrategyBlueGreen, `{"auto_promote": true}`)
 	u.unanswered(u.finished(u.target, u.old.group))
 	u.wantAddress(u.frontend, "pending", "", appaddress.ReasonNoRouteStatus)
+}
+
+func TestAPendOfAnUnopenedAddressDoesNotRestartTheStepInterval(t *testing.T) {
+	u := newUnopened(t, false, deployment.StrategyCanary, hourlyCanary)
+	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
+	u.recheck()
+	u.round(true)
+	u.wantWeight(25, "after the first interval")
+	u.pass()
+
+	// Pended a minute ago, as a replica that starts to run does, and written again past the
+	// recheck time.
+	pendedAgain := func() {
+		u.exec(`UPDATE ingress_frontends SET state = 'pending', failure_reason = $2, changed_at = now() - interval '1 minute',
+			updated_at = now() WHERE id = $1`, u.frontend, appaddress.ReasonNoExtAuthz)
+	}
+	u.ago("30 minutes", "30 minutes")
+	pendedAgain()
+	u.round(true)
+	u.wantWeight(25, "within the interval from the write of the ratio")
+
+	u.ago("2 hours", "2 hours")
+	pendedAgain()
+	u.round(true)
+	u.wantWeight(50, "after the interval from the write of the ratio")
+	if got := u.appliedAt(); got != "" {
+		t.Fatalf("applied time of the ratio = %s, want none", got)
+	}
+}
+
+func TestARecordPastTheRecheckTimeWakesTheRollout(t *testing.T) {
+	u := newUnopened(t, false, deployment.StrategyCanary, hourlyCanary)
+	notes := make(chan worker.Notification, 64)
+	u.forward(notes)
+	u.drain(notes)
+	group := deployment.ReplicaGroupKind{}.Type()
+
+	u.pend(u.frontend)
+	u.exec(`UPDATE ingress_frontends SET changed_at = now() WHERE id = $1`, u.frontend)
+	writtenAt := u.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, u.frontend)
+	u.pass()
+	if u.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, u.frontend) == writtenAt {
+		t.Fatal("the address was not written before the recheck time")
+	}
+	if got := u.drain(notes); slices.Contains(got, group) {
+		t.Fatalf("wake-ups before the recheck time = %v, want none of the replica groups", got)
+	}
+
+	u.recheck()
+	got := u.drain(notes)
+	for _, want := range []entity.Type{deployment.Type(), group} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("wake-ups past the recheck time = %v, want %s", got, want)
+		}
+	}
 }
 
 func TestAnOpenedAddressPendingAgainHoldsTheRatio(t *testing.T) {
