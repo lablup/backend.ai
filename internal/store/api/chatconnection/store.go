@@ -186,8 +186,11 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (chatc
 
 // BulkGet returns the connections of the acting user among ids, in the order of ids. The
 // connection of another user and an id of no row fail the same way: Forbidden, or NotFound for
-// a superadmin and a monitor.
+// a superadmin and a monitor. ids are checked by chatconnection.ValidateBulkIDs.
 func (s *Store) BulkGet(ctx context.Context, ids []chatconnection.ID) (query.Partial[chatconnection.ID, chatconnection.ChatConnection], error) {
+	if err := chatconnection.ValidateBulkIDs(ids); err != nil {
+		return query.Partial[chatconnection.ID, chatconnection.ChatConnection]{}, err
+	}
 	u, err := reader(ctx, errcode.Read)
 	if err != nil {
 		return query.Partial[chatconnection.ID, chatconnection.ChatConnection]{}, err

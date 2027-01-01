@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/chatconnection"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -89,6 +92,42 @@ func TestValidateRemovesTheTrailingSlashAndAnEmptyModel(t *testing.T) {
 	got, err := in.Validate()
 	if err != nil || got.BaseURL != "https://llm.example.com/v1" || got.Model != nil {
 		t.Fatalf("Validate = %+v, %v", got, err)
+	}
+}
+
+func TestValidateBulkIDs(t *testing.T) {
+	ids := func(n int) []chatconnection.ID {
+		out := make([]chatconnection.ID, n)
+		for i := range out {
+			out[i] = entity.NewFieldID[chatconnection.Kind](uuid.Must(uuid.NewV7()))
+		}
+		return out
+	}
+	twice := ids(1)
+	twice = append(twice, twice[0])
+	for _, c := range []struct {
+		name string
+		ids  []chatconnection.ID
+		ok   bool
+	}{
+		{"none", ids(0), false},
+		{"one", ids(1), true},
+		{"the limit", ids(chatconnection.MaxBulkItems), true},
+		{"over the limit", ids(chatconnection.MaxBulkItems + 1), false},
+		{"one named twice", twice, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := chatconnection.ValidateBulkIDs(c.ids)
+			if c.ok {
+				if err != nil {
+					t.Fatalf("ValidateBulkIDs = %v, want nil", err)
+				}
+				return
+			}
+			if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+				t.Fatalf("ValidateBulkIDs = %v, want InvalidInput", err)
+			}
+		})
 	}
 }
 

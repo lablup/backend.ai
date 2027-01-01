@@ -24,6 +24,9 @@ const (
 	MaxModelLength   = 256
 )
 
+// MaxBulkItems is the number of items of a partial bulk operation.
+const MaxBulkItems = 100
+
 // secretMarker begins the stored form of an encrypted secret (domain/secret). A key that begins
 // with it would be read back as one.
 const secretMarker = "bai-enc:"
@@ -162,6 +165,25 @@ func NameTaken(op errcode.Operation) error {
 // UserNotReady is the conflict of a write on the connections of a user that is not ready.
 func UserNotReady(op errcode.Operation) error {
 	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the user is not ready")
+}
+
+// ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
+// MaxBulkItems, each once.
+func ValidateBulkIDs(ids []ID) error {
+	switch {
+	case len(ids) == 0:
+		return invalid(errcode.Read, "no connection is named")
+	case len(ids) > MaxBulkItems:
+		return invalid(errcode.Read, fmt.Sprintf("%d connections are named, over the limit %d", len(ids), MaxBulkItems))
+	}
+	seen := make(map[ID]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			return invalid(errcode.Read, fmt.Sprintf("the connection %s is named twice", id))
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
 }
 
 func invalid(op errcode.Operation, msg string) error {
