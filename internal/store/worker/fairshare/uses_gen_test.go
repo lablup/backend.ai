@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
 		"entity_memberships 35fb0958520ef9e1b242df1368cec2ddc64abe10030b568d3141f96c9c3153d8",
 		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
+		"global_settings 8c60a2d980bec016f973728fdfb5ed95eea521a9f840c07995d19f2af589b609",
 		"ingress_gateway_groups b56a6104aaed752da1a912abb59a47c54f9a7b6efdf0ceead5ed5c2dbe144fec",
 		"kernel_groups 82259b869ece4feb72521b112968068618d19163c1460552888301360b2d5a36",
 		"kernel_usage_record_slots b65a7faddbf3a2b2e96387ff273f0df450a7202198fe55e40a28d4234c3e7068",
@@ -57,7 +58,7 @@ func TestMain(m *testing.M) {
 		"user_usage_buckets bc8fbdbeb16f7096e93df2a8ae676d35980594f476078e830c9be1708cc19bd9",
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
+		"template 095b2d3bd54d03e23e8e30d2e7ef6052f737de92774599ee01b11fd88e79966e",
 		allmigrations.Line(),
 	)
 	m.Run()

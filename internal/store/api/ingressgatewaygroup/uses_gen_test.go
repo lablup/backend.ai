@@ -32,6 +32,7 @@ func TestMain(m *testing.M) {
 		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
 		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
 		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
+		"global_settings 8c60a2d980bec016f973728fdfb5ed95eea521a9f840c07995d19f2af589b609",
 		"ingress_access_tokens e857bc1f771881496a2b0f586198480bb5b2ed9acb09bae872be8927b88b926b",
 		"ingress_backends 885fecdd15277edf76938f7fdf37dce327c0dea98c11f5f3bedbaeec735cfea1",
 		"ingress_frontend_ports ce0e5799131a8870a7cb3da86d648ca2f35cc7d564635714a7d5132c08e77eba",
@@ -65,7 +66,7 @@ func TestMain(m *testing.M) {
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template c4869888b1c894b272364e4a3d2ee54627f57aef3d7f20056462454b9fbe4cad",
+		"template 095b2d3bd54d03e23e8e30d2e7ef6052f737de92774599ee01b11fd88e79966e",
 		allmigrations.Line(),
 	)
 	m.Run()
