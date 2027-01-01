@@ -13,7 +13,7 @@ on:
   # Away from the minute and the hours of `v2-test-db.yml`.
   schedule:
     - cron: '47 1-23/3 * * *'
-  # A run started by hand checks the newest commit even when it was checked before.
+  # A run started by hand or run again checks the newest commit even when it was checked before.
   workflow_dispatch:
 
 permissions:
@@ -56,14 +56,21 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Decide whether to check it
         id: plan
+        # `bash` sets `pipefail`: a failed script fails the step through the pipe.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           COMMIT: ${{ steps.commit.outputs.commit }}
-          ALWAYS: ${{ github.event_name == 'workflow_dispatch' && '--always' || '' }}
+          ALWAYS: ${{ (github.event_name == 'workflow_dispatch' || github.run_attempt > 1) && '--always' || '' }}
         run: |
           .github/scripts/plan-v2-race-check.sh "$REPOSITORY" v2-test-race.yml "$COMMIT" ${ALWAYS:+"$ALWAYS"} \
             | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+      # Without this an empty value would skip `race` and the run would succeed.
+      - name: Check the decision
+        env:
+          RUN: ${{ steps.plan.outputs.run }}
+        run: '[[ "$RUN" == true || "$RUN" == false ]]'
 
   race:
     needs: plan
@@ -100,6 +107,9 @@ jobs:
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test
+      # Apart from `Test`, so a failed download does not count the commit as checked.
+      - name: Download every module
+        run: go mod download
       - name: Test
         # `internal/manager/app` and `internal/worker/app` take up to 10 minutes with the race
         # detector, which is the default limit of a package.

@@ -66,7 +66,7 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
 
 ## v2 race check
 
-- `v2-test-race.yml` runs `go test -race -timeout 20m ./...` on the newest commit of `v2` every 3 hours, and skips a commit already checked (`scripts/plan-v2-race-check.sh`, which holds the rule). `workflow_dispatch` runs it in either case. It saves no cache.
+- `v2-test-race.yml` runs `go test -race -timeout 20m ./...` on the newest commit of `v2` every 3 hours, and skips a commit already checked (`scripts/plan-v2-race-check.sh`, which holds the rule). `workflow_dispatch` and a re-run run it in either case. It saves no cache.
 - The checked commit is in the job name `race v2@<sha>` and in the run summary. Its steps follow `test.yml` on `v2`. Change them together.
 
 ## Test durations
