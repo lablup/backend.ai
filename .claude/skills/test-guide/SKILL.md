@@ -106,7 +106,8 @@ The other rows the migrations insert are not there.
 
 - It skips the test under `-short` or without `TEST_DATABASE_URL`. It fails when `CI` is set and `TEST_DATABASE_URL` is missing.
 - When the test ends, it closes the pool and deletes the database. It can be called from a `t.Parallel` test.
-- After you add a test that calls `dbtest.New` or `dbtest.ReadOnly`, or change SQL, a table constant or a migration, run `go generate ./tools/dbuses` and commit the `uses_gen_test.go` files.
+- After you add a test that calls `dbtest.New` or `dbtest.ReadOnly`, or change SQL, a table constant or a migration, run `go generate ./tools/dbuses` and commit the `uses_gen_test.go` files. A package with its own `TestMain` calls `useTables()` in it before `m.Run()`.
+- A test that passes fails on cleanup when it accessed a table its package does not register. Tables a foreign key links to a registered one, tables the test made and the tables of the minimum rows are left out.
 
 ```go
 func TestCountDomains(t *testing.T) {
