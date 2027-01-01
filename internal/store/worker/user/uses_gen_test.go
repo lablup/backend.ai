@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"vfolder_auto_mounts 6207260877c76d89f0f42fd2ed074d2baf6d0c792b5937199df829d87f261fb5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 9e183764a19a9299cfa0d6e71e06deb668b3f40363f21b8adab77ca9b78d0b40",
+		"template 958358ed221bf637776107a450ce1c970a52107d16cbede10a4749d8c50b701a",
 		allmigrations.Line(),
 	)
 	m.Run()

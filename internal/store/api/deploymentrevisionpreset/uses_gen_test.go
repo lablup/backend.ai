@@ -59,7 +59,7 @@ func TestMain(m *testing.M) {
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 9e183764a19a9299cfa0d6e71e06deb668b3f40363f21b8adab77ca9b78d0b40",
+		"template 958358ed221bf637776107a450ce1c970a52107d16cbede10a4749d8c50b701a",
 		allmigrations.Line(),
 	)
 	m.Run()
