@@ -62,9 +62,9 @@ panels:
         note: {en: Serves a model. Owns one deployment with the same id, ko: 모델을 서빙. 같은 id 의 배포 하나를 소유}
       - id: deployment
         type: Deployment
-        state: partial
+        state: exists
         label: {en: Deployment, ko: 배포}
-        note: {en: A long-running service that starts sessions. The route to it is planned, ko: 세션을 띄우는 장기 실행 서비스. 접속 경로는 예정}
+        note: {en: A long-running service that starts sessions, ko: 세션을 띄우는 장기 실행 서비스}
         refs: [{field: projectId, to: project}, {field: resourceGroupId, to: resource_group}]
       - id: session
         type: Session
