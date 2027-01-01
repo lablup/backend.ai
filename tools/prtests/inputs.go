@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// comparing is a package whose tests compare code or files of other packages with a list, so a
-// change of another package can fail them. tests names them; none is the whole package.
+// comparing is a package whose tests compare code or files of other packages with a list, or a
+// list or a constant of another package with their own, so a change of another package can fail
+// them. tests names them; none is the whole package.
 type comparing struct {
 	dir   string
 	tests []string
@@ -16,14 +17,18 @@ type comparing struct {
 
 // comparingTests is the tests every pull request runs. The named ones need no database.
 //
-// A test that compares the list of an imported package, such as permission.EntityTypes or the
-// fields of a domain filter, with a list of its own package reads no path, so no check finds it:
-// add it here.
+// A test that compares a list or a constant of an imported package, such as
+// permission.EntityTypes, the fields of a domain filter or a length limit, reads no path, so no
+// check finds it: add it here.
 func comparingTests() []comparing {
 	return []comparing{
-		{dir: "internal/api/graphql/resolver", tests: []string{"TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded", "TestEveryPermissionBitConvertsBothWays", "TestMetricChartEnumsRoundTrip"}},
+		{dir: "internal/api/frametest", tests: []string{"TestNameLimitEqualsTheGoConstant"}},
+		{dir: "internal/api/graphql/resolver", tests: []string{"TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded", "TestEveryPermissionBitConvertsBothWays", "TestGraphQLSDLDefaultsOfUserCreateAreTheDomainDefaults", "TestInputLimitsEqualTheGoConstants", "TestMetricChartEnumsRoundTrip", "TestTargetTypeLimitEqualsTheGoConstant"}},
 		{dir: "internal/api/permissionapi", tests: []string{"TestEveryBitHasANameThatParsesBack"}},
 		{dir: "internal/api/rest/deploymentgroups", tests: []string{"TestAComponentHoldsFieldsOfTheCreationOfItsKind"}},
+		{dir: "internal/api/rest/domains", tests: []string{"TestNameLimitEqualsTheGoConstant"}},
+		{dir: "internal/api/rest/systemsessionenvirons", tests: []string{"TestValueSourcesListsTheNine"}},
+		{dir: "internal/api/rest/transitionhistory", tests: []string{"TestTargetTypeLimitEqualsTheGoConstant"}},
 		{dir: "internal/api/storagepolicyapi", tests: []string{"TestPermissionNamesRoundTrip"}},
 		{dir: "internal/api/storageproxy", tests: []string{"TestGeneratedTypeToVerify"}},
 		{dir: "internal/domain/permission"},
@@ -44,6 +49,7 @@ func comparingTests() []comparing {
 			},
 			reads: []string{"api/openapi.yaml", "internal/api/rest", "seeds/manager"},
 		},
+		{dir: "internal/runtime/kubernetes", tests: []string{"TestTheMountKindsOfTheContractAreThoseOfTheDomain"}},
 		{dir: "internal/store/api/agent", tests: []string{"TestFilterColumns"}},
 		{dir: "internal/store/api/credential", tests: []string{"TestServerTypesTakeKnownKinds"}},
 		{dir: "internal/store/api/datasource", tests: []string{"TestPublicDataSourceHoldsNoSetting"}},
@@ -62,6 +68,7 @@ func comparingTests() []comparing {
 		{dir: "internal/store/api/resourcepreset", tests: []string{"TestFilterColumns"}},
 		{dir: "internal/store/api/resourceslottype", tests: []string{"TestFilterColumns"}},
 		{dir: "internal/store/api/storagegroup", tests: []string{"TestFilterColumns"}},
+		{dir: "internal/worker/machines/artifactregistryscan", tests: []string{"TestNewChecksItsArguments"}},
 		{dir: "internal/worker/machines/artifactrevision", tests: []string{"TestMachineHasAStepForEachRule"}},
 		{dir: "internal/worker/machines/containerregistry", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
 		{dir: "internal/worker/machines/containerregistrynamespace", tests: []string{"TestMachineHasAStepForEachTransitionOfTheLifecycle"}},
@@ -72,6 +79,8 @@ func comparingTests() []comparing {
 		{dir: "internal/worker/machines/project", tests: []string{"TestMachineHasAStepForEachTransitionOfTheOwnedLifecycle"}},
 		{dir: "internal/worker/machines/session", tests: []string{"TestMachineHasAStepForEachTransition"}},
 		{dir: "internal/worker/machines/user", tests: []string{"TestMachineHasAStepForEachTransitionOfTheOwnedLifecycle"}},
+		{dir: "internal/worker/machines/vfolder", tests: []string{"TestTheUserDirectoryMachineHasTheStepsAndTheActionsOfTheBEP"}},
+		{dir: "internal/worker/storageproxyclient", tests: []string{"TestOperationNamesAreTheContractNames"}},
 		{dir: "tools/figure"},
 		{dir: "tools/internal/codemap"},
 		{dir: "tools/lint/rules"},
@@ -92,6 +101,7 @@ func pathInputs() []pathInput {
 		{"api/graphql", []string{"tools/apischema"}},
 		{"api/openapi", []string{"tools/apischema"}},
 		{"deploy/k8s", []string{"internal/worker/app"}},
+		{"docs/architecture/code", []string{"tools/lint"}},
 		{"doclint.yaml", []string{"tools/doclint", "tools/internal/kdoc"}},
 		{"glossary/registry", []string{"tools/doclint"}},
 		{"go.sum", []string{"tools/lint"}},
