@@ -108,7 +108,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
   - This does not apply to a read that the authentication, the server or a manager command calls with no route, or that an authenticated request makes before its operation.
 - Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
 - `ReadSignedIn` needs an actor and makes no permission decision: its operation is a READ, it records nothing and it runs in the read transaction of `Read`.
-- `ReadSignedIn` is for a catalog open to everyone, whose rows have no owner and no scope.
+- `ReadSignedIn` is for a catalog open to everyone, whose rows have no owner and no scope, and for the global values (BEP-1108).
 - `ReadSignedInBulk` puts a failed item in `Failed`, like `ReadBulk`.
 
 ## WriteAsWorker

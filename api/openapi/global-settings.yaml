@@ -1,0 +1,30 @@
+components:
+  schemas:
+    GlobalSettings:
+      description: "The values of the whole installation. It is not a node."
+      properties:
+        max_access_token_lifetime_days:
+          description: "The maximum lifetime of an access token in days, from 1 to 3650."
+          type: integer
+        updated_at:
+          description: "When a value was last changed."
+          format: date-time
+          type: string
+      required:
+      - max_access_token_lifetime_days
+      - updated_at
+      type: object
+paths:
+  /v2/global-settings:
+    get:
+      operationId: getGlobalSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalSettings"
+          description: "The global values."
+      summary: "Read the global values. Every logged-in user may read them."
+      tags:
+      - global-settings

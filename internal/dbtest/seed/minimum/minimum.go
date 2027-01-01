@@ -19,6 +19,9 @@ INSERT INTO global_entities (id, name) VALUES
 
 INSERT INTO permission_write_position (id, lsn) VALUES (true, '0/0');
 
+-- The global values, which the product reads and cannot create.
+INSERT INTO global_settings (id) VALUES (true);
+
 INSERT INTO resource_policies (id, name, is_user_default, is_project_default, default_for_unspecified)
 	VALUES ('01900000-0000-7000-8000-000000000003', 'default', true, true, 'UNLIMITED');
 INSERT INTO storage_policies (id, name, is_user_default, is_project_default, permissions)

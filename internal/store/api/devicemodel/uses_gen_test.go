@@ -11,8 +11,8 @@ import (
 // The whole schema: the code reads the catalog.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"schema 1cdfb75816f6e5b5d957e10d0e0eb5fce18f130e3e20d40329c92483259f1327",
-		"template 671bdfd2bd5eae9b1f663214d6de3f7d05a2ab783bc556208c72cb8afa38825b",
+		"schema 53d7cddca3f102d6c14d4962b132555159e99a10ca03b8dc85d58e40d49c3988",
+		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
 	)
 	m.Run()
 }

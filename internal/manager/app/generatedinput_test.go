@@ -44,6 +44,7 @@ import (
 	entitysharesgen "github.com/lablup/backend.ai/internal/api/rest/entityshares/gen"
 	errorlogsgen "github.com/lablup/backend.ai/internal/api/rest/errorlogs/gen"
 	executionenvironmentsgen "github.com/lablup/backend.ai/internal/api/rest/executionenvironments/gen"
+	globalsettingsgen "github.com/lablup/backend.ai/internal/api/rest/globalsettings/gen"
 	idlecheckersgen "github.com/lablup/backend.ai/internal/api/rest/idlecheckers/gen"
 	imagesgen "github.com/lablup/backend.ai/internal/api/rest/images/gen"
 	ingressaccesstokensgen "github.com/lablup/backend.ai/internal/api/rest/ingressaccesstokens/gen"
@@ -138,6 +139,7 @@ func restServers() map[string]reflect.Type {
 		"entityshares":                    reflect.TypeFor[entitysharesgen.StrictServerInterface](),
 		"errorlogs":                       reflect.TypeFor[errorlogsgen.StrictServerInterface](),
 		"executionenvironments":           reflect.TypeFor[executionenvironmentsgen.StrictServerInterface](),
+		"globalsettings":                  reflect.TypeFor[globalsettingsgen.StrictServerInterface](),
 		"idlecheckers":                    reflect.TypeFor[idlecheckersgen.StrictServerInterface](),
 		"images":                          reflect.TypeFor[imagesgen.StrictServerInterface](),
 		"ingressaccesstokens":             reflect.TypeFor[ingressaccesstokensgen.StrictServerInterface](),

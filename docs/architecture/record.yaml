@@ -193,3 +193,17 @@ panels:
         of: ["*"]
         label: {en: "Label", ko: "label"}
         note: {en: "A key and a value on any entity", ko: "모든 엔티티에 붙이는 이름과 값"}
+  - id: settings
+    group: record
+    label: {en: "Global settings", ko: "전역 값"}
+    note: {en: "One for the installation", ko: "설치 전체에 하나"}
+    col: 1
+    row: 4
+    span: 2
+    boxes:
+      - id: global_settings
+        type: GlobalSettings
+        state: partial
+        label: {en: "Global settings", ko: "전역 값"}
+        note: {en: "Read only. No API updates a value yet", ko: "조회만 가능. 수정 API 는 아직 없음"}
+        tables: [global_settings]

@@ -131,6 +131,7 @@ type QueryResolver interface {
 	ScopedProjectFairShares(ctx context.Context, scope ProjectFairShareScope, filter *ScopedProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) (*ProjectFairSharePage, error)
 	AdminUserFairShares(ctx context.Context, filter *AdminUserFairShareFilter, orderBy []*UserFairShareOrderBy, limit *int, offset *int) (*UserFairSharePage, error)
 	ScopedUserFairShares(ctx context.Context, scope UserFairShareScope, filter *ScopedUserFairShareFilter, orderBy []*UserFairShareOrderBy, limit *int, offset *int) (*UserFairSharePage, error)
+	GlobalSettings(ctx context.Context) (*GlobalSettings, error)
 	AdminTransitionHistories(ctx context.Context, filter *AdminTransitionHistoryFilter, limit *int, offset *int) (*TransitionHistoryPage, error)
 	ScopedTransitionHistories(ctx context.Context, target TransitionHistoryTargetInput, filter *ScopedTransitionHistoryFilter, limit *int, offset *int) (*TransitionHistoryPage, error)
 	AdminTransitionHistoryConnection(ctx context.Context, filter *AdminTransitionHistoryFilter, first *int, after *string) (*TransitionHistoryConnection, error)
@@ -15025,6 +15026,38 @@ func (ec *executionContext) fieldContext_Query_scopedUserFairShares(ctx context.
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_globalSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_globalSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().GlobalSettings(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalSettings) graphql.Marshaler {
+			return ec.marshalNGlobalSettings2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐGlobalSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_globalSettings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalSettings(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_adminTransitionHistories(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26977,6 +27010,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_scopedUserFairShares(ctx, field)
+				})
+		case "globalSettings":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_globalSettings(ctx, field)
 				})
 		case "adminTransitionHistories":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
