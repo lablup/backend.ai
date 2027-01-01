@@ -193,7 +193,7 @@ FROM deployment_groups g
 WHERE g.project_id = @project_id AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY g.id
-FOR UPDATE OF g;
+FOR NO KEY UPDATE OF g;
 
 -- name: RequestGroupsTermination :exec
 UPDATE deployment_groups g
@@ -249,7 +249,7 @@ FROM networks n
 WHERE n.project_id = @project_id AND n.desired_state IS NULL
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY n.id
-FOR UPDATE OF n;
+FOR NO KEY UPDATE OF n;
 
 -- name: RequestNetworksPurge :exec
 UPDATE networks n
@@ -272,7 +272,7 @@ WHERE v.project_id = @project_id AND v.state IN ('ready', 'failed', 'deleted') A
     AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY v.id
-FOR UPDATE OF v;
+FOR NO KEY UPDATE OF v;
 
 -- name: RequestVFoldersPurge :exec
 UPDATE vfolders v

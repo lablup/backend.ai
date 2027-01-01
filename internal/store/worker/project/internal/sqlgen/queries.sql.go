@@ -458,7 +458,7 @@ FROM deployment_groups g
 WHERE g.project_id = $1 AND g.state <> 'terminated' AND g.desired_state <> 'terminated'
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY g.id
-FOR UPDATE OF g
+FOR NO KEY UPDATE OF g
 `
 
 // In the order of the ids, as the deployment group store locks them.
@@ -488,7 +488,7 @@ FROM networks n
 WHERE n.project_id = $1 AND n.desired_state IS NULL
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = n.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY n.id
-FOR UPDATE OF n
+FOR NO KEY UPDATE OF n
 `
 
 // In the order of the ids, as the network store locks them.
@@ -554,7 +554,7 @@ WHERE v.project_id = $1 AND v.state IN ('ready', 'failed', 'deleted') AND v.desi
     AND NOT EXISTS (SELECT 1 FROM model_cards m WHERE m.vfolder_id = v.id)
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY v.id
-FOR UPDATE OF v
+FOR NO KEY UPDATE OF v
 `
 
 // A creating vfolder takes no request, and one a model card names is not purged. In the order of
