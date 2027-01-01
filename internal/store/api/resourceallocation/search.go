@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -42,7 +43,7 @@ func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSe
 	}
 	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in.SearchInput,
 		req:   rbac.FieldRequirement{Owners: owners, Global: resourceallocation.SearchOperation()},
-		extra: s.kernelsIn(kernelScope{kind: scopeSession, ids: ids})})
+		extra: s.subjectsIn(subjectScope{kind: scopeSession, ids: ids})})
 }
 
 // SearchOfSession reads one page of the resource allocations of the current kernels of a
@@ -51,7 +52,7 @@ func (s *Store) ScopedSearch(ctx context.Context, in resourceallocation.ScopedSe
 func (s *Store) SearchOfSession(ctx context.Context, id entity.SessionID, in resourceallocation.SearchInput) (query.Result[resourceallocation.Allocation], error) {
 	return pipeline.Read(ctx, s.env, searchRead{s: s, in: in,
 		req:   rbac.FieldRequirement{Owners: []rbac.SingleRequirement{{Op: resourceallocation.SearchOfSessionOperation(), ID: id.Runtime()}}, Global: resourceallocation.SearchOperation()},
-		extra: s.kernelsIn(kernelScope{kind: scopeCurrent, ids: []uuid.UUID{id.UUID()}})})
+		extra: s.subjectsIn(subjectScope{kind: scopeCurrent, ids: []uuid.UUID{id.UUID()}})})
 }
 
 // SearchOfKernel reads one page of the resource allocations of a kernel. The caller needs the
@@ -101,10 +102,10 @@ func (r kernelRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 	return []entity.RuntimeID{sid.Runtime()}, nil
 }
 
-// kernelsIn is the condition of the rows of the kernels that one query reads for the scope.
-func (s *Store) kernelsIn(scope kernelScope) func(context.Context, pgx.Tx) (search.Cond, error) {
+// subjectsIn is the condition of the rows of the kernels and replicas of the scope.
+func (s *Store) subjectsIn(scope subjectScope) func(context.Context, pgx.Tx) (search.Cond, error) {
 	return func(ctx context.Context, tx pgx.Tx) (search.Cond, error) {
-		return s.kernelCond(ctx, tx, scope)
+		return s.subjectCond(ctx, tx, scope)
 	}
 }
 
@@ -170,15 +171,17 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 }
 
 // cond turns a filter into a condition. The slot name is read into the slot types it selects,
-// and the resource group into the kernels of its sessions, before the search.
+// and the resource group into the kernels of its sessions and the replicas of its deployments,
+// before the search.
 func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter) (search.Cond, error) {
 	var cs []search.Cond
 	if f.ID != nil {
 		cs = append(cs, uuidCond(*f.ID, func(id uuid.UUID) search.Cond { return search.Eq(schema.ResourceAllocationsID, id) }))
 	}
 	if f.KernelID != nil {
+		// The null check keeps the row of a replica, which has no kernel, under a negation.
 		cs = append(cs, uuidCond(*f.KernelID, func(id uuid.UUID) search.Cond {
-			return search.Eq(kernelIDCol, entity.NewFieldID[entity.KernelKind](id))
+			return search.And(search.Not(search.IsNull(kernelIDCol)), search.Eq(kernelIDCol, entity.NewFieldID[entity.KernelKind](id)))
 		}))
 	}
 	if f.ResourceGroupID != nil {
@@ -245,12 +248,12 @@ func (s *Store) conds(ctx context.Context, tx pgx.Tx, fs []resourceallocation.Fi
 	return out, nil
 }
 
-// groupCond matches the rows of the kernels of the sessions in the resource groups the filter
-// names. A negated operator excludes those rows.
+// groupCond matches the rows of the kernels of the sessions and of the replicas of the
+// deployments in the resource groups the filter names. A negated operator excludes those rows.
 func (s *Store) groupCond(ctx context.Context, tx pgx.Tx, f query.UUIDFilter) (search.Cond, error) {
 	var cs []search.Cond
 	add := func(ids []uuid.UUID, negate bool) error {
-		c, err := s.kernelCond(ctx, tx, kernelScope{kind: scopeGroup, ids: ids})
+		c, err := s.subjectCond(ctx, tx, subjectScope{kind: scopeGroup, ids: ids})
 		if err != nil {
 			return err
 		}
@@ -286,9 +289,10 @@ func one(id *uuid.UUID) []uuid.UUID {
 	return []uuid.UUID{*id}
 }
 
-// kernelScope is the kernels one query reads: the sessions, users, projects, domains or
-// resource groups with the ids (kind), in the resource groups groups when they are set.
-type kernelScope struct {
+// subjectScope is the kernels and replicas one condition selects: those of the sessions, users,
+// projects, domains or resource groups with the ids (kind), in the resource groups groups when
+// they are set.
+type subjectScope struct {
 	kind   string
 	ids    []uuid.UUID
 	groups []uuid.UUID
@@ -301,9 +305,10 @@ const (
 	scopeGroup   = "resource group"
 )
 
-// kernelCond reads the kernels of the scope and matches the rows of those kernels.
-func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope kernelScope) (search.Cond, error) {
-	var kernels []uuid.UUID
+// subjectCond reads the kernels and the replicas of the scope and matches their rows. A session
+// has no replica.
+func (s *Store) subjectCond(ctx context.Context, tx pgx.Tx, scope subjectScope) (search.Cond, error) {
+	var kernels, replicas []uuid.UUID
 	var err error
 	switch scope.kind {
 	case scopeSession:
@@ -312,21 +317,42 @@ func (s *Store) kernelCond(ctx context.Context, tx pgx.Tx, scope kernelScope) (s
 		kernels, err = s.q.CurrentKernelIDsOfSession(ctx, tx, scope.ids[0])
 	case scopeUser:
 		kernels, err = s.q.KernelIDsOfUsers(ctx, tx, sqlgen.KernelIDsOfUsersParams{UserIds: scope.ids, GroupIds: scope.groups})
+		if err == nil {
+			replicas, err = s.q.ReplicaIDsOfUsers(ctx, tx, sqlgen.ReplicaIDsOfUsersParams{UserIds: scope.ids, GroupIds: scope.groups})
+		}
 	case scopeProject:
 		kernels, err = s.q.KernelIDsOfProjects(ctx, tx, sqlgen.KernelIDsOfProjectsParams{ProjectIds: scope.ids, GroupIds: scope.groups})
+		if err == nil {
+			replicas, err = s.q.ReplicaIDsOfProjects(ctx, tx, sqlgen.ReplicaIDsOfProjectsParams{ProjectIds: scope.ids, GroupIds: scope.groups})
+		}
 	case scopeDomain:
 		kernels, err = s.q.KernelIDsOfDomains(ctx, tx, sqlgen.KernelIDsOfDomainsParams{DomainIds: scope.ids, GroupIds: scope.groups})
+		if err == nil {
+			replicas, err = s.q.ReplicaIDsOfDomains(ctx, tx, sqlgen.ReplicaIDsOfDomainsParams{DomainIds: scope.ids, GroupIds: scope.groups})
+		}
 	default:
 		kernels, err = s.q.KernelIDsOfResourceGroups(ctx, tx, scope.ids)
+		if err == nil {
+			replicas, err = s.q.ReplicaIDsOfResourceGroups(ctx, tx, scope.ids)
+		}
 	}
 	if err != nil {
 		return search.Cond{}, db.TranslateError(err, resourceallocation.Type(), errcode.Search)
 	}
-	typed := make([]entity.KernelID, len(kernels))
+	typedKernels := make([]entity.KernelID, len(kernels))
 	for i, k := range kernels {
-		typed[i] = entity.NewFieldID[entity.KernelKind](k)
+		typedKernels[i] = entity.NewFieldID[entity.KernelKind](k)
 	}
-	return search.In(kernelIDCol, typed), nil
+	typedReplicas := make([]deployment.ReplicaID, len(replicas))
+	for i, r := range replicas {
+		typedReplicas[i] = entity.NewID[deployment.ReplicaKind](r)
+	}
+	// A row has one of the two columns. The null checks make the condition false, not unknown,
+	// for a row of neither list, so its negation matches the row.
+	return search.Or(
+		search.And(search.Not(search.IsNull(kernelIDCol)), search.In(kernelIDCol, typedKernels)),
+		search.And(search.Not(search.IsNull(replicaIDCol)), search.In(replicaIDCol, typedReplicas)),
+	), nil
 }
 
 func uuidCond(f query.UUIDFilter, eq func(uuid.UUID) search.Cond) search.Cond {

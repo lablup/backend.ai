@@ -365,6 +365,45 @@ func TestAChangedLabelMovesTheAgentAfterItsSessionsEnd(t *testing.T) {
 	check("c", "other c", 3*time.Second)
 }
 
+// An agent that runs a replica without a session stays in its group when its label changes, and
+// moves at a report after the replica ended.
+func TestAChangedLabelMovesTheAgentAfterItsReplicasEnd(t *testing.T) {
+	f := newEnvironment(t)
+	other := f.resourceGroup(t, "other", false)
+	f.label(t, map[entity.ResourceGroupID]string{f.group: "a", other: "b"})
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	f.node(t, l, labeledNode{"node-1", "a", now})
+	var agentID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM agents`).Scan(&agentID); err != nil {
+		t.Fatal(err)
+	}
+	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		// The replica names a deployment and a group that are not rows of the database.
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO replicas (deployment_id, replica_group_id, state, state_changed_at, traffic, runtime_id, agent_id)
+			VALUES (gen_random_uuid(), gen_random_uuid(), 'running', now(), 'active', 'pod', $1)`, agentID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string, after time.Duration) {
+		t.Helper()
+		f.node(t, l, labeledNode{"node-1", "b", now.Add(after)})
+		if got := f.agentsByNode(t)["cluster-a_node-1"]; got != want {
+			t.Fatalf("agent = %q, want %q", got, want)
+		}
+	}
+	check("k8s b", time.Second)
+	if _, err := f.pool.Exec(t.Context(), `UPDATE replicas SET state = 'terminated', traffic = 'inactive', terminated_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	check("other b", 2*time.Second)
+}
+
 // hold runs a kernel of an unfinished session of the group of the fixture on the agent, which the
 // session designates.
 func (f *environmentFixture) hold(t *testing.T, agentID uuid.UUID) {

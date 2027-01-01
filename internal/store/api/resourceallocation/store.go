@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -16,6 +17,9 @@ import (
 // kernelIDCol is the kernel_id column with the typed id, which search.In takes.
 const kernelIDCol schema.Col[entity.KernelID] = "resource_allocations.kernel_id"
 
+// replicaIDCol is the replica_id column with the typed id, which search.In takes.
+const replicaIDCol schema.Col[deployment.ReplicaID] = "resource_allocations.replica_id"
+
 // slotTypeLimit is the page size that reads every slot type: the search limit of a Spec.
 const slotTypeLimit = search.DefaultMaxLimit
 
@@ -26,11 +30,14 @@ type Deps struct {
 
 // Store runs the resource allocation searches and the limit computations. Build it with New.
 type Store struct {
-	env      pipeline.Env
-	q        *sqlgen.Queries
-	spec     *search.Spec
-	searcher *search.Searcher[uuid.UUID]
-	orders   search.OrderMap[resourceallocation.OrderField]
+	env pipeline.Env
+	q   *sqlgen.Queries
+	// spec is of the searches, which read the allocations of kernels alone. aggregateSpec is of
+	// the aggregates, which read those of replicas too.
+	spec          *search.Spec
+	aggregateSpec *search.Spec
+	searcher      *search.Searcher[uuid.UUID]
+	orders        search.OrderMap[resourceallocation.OrderField]
 
 	slotTypeSearcher *search.Searcher[entity.ResourceSlotTypeID]
 }
@@ -47,13 +54,18 @@ func New(d Deps) (*Store, error) {
 	case d.Pipeline.Positions == nil:
 		return nil, errors.New("resource allocation store: Positions is required")
 	}
-	spec, err := search.NewSpec(search.SpecOptions{
+	options := search.SpecOptions{
 		Table: schema.ResourceAllocations, Entity: resourceallocation.Type(),
 		ID: schema.ResourceAllocationsID, CreatedAt: schema.ResourceAllocationsCreatedAt,
 		Joins: []search.Join{{Local: schema.ResourceAllocationsResourceSlotTypeID, Remote: schema.ResourceSlotTypesID}},
-		// The allocations of replicas are not read.
-		Exclude: search.Not(search.IsNull(kernelIDCol)),
-	})
+	}
+	aggregateSpec, err := search.NewSpec(options)
+	if err != nil {
+		return nil, err
+	}
+	// A row of the searches names its kernel, so they do not read the allocations of replicas.
+	options.Exclude = search.Not(search.IsNull(kernelIDCol))
+	spec, err := search.NewSpec(options)
 	if err != nil {
 		return nil, err
 	}
@@ -65,10 +77,11 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:      d.Pipeline,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, idScanner{}),
+		env:           d.Pipeline,
+		q:             sqlgen.New(),
+		spec:          spec,
+		aggregateSpec: aggregateSpec,
+		searcher:      search.New(spec, idScanner{}),
 		orders: search.OrderMap[resourceallocation.OrderField]{
 			resourceallocation.OrderCreatedAt: search.Col(schema.ResourceAllocationsCreatedAt),
 			resourceallocation.OrderSlotName:  search.Col(schema.ResourceSlotTypesSlotName),
