@@ -66,7 +66,7 @@ devflow verify
 
 - Runs `./ruff check`, `./flake8` and `./ty check` on the files changed from `origin/main`
 - `ty` needs the virtualenv that `pants export --resolve=python-default` creates
-- CI runs lint, type checking and tests over the whole tree
+- When a pull request changes code, CI lints and type checks the whole tree but usually runs only the tests of the changed targets and their dependents; a release pull request and one into a version branch run every test
 - Visibility rules run only in CI (`pants lint`)
 
 ### Ruff
