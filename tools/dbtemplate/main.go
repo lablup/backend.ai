@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,6 +24,10 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/testdb"
 	"github.com/lablup/backend.ai/migrations"
 )
+
+// buildTimeout bounds the wait for the lock of the template and the build. It is shorter than the
+// wait of internal/dbtest, whose cancel stops `go run` and not this process.
+const buildTimeout = 8 * time.Minute
 
 func main() {
 	if err := run(context.Background(), os.Getenv("TEST_DATABASE_URL"), os.Stdout); err != nil {
@@ -35,6 +40,10 @@ func run(ctx context.Context, adminURL string, w io.Writer) error {
 	if adminURL == "" {
 		return errors.New("TEST_DATABASE_URL is not set")
 	}
+	// A cancel closes the connections, which releases the lock. A template that is not complete is
+	// not marked as one, and the next build drops it.
+	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
+	defer cancel()
 	tmpl, err := templatedb.WithRows(migrations.Files, minimum.SQL())
 	if err != nil {
 		return err
