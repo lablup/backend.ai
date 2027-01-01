@@ -34,3 +34,37 @@ container_memory_rss{container="kernel",id="/kubepods/kernel-b/kernel",image="do
 container_memory_rss{container="kernel",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 8388608 __TIME__
 container_memory_rss{container="kernel",id="/kubepods/gone/kernel",image="docker.io/library/busybox:1.37",name="c-gone",namespace="bai-kernel",pod="gone"} 8388608 __TIME__
 container_memory_rss{container="kernel",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 8388608 __TIME__
+# HELP container_fs_reads_bytes_total Cumulative count of bytes read.
+# TYPE container_fs_reads_bytes_total counter
+container_fs_reads_bytes_total{container="kernel",device="/dev/vda",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 4096 __TIME__
+container_fs_reads_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 1000 __TIME__
+container_fs_reads_bytes_total{container="",device="/dev/vdb",id="/kubepods/kernel-a/",image="",name="",namespace="bai-kernel",pod="kernel-a"} 70000 __TIME__
+container_fs_reads_bytes_total{container="",device="/dev/vdb",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 516096 __TIME__
+container_fs_reads_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 11 __TIME__
+container_fs_reads_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 33 __TIME__
+# HELP container_fs_writes_bytes_total Cumulative count of bytes written.
+# TYPE container_fs_writes_bytes_total counter
+container_fs_writes_bytes_total{container="kernel",device="/dev/vda",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 100 __TIME__
+container_fs_writes_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 1000 __TIME__
+container_fs_writes_bytes_total{container="",device="/dev/vdb",id="/kubepods/kernel-a/",image="",name="",namespace="bai-kernel",pod="kernel-a"} 70000 __TIME__
+container_fs_writes_bytes_total{container="",device="/dev/vdb",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 516096 __TIME__
+container_fs_writes_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/stray/kernel",image="docker.io/library/busybox:1.37",name="c-stray",namespace="bai-kernel",pod="stray"} 11 __TIME__
+container_fs_writes_bytes_total{container="kernel",device="/dev/vdb",id="/kubepods/kernel-a/kernel",image="docker.io/library/busybox:1.37",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 33 __TIME__
+# HELP container_network_receive_bytes_total Cumulative count of bytes received.
+# TYPE container_network_receive_bytes_total counter
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 1000 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth1",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 500 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="lo",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 0 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-b/pause",image="registry.k8s.io/pause:3.10",interface="eth0",backendai_agent_id="forged",backendai_session_id="forged",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b"} 1000 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-b/pause",image="registry.k8s.io/pause:3.10",interface="eth1",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b"} 9000 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/stray/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-stray",namespace="bai-kernel",pod="stray"} 0 __TIME__
+container_network_receive_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 0 __TIME__
+# HELP container_network_transmit_bytes_total Cumulative count of bytes transmitted.
+# TYPE container_network_transmit_bytes_total counter
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 0 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth1",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 0 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="lo",name="c-kernel-a",namespace="bai-kernel",pod="kernel-a"} 0 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-b/pause",image="registry.k8s.io/pause:3.10",interface="eth0",backendai_agent_id="forged",backendai_session_id="forged",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b"} 1000 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-b/pause",image="registry.k8s.io/pause:3.10",interface="eth1",name="c-kernel-b",namespace="bai-kernel",pod="kernel-b"} 9000 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/stray/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-stray",namespace="bai-kernel",pod="stray"} 0 __TIME__
+container_network_transmit_bytes_total{container="",id="/kubepods/kernel-a/pause",image="registry.k8s.io/pause:3.10",interface="eth0",name="c-kernel-a",namespace="kube-system",pod="kernel-a"} 0 __TIME__
