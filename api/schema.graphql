@@ -8046,7 +8046,7 @@ input CreateProjectInput {
   """
   Type of the project. Left out or `null`, `GENERAL`. `PERSONAL` is rejected. A `MODEL_STORE` project takes the users of the domain that are not deleted as its members.
   """
-  type: ProjectType = null
+  type: ProjectType = GENERAL
   """
   Description, at most 512 characters.
   """

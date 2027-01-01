@@ -13,11 +13,11 @@ func TestCreateInputConvertsTheType(t *testing.T) {
 		"model_store": project.KindModelStore,
 		"personal":    project.KindPersonal,
 	} {
-		if got := createInput(gen.CreateProjectInput{Type: &in}).Type; got != want {
-			t.Errorf("%s: type = %q, want %q", in, got, want)
+		if got := createInput(gen.CreateProjectInput{Type: &in}).Type; got == nil || *got != want {
+			t.Errorf("%s: type = %v, want %q", in, got, want)
 		}
 	}
-	if got := createInput(gen.CreateProjectInput{}).Type; got != "" {
-		t.Errorf("left out: type = %q, want empty", got)
+	if got := createInput(gen.CreateProjectInput{}).Type; got != nil {
+		t.Errorf("left out: type = %q, want nil", *got)
 	}
 }

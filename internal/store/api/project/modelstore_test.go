@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
@@ -19,18 +20,14 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// insertDomainUser adds a user in state to the domain, with its permission graph node, in tx.
-func insertDomainUser(t *testing.T, tx pgx.Tx, d entity.DomainID, state string) entity.UserID {
+// insertLateUser adds a user to the domain in tx, as a user create that has not committed does.
+// seed.NewUser commits in a transaction of its own.
+func insertLateUser(t *testing.T, tx pgx.Tx, d entity.DomainID) entity.UserID {
 	t.Helper()
 	var id uuid.UUID
-	err := tx.QueryRow(t.Context(), `WITH up AS (INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
-		VALUES ('up-'||gen_random_uuid()::text, 0, 0, 0, 0) RETURNING name),
-		rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
-		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
-		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, deleted_at)
-		SELECT 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', up.name, false, rp.id, sp.id, $2::varchar,
-		       CASE WHEN $2::varchar = 'ready' THEN NULL ELSE now() END
-		FROM up, rp, sp RETURNING id`, d.UUID(), state).Scan(&id)
+	err := tx.QueryRow(t.Context(), `INSERT INTO users (username, email, domain_id, role, sudo_session_enabled, resource_policy_id, storage_policy_id, state)
+		SELECT 'late-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $1, 'user', false, rp.id, sp.id, 'ready'
+		FROM resource_policies rp, storage_policies sp WHERE rp.is_user_default AND sp.is_user_default RETURNING id`, d.UUID()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,15 +38,12 @@ func insertDomainUser(t *testing.T, tx pgx.Tx, d entity.DomainID, state string) 
 	return u
 }
 
-func addDomainUser(t *testing.T, pool *pgxpool.Pool, d entity.DomainID, state string) entity.UserID {
+// addDeletedUser adds a soft deleted user to the domain. seed makes ready users only.
+func addDeletedUser(t *testing.T, pool *pgxpool.Pool, d entity.DomainID) entity.UserID {
 	t.Helper()
-	var u entity.UserID
-	if err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		u = insertDomainUser(t, tx, d, state)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	u := seed.NewUser(t, pool, seed.User{Domain: d})
+	_, err := pool.Exec(t.Context(), `UPDATE users SET state = 'deleted', deleted_at = now() WHERE id = $1`, u.UUID())
+	require.NoError(t, err)
 	return u
 }
 
@@ -140,14 +134,14 @@ func inProjectList(t *testing.T, s *projectstore.Store, l listing) {
 
 func TestCreateOfAModelStoreTakesTheLiveUsersOfTheDomain(t *testing.T) {
 	pool := dbtest.New(t)
-	s, e := newCreateStoreOn(t, pool, true)
+	s, e := newCreateStoreOn(t, pool, false)
 	admin := provisionUser(t, pool, e.ctx)
 	preset := autoAssignPreset(t, pool)
-	live := []entity.UserID{admin, addDomainUser(t, pool, e.domain, "ready"), addDomainUser(t, pool, e.domain, "ready")}
-	deleted := addDomainUser(t, pool, e.domain, "deleted")
-	other := addDomainUser(t, pool, newDomain(t, pool), "ready")
+	live := []entity.UserID{admin, seed.NewUser(t, pool, seed.User{Domain: e.domain}), seed.NewUser(t, pool, seed.User{Domain: e.domain})}
+	deleted := addDeletedUser(t, pool, e.domain)
+	other := seed.NewUser(t, pool, seed.User{Domain: seed.NewDomain(t, pool, seed.Domain{})})
 
-	p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "store-" + suffix(), Type: project.KindModelStore})
+	p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "store-" + suffix(), Type: new(project.KindModelStore)})
 	require.NoError(t, err)
 	require.Equal(t, project.KindModelStore, p.Type)
 
@@ -162,9 +156,9 @@ func TestCreateOfAModelStoreTakesTheLiveUsersOfTheDomain(t *testing.T) {
 
 func TestCreateWithNoTypeMakesAGeneralProjectThatNoUserJoins(t *testing.T) {
 	pool := dbtest.New(t)
-	s, e := newCreateStoreOn(t, pool, true)
+	s, e := newCreateStoreOn(t, pool, false)
 	preset := autoAssignPreset(t, pool)
-	u := addDomainUser(t, pool, e.domain, "ready")
+	u := seed.NewUser(t, pool, seed.User{Domain: e.domain})
 
 	p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "general-" + suffix()})
 	require.NoError(t, err)
@@ -174,7 +168,7 @@ func TestCreateWithNoTypeMakesAGeneralProjectThatNoUserJoins(t *testing.T) {
 
 func TestCreateOfAPersonalProjectIsRejected(t *testing.T) {
 	s, e := newCreateStore(t)
-	_, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "p-" + suffix(), Type: project.KindPersonal})
+	_, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "p-" + suffix(), Type: new(project.KindPersonal)})
 	var ec *errcode.Error
 	if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput {
 		t.Fatalf("err = %v, want invalid input", err)
@@ -185,7 +179,7 @@ func TestCreateOfAPersonalProjectIsRejected(t *testing.T) {
 // then takes the user it added.
 func TestCreateOfAModelStoreWaitsForAUserCreateOfTheDomain(t *testing.T) {
 	pool := dbtest.New(t)
-	s, e := newCreateStoreOn(t, pool, true)
+	s, e := newCreateStoreOn(t, pool, false)
 	provisionUser(t, pool, e.ctx)
 	preset := autoAssignPreset(t, pool)
 	ctx := t.Context()
@@ -201,7 +195,7 @@ func TestCreateOfAModelStoreWaitsForAUserCreateOfTheDomain(t *testing.T) {
 	}
 	created := make(chan result, 1)
 	go func() {
-		p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "store-" + suffix(), Type: project.KindModelStore})
+		p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "store-" + suffix(), Type: new(project.KindModelStore)})
 		created <- result{p, err}
 	}()
 	require.Eventually(t, func() bool {
@@ -209,7 +203,7 @@ func TestCreateOfAModelStoreWaitsForAUserCreateOfTheDomain(t *testing.T) {
 		err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
 		return err == nil && waiting
 	}, 10*time.Second, 10*time.Millisecond)
-	late := insertDomainUser(t, tx, e.domain, "ready")
+	late := insertLateUser(t, tx, e.domain)
 	require.NoError(t, tx.Commit(ctx))
 
 	got := <-created

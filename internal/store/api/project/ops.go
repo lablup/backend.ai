@@ -27,7 +27,7 @@ import (
 // members. The gate is the CREATE of the project type in the domain. A policy or a profile is set
 // by a superadmin only; a policy left out is the default policy of the kind, or none.
 func (s *Store) Create(ctx context.Context, in project.CreateInput) (project.Project, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in.WithDefaults()})
 }
 
 // PartialBulkCreate runs Create for each item, each in its own transaction, so each item is

@@ -78,9 +78,10 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 }
 
 func createInput(b gen.CreateProjectInput) project.CreateInput {
-	var kind project.Kind
+	var kind *project.Kind
 	if b.Type != nil {
-		kind = storedKind(project.Kind(*b.Type))
+		k := storedKind(project.Kind(*b.Type))
+		kind = &k
 	}
 	return project.CreateInput{
 		Type:             kind,

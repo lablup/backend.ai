@@ -2999,6 +2999,10 @@ func (ec *executionContext) unmarshalInputCreateProjectInput(ctx context.Context
 		asMap[k] = v
 	}
 
+	if _, present := asMap["type"]; !present {
+		asMap["type"] = "GENERAL"
+	}
+
 	fieldsInOrder := [...]string{"domainId", "name", "type", "description", "integrationName", "resourcePolicyId", "storagePolicyId", "storageProfileId", "sessionProfileId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]

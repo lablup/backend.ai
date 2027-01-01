@@ -37,7 +37,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (project.Project, err
 		Name:             c.in.Name,
 		Description:      text(c.in.Description),
 		IntegrationName:  text(c.in.IntegrationName),
-		Type:             string(c.in.Kind()),
+		Type:             string(*c.in.Type),
 		CreatorID:        &creator,
 		ResourcePolicyID: nullUUID(c.in.ResourcePolicyID),
 		StoragePolicyID:  nullUUID(c.in.StoragePolicyID),
@@ -62,7 +62,7 @@ func (c createSpec) CreatedIn(p project.Project) []entity.RuntimeID {
 }
 
 func (c createSpec) Preconditions() []row.Precondition {
-	return []row.Precondition{domainReady{q: c.q, id: c.in.DomainID, lock: c.in.Kind() == project.KindModelStore}}
+	return []row.Precondition{domainReady{q: c.q, id: c.in.DomainID, lock: *c.in.Type == project.KindModelStore}}
 }
 
 func (createSpec) Template(p project.Project) graph.RoleTemplate {

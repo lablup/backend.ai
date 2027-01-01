@@ -10265,6 +10265,7 @@ components:
           type: string
         type:
           $ref: '#/components/schemas/ProjectType'
+          default: general
           description: Type of the project. Left out or null, general. personal is rejected. A model_store project takes the users of the domain that are not deleted as its members.
       required:
         - domain_id

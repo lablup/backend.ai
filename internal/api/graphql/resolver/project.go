@@ -89,9 +89,10 @@ func projectPayload(res query.Partial[entity.ProjectID, project.Project]) *gen.P
 }
 
 func projectCreateInput(in gen.CreateProjectInput) project.CreateInput {
-	var kind project.Kind
+	var kind *project.Kind
 	if in.Type != nil {
-		kind = storedKind(project.Kind(strings.ToLower(string(*in.Type))))
+		k := storedKind(project.Kind(strings.ToLower(string(*in.Type))))
+		kind = &k
 	}
 	return project.CreateInput{
 		Type:             kind,
