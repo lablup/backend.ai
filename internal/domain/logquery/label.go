@@ -10,4 +10,5 @@ const (
 	LabelDeployment = metric.LabelDeployment
 	LabelSession    = metric.LabelSession
 	LabelKernel     = metric.LabelKernel
+	LabelWorkload   = metric.LabelWorkload
 )

@@ -32,6 +32,20 @@ type CandidateAuthorizer interface {
 	Candidates() Candidates
 }
 
+// SecondAuthorizer is implemented by an Authorizer whose query reads entities of a second type
+// too. They are decided in the same transaction, after those of the Requirement.
+type SecondAuthorizer interface {
+	// Second returns what to decide, nil when there is none.
+	Second(ctx context.Context, tx pgx.Tx) (*Second, error)
+}
+
+// Second is the decision of the entities of the second type: the Requirement, and the Candidates
+// when it is refused.
+type Second struct {
+	Requirement rbac.Requirement
+	Candidates  Candidates
+}
+
 // Candidates are the entities to decide one by one. PageSize, MaxAllowed and MaxDecided are
 // positive.
 type Candidates struct {
@@ -91,6 +105,11 @@ func (s *authorizedRead[T]) around(ctx context.Context, c *call, _ chain) error 
 	if err != nil {
 		return err
 	}
+	if also, ok := s.a.(SecondAuthorizer); ok {
+		if readable.Second, err = decideSecond(ctx, c, also); err != nil {
+			return err
+		}
+	}
 	s.out, err = s.a.Read(ctx, c.tx, readable)
 	return err
 }
@@ -146,4 +165,30 @@ func (c *call) allowedCandidates(ctx context.Context, in Candidates) ([]entity.R
 			return nil, invalidInput(op, fmt.Sprintf("over %d %s entities to decide: narrow the query", in.MaxDecided, op.EntityType))
 		}
 	}
+}
+
+// decideSecond is decide of the second type of a query.
+func decideSecond(ctx context.Context, c *call, a SecondAuthorizer) (*Readable, error) {
+	second, err := a.Second(ctx, c.tx)
+	if err != nil || second == nil {
+		return nil, err
+	}
+	if checktx.IsTx(c.tx) {
+		return &Readable{All: true}, nil
+	}
+	if second.Requirement.Operation().Permission != rbac.PermissionRead {
+		return nil, auditError("an authorized query is a READ")
+	}
+	if err := validate(second.Requirement); err != nil {
+		return nil, err
+	}
+	_, err = c.decide(ctx, second.Requirement)
+	if err == nil {
+		return &Readable{All: true}, nil
+	}
+	if !errors.Is(err, errcode.Forbidden) {
+		return nil, err
+	}
+	ids, err := c.allowedCandidates(ctx, second.Candidates)
+	return &Readable{IDs: ids}, err
 }

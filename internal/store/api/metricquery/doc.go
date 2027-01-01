@@ -14,6 +14,10 @@
 //     session is a partial Grant with none, not a refusal, as for a scope that does not exist;
 //     a scope over MaxScanned is refused even then. A deployment with no node in that
 //     time takes the data source of the request, else the default one.
+//   - A user, project or domain scope with deployments whose replicas run without a session also
+//     decides the READ of those deployments (pipeline.SecondAuthorizer), in the same transaction.
+//     They count with the sessions against the limit of the ids of a query. A deployment scope
+//     reads the nodes of its replicas without a session too (replicas.agent_id).
 //   - AuthorizeAgents decides the READ of agents (internal/domain/agentmetric): the READ of the
 //     agent, the READ of agents in the resource group, and for the global scope a superadmin or a
 //     monitor. An agent scope takes the data source of its agent; the others take that of the

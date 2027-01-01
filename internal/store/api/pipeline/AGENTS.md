@@ -53,6 +53,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - `Authorize` decides the permission of a query of an outside store, whose rows this database does not hold. The user is the acting user of the context and there is no audit entry.
 - The decision and `Read` run in one `REPEATABLE READ READ ONLY` transaction on the read target.
 - `Requirement` is one READ (one entity, a scope, `MonitorReadRequirement`). `References()` is not read.
+- A `SecondAuthorizer` adds the decision of a second entity type in the same transaction; `Read` gets it in `Readable.Second`, nil when `Second` returns none.
 - When the `Requirement` is rejected, a `CandidateAuthorizer` gets the candidates `Gate.Bulk` allows. `Read` runs for an empty list too. For a query with no candidates a rejection is an error.
 - Over `MaxDecided` the call is `InvalidInput` (`OverDecided` when set). Over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over.
 - `CandidatePager` keeps its own position and returns each candidate once over all the pages.

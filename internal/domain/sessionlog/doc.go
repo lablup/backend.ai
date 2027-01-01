@@ -9,5 +9,10 @@
 //   - user, project, domain: the label of the scope; with the READ of some of its sessions only,
 //     the ids of those sessions are a condition too, and with none the condition is the nil UUID,
 //     so the answer holds no line.
-//   - global: a superadmin and a monitor.
+//   - global: a superadmin and a monitor. Only the lines with a project are read.
+//
+// The lines of a replica without a session have its deployment id as `backendai_workload_id` and
+// no session id; their permission is the READ of the deployment. A user, project or domain scope
+// with such a deployment reads the lines of the readable sessions or of the workload of a readable
+// deployment.
 package sessionlog

@@ -29,11 +29,11 @@ func (s *Store) AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request
 	case sessionlog.ScopeSession, sessionlog.ScopeDeployment:
 		return pipeline.Authorize(ctx, s.env, entityRead{s: s, req: req})
 	case sessionlog.ScopeUser:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfUser})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfUser})
 	case sessionlog.ScopeProject:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfProject})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfProject})
 	case sessionlog.ScopeDomain:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
 	case sessionlog.ScopeGlobal:
 		return pipeline.Authorize(ctx, s.env, globalRead{s: s})
 	}
@@ -156,17 +156,19 @@ type scopeRead struct {
 	s    *Store
 	req  sessionlog.Request
 	kind sessionpage.Kind
+	// sessionless are the deployments Second listed.
+	sessionless []entity.DeploymentID
 }
 
-func (r scopeRead) Requirement() rbac.Requirement {
+func (r *scopeRead) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: rbac.ScopeOp(sessionReadOp()), Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}}
 }
 
-func (scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+func (*scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 // Candidates are the sessions of the scope that lived in the time of the query, from the newest.
 // A scope with more than Request.MaxScanned sessions to decide is refused.
-func (r scopeRead) Candidates() pipeline.Candidates {
+func (r *scopeRead) Candidates() pipeline.Candidates {
 	return pipeline.Candidates{
 		Op:       sessionReadOp(),
 		Pages:    r.s.sessions.Pages(sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: r.req.Since, Until: r.req.Until}),
@@ -176,7 +178,29 @@ func (r scopeRead) Candidates() pipeline.Candidates {
 	}
 }
 
-func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (decision, error) {
+// Second decides the deployments of the scope whose replicas run without a session.
+func (r *scopeRead) Second(ctx context.Context, tx pgx.Tx) (*pipeline.Second, error) {
+	scope := sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: r.req.Since, Until: r.req.Until}
+	ids, err := r.s.sessions.SessionlessDeployments(ctx, tx, scope, r.req.MaxScanned+1)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	if len(ids) > r.req.MaxScanned {
+		return nil, sessionlog.Invalid(fmt.Sprintf(
+			"the scope has over %d deployments: query a smaller scope", r.req.MaxScanned))
+	}
+	r.sessionless = ids
+	op := sessionlog.NewReadOperation(sessionlog.ScopeDeployment)
+	return &pipeline.Second{
+		Requirement: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op}, Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}},
+		Candidates: pipeline.Candidates{
+			Op: rbac.BulkOp{Operation: op}, Pages: &sessionpage.List{IDs: ids},
+			PageSize: r.s.page, MaxAllowed: len(ids), MaxDecided: r.req.MaxScanned,
+		},
+	}, nil
+}
+
+func (r *scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (decision, error) {
 	if len(readable.IDs) > r.req.MaxSessions {
 		return decision{}, sessionlog.Invalid(fmt.Sprintf(
 			"you read only some sessions of the scope and they are over %d: query a smaller scope", r.req.MaxSessions))
@@ -185,7 +209,15 @@ func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readab
 	if err != nil {
 		return decision{}, err
 	}
-	return r.s.decided(ctx, tx, sessionlog.Grant{Partial: !readable.All, Sessions: sessions})
+	grant := sessionlog.Grant{Partial: !readable.All, Sessions: sessions}
+	switch second := readable.Second; {
+	case second == nil:
+	case !second.All:
+		grant.Deployments, grant.Hidden = sessionpage.Split(r.sessionless, second.IDs)
+	case grant.Partial:
+		grant.Deployments = r.sessionless
+	}
+	return r.s.decided(ctx, tx, grant)
 }
 
 // globalRead is the decision of the global scope: a superadmin or a monitor.

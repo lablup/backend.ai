@@ -13,6 +13,9 @@
 //     than MaxSessions readable sessions, and more than MaxScanned sessions to decide, are
 //     refused (400). No readable session is a partial Grant with none, not a refusal, as for a
 //     scope that does not exist.
+//   - A user, project or domain scope with deployments whose replicas run without a session also
+//     decides the READ of those deployments (pipeline.SecondAuthorizer), in the same transaction.
+//     They count with the sessions against MaxSessions.
 //   - The global scope is for a superadmin and a monitor.
 //   - The data sources are every registered one of the signal log, as a node keeps only its
 //     current link: the store of an earlier run of a session is not recorded. None is an empty

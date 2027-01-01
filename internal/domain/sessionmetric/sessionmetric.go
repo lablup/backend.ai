@@ -1,6 +1,8 @@
 package sessionmetric
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +87,9 @@ type Grant struct {
 	// Partial says the acting user reads only the sessions of Sessions in the scope.
 	Partial  bool
 	Sessions []entity.SessionID
+	// Deployments are the deployments of the scope with replicas without a session that the acting
+	// user reads, and Hidden those it does not.
+	Deployments, Hidden []entity.DeploymentID
 	// DataSource is the data source the query runs on.
 	DataSource datasourceentity.DataSourceID
 }
@@ -99,21 +104,52 @@ func Conditions(s Scope, g Grant) []metric.Condition {
 	if label := s.label(); label != "" {
 		out = append(out, metric.Condition{Label: label, Operator: metric.Equal, Value: s.ID.String()})
 	}
-	if g.Partial {
-		ids := make([]string, len(g.Sessions))
-		for i, id := range g.Sessions {
-			ids[i] = id.UUID().String()
-		}
-		if len(ids) == 0 {
-			// An empty value would match the series with no session label.
-			ids = []string{noSessionID}
-		}
-		out = append(out, metric.Condition{Label: metric.LabelSession, Operator: metric.Regexp, Value: strings.Join(ids, "|")})
-	}
+	out = append(out, readable(g)...)
 	switch s.Kind {
 	case ScopeAgent, ScopeResourceGroup, ScopeGlobal:
-		out = append(out, metric.Condition{Label: metric.LabelSession, Operator: metric.NotEqual})
+		// A node series has no project; a replica without a session has no session.
+		out = append(out, metric.Condition{Label: metric.LabelProject, Operator: metric.NotEqual})
 	case ScopeSession, ScopeDeployment, ScopeUser, ScopeProject, ScopeDomain:
+	}
+	return out
+}
+
+// readable are the conditions that limit a query to what the acting user reads in the scope.
+func readable(g Grant) []metric.Condition {
+	sessions, deployments := texts(g.Sessions), texts(g.Deployments)
+	match := func(label string, ids []string) metric.Condition {
+		return metric.Condition{Label: label, Operator: metric.Regexp, Value: strings.Join(ids, "|")}
+	}
+	switch {
+	case !g.Partial && len(g.Hidden) == 0:
+		return nil
+	case !g.Partial && len(deployments) == 0:
+		return []metric.Condition{{Label: metric.LabelSession, Operator: metric.NotEqual}}
+	case !g.Partial:
+		hidden := match(metric.LabelWorkload, texts(g.Hidden))
+		hidden.Operator = metric.NotRegexp
+		return []metric.Condition{hidden}
+	case len(deployments) == 0:
+		if len(sessions) == 0 {
+			// An empty value would match the series with no session label.
+			sessions = []string{noSessionID}
+		}
+		return []metric.Condition{match(metric.LabelSession, sessions)}
+	case len(sessions) == 0:
+		return []metric.Condition{match(metric.LabelWorkload, deployments)}
+	}
+	// A series of a replica has no session, and one of a session recorded before the workload
+	// label has no workload: each passes the condition of the label it lacks.
+	return []metric.Condition{
+		match(metric.LabelSession, append(slices.Clone(sessions), "")),
+		match(metric.LabelWorkload, append(append(sessions, deployments...), "")),
+	}
+}
+
+func texts[T fmt.Stringer](ids []T) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
 	}
 	return out
 }

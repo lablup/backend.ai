@@ -53,6 +53,8 @@ type Granted struct {
 type Readable struct {
 	All bool
 	IDs []entity.RuntimeID
+	// Second is what is readable of the second type of a SecondAuthorizer, nil otherwise.
+	Second *Readable
 }
 
 // Writer is one write: what it asks the gate and the body that reads, calls the rules and

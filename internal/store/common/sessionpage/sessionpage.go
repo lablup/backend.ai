@@ -145,3 +145,58 @@ func IDs(ids []entity.RuntimeID) ([]entity.SessionID, error) {
 	})
 	return out, nil
 }
+
+// SessionlessDeployments returns at most limit deployments of scope that ran a replica without a
+// session between Since and Until, or are approved to run such replicas.
+func (l Lister) SessionlessDeployments(ctx context.Context, tx pgx.Tx, scope Scope, limit int) ([]entity.DeploymentID, error) {
+	since, until := bound(scope.Since, pgtype.NegativeInfinity), bound(scope.Until, pgtype.Infinity)
+	var ids []entity.DeploymentID
+	var err error
+	switch scope.Kind {
+	case OfUser:
+		ids, err = l.q.SessionlessDeploymentsOfUser(ctx, tx, sqlgen.SessionlessDeploymentsOfUserParams{
+			UserID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	case OfProject:
+		ids, err = l.q.SessionlessDeploymentsOfProject(ctx, tx, sqlgen.SessionlessDeploymentsOfProjectParams{
+			ProjectID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	case OfDomain:
+		ids, err = l.q.SessionlessDeploymentsOfDomain(ctx, tx, sqlgen.SessionlessDeploymentsOfDomainParams{
+			DomainID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	default:
+		err = fmt.Errorf("%d is not a kind of session scope", scope.Kind)
+	}
+	if err != nil {
+		return nil, db.TranslateError(err, entity.DeploymentKind{}.Type(), errcode.Read)
+	}
+	return ids, nil
+}
+
+// List is the pages of a list read before. It is a pipeline.CandidatePager.
+type List struct{ IDs []entity.DeploymentID }
+
+// Next returns at most limit ids after those returned before.
+func (l *List) Next(_ context.Context, _ pgx.Tx, limit int) ([]entity.RuntimeID, error) {
+	n := min(limit, len(l.IDs))
+	var out []entity.RuntimeID
+	for _, id := range l.IDs[:n] {
+		out = append(out, id.Runtime())
+	}
+	l.IDs = l.IDs[n:]
+	return out, nil
+}
+
+// Split divides all into those among readable and the rest, each in the order of all.
+func Split(all []entity.DeploymentID, readable []entity.RuntimeID) ([]entity.DeploymentID, []entity.DeploymentID) {
+	var in, out []entity.DeploymentID
+	for _, id := range all {
+		if slices.Contains(readable, id.Runtime()) {
+			in = append(in, id)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return in, out
+}

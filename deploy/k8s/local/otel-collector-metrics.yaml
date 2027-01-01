@@ -136,6 +136,9 @@ data:
             - {tag_name: backendai_deployment_id, key: backend.ai/deployment-id, from: pod}
             - {tag_name: backendai_session_id, key: backend.ai/session-id, from: pod}
             - {tag_name: backendai_kernel_id, key: backend.ai/kernel-id, from: pod}
+            - {tag_name: backendai_workload_id, key: backend.ai/workload-id, from: pod}
+            - {tag_name: backendai_replica_group_id, key: backend.ai/replica-group-id, from: pod}
+            - {tag_name: backendai_revision_id, key: backend.ai/revision-id, from: pod}
             - {tag_name: backendai_agent_id, key: backend.ai/agent-id, from: node}
       # The Pods Backend.AI made, by their label: any Pod can carry a session id.
       filter/unmanaged:
@@ -211,6 +214,13 @@ data:
               - set(datapoint.attributes["backendai_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_deployment_id"] != nil
               - set(datapoint.attributes["backendai_session_id"], resource.attributes["backendai_session_id"])
               - set(datapoint.attributes["backendai_kernel_id"], resource.attributes["backendai_kernel_id"])
+              # The workload of a Pod with no workload label is its session.
+              - set(datapoint.attributes["backendai_workload_id"], resource.attributes["backendai_session_id"])
+              - set(datapoint.attributes["backendai_workload_id"], resource.attributes["backendai_workload_id"]) where resource.attributes["backendai_workload_id"] != nil
+              - set(datapoint.attributes["backendai_replica_group_id"], resource.attributes["backendai_replica_group_id"])
+              - set(datapoint.attributes["backendai_revision_id"], resource.attributes["backendai_revision_id"])
+              # The replicas without a session differ by their Pod alone.
+              - set(datapoint.attributes["backendai_runtime_id"], resource.attributes["k8s.pod.uid"]) where resource.attributes["backendai_session_id"] == nil
               # None while the node has no label.
               - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
           - statements:
@@ -262,6 +272,13 @@ data:
               - set(datapoint.attributes["backendai_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_deployment_id"] != nil
               - set(datapoint.attributes["backendai_session_id"], resource.attributes["backendai_session_id"])
               - set(datapoint.attributes["backendai_kernel_id"], resource.attributes["backendai_kernel_id"])
+              # The workload of a Pod with no workload label is its session.
+              - set(datapoint.attributes["backendai_workload_id"], resource.attributes["backendai_session_id"])
+              - set(datapoint.attributes["backendai_workload_id"], resource.attributes["backendai_workload_id"]) where resource.attributes["backendai_workload_id"] != nil
+              - set(datapoint.attributes["backendai_replica_group_id"], resource.attributes["backendai_replica_group_id"])
+              - set(datapoint.attributes["backendai_revision_id"], resource.attributes["backendai_revision_id"])
+              # The replicas without a session differ by their Pod alone.
+              - set(datapoint.attributes["backendai_runtime_id"], resource.attributes["k8s.pod.uid"]) where resource.attributes["backendai_session_id"] == nil
               - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
           - statements:
               - keep_keys(resource.attributes, [])
