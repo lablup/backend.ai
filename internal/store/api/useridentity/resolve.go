@@ -2,7 +2,6 @@ package useridentitystore
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -126,11 +125,8 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 		return outcome{}, fail(err, identityType(), errcode.Read)
 	}
 	takeOver, err := useridentity.EmailAccount{
-		EmailMatches: locked.EmailMatches, OwnershipVerified: locked.EmailOwnershipVerified, HasExternalIdentity: identified,
+		ID: owner, EmailMatches: locked.EmailMatches, OwnershipVerified: locked.EmailOwnershipVerified, HasExternalIdentity: identified,
 	}.LinkByEmail()
-	if errors.Is(err, useridentity.ErrOwnershipUnverified) {
-		return outcome{}, &useridentity.UserError{Err: err, UserID: owner}
-	}
 	if err != nil {
 		return outcome{}, err
 	}
@@ -157,9 +153,9 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append(audits, synced...)}, nil
 }
 
-// takeOver removes what let anyone into the account before the link: the password, the login
-// sessions, the CLI and personal tokens, the app access tokens and the logins in progress. The
-// ownership of the email becomes verified. It returns the audit entry of the change.
+// takeOver removes what let anyone into the account before the link: the password, the TOTP key,
+// the SSH keys, the login sessions, the CLI and personal tokens, the app access tokens and the
+// logins in progress. The ownership of the email becomes verified. It returns the audit entry of the change.
 func (s *Store) takeOver(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.LoginAudit, error) {
 	if err := s.q.TakeOverAccount(ctx, tx, m.user); err != nil {
 		return nil, fail(err, user.Type(), errcode.Update)
@@ -169,6 +165,10 @@ func (s *Store) takeOver(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.L
 		return nil, fail(err, user.Type(), errcode.Update)
 	}
 	tokens, err := s.q.RevokeAccountTokens(ctx, tx, m.user)
+	if err != nil {
+		return nil, fail(err, user.Type(), errcode.Update)
+	}
+	keys, err := s.q.DeleteAccountSSHKeys(ctx, tx, m.user)
 	if err != nil {
 		return nil, fail(err, user.Type(), errcode.Update)
 	}
@@ -187,8 +187,8 @@ func (s *Store) takeOver(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.L
 		Operation: user.UpdateOperation().Operation,
 		Kind:      audit.KindSingleEntity,
 		Targets:   []entity.RuntimeID{m.user.Runtime()},
-		Detail: fmt.Sprintf("removed the password, revoked %d login sessions and %d tokens and verified the ownership of the email, by the link of the login method instance %s",
-			sessions, tokens, m.p.Slug),
+		Detail: fmt.Sprintf("removed the password and the TOTP key, deleted %d SSH keys, revoked %d login sessions and %d tokens and verified the ownership of the email, by the link of the login method instance %s",
+			keys, sessions, tokens, m.p.Slug),
 	}}, nil
 }
 

@@ -51,7 +51,9 @@ SELECT EXISTS (SELECT 1 FROM user_identities WHERE user_id = @user_id) AS found;
 
 -- name: TakeOverAccount :exec
 UPDATE users
-SET password = NULL, need_password_change = false, password_changed_at = now(), email_ownership_verified = true, updated_at = now()
+SET password = NULL, need_password_change = false, password_changed_at = now(),
+    totp_key = NULL, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL,
+    email_ownership_verified = true, updated_at = now()
 WHERE id = @id;
 
 -- name: RevokeAccountLoginSessions :execrows
@@ -72,6 +74,10 @@ WHERE user_id = @user_id;
 -- sessions were revoked.
 -- name: DeleteAccountLoginChallenges :exec
 DELETE FROM login_challenges
+WHERE user_id = @user_id;
+
+-- name: DeleteAccountSSHKeys :execrows
+DELETE FROM ssh_keypairs
 WHERE user_id = @user_id;
 
 -- name: InsertAccountRevokedHistory :exec

@@ -56,6 +56,19 @@ func (q *Queries) DeleteAccountLoginChallenges(ctx context.Context, db DBTX, use
 	return err
 }
 
+const deleteAccountSSHKeys = `-- name: DeleteAccountSSHKeys :execrows
+DELETE FROM ssh_keypairs
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteAccountSSHKeys(ctx context.Context, db DBTX, userID entity.UserID) (int64, error) {
+	result, err := db.Exec(ctx, deleteAccountSSHKeys, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findUsersByEmail = `-- name: FindUsersByEmail :many
 SELECT id
 FROM users
@@ -428,7 +441,9 @@ func (q *Queries) RevokeAccountTokens(ctx context.Context, db DBTX, userID entit
 
 const takeOverAccount = `-- name: TakeOverAccount :exec
 UPDATE users
-SET password = NULL, need_password_change = false, password_changed_at = now(), email_ownership_verified = true, updated_at = now()
+SET password = NULL, need_password_change = false, password_changed_at = now(),
+    totp_key = NULL, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL,
+    email_ownership_verified = true, updated_at = now()
 WHERE id = $1
 `
 

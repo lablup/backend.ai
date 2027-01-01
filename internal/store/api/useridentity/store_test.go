@@ -1074,6 +1074,8 @@ func (e env) heldAccount(t *testing.T, name, email string) entity.UserID {
 		args []any
 	}{
 		{`UPDATE users SET password = 'hash', need_password_change = true, email_ownership_verified = false WHERE id = $1`, []any{u.UUID()}},
+		{`UPDATE users SET totp_key = 'key', totp_activated = true, totp_activated_at = now(), totp_last_step = 1 WHERE id = $1`, []any{u.UUID()}},
+		{`INSERT INTO ssh_keypairs (user_id, public_key, is_default) VALUES ($1, 'ssh-ed25519 key', true)`, []any{u.UUID()}},
 		{`INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("s-" + name)}},
 		{`INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, 'personal', 'p', sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("p-" + name)}},
 		{`INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, 'cli', 'c', sha256($2), now() + interval '1 day')`, []any{u.UUID(), []byte("c-" + name)}},
@@ -1095,6 +1097,8 @@ func (e env) heldAccount(t *testing.T, name, email string) entity.UserID {
 type held struct {
 	password, verified                      bool
 	sessions, tokens, appTokens, challenges int
+	// totp counts the values of the TOTP registration that are set, the activation included.
+	totp, sshKeys int
 }
 
 func (e env) held(t *testing.T, u entity.UserID) held {
@@ -1105,16 +1109,21 @@ func (e env) held(t *testing.T, u entity.UserID) held {
 			(SELECT count(*) FROM login_sessions WHERE user_id = u.id AND status = 'active'),
 			(SELECT count(*) FROM user_tokens WHERE user_id = u.id AND revoked_at IS NULL),
 			(SELECT count(*) FROM ingress_access_tokens WHERE user_id = u.id),
-			(SELECT count(*) FROM login_challenges WHERE user_id = u.id)
+			(SELECT count(*) FROM login_challenges WHERE user_id = u.id),
+			num_nonnulls(totp_key, totp_activated_at, totp_last_step) + totp_activated::int,
+			(SELECT count(*) FROM ssh_keypairs WHERE user_id = u.id)
 		FROM users u WHERE u.id = $1`, u.UUID()).
-		Scan(&h.password, &h.verified, &h.sessions, &h.tokens, &h.appTokens, &h.challenges)
+		Scan(&h.password, &h.verified, &h.sessions, &h.tokens, &h.appTokens, &h.challenges, &h.totp, &h.sshKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return h
 }
 
-var untouched = held{password: true, sessions: 1, tokens: 2, appTokens: 1, challenges: 1}
+// untouched is what heldAccount makes.
+func untouched() held {
+	return held{password: true, sessions: 1, tokens: 2, appTokens: 1, challenges: 1, totp: 4, sshKeys: 1}
+}
 
 func TestATrustedEmailDoesNotLinkAnUnverifiedAccountThatHasAnIdentity(t *testing.T) {
 	e := newEnv(t)
@@ -1128,6 +1137,12 @@ func TestATrustedEmailDoesNotLinkAnUnverifiedAccountThatHasAnIdentity(t *testing
 		t.Fatal(err)
 	}
 	u := created.UserID
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET totp_key = 'key', totp_activated = true, totp_activated_at = now(), totp_last_step = 1 WHERE id = $1`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO ssh_keypairs (user_id, public_key, is_default) VALUES ($1, 'ssh-ed25519 key', true)`, u.UUID()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256($2), now() + interval '1 day')`, u.UUID(), []byte(name)); err != nil {
 		t.Fatal(err)
 	}
@@ -1153,6 +1168,9 @@ func TestATrustedEmailDoesNotLinkAnUnverifiedAccountThatHasAnIdentity(t *testing
 	if n := e.count(t, `SELECT count(*) FROM login_sessions WHERE user_id = $1 AND status = 'active'`, u.UUID()); n != 1 {
 		t.Errorf("active sessions = %d, want 1", n)
 	}
+	if n := e.count(t, `SELECT count(*) FROM ssh_keypairs WHERE user_id = $1`, u.UUID()); n != 1 {
+		t.Errorf("ssh keys = %d, want 1", n)
+	}
 	if n := e.count(t, `SELECT count(*) FROM audit_logs`); n != beforeAudits {
 		t.Errorf("audit entries = %d, want %d", n, beforeAudits)
 	}
@@ -1174,8 +1192,8 @@ func TestATrustedEmailTakesOverAnUnverifiedAccountWithNoIdentity(t *testing.T) {
 	if got, want := e.held(t, u), (held{verified: true}); got != want {
 		t.Errorf("held = %+v, want %+v", got, want)
 	}
-	if got := e.held(t, bystander); got != untouched {
-		t.Errorf("another user: held = %+v, want %+v", got, untouched)
+	if got := e.held(t, bystander); got != untouched() {
+		t.Errorf("another user: held = %+v, want %+v", got, untouched())
 	}
 	if n := e.count(t, `SELECT count(*) FROM users WHERE id = $1 AND NOT need_password_change`, u.UUID()); n != 1 {
 		t.Error("the user is still asked for a new password")
@@ -1183,7 +1201,7 @@ func TestATrustedEmailTakesOverAnUnverifiedAccountWithNoIdentity(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'revoked_by_admin'`, u.UUID()); n != 1 {
 		t.Errorf("history rows = %d, want 1", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE 'removed the password%'`, u.UUID()); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(removed the password%'`, u.UUID()); n != 1 {
 		t.Errorf("audit entries = %d, want 1", n)
 	}
 }
@@ -1199,7 +1217,7 @@ func TestATrustedEmailLinkKeepsWhatAVerifiedAccountHas(t *testing.T) {
 	if _, err := e.resolve(p, id); err != nil {
 		t.Fatal(err)
 	}
-	want := untouched
+	want := untouched()
 	want.verified = true
 	if got := e.held(t, u); got != want {
 		t.Errorf("held = %+v, want %+v", got, want)
@@ -1233,7 +1251,7 @@ func TestConcurrentTrustedLinksOfTwoInstancesTakeOverAnAccountOnce(t *testing.T)
 	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 2 {
 		t.Errorf("identities = %d, want 2", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE 'removed the password%'`, u.UUID()); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND description LIKE '%(removed the password%'`, u.UUID()); n != 1 {
 		t.Errorf("take overs = %d, want 1", n)
 	}
 }
@@ -1267,8 +1285,8 @@ func TestATrustedEmailLinkThatWaitsForAnEmailChangeIsDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantErr(t, <-done, useridentity.ErrDenied)
-	if got := e.held(t, u); got != untouched {
-		t.Errorf("held = %+v, want %+v", got, untouched)
+	if got := e.held(t, u); got != untouched() {
+		t.Errorf("held = %+v, want %+v", got, untouched())
 	}
 	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE user_id = $1`, u.UUID()); n != 0 {
 		t.Errorf("identities = %d, want 0", n)

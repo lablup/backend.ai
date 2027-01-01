@@ -242,6 +242,7 @@ func (a Account) CheckLinkable() error {
 
 // EmailAccount is what a link by email reads of the account with its row locked.
 type EmailAccount struct {
+	ID entity.UserID
 	// EmailMatches is true when the email of the account is still the one of the identity.
 	EmailMatches      bool
 	OwnershipVerified bool
@@ -250,9 +251,10 @@ type EmailAccount struct {
 }
 
 // LinkByEmail decides the link of the account by email. takeOver is true when the link is the
-// first proof of who owns the account: the password, the login sessions and the tokens it has
-// are removed with the link, and the ownership of the email becomes verified. An account with
-// an external identity and no verified ownership is ErrOwnershipUnverified.
+// first proof of who owns the account: the password, the TOTP key, the SSH keys, the login
+// sessions and the tokens it has are removed with the link, and the ownership of the email becomes verified. An account with
+// an external identity and no verified ownership is ErrOwnershipUnverified, a UserError with
+// the user.
 func (a EmailAccount) LinkByEmail() (takeOver bool, err error) {
 	switch {
 	case !a.EmailMatches:
@@ -260,7 +262,7 @@ func (a EmailAccount) LinkByEmail() (takeOver bool, err error) {
 	case a.OwnershipVerified:
 		return false, nil
 	case a.HasExternalIdentity:
-		return false, ErrOwnershipUnverified
+		return false, &UserError{Err: ErrOwnershipUnverified, UserID: a.ID}
 	}
 	return true, nil
 }
