@@ -7,7 +7,8 @@ type AuthMethod string
 // The authentication methods.
 const (
 	AuthMethodUnknown AuthMethod = ""
-	// AuthMethodLoginSession is the cookie of a login session (BEP-1093).
+	// AuthMethodLoginSession is the cookie of a login session (BEP-1093), or at the callback of an
+	// app address the one-time code issued under one (BEP-1092).
 	AuthMethodLoginSession AuthMethod = "login_session"
 	// AuthMethodPersonalToken is a personal token.
 	AuthMethodPersonalToken AuthMethod = "personal_token"

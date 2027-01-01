@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 // callbackRefusal is the one answer of every callback that is not taken, so that it does not tell
@@ -52,7 +53,9 @@ func (h *ExtAuthz) judgeCallback(r *http.Request, in appCookieRequest) (verdict,
 	if err != nil || !found || !cred.Valid(now, h.deps.SessionIdleLimit) {
 		return callbackRefusal(), err
 	}
-	ctx, err = h.actingAs(ctx, appUser{id: cred.UserID, role: cred.UserRole, domain: cred.DomainID})
+	ctx, err = h.actingAs(ctx, appUser{
+		id: cred.UserID, role: cred.UserRole, domain: cred.DomainID, method: requestctx.AuthMethodLoginSession,
+	})
 	if err != nil {
 		return callbackRefusal(), err
 	}
