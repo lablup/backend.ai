@@ -5,7 +5,8 @@
 | Package | Does | Does not | Defines |
 |---|---|---|---|
 | `api/middleware` | request id, client address, log, panic recovery, authentication that puts `requestctx.Actor` in the context, then the write positions of the acting user (`WritePositions`) | decide an operation | none |
-| `api/rest/<tag>`, `api/graphql/resolver`, `api/httpctx`, `api/compat`, `api/pageinput`, `api/rest/problem`, `api/validate` | convert types, check the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the operation interfaces it calls |
+| `api/rest/<tag>`, `api/graphql` (`resolver`, `scalar`), `api/{httpctx,compat,pageinput,restfilter,validate}`, `api/rest/problem` | convert types, check the input, map `errcode` to a response | check permission, write SQL, hold a business rule | the operation interfaces it calls |
+| `api/<entity>api` | defines the operations of one entity and their ports | import anything of the module outside this layer but `domain` and the shared api packages | the interfaces of its operations (implemented by `store/api/<entity>`) |
 | `api/storageproxy`, `api/storageproxy/clientfiles` | convert the generated request body to `domain/storageproxy` types; `clientfiles` is the generated server of the client file requests | check the HMAC (it has no key), hold a business rule | none |
 
 - `api/httpctx` holds the cookies and the raw query and form of a REST handler.

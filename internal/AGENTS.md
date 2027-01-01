@@ -2,7 +2,7 @@
 
 The manager and the worker are built from the layers below (BEP-1107). Every layer exchanges `domain` types.
 The layer of a package is its box in the code structure figures (`docs/architecture/AGENTS.md`).
-Imports between the packages of this module follow the solid lines of the figures, and the `bai` analyzer `layerimport` checks them. golangci-lint `depguard` (`.golangci.yml`) limits the imports of external libraries.
+Imports between the packages of this module follow the solid lines of the figures, and the `bai` analyzer `layerimport` checks them. golangci-lint `depguard` (`.golangci.yml`) limits the imports of external libraries, and some of its rules also limit imports between the packages of this module.
 
 The rules apply to test files too, through `layerimport`. Most `depguard` rules skip test files; the ones that do not still apply. A test file may also import:
 
@@ -26,7 +26,8 @@ The packages of a box are listed in the `code/<name>.yaml` of the same name as t
 | Test tools | helpers that tests use; no import limit | [test tools](../docs/architecture/code/test-tools.svg) |
 | Storage Proxy | its layers follow BEP-1100 | [Storage Proxy](../docs/architecture/code/storage-proxy.svg) |
 
-The rules of each package (does, does not, defines) are in the `AGENTS.md` of its directory ("Package guides" below).
+The package rules (does, does not, defines) of `api`, `manager`, `worker`, `kernelentrypoint`, `storageproxy`, `reconcile`, `store` and `domain` are in the `AGENTS.md` of that directory, and those of `clients` are in `clients/AGENTS.md` ("Package guides" below).
+The rules of `authplugin` and `datasourceplugin` are in "Plugins", those of `service` in "Other rules", and those of `routine` in "Other rules" and "Assembly".
 
 ### Plugins
 
