@@ -43,12 +43,12 @@ func TestMain(m *testing.M) {
 		"storage_volumes 25d82392a305cdd4cea48c239fba494c7b4d6afdf72cde25e82f75a87bfa3630",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"vfolder_auto_mounts 6207260877c76d89f0f42fd2ed074d2baf6d0c792b5937199df829d87f261fb5",
 		"vfolder_user_directories ee92efa7aab903317848f027b0601a4d7f47b72dc8c955619c9b0ab107e8b825",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

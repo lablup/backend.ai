@@ -270,6 +270,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 - 도메인이 가장 바깥이고, 그 안에 여러 프로젝트와 여러 사용자가 있습니다. 프로젝트와 사용자는 도메인 하나에 속합니다.
 - 사용자는 프로젝트의 멤버가 됩니다. 한 사용자가 여러 프로젝트의 멤버가 될 수 있고, 프로젝트에 포함되지는 않습니다.
 - 역할은 도메인, 프로젝트, 사용자마다 따로 만들고, 만든 범위 안에서만 적용합니다. 공용 역할은 공용으로 공개한 대상에 적용합니다.
+- 채팅 연결은 사용자의 field 이고 본인이 읽고 생성합니다. 다른 사용자의 대리 실행 요청은 거부합니다.
 
 ### 자원과 허용
 
@@ -289,7 +290,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![기록과 설정](record.ko.svg)
 
-전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다.
+전역 값(`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.ko.md))은 설치 전체에 하나이고 권한 타입이 없습니다. 로그인한 사용자가 조회하고 superadmin 이 수정합니다.
 
 ## 엔티티 사이에서 지키는 관계는 다섯 가지다
 
@@ -345,6 +346,8 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다. 상자에 적는 패키지는 `code/<layer>.yaml` 에 있습니다. 커널 컨테이너의 정적 바이너리인 kernel entrypoint 는 어느 서버도 쓰지 않는 조립 층 상자입니다.
 
 kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
+
+로그 저장소의 조회와 응답은 `internal/domain/logquery` 에 있고, 여러 엔티티의 패키지가 import 하도록 공용 domain box 에 속합니다.
 
 Machine 이 함께 쓰는 앱 주소 쓰기는 `internal/worker/appwrite` 이고 Machine box 에 있습니다.
 

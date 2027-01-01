@@ -1,0 +1,190 @@
+# The log collector of the local stack (BEP-1103): one OpenTelemetry Collector per node that reads
+# stdout and stderr of the kernel containers and sends them to VictoriaLogs (victorialogs.yaml,
+# which creates the namespace). The ids of the Pod labels are the stream fields; the body is sent
+# as the kernel wrote it. The read position and the unsent lines are kept on the node.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  namespace: bai-logs
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bai-log-collector
+  namespace: bai-kernel
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bai-log-collector
+  namespace: bai-kernel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bai-log-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector
+    namespace: bai-logs
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector
+  namespace: bai-logs
+data:
+  config.yaml: |
+    extensions:
+      file_storage:
+        directory: /var/lib/otelcol
+      health_check:
+        endpoint: ${env:POD_IP}:13133
+    receivers:
+      file_log:
+        include:
+          - /var/log/pods/bai-kernel_*/kernel/*.log
+        # A file with no saved position is read from its start, so a short batch kernel that ran
+        # before the Collector is not left out.
+        start_at: beginning
+        include_file_path: true
+        include_file_record_offset: true
+        storage: file_storage
+        retry_on_failure:
+          enabled: true
+          max_elapsed_time: 0
+        operators:
+          # Time, stream (log.iostream) and partial lines of the CRI format.
+          # The parts of a line over 16KB are mixed if a line of the other stream comes between.
+          - type: container
+            format: containerd
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 200
+        spike_limit_mib: 50
+      k8s_attributes:
+        auth_type: serviceAccount
+        wait_for_metadata: true
+        filter:
+          namespace: bai-kernel
+          node_from_env_var: KUBE_NODE_NAME
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.uid
+        extract:
+          metadata:
+            - k8s.pod.uid
+          # An explicit list: a wide rule would also take backend.ai/network-id.
+          labels:
+            - {tag_name: backendai_domain_id, key: backend.ai/domain-id, from: pod}
+            - {tag_name: backendai_project_id, key: backend.ai/project-id, from: pod}
+            - {tag_name: backendai_user_id, key: backend.ai/user-id, from: pod}
+            - {tag_name: backendai_resource_group_id, key: backend.ai/resource-group-id, from: pod}
+            - {tag_name: backendai_deployment_id, key: backend.ai/deployment-id, from: pod}
+            - {tag_name: backendai_session_id, key: backend.ai/session-id, from: pod}
+            - {tag_name: backendai_kernel_id, key: backend.ai/kernel-id, from: pod}
+    exporters:
+      otlp_http:
+        logs_endpoint: http://victorialogs.bai-logs.svc:9428/insert/opentelemetry/v1/logs
+        headers:
+          VL-Stream-Fields: backendai_domain_id,backendai_project_id,backendai_user_id,backendai_resource_group_id,backendai_deployment_id,backendai_session_id,backendai_kernel_id
+        retry_on_failure:
+          enabled: true
+          max_elapsed_time: 0
+        sending_queue:
+          # Kept on the node until the store takes them; a full queue stops the reading.
+          storage: file_storage
+          block_on_overflow: true
+          batch:
+            flush_timeout: 1s
+            min_size: 1000
+            max_size: 2000
+    service:
+      extensions: [file_storage, health_check]
+      pipelines:
+        logs:
+          receivers: [file_log]
+          processors: [memory_limiter, k8s_attributes]
+          exporters: [otlp_http]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-collector
+  namespace: bai-logs
+spec:
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      serviceAccountName: otel-collector
+      # Every node that may run a kernel, the tainted ones too.
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.167.0
+          args:
+            - --config=/etc/otelcol/config.yaml
+            # Without it, lines wait in memory after their read position is saved, and a killed
+            # Collector loses them.
+            - --feature-gates=+stanza.synchronousLogEmitter
+          env:
+            - name: KUBE_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: GOMEMLIMIT
+              value: 200MiB
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            # The log files of the node are readable by root alone.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+            - name: pod-logs
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/otelcol
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector
+        - name: pod-logs
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: state
+          hostPath:
+            path: /var/lib/bai-otel-collector
+            type: DirectoryOrCreate

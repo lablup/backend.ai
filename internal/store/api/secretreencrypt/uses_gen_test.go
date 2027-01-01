@@ -14,6 +14,7 @@ func TestMain(m *testing.M) {
 		"audit_log_scopes 56cf64739fcf8de2c600538b59e23ac9d8421797973ccc243c1ff5379228ade2",
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
 		"auth_providers 881edd29f304a856074394676a4fc6bcd83d383c8a3f083af0ffbffa2a29d049",
+		"chat_connections 004894512f88bc114972d78f15daa1659834359da8c05fcf5f86533c99deb220",
 		"client_ip_masking_policies 889a56b60e62eab88b38c00a39cd95874b055647f65cdb3ad5fc6082dfd6883a",
 		"credentials fb812a6c54ede5545d7e45ea7e9b27a5653493eda7f95f3e643caf85c1685141",
 		"data_sources 77c99ad42b3a689703947b021207c1021a1da238cf0c22c4a21330364c7a841c",
@@ -41,9 +42,9 @@ func TestMain(m *testing.M) {
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"user_identities 040002071e893b0fd6d130dea244ecfa88d59d4e8ec5ce3d9ed7e5632c97e948",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

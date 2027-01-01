@@ -18,6 +18,7 @@ func TestMain(m *testing.M) {
 		"audit_logs c5118b283f2a4ecdde7f7322ae944d25d98e93d3fe0fc125d6831fbfb207553f",
 		"container_registries a9f68f813e1e49f47c896b09d4394b5ff28ec9d17e5f4cdb87c0f73771206e10",
 		"container_registry_namespaces 1a5aee211e31ae0a8e7c5eaa6305b843d5568dc9644baff8bcf19b8d7e710d36",
+		"data_sources 77c99ad42b3a689703947b021207c1021a1da238cf0c22c4a21330364c7a841c",
 		"deployment_group_components 19fb119a2a4a04888442384aad772f82ecb44a7e3132f39e1e922751d07b38dc",
 		"deployment_group_dependencies 3efa209626376748f573813b6946136f73e0abc2d45fe66253f806b6fd492d2b",
 		"deployment_revision_ports 2059e71caad7b70a19613a42b889e8204d1a76dc86f1f156b2f2c53ab1fbe9ad",
@@ -91,11 +92,11 @@ func TestMain(m *testing.M) {
 		"user_resource_group_assignments 032fe0bb9bf8b71095288a1dcbfaec5dff471271ff59dc50adeb0fcb86c5792d",
 		"user_resource_group_relations b29fce80d4049973870c57ddcd4da725276a527554bb0857f0b89e69f901fe28",
 		"user_write_positions 52c3a21541d8e310a7e372623bd9c34db35d1f4fafde8f46fe2a26218d94954e",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
 		"vfolder_user_directories ee92efa7aab903317848f027b0601a4d7f47b72dc8c955619c9b0ab107e8b825",
 		"vfolders 17e7cee4123946d48cd3caef518853d39081c13b7dc9da51ae7454f0079709f5",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
-		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

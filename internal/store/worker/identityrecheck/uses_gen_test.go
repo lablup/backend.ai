@@ -24,8 +24,8 @@ func TestMain(m *testing.M) {
 		"user_identities 040002071e893b0fd6d130dea244ecfa88d59d4e8ec5ce3d9ed7e5632c97e948",
 		"user_resource_policies 893e7f7e394aa2f1dd1baea3633bec3882d68c4474dd010c1d3f3901e6a25a1a",
 		"user_tokens 8d8a03d8839ccc9949c5c81f0032a82d8a7a7ad59e4d81924053e19eee032061",
-		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
-		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
+		"users 7fd002795c94084bc6361fb6d6b2a4e659aaaa1c8e3705bcdcbfaec573ea36da",
+		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()
 }

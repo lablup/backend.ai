@@ -9,7 +9,7 @@ boxes:
     imports: [domain-common]
   - id: domain-common
     label: {en: "Shared domain", ko: "공용 domain"}
-    packages: ["domain/entity/**", "domain/query/**", "domain/patch/**", "domain/errcode/**", "domain/rbac/**", "domain/lifecycle/**", "domain/worker/**", "domain/requestctx/**", "domain/entityext/**", "domain/resourceopts/**", "domain/metricsendpoint/**", "domain/export/**", "domain/metric/**"]
+    packages: ["domain/entity/**", "domain/query/**", "domain/patch/**", "domain/errcode/**", "domain/rbac/**", "domain/lifecycle/**", "domain/worker/**", "domain/requestctx/**", "domain/entityext/**", "domain/resourceopts/**", "domain/metricsendpoint/**", "domain/export/**", "domain/metric/**", "domain/logquery/**"]
     servers: [api, worker, storageproxy]
   - id: routine
     label: {en: "routine", ko: "routine"}

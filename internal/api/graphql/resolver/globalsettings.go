@@ -7,6 +7,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/globalsettingsapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/globalsettings"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
 // globalSettingsResolvers is the part of the Resolver the resolvers of the global values read.
@@ -26,5 +28,21 @@ func (r *Resolver) globalSettings(ctx context.Context) (*gen.GlobalSettings, err
 	if err != nil {
 		return nil, err
 	}
-	return &gen.GlobalSettings{MaxAccessTokenLifetimeDays: v.MaxAccessTokenLifetimeDays, UpdatedAt: v.UpdatedAt}, nil
+	return globalSettingsOf(v), nil
+}
+
+func (r *Resolver) updateGlobalSettings(ctx context.Context, input gen.UpdateGlobalSettingsInput) (*gen.GlobalSettings, error) {
+	var in globalsettings.UpdateInput
+	if n := input.MaxAccessTokenLifetimeDays; n != nil {
+		in.MaxAccessTokenLifetimeDays = patch.Set(*n)
+	}
+	v, err := r.GlobalValues.Update(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return globalSettingsOf(v), nil
+}
+
+func globalSettingsOf(v globalsettings.Settings) *gen.GlobalSettings {
+	return &gen.GlobalSettings{MaxAccessTokenLifetimeDays: v.MaxAccessTokenLifetimeDays, UpdatedAt: v.UpdatedAt}
 }

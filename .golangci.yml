@@ -357,6 +357,7 @@ linters:
             - "!${base-path}/internal/domain/lifecycle/**"
             - "!${base-path}/internal/domain/export/**"
             - "!${base-path}/internal/domain/metric/**"
+            - "!${base-path}/internal/domain/logquery/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -379,9 +380,10 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/metricsendpoint$
             - github.com/lablup/backend.ai/internal/domain/export$
             - github.com/lablup/backend.ai/internal/domain/metric$
+            - github.com/lablup/backend.ai/internal/domain/logquery$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export and metric of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric and logquery of domain
         api:
           list-mode: lax
           files:
@@ -608,6 +610,7 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/datasource
             - github.com/lablup/backend.ai/internal/domain/entityext
             - github.com/lablup/backend.ai/internal/domain/errcode
+            - github.com/lablup/backend.ai/internal/domain/logquery$
             - github.com/lablup/backend.ai/internal/domain/metric$
             - github.com/lablup/backend.ai/internal/domain/metricpreset
         contract:

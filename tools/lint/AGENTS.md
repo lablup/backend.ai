@@ -4,7 +4,7 @@
 
 | Command | Does |
 |---|---|
-| `go tool lint run` | Checks every code rule. CI (`lint`) runs it first; pre-commit runs it with `--fast-only`, which skips `bai` and the linters that load types |
+| `go tool lint run` | Checks every code rule. CI (`lint`) runs it first; `devflow verify` runs it on the packages of the changed Go files |
 | `go tool lint fmt` | Formats. CI (`lint`, after `run`) and pre-commit run it |
 
 ## Layout

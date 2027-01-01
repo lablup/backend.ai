@@ -48,6 +48,9 @@ type machineDeps struct {
 	opts reconcile.Options
 	// sessionWait is the wait timeout of the session Machine; zero takes its default.
 	sessionWait time.Duration
+	// releaseGrace is how long the release of a kernel that ended on its own waits while a log
+	// data source is registered; zero is no wait.
+	releaseGrace time.Duration
 	// networkCreate is the create timeout of the network Machine; zero takes its default.
 	networkCreate time.Duration
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its

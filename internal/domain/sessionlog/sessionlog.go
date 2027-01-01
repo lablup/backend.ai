@@ -1,0 +1,200 @@
+package sessionlog
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// ScopeKind is the kind of the entity whose session logs a query reads.
+type ScopeKind string
+
+// The kinds of scope. ScopeGlobal has no entity.
+const (
+	ScopeSession    ScopeKind = "session"
+	ScopeDeployment ScopeKind = "deployment"
+	ScopeUser       ScopeKind = "user"
+	ScopeProject    ScopeKind = "project"
+	ScopeDomain     ScopeKind = "domain"
+	ScopeGlobal     ScopeKind = "global"
+)
+
+// Scope is what a query reads.
+type Scope struct {
+	Kind ScopeKind
+	ID   uuid.UUID
+}
+
+// Runtime is the entity of the scope in the permission graph.
+func (s Scope) Runtime() entity.RuntimeID {
+	return entity.RuntimeID{Type: entity.Type(s.Kind), UUID: s.ID}
+}
+
+// label is the name of the label the lines of the scope carry, empty for ScopeGlobal.
+func (s Scope) label() string {
+	switch s.Kind {
+	case ScopeSession:
+		return logquery.LabelSession
+	case ScopeDeployment:
+		return logquery.LabelDeployment
+	case ScopeUser:
+		return logquery.LabelUser
+	case ScopeProject:
+		return logquery.LabelProject
+	case ScopeDomain:
+		return logquery.LabelDomain
+	case ScopeGlobal:
+	}
+	return ""
+}
+
+// Input is the input of a query.
+type Input struct {
+	Filter logquery.Filter
+	// Order is logquery.OldestFirst when empty.
+	Order logquery.Order
+	// Limit is the most lines of a page, nil for the default of the server.
+	Limit *int
+	// Cursor is the cursor of the last line of the previous page, empty to read from the start.
+	Cursor string
+}
+
+// order is Order with its default.
+func (in Input) order() logquery.Order {
+	if in.Order == "" {
+		return logquery.OldestFirst
+	}
+	return in.Order
+}
+
+// Validate checks the fields that need no cursor and no data.
+func (in Input) Validate() error {
+	f := in.Filter
+	if !storable(f.Since) || !storable(f.Until) {
+		return Invalid("the time range is outside the years 1 to 9999")
+	}
+	if f.Since != nil && f.Until != nil && f.Since.After(*f.Until) {
+		return Invalid("the start of the time range is after its end")
+	}
+	switch f.Stream {
+	case "", logquery.StreamStdout, logquery.StreamStderr:
+	default:
+		return Invalid("the stream is stdout or stderr")
+	}
+	switch in.order() {
+	case logquery.OldestFirst, logquery.NewestFirst:
+	default:
+		return Invalid("the order is oldest_first or newest_first")
+	}
+	if in.Limit != nil && *in.Limit < 1 {
+		return Invalid("the number of lines is 1 or more")
+	}
+	return nil
+}
+
+// maxYear is the last year of a time a query reads.
+const maxYear = 9999
+
+// storable reports whether the database takes t, nil included.
+func storable(t *time.Time) bool {
+	if t == nil {
+		return true
+	}
+	year := t.UTC().Year()
+	return year >= 1 && year <= maxYear
+}
+
+// Line is one line of an answer.
+type Line struct {
+	// Time is nil when the store does not know it.
+	Time      *time.Time
+	SessionID entity.SessionID
+	KernelID  entity.KernelID
+	// Stream is empty when the store does not know it.
+	Stream logquery.Stream
+	Body   string
+	// Cursor reads on after this line.
+	Cursor string
+}
+
+// Result is one page of the lines of a query.
+type Result struct {
+	Lines       []Line
+	HasNextPage bool
+}
+
+// Request is what the permission decision decides.
+type Request struct {
+	Scope Scope
+	// Since and Until are those of the input, nil when not sent.
+	Since, Until *time.Time
+	// MaxSessions stops the list of the sessions a user reads one by one at MaxSessions+1.
+	MaxSessions int
+	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions
+	// between Since and Until is rejected.
+	MaxScanned int
+}
+
+// SessionDefaults are what a query of one session takes for the conditions its input leaves
+// out. The decision reads them in its transaction.
+type SessionDefaults struct {
+	// MainKernels are the ids of the main kernels of the session.
+	MainKernels []entity.KernelID
+	// StartedAt is nil for a session that has not started (`sessions.started_at` is NULL).
+	StartedAt *time.Time
+	// EndedAt is nil for a session that has not ended.
+	EndedAt *time.Time
+}
+
+// Grant is what the decision of a Request allows.
+type Grant struct {
+	// Partial says the acting user reads only the sessions of Sessions in the scope.
+	Partial  bool
+	Sessions []entity.SessionID
+	// Defaults is set for the session scope only.
+	Defaults *SessionDefaults
+}
+
+// Conditions are the conditions the server adds to a query of the scope. The global scope reads
+// only the lines of a session, as a store can hold the logs of nodes too.
+func Conditions(s Scope, g Grant) []logquery.Condition {
+	var out []logquery.Condition
+	if s.Kind == ScopeGlobal {
+		out = append(out, logquery.Condition{Label: logquery.LabelSession, Present: true})
+	}
+	if label := s.label(); label != "" {
+		out = append(out, logquery.Condition{Label: label, Values: []string{s.ID.String()}})
+	}
+	if g.Partial {
+		ids := make([]string, len(g.Sessions))
+		for i, id := range g.Sessions {
+			ids[i] = id.String()
+		}
+		if len(ids) == 0 {
+			// A Condition has a value: the nil UUID, which no session has.
+			ids = []string{uuid.Nil.String()}
+		}
+		out = append(out, logquery.Condition{Label: logquery.LabelSession, Values: ids})
+	}
+	return out
+}
+
+// Invalid is the error of a query that cannot run (400).
+func Invalid(msg string) error { return logquery.Invalid(entity.SessionKind{}.Type(), msg) }
+
+// Forbidden is the error of a scope the acting user may not query.
+func Forbidden() error { return logquery.Forbidden(entity.SessionKind{}.Type()) }
+
+// NewReadOperation is the READ of the sessions of kind for a query of their logs. kind is
+// session or deployment.
+func NewReadOperation(kind ScopeKind) rbac.Operation {
+	return rbac.Operation{
+		EntityType: entity.Type(kind), Permission: rbac.PermissionRead,
+		ActionName: "read_session_logs", CodeOperation: errcode.Read,
+	}
+}

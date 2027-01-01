@@ -36,7 +36,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - `ci.yml` runs on pull requests into and pushes to `v2`. The Python workflows are deleted on `v2`; a `pull_request` event runs the workflow files of the merge commit, so `main` keeps its own.
 - Put the jobs of one trigger and purpose in one workflow file: the checks of a pull request and a push to `v2` in `ci.yml`, a tag release in `release.yml`.
 - The required check is one status-collecting job, `ci-gate` (`if: always()`). Do not put a `paths` filter on a workflow that holds a required check.
-- When two workflows need the same job, move it to a reusable workflow (`workflow_call`). `test.yml` (the full test) is called by `ci.yml` on a push to `v2` and by `release.yml`.
+- When two workflows need the same job, move it to a reusable workflow (`workflow_call`). `vuln.yml` is called by `ci.yml` and `release.yml`.
+- `test.yml` (the full test with `-race`) is called by `release.yml`.
 - `vuln.yml` (`go tool govulncheck ./...`) is a reusable workflow: it reports without blocking on a pull request and a push to `v2`, and blocks the build on a release.
 - The Go setup is the composite action `go-setup`. The decision on the event and the branch stays in the workflow YAML.
 - The pull request gate is `docs-only`, `lint`, `build`, `test-short`, `test-db`, `generate-diff` and `sql-check`. `vuln` reports on a pull request without being in the gate.
@@ -68,11 +69,13 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - What a pull request does not run shows on the push to `v2`.
   - A changed, renamed or deleted migration, and a base that cannot be compared, run everything a push runs.
   - A new migration without a test `TestMigration<number>...` fails `test-db`, and so `ci-gate`, whatever else runs; a renumbered one is new.
-- The race run of the database tests (the `test` job) runs on a push to `v2` and on a release; it does not run on a pull request or block it.
+- `ci.yml` runs no test with `-race`, on a pull request or on a push to `v2`.
+  - `v2-full-check.yml`, on `main`, runs the lint, the full test and the race check on the newest commit of `v2` every 3 hours, unless that commit was already checked.
+  - A release runs the race check in `test.yml`.
 - CI does not run `tests/integration/`: they run locally, against a server (`INTEGRATION_ENDPOINT`) or with the servers started in the test on a test database (`TEST_DATABASE_URL`).
 - `go generate ./...` also runs `tools/dbschema` and `go tool sqlc generate` (`internal/store/common/sql/AGENTS.md`, "Store generation").
 - `sqlc vet` and the Seq Scan check of every plan step (`TestVetQueriesNoSeqScan`) are tests of `internal/store/common/sql`.
-  - The `sql-check` job runs them on a pull request, the `test` job on a push to `v2` and a release. `test-db` leaves the package out.
+  - The `sql-check` job runs them on a pull request and on a push to `v2`, `test.yml` on a release. `test-db` leaves the package out.
 - `test-db`, `sql-check` and `test` run `.github/scripts/disable-database-sync.sh` before the tests: their PostgreSQL is thrown away with the job, so it runs with `fsync` and `full_page_writes` off.
   - `synchronous_commit` stays on: the write position tests need the WAL written at commit.
 - `ci.yml` and `test.yml` set `GOFLAGS=-trimpath` so the cache keys do not depend on the checkout path.
@@ -95,7 +98,7 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - The Go caches are restored by `actions/go-setup` and saved on a push to `v2` only. A pull request restores and never saves. The conditions on the event and the branch are in the workflow YAML.
   - Module cache (`GOMODCACHE`): key `go-mod-<os>-<hash of go.sum>`, no restore key. The `build` job of `ci.yml` saves it when the exact key was not restored, after `go mod download`. The other jobs only restore it.
   - Build cache (`GOCACHE`): `actions/go-build-cache-save` deletes the entries the run did not use (`tools/gocache`) before the save, so the saved cache holds the entries of the last run only.
-    - After a test step that did not succeed, `test-db` and `test` delete nothing when fewer than 30 percent of the action entries were used.
+    - After a test step that did not succeed, `test-db` deletes nothing when fewer than 30 percent of the action entries were used.
   - The Go test result cache is part of the build cache and is shared only between runs with the same flags (`-short`, `-race`).
   - `test-db` runs `go test` with the same flags on a pull request and on a push to `v2`, so a package a pull request picks whose inputs did not change shows `(cached)`.
   - A picked package that opens or stats files of the module runs again on a pull request: the checkout's modification times are new on every run.

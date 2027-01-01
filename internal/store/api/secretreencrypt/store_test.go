@@ -200,6 +200,7 @@ func (e *env) stored(t *testing.T, table, column string, id uuid.UUID) string {
 		"credentials.secret":           `SELECT secret FROM credentials WHERE id = $1`,
 		"notification_channels.secret": `SELECT secret FROM notification_channels WHERE id = $1`,
 		"ssh_keypairs.private_key":     `SELECT private_key FROM ssh_keypairs WHERE id = $1`,
+		"chat_connections.api_key":     `SELECT api_key FROM chat_connections WHERE id = $1`,
 	}[table+"."+column]
 	if !ok {
 		t.Fatalf("no query of %s.%s", table, column)
@@ -539,7 +540,7 @@ func TestNullValuesAreSkipped(t *testing.T) {
 	}
 }
 
-// The columns of the pass are the ten secret columns.
+// The columns of the pass are the eleven secret columns.
 func TestTargets(t *testing.T) {
 	e := newEnv(t)
 	got := e.store(t, secretPool(t, "", nil)).Targets()
@@ -552,6 +553,7 @@ func TestTargets(t *testing.T) {
 		secretreencrypt.Column(schema.UsersTotpKey),
 		secretreencrypt.Column(schema.DataSourcesSecret),
 		secretreencrypt.Column(schema.DeploymentGroupDependenciesToken),
+		secretreencrypt.Column(schema.ChatConnectionsAPIKey),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("targets = %v, want %v", got, want)
@@ -632,5 +634,51 @@ func TestReencryptMovesTheTokenOfADeploymentGroupDependency(t *testing.T) {
 	}
 	if plain, err := moved.DecryptFor(t.Context(), id, again); err != nil || plain != "access-token" || again == stored {
 		t.Fatalf("token = %q, %v", plain, err)
+	}
+}
+
+// The API key of a chat connection is tied to its row: it does not decrypt for another row, and
+// a pass moves it to the active key.
+func TestReencryptMovesTheAPIKeyOfAChatConnection(t *testing.T) {
+	e := newEnv(t)
+	old := secretPool(t, "v1", map[string]byte{"v1": 1})
+	rotated := secretPool(t, "v2", map[string]byte{"v1": 1, "v2": 2})
+	col, err := secretcol.NewRowBound(old, schema.ChatConnectionsAPIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.Must(uuid.NewV7())
+	stored, err := col.EncryptFor(t.Context(), id, "api-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The row of the test names a user that does not exist.
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE chat_connections DROP CONSTRAINT fk_chat_connections_user_id`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO chat_connections (id, user_id, name, base_url, api_key) VALUES ($1, $2, 'c', 'https://h.example.com', $3)`,
+		id, uuid.Must(uuid.NewV7()), stored); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := col.DecryptFor(t.Context(), uuid.Must(uuid.NewV7()), stored); err == nil {
+		t.Fatal("a value copied to another row decrypts")
+	}
+
+	res, err := e.store(t, rotated).Reencrypt(e.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reencrypted != 1 {
+		t.Fatalf("reencrypted = %d, want 1", res.Reencrypted)
+	}
+	column := secretreencrypt.Column(schema.ChatConnectionsAPIKey)
+	wantCounts(t, secretreencrypt.Status{Counts: filter(res.Status.Counts, column)}, map[string]int{string(column) + " config v2": 1})
+	only, err := secretcol.NewRowBound(secretPool(t, "v2", map[string]byte{"v2": 2}), schema.ChatConnectionsAPIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := only.DecryptFor(t.Context(), id, e.stored(t, "chat_connections", "api_key", id))
+	if err != nil || got != "api-key" {
+		t.Fatalf("DecryptFor with the new key = %q, %v", got, err)
 	}
 }

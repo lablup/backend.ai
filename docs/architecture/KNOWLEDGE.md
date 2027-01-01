@@ -24,7 +24,7 @@ generated:
   at: 2026-12-27
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-31
+  at: 2027-01-01
 status: draft
 ---
 
@@ -300,6 +300,7 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 - A domain is outermost and has many projects and many users. A project and a user belong to one domain.
 - A user becomes a member of a project. A user can be a member of many projects and is not contained in one.
 - A role is created for one domain, project or user and applies only inside it. A public role applies to what is public.
+- A chat connection is a field of its user, who alone reads and creates it. A request that acts as another user is rejected.
 
 ### Resources and access
 
@@ -319,7 +320,7 @@ A session can use only the volumes and ingress gateways tied to the cluster of i
 
 ![Records and settings](record.svg)
 
-The global settings (`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.md)) are one for the installation and have no permission type.
+The global settings (`GlobalSettings`, [BEP-1108](../../proposals/BEP-1108-v2-global-settings.md)) are one for the installation and have no permission type. Signed-in users read them and a superadmin updates them.
 
 ## Five relations hold between the entities
 
@@ -375,6 +376,8 @@ The API records the start and stop of a session app as requests and reads them. 
 The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md). A solid line is an import of the code files; an import only a test file has gets no line. A dotted line shows only a port call of a box in the entry or operation layer, to what the assembly code puts in the port now. Port calls of the implementation layer, and calls to a box that already has a solid line, are not drawn. The packages of a box are listed in `code/<layer>.yaml`. The kernel entrypoint, the static binary of a kernel container, is a box of the assembly layer that no server uses.
 
 The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
+
+The query and the answer of a log store are in `internal/domain/logquery`, in the shared domain box, so the packages of several entities import it.
 
 The writing of the address of an app that Machines share is in `internal/worker/appwrite`, in the Machine box.
 
