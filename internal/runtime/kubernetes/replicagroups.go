@@ -56,6 +56,11 @@ func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGr
 
 // Observe reports each group of groups from the cache. It fails with an error to retry until the
 // cache is synchronized.
+//
+// An empty Revision of a group that is there means that the controller has not seen the latest
+// spec yet; Ready then is 0 and says nothing of the replicas. A nil Allocation of a replica means
+// that it has no device or that its devices are not known yet. A nil EndedAt of a terminated
+// replica means that the Pod does not tell when it ended.
 func (g *ReplicaGroups) Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
 	l, err := g.rt.cache.view()
 	if err != nil {

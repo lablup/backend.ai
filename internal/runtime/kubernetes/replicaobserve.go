@@ -18,8 +18,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
-// groupReport reads a replica group from the cache. It is absent when it has neither a Deployment
-// of the runtime nor a replica Pod. The replicas are in the order of their creation.
+// groupReport reads a replica group from the cache. It is absent when it has no Deployment of the
+// runtime, no ReplicaSet and no replica Pod. The replicas are in the order of their creation.
 func (r *Runtime) groupReport(ctx context.Context, l *listers, group replicagroup.ReplicaGroupID) (replicagroup.ReplicaGroupReport, error) {
 	rep := replicagroup.ReplicaGroupReport{Group: group}
 	d, err := r.cachedDeployment(l, group)
@@ -33,7 +33,11 @@ func (r *Runtime) groupReport(ctx context.Context, l *listers, group replicagrou
 	if err != nil {
 		return rep, fmt.Errorf("list the pods of the replica group %s: %w", group, err)
 	}
-	if d == nil && len(pods) == 0 {
+	sets, err := l.replicaSets.ReplicaSets(r.cache.ns).List(selector)
+	if err != nil {
+		return rep, fmt.Errorf("list the replica sets of the replica group %s: %w", group, err)
+	}
+	if d == nil && len(sets) == 0 && len(pods) == 0 {
 		rep.Absent = true
 		return rep, nil
 	}
@@ -45,12 +49,8 @@ func (r *Runtime) groupReport(ctx context.Context, l *listers, group replicagrou
 		if d.Status.ObservedGeneration >= d.Generation {
 			rep.Revision = revisionOf(d.Spec.Template.Labels)
 		}
-		sets, err := l.replicaSets.ReplicaSets(r.cache.ns).List(selector)
-		if err != nil {
-			return rep, fmt.Errorf("list the replica sets of the replica group %s: %w", group, err)
-		}
-		rep.Reason = groupReason(d, sets)
 	}
+	rep.Reason = groupReason(d, sets)
 	slices.SortFunc(pods, func(a, b *corev1.Pod) int {
 		return cmp.Or(a.CreationTimestamp.Compare(b.CreationTimestamp.Time), cmp.Compare(a.UID, b.UID))
 	})
@@ -84,7 +84,7 @@ func (r *Runtime) cachedDeployment(l *listers, group replicagroup.ReplicaGroupID
 }
 
 // groupReason is why a replica group does not get its replicas: a ReplicaSet cannot create Pods
-// (a quota, an admission), or the Deployment does not progress.
+// (a quota, an admission), or the Deployment does not progress. d may be nil.
 func groupReason(d *appsv1.Deployment, sets []*appsv1.ReplicaSet) string {
 	slices.SortFunc(sets, func(a, b *appsv1.ReplicaSet) int {
 		return cmp.Or(b.CreationTimestamp.Compare(a.CreationTimestamp.Time), cmp.Compare(a.Name, b.Name))
@@ -95,6 +95,9 @@ func groupReason(d *appsv1.Deployment, sets []*appsv1.ReplicaSet) string {
 				return c.Reason
 			}
 		}
+	}
+	if d == nil {
+		return ""
 	}
 	for _, c := range d.Status.Conditions {
 		if c.Type == appsv1.DeploymentProgressing && c.Status == corev1.ConditionFalse {
@@ -129,6 +132,10 @@ func (r *Runtime) replicaReport(ctx context.Context, l *listers, pod *corev1.Pod
 	if s := pod.Status.StartTime; s != nil {
 		rep.StartedAt = &s.Time
 	}
+	lost, err := r.nodeLost(l, pod.Spec.NodeName)
+	if err != nil {
+		return rep, err
+	}
 	main := mainContainer(pod)
 	switch {
 	case pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed:
@@ -140,7 +147,7 @@ func (r *Runtime) replicaReport(ctx context.Context, l *listers, pod *corev1.Pod
 		}
 	case pod.DeletionTimestamp != nil:
 		rep.State = replicagroup.ReplicaTerminating
-	case pod.Status.Phase == corev1.PodUnknown:
+	case lost:
 		rep.State = replicagroup.ReplicaUnknown
 	case podReady(pod):
 		rep.State = replicagroup.ReplicaReady
@@ -154,13 +161,31 @@ func (r *Runtime) replicaReport(ctx context.Context, l *listers, pod *corev1.Pod
 			rep.Reason = terminationReason(main.State.Terminated)
 		}
 	}
-	var err error
 	rep.Allocation, err = r.replicaAllocation(l, pod)
 	return rep, err
 }
 
-// endOf is when a finished Pod ended: when its last container finished, or, with none that ran,
-// when it stopped being ready.
+// nodeLost reports whether the cluster lost the connection to the node. A node the cache does not
+// hold, deleted or without the node label key, is not known to be lost: the Pod decides.
+func (r *Runtime) nodeLost(l *listers, name string) (bool, error) {
+	if name == "" {
+		return false, nil
+	}
+	node, err := l.nodes.Get(name)
+	if err != nil {
+		if err := ignoreNotFound(err); err != nil {
+			return false, fmt.Errorf("read the node %s: %w", name, err)
+		}
+		return false, nil
+	}
+	return slices.ContainsFunc(node.Status.Conditions, func(c corev1.NodeCondition) bool {
+		return c.Type == corev1.NodeReady && c.Status == corev1.ConditionUnknown
+	}), nil
+}
+
+// endOf is when a finished Pod ended, nil when the Pod does not tell: when its last container
+// finished, else when the cluster marked it to be disrupted, else when it stopped being ready. It
+// is not before the start.
 func endOf(pod *corev1.Pod) *time.Time {
 	var end time.Time
 	for _, s := range pod.Status.ContainerStatuses {
@@ -169,16 +194,46 @@ func endOf(pod *corev1.Pod) *time.Time {
 		}
 	}
 	if end.IsZero() {
-		for _, c := range pod.Status.Conditions {
-			if c.Type == corev1.PodReady {
-				end = c.LastTransitionTime.Time
-			}
+		if c := podCondition(pod, corev1.DisruptionTarget); c != nil && c.Status == corev1.ConditionTrue {
+			end = c.LastTransitionTime.Time
 		}
+	}
+	if end.IsZero() {
+		end = unreadyAt(pod)
 	}
 	if end.IsZero() {
 		return nil
 	}
+	if s := pod.Status.StartTime; s != nil && end.Before(s.Time) {
+		end = s.Time
+	}
 	return &end
+}
+
+// unreadyAt is when the Pod stopped being ready, zero when it may never have been: the condition
+// of a Pod that never was changed last while it started, no later than it was scheduled and
+// initialized.
+func unreadyAt(pod *corev1.Pod) time.Time {
+	ready := podCondition(pod, corev1.PodReady)
+	if ready == nil || ready.Status != corev1.ConditionFalse {
+		return time.Time{}
+	}
+	for _, t := range []corev1.PodConditionType{corev1.PodScheduled, corev1.PodInitialized} {
+		if c := podCondition(pod, t); c != nil && !ready.LastTransitionTime.After(c.LastTransitionTime.Time) {
+			return time.Time{}
+		}
+	}
+	return ready.LastTransitionTime.Time
+}
+
+// podCondition is the condition of the type, nil when the Pod does not have it.
+func podCondition(pod *corev1.Pod, t corev1.PodConditionType) *corev1.PodCondition {
+	for i := range pod.Status.Conditions {
+		if pod.Status.Conditions[i].Type == t {
+			return &pod.Status.Conditions[i]
+		}
+	}
+	return nil
 }
 
 // replicaAllocation reads the GPUs the claims of the Pod got, nil without a claim or while one of
