@@ -63,6 +63,11 @@ func (r *reader) variableValues(name string, names fileImports, active map[ast.E
 	if names.escaped[name] && slices.ContainsFunc(out, composite) {
 		return nil, false
 	}
+	// A slice, a map or an array has no field, so what is selected of it is a method, which may
+	// change it.
+	if names.selected[name] && slices.ContainsFunc(out, indexed) {
+		return nil, false
+	}
 	return out, true
 }
 
@@ -96,6 +101,19 @@ func (r *reader) partsOf(expr ast.Expr, names fileImports, active map[ast.Expr]b
 func composite(expr ast.Expr) bool {
 	_, ok := expr.(*ast.CompositeLit)
 	return ok
+}
+
+// indexed reports whether expr is a composite literal of a slice, an array or a map type.
+func indexed(expr ast.Expr) bool {
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	switch lit.Type.(type) {
+	case *ast.ArrayType, *ast.MapType:
+		return true
+	}
+	return false
 }
 
 // reference reports whether expr is a composite literal that is not copied when it is taken
@@ -172,6 +190,10 @@ func field(lit *ast.CompositeLit, name string) ([]ast.Expr, bool) {
 		for _, n := range f.Names {
 			declared = append(declared, n.Name)
 		}
+		// An embedded field takes a position too.
+		if len(f.Names) == 0 {
+			declared = append(declared, "")
+		}
 	}
 	index := slices.Index(declared, name)
 	for i, e := range lit.Elts {
@@ -233,6 +255,29 @@ func escapes(decl ast.Decl) map[string]bool {
 		case *ast.Ident:
 			if !allowed[n] {
 				out[n.Name] = true
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// selections returns the names of the declaration that something is selected of, and those a
+// method is called on through an element.
+func selections(decl ast.Decl) map[string]bool {
+	out := map[string]bool{}
+	mark := func(e ast.Expr) {
+		if id, ok := e.(*ast.Ident); ok {
+			out[id.Name] = true
+		}
+	}
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			mark(n.X)
+		case *ast.CallExpr:
+			if fn, ok := n.Fun.(*ast.SelectorExpr); ok {
+				mark(root(fn.X))
 			}
 		}
 		return true

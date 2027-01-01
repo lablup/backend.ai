@@ -8,10 +8,28 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 )
 
-// The whole schema: the code reads a file, which may hold SQL.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"schema 03799955ee6767e20d2a4ddacdc87b7c798309ffca5cf18da40a7f59308ae403",
+		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
+		"artifact_registries e7cf3c14d1622d5736373a817c0ed7c3873dc3255f3892d55ea87c68092c4626",
+		"artifact_revisions 05ee5c20a35f7907f504b9df9bfae93a7ceed18c015f5dd66717781beac21e5f",
+		"artifacts df8ebc402af6f6dcc8cb17f8cf62fe489b45c7108b08daacda5b9c4da36c4c4a",
+		"deployment_history 9a05befa80fca695193925173f0f30550c8e89854cf81d3294fe376b3f0fc238",
+		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
+		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
+		"entity_extensions e75a9bdc9529e9f18d21c7e420a0a9ced8e4281becdbafb42a766587e4c0a1c3",
+		"kernel_scheduling_history 7eb092f972ba9acea4021a2b833706068be1177ae6a7e85220c6111c3187711a",
+		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
+		"notification_channels 57a5b388565861bbdcd68c642181086d9aa33f2ef758479f9edbee4eedadb362",
+		"notification_deliveries 2e7eb84b8653a89c81627a9b7d7d80a19ffe9eddfc0ad60dfa46f7156b7ea5af",
+		"notification_rules b92bc95a345159837df72c2a88d43803452001b366bd7487ac2ca57c8aa7ac4d",
+		"replica_group_history 3dbe1d4485d9f8ff246ccf16670dbef847c17577d84a4c7c67908dffb5b7b827",
+		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",
+		"route_history 2093f712ee06d1b6e2d996b9e2a13848da5d435f68a88826d40aa4cdad235473",
+		"session_scheduling_history bcc379bbf5fcd1456cde1cfbc3472f94ee8c4e741b4e99364df60d104cff8732",
+		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
+		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
+		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"template 7f064bb6e4d0a8dbfeff34ddbc24a4f81412b367792cc0482cd3f628914e59cd",
 	)
 	m.Run()
