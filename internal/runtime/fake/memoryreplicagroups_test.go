@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/runtime/contracttest"
@@ -35,5 +36,30 @@ func TestMemoryReplicaGroupsFollowTheContract(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestMemoryReplicaGroupsRejectWhatTheyCannotPlace(t *testing.T) {
+	groups := fake.NewMemoryReplicaGroups(executionenvironment.Capabilities{AutoScale: true})
+	group := entity.NewID[replicagroup.ReplicaGroupKind](uuid.Must(uuid.NewV7()))
+	revision := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
+	applied, err := groups.Apply(t.Context(), replicagroup.ReplicaGroupSpec{
+		Group: group, Target: revision, Revisions: []replicagroup.RevisionSpec{{Revision: revision}},
+	})
+	if err != nil || applied.Rejected {
+		t.Fatalf("Apply = %+v, %v, want success", applied, err)
+	}
+	slot := replicagroup.ReplicaSlot{ID: "slot", Revision: revision}
+	cases := map[string]replicagroup.Scale{
+		"auto scaling without placement": {Auto: &replicagroup.AutoScale{Min: 1, Max: 2}},
+		"two slots of one id": {Fixed: &replicagroup.FixedScale{
+			Replicas: 2, Slots: []replicagroup.ReplicaSlot{slot, slot},
+		}},
+	}
+	for name, scale := range cases {
+		reply, err := groups.Scale(t.Context(), group, scale)
+		if err != nil || !reply.Rejected || reply.Code == "" {
+			t.Errorf("%s: Scale = %+v, %v, want a rejection", name, reply, err)
+		}
 	}
 }

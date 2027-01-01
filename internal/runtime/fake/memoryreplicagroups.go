@@ -95,7 +95,12 @@ func (m *MemoryReplicaGroups) scaleFixed(g *memoryGroup, fixed replicagroup.Fixe
 		if len(fixed.Slots) != int(fixed.Replicas) {
 			return invalidReplicaGroup("each replica needs one slot"), nil
 		}
+		ids := make(map[string]bool, len(fixed.Slots))
 		for _, slot := range fixed.Slots {
+			if ids[slot.ID] {
+				return invalidReplicaGroup("two slots have the same id"), nil
+			}
+			ids[slot.ID] = true
 			if !hasRevision(g.spec, slot.Revision) {
 				return invalidReplicaGroup("the revision of a slot is not among the revisions"), nil
 			}
@@ -107,7 +112,8 @@ func (m *MemoryReplicaGroups) scaleFixed(g *memoryGroup, fixed replicagroup.Fixe
 }
 
 func (m *MemoryReplicaGroups) scaleAuto(g *memoryGroup, auto replicagroup.AutoScale) replicagroup.Reply {
-	if !m.capabilities.AutoScale {
+	// Without placement there are no slots for the replicas the environment would add.
+	if !m.capabilities.AutoScale || !m.capabilities.PlacesReplicas {
 		return unsupportedMemoryReplicaGroup("auto scaling")
 	}
 	if auto.Min < 1 || auto.Max < auto.Min {

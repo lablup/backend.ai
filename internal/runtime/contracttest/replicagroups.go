@@ -3,6 +3,7 @@ package contracttest
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -52,6 +53,9 @@ func ReplicaGroups(t *testing.T, newEnvironment func(t *testing.T) ReplicaGroupE
 		{"scale sets a fixed number", scaleFixed},
 		{"a deleted group is absent", deleteApplied},
 		{"auto scaling follows the capability", scaleAuto},
+		{"an apply keeps auto scaling", applyKeepsAuto},
+		{"auto scaling lowers a number above the range", autoFrom(5)},
+		{"auto scaling raises a number below the range", autoFrom(0)},
 		{"auto to fixed fails while the scaling remains", autoToFixed},
 		{"replicas of several containers follow the capability", multiContainer},
 	}
@@ -146,15 +150,45 @@ func (c *replicaGroupCheck) running(n int32) replicagroup.ReplicaGroupReport {
 	return report
 }
 
-// want checks that report has n replicas, all of revision.
+// live are the replicas of report that have not ended.
+func live(report replicagroup.ReplicaGroupReport) []replicagroup.ReplicaReport {
+	return slices.DeleteFunc(slices.Clone(report.Replicas), func(r replicagroup.ReplicaReport) bool {
+		return r.State == replicagroup.ReplicaTerminated
+	})
+}
+
+// want checks that report has n live replicas, all of revision, and those of the slots of fixed
+// when the environment does not choose the nodes.
 func (c *replicaGroupCheck) want(report replicagroup.ReplicaGroupReport, n int32, revision deploymententity.RevisionID) {
 	c.t.Helper()
-	if report.Absent || report.Scale.Replicas != n || len(report.Replicas) != int(n) {
+	replicas := live(report)
+	if report.Absent || report.Scale.Replicas != n || len(replicas) != int(n) {
 		c.t.Fatalf("report = %+v, want %d replicas", report, n)
 	}
-	for _, r := range report.Replicas {
+	for _, r := range replicas {
 		if r.Revision != revision {
 			c.t.Errorf("replica = %+v, want revision %s", r, revision)
+		}
+	}
+	if c.env.Capabilities.PlacesReplicas {
+		return
+	}
+	for _, slot := range c.fixed(n, revision).Fixed.Slots {
+		if !slices.ContainsFunc(replicas, func(r replicagroup.ReplicaReport) bool {
+			return r.ID == slot.ID && r.Revision == slot.Revision && r.Agent == slot.Agent
+		}) {
+			c.t.Errorf("replicas = %+v, want one of the slot %+v", replicas, slot)
+		}
+	}
+}
+
+// kept checks that every live replica of before is in report as it was.
+func (c *replicaGroupCheck) kept(before, report replicagroup.ReplicaGroupReport) {
+	c.t.Helper()
+	replicas := live(report)
+	for _, old := range live(before) {
+		if !slices.ContainsFunc(replicas, func(r replicagroup.ReplicaReport) bool { return reflect.DeepEqual(r, old) }) {
+			c.t.Errorf("replicas = %+v, want %+v unchanged", replicas, old)
 		}
 	}
 }
@@ -195,9 +229,7 @@ func firstApply(c *replicaGroupCheck) {
 	c.env.Settle()
 	report := c.observe()
 	c.want(report, 0, c.first)
-	if report.Revision != c.first {
-		c.t.Errorf("revision = %s, want %s", report.Revision, c.first)
-	}
+	c.confirmed(report, c.first)
 }
 
 func applyAgain(c *replicaGroupCheck) {
@@ -212,20 +244,21 @@ func applyNewTarget(c *replicaGroupCheck) {
 	before := c.running(2)
 	c.apply(c.spec(c.second, c.first))
 	applied := c.observe()
-	if applied.Revision != c.second || applied.Scale != before.Scale {
-		c.t.Errorf("report = %+v, want revision %s and the scale of %+v", applied, c.second, before)
+	if applied.Scale != before.Scale {
+		c.t.Errorf("scale = %+v, want %+v", applied.Scale, before.Scale)
 	}
 	if !c.env.Capabilities.PlacesReplicas {
 		c.unchanged(before)
 		c.env.Settle()
 		c.unchanged(before)
+		c.confirmed(c.observe(), c.second)
 		c.scale(c.fixed(2, c.second))
 		c.env.Settle()
 		c.want(c.observe(), 2, c.second)
 		return
 	}
 	var earlier int
-	for _, r := range applied.Replicas {
+	for _, r := range live(applied) {
 		if r.Revision == c.first {
 			earlier++
 		}
@@ -235,19 +268,32 @@ func applyNewTarget(c *replicaGroupCheck) {
 	}
 	c.env.Settle()
 	replaced := c.observe()
+	c.confirmed(replaced, c.second)
 	c.want(replaced, 2, c.second)
 	if replaced.Ready != 2 {
 		c.t.Errorf("ready = %d, want 2", replaced.Ready)
 	}
 }
 
+// confirmed checks that the environment confirmed the apply of revision.
+func (c *replicaGroupCheck) confirmed(report replicagroup.ReplicaGroupReport, revision deploymententity.RevisionID) {
+	c.t.Helper()
+	if report.Revision != revision {
+		c.t.Errorf("revision = %s, want %s", report.Revision, revision)
+	}
+}
+
 func scaleFixed(c *replicaGroupCheck) {
-	c.running(2)
+	before := c.running(2)
 	for _, n := range []int32{3, 1, 0} {
 		c.scale(c.fixed(n, c.first))
 		c.env.Settle()
 		report := c.observe()
 		c.want(report, n, c.first)
+		if !c.env.Capabilities.PlacesReplicas && int(n) > len(live(before)) {
+			c.kept(before, report)
+		}
+		before = report
 		if report.Scale.Auto || report.Ready != n {
 			c.t.Errorf("report = %+v, want %d ready replicas of a fixed number", report, n)
 		}
@@ -275,8 +321,8 @@ func scaleAuto(c *replicaGroupCheck) {
 	before := c.running(2)
 	if !c.env.Capabilities.AutoScale {
 		reply, err := c.env.Runtime.Scale(c.t.Context(), c.group, autoScale())
-		if err != nil || !reply.Rejected {
-			c.t.Errorf("Scale = %+v, %v, want a rejection", reply, err)
+		if err != nil || !reply.Rejected || reply.Code == "" {
+			c.t.Errorf("Scale = %+v, %v, want a rejection with a code", reply, err)
 		}
 		c.unchanged(before)
 		return
@@ -285,6 +331,44 @@ func scaleAuto(c *replicaGroupCheck) {
 	c.env.Settle()
 	if s := c.observe().Scale; !s.Auto || s.Min != 1 || s.Max != 3 {
 		c.t.Errorf("scale = %+v, want auto from 1 to 3", s)
+	}
+}
+
+func applyKeepsAuto(c *replicaGroupCheck) {
+	if !c.env.Capabilities.AutoScale {
+		c.t.Skip("the environment does not scale on its own")
+	}
+	c.running(2)
+	c.scale(autoScale())
+	c.env.Settle()
+	before := c.observe().Scale
+	for _, spec := range []replicagroup.ReplicaGroupSpec{c.spec(c.first), c.spec(c.second, c.first)} {
+		c.apply(spec)
+		if s := c.observe().Scale; s != before {
+			c.t.Errorf("scale after an apply = %+v, want %+v", s, before)
+		}
+		c.env.Settle()
+		if s := c.observe().Scale; s != before {
+			c.t.Errorf("scale after an apply and a settle = %+v, want %+v", s, before)
+		}
+	}
+}
+
+// autoFrom checks that auto scaling brings n replicas, out of its range, into it.
+func autoFrom(n int32) func(*replicaGroupCheck) {
+	return func(c *replicaGroupCheck) {
+		if !c.env.Capabilities.AutoScale {
+			c.t.Skip("the environment does not scale on its own")
+		}
+		c.running(n)
+		auto := autoScale()
+		c.scale(auto)
+		c.env.Settle()
+		report := c.observe()
+		s := report.Scale
+		if s.Replicas < auto.Auto.Min || s.Replicas > auto.Auto.Max || len(live(report)) != int(s.Replicas) {
+			c.t.Errorf("report = %+v, want a number from %d to %d", report, auto.Auto.Min, auto.Auto.Max)
+		}
 	}
 }
 
@@ -301,6 +385,7 @@ func autoToFixed(c *replicaGroupCheck) {
 		c.t.Errorf("Scale while the scaling remains = %+v, want an error", reply)
 	}
 	release()
+	c.env.Settle()
 	c.scale(c.fixed(1, c.first))
 	c.env.Settle()
 	report := c.observe()
@@ -319,9 +404,10 @@ func multiContainer(c *replicaGroupCheck) {
 		return
 	}
 	reply, err := c.env.Runtime.Apply(c.t.Context(), spec)
-	if err != nil || !reply.Rejected {
-		c.t.Errorf("Apply = %+v, %v, want a rejection", reply, err)
+	if err != nil || !reply.Rejected || reply.Code == "" {
+		c.t.Errorf("Apply = %+v, %v, want a rejection with a code", reply, err)
 	}
+	c.env.Settle()
 	if report := c.observe(); !report.Absent {
 		c.t.Errorf("report = %+v, want absent", report)
 	}
