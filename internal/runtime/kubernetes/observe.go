@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -61,7 +62,12 @@ func (r *Runtime) allocation(l *listers, name string) (*session.KernelAllocation
 	if claim.Status.Allocation == nil {
 		return nil, nil
 	}
-	out := &session.KernelAllocation{}
+	return &session.KernelAllocation{Devices: r.claimDevices(claim)}, nil
+}
+
+// claimDevices are the devices of GPUDriver an allocated claim got.
+func (r *Runtime) claimDevices(claim *resourcev1.ResourceClaim) []session.AllocatedDevice {
+	var out []session.AllocatedDevice
 	memoryDomain, memoryName := r.opts.qualify(r.opts.GPUMemoryCapacity)
 	for _, res := range claim.Status.Allocation.Devices.Results {
 		if res.Driver != r.opts.GPUDriver {
@@ -74,9 +80,9 @@ func (r *Runtime) allocation(l *listers, name string) (*session.KernelAllocation
 				d.SharedMemory = &bytes
 			}
 		}
-		out.Devices = append(out.Devices, d)
+		out = append(out, d)
 	}
-	return out, nil
+	return out
 }
 
 // stateReport maps the objects of a kernel to its observed state. The Pod decides when there is

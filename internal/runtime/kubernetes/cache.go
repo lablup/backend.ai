@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
+	appslisters "k8s.io/client-go/listers/apps/v1"
 	batchlisters "k8s.io/client-go/listers/batch/v1"
 	corelisters "k8s.io/client-go/listers/core/v1"
 	networkinglisters "k8s.io/client-go/listers/networking/v1"
@@ -51,6 +52,9 @@ type listers struct {
 	nodes    corelisters.NodeLister
 	policies networkinglisters.NetworkPolicyLister
 	slices   resourcelisters.ResourceSliceLister
+
+	deployments appslisters.DeploymentLister
+	replicaSets appslisters.ReplicaSetLister
 }
 
 // cache holds the objects the informers list and watch. Every run of the watch routine builds
@@ -192,6 +196,7 @@ func (c *cache) build() (*run, error) {
 		namespaced.Resource().V1().ResourceClaims().Informer(),
 		pvcs.Core().V1().PersistentVolumeClaims().Informer(),
 		nodes.Core().V1().Nodes().Informer(), slices.Resource().V1().ResourceSlices().Informer(),
+		namespaced.Apps().V1().Deployments().Informer(), namespaced.Apps().V1().ReplicaSets().Informer(),
 	}
 	if !o.DisableNetworkIsolation {
 		// Only an isolating runtime reads NetworkPolicies, so a cluster without the list and watch
@@ -211,6 +216,7 @@ func (c *cache) build() (*run, error) {
 	r.l.pods, r.l.jobs = namespaced.Core().V1().Pods().Lister(), namespaced.Batch().V1().Jobs().Lister()
 	r.l.secrets = metadatalister.New(secretInformer.GetIndexer(), secretsResource())
 	r.l.svcs = namespaced.Core().V1().Services().Lister()
+	r.l.deployments, r.l.replicaSets = namespaced.Apps().V1().Deployments().Lister(), namespaced.Apps().V1().ReplicaSets().Lister()
 	r.l.claims = namespaced.Resource().V1().ResourceClaims().Lister()
 	r.l.pvcs = pvcs.Core().V1().PersistentVolumeClaims().Lister()
 	r.l.nodes, r.l.slices = nodes.Core().V1().Nodes().Lister(), slices.Resource().V1().ResourceSlices().Lister()

@@ -1,6 +1,7 @@
 package informer
 
 import (
+	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -14,8 +15,10 @@ import (
 // of a Service but the fields the runtime sets on the one of a network (the spec of a
 // NetworkPolicy stays, to compare it with the wanted one), the fields of the devices of a
 // ResourceSlice but the name, the capacity, the attributes and whether several claims can share
-// it, the images of a Node, and the spec and status of a ResourceClaim but the devices of its
-// allocation.
+// it, the images of a Node, the spec and status of a ResourceClaim but the devices of its
+// allocation, the spec of a Deployment but the number and the labels of the template, its status
+// but the observed generation and the conditions, and the spec and status of a ReplicaSet but the
+// conditions.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
@@ -35,6 +38,14 @@ func Transform(obj any) (any, error) {
 			ObjectMeta: slim(o.ObjectMeta), Spec: corev1.NodeSpec{Unschedulable: o.Spec.Unschedulable},
 			Status: corev1.NodeStatus{Conditions: o.Status.Conditions, Allocatable: o.Status.Allocatable, NodeInfo: o.Status.NodeInfo},
 		}, nil
+	case *appsv1.Deployment:
+		return &appsv1.Deployment{
+			ObjectMeta: slim(o.ObjectMeta),
+			Spec:       appsv1.DeploymentSpec{Replicas: o.Spec.Replicas, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: o.Spec.Template.Labels}}},
+			Status:     appsv1.DeploymentStatus{ObservedGeneration: o.Status.ObservedGeneration, Conditions: o.Status.Conditions},
+		}, nil
+	case *appsv1.ReplicaSet:
+		return &appsv1.ReplicaSet{ObjectMeta: slim(o.ObjectMeta), Status: appsv1.ReplicaSetStatus{Conditions: o.Status.Conditions}}, nil
 	case *batchv1.Job:
 		return &batchv1.Job{ObjectMeta: slim(o.ObjectMeta), Status: o.Status}, nil
 	case *resourcev1.ResourceClaim:

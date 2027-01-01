@@ -24,7 +24,7 @@ import (
 // only when the Target differs from its revision.
 //
 // A replica with a GPU, secrets, a bootstrap script or a registry credential, a cluster of
-// several containers and auto scaling are rejected. Observe does not read the Deployments yet.
+// several containers and auto scaling are rejected.
 type ReplicaGroups struct{ rt *Runtime }
 
 // ReplicaGroups is the runtime of the replica groups.
@@ -54,15 +54,20 @@ func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGr
 	return remove(ctx, r.limit, drop(c, cur.Name).with(opts))
 }
 
-// Observe reports each group as absent. It fails with ErrNotSynced until the cache is
-// synchronized.
-func (g *ReplicaGroups) Observe(_ context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
-	if _, err := g.rt.cache.view(); err != nil {
+// Observe reports each group of groups from the cache. It fails with an error to retry until the
+// cache is synchronized.
+func (g *ReplicaGroups) Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+	l, err := g.rt.cache.view()
+	if err != nil {
 		return nil, err
 	}
 	out := make([]replicagroup.ReplicaGroupReport, 0, len(groups))
-	for _, id := range groups {
-		out = append(out, replicagroup.ReplicaGroupReport{Group: id, Absent: true})
+	for _, group := range groups {
+		rep, err := g.rt.groupReport(ctx, l, group)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rep)
 	}
 	return out, nil
 }
