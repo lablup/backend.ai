@@ -71,6 +71,11 @@ type Writer[T any] interface {
 - 누구에게나 공개하는 목록(metric preset, data source 이름 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 사용합니다. 목록이 아닌 전역 값(BEP-1108)의 읽기도 `ReadSignedIn` 입니다.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
+## project 의 member 는 project 가 직접 가진 사용자다
+
+- project 에 대한 `Join`, `Leave`, `Roster.Enroll` 은 `graph.DirectMembers` 로 member 를 읽습니다. project 는 자원 그룹을 govern 하고 자원 그룹은 연결된 사용자를 가지므로, `graph.Reached` 는 가입하지 않은 그 사용자도 셉니다.
+- 그 밖의 scope 에 대한 `Roster.Enroll` 은 `graph.Reached` 로 읽습니다. domain 의 project 가 가진 사용자는 domain 의 member 입니다.
+
 ## 쓰기는 audit 항목의 대상을 정한다
 
 - field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. 성공한 쓰기(단건, 일괄의 항목)의 감사 기록은 대상마다 1건이므로 `AuditTargets` 로 같은 대상을 다시 알려도 기록이 늘지 않는다.

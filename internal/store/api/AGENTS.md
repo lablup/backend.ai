@@ -108,8 +108,8 @@
 - Exception: a catalog with no graph node (metric presets and their categories) creates without `row.Create`, with the `INSERT` of its own queries.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.
 - A project membership changes only through `Join` and `Leave`. It is not written as a relation. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes.
-- A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role.
-- A member the project already reaches stays as it is. A named role that is not an active role of the project is `NotFound`.
+- A join gives each admitted member the project does not hold (`graph.DirectMembers`) a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role.
+- A member the project already holds stays as it is. A user that only shares a resource group with the project is not a member. A named role that is not an active role of the project is `NotFound`.
 - A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project.
 - A member named twice counts once; a join with no member returns nothing after the gate.
 - The membership sync of a login (`useridentity`) runs in the transaction of the login and cannot call `Join` or `Leave`, which each open their own transaction.

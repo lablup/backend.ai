@@ -62,3 +62,20 @@ func (w *Writer) Reached(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID,
 	})
 	return out, translate(err, scope, errcode.Read, "read the reached members")
 }
+
+// DirectMembers returns the ids of the members that the node of the scope holds itself, as
+// own or as a share. A member that only a node the scope governs holds is left out (Reached
+// counts it). The members share one entity type.
+func (w *Writer) DirectMembers(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, members []entity.RuntimeID) ([]uuid.UUID, error) {
+	if len(members) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, len(members))
+	for i, m := range members {
+		ids[i] = m.UUID
+	}
+	out, err := w.q.SelectDirectMembers(ctx, tx, sqlgen.SelectDirectMembersParams{
+		ScopeType: string(scope.Type), ScopeID: scope.UUID, MemberType: string(members[0].Type), MemberIds: ids,
+	})
+	return out, translate(err, scope, errcode.Read, "read the direct members")
+}

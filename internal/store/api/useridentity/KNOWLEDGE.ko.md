@@ -9,3 +9,4 @@
 - 소유가 확인되지 않고 identity 가 없는 계정의 이메일 연결은 계정을 가진 쪽이 계속 들어올 수 있는 것을 없앱니다: 비밀번호, TOTP key, SSH key, 로그인 session, CLI 와 personal 토큰, 앱 접근 토큰, 로그인 challenge. 비밀번호 변경은 로그인 session 만, identity 재확인은 session 과 토큰을 끝내지만, 여기서는 가진 쪽이 그 사용자가 아닐 수 있습니다.
 - 계정 takeover 의 audit 항목은 실제로 삭제한 것만 적으므로, update 가 삭제하기 전의 비밀번호와 TOTP key 유무를 잠근 row 에서 함께 읽습니다.
 - 로그인은 gate 가 필요 없으므로 `New` 는 `pipeline.Env` 의 `Gate` 를 요구하지 않습니다.
+- 멤버십 동기화는 project 가 직접 가지지 않은 사용자를 추가합니다(`graph.DirectMembers`). 자원 그룹만 공유하는 사용자도 추가합니다.
