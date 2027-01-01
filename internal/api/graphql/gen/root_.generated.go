@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
@@ -3754,6 +3755,7 @@ type ComplexityRoot struct {
 		AdminSchedulingProfiles                  func(childComplexity int, filter *AdminSchedulingProfileFilter, orderBy []*SchedulingProfileOrderBy, limit *int, offset *int) int
 		AdminSessionAggregate                    func(childComplexity int, filter *AdminSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		AdminSessionGroups                       func(childComplexity int, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
+		AdminSessionLogConnection                func(childComplexity int, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
 		AdminSessionMetric                       func(childComplexity int, input SessionMetricQueryInput) int
 		AdminSessionMetricLabelValues            func(childComplexity int, input SessionMetricLabelValuesInput) int
 		AdminSessionMetricNames                  func(childComplexity int, input SessionMetricNamesInput) int
@@ -3945,6 +3947,7 @@ type ComplexityRoot struct {
 		ScopedSSHKeys                            func(childComplexity int, scope SSHKeyScope, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
 		ScopedSessionAggregates                  func(childComplexity int, scope []*SessionAggregateScope, filter *ScopedSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		ScopedSessionGroups                      func(childComplexity int, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
+		ScopedSessionLogConnection               func(childComplexity int, scope SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
 		ScopedSessionMetric                      func(childComplexity int, scope SessionMetricScope, input SessionMetricQueryInput) int
 		ScopedSessionMetricLabelValues           func(childComplexity int, scope SessionMetricScope, input SessionMetricLabelValuesInput) int
 		ScopedSessionMetricNames                 func(childComplexity int, scope SessionMetricScope, input SessionMetricNamesInput) int
@@ -4931,6 +4934,24 @@ type ComplexityRoot struct {
 		IdleCheckerID func(childComplexity int) int
 		Message       func(childComplexity int) int
 		SessionID     func(childComplexity int) int
+	}
+
+	SessionLog struct {
+		Body      func(childComplexity int) int
+		KernelID  func(childComplexity int) int
+		SessionID func(childComplexity int) int
+		Stream    func(childComplexity int) int
+		Time      func(childComplexity int) int
+	}
+
+	SessionLogConnection struct {
+		Edges    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	SessionLogEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
 	}
 
 	SessionMetricLabel struct {
@@ -23960,6 +23981,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminSessionGroups(childComplexity, args["filter"].(*AdminSessionGroupFilter), args["orderBy"].([]*SessionGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminSessionLogConnection":
+		if e.ComplexityRoot.Query.AdminSessionLogConnection == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminSessionLogConnection_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminSessionLogConnection(childComplexity, args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
 	case "Query.adminSessionMetric":
 		if e.ComplexityRoot.Query.AdminSessionMetric == nil {
 			break
@@ -25967,6 +25999,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedSessionGroups(childComplexity, args["scope"].(SessionGroupScope), args["filter"].(*ScopedSessionGroupFilter), args["orderBy"].([]*SessionGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.scopedSessionLogConnection":
+		if e.ComplexityRoot.Query.ScopedSessionLogConnection == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedSessionLogConnection_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedSessionLogConnection(childComplexity, args["scope"].(SessionLogScope), args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
 	case "Query.scopedSessionMetric":
 		if e.ComplexityRoot.Query.ScopedSessionMetric == nil {
 			break
@@ -30270,6 +30313,63 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SessionIdleCheckTargetFailure.SessionID(childComplexity), true
 
+	case "SessionLog.body":
+		if e.ComplexityRoot.SessionLog.Body == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.Body(childComplexity), true
+	case "SessionLog.kernelId":
+		if e.ComplexityRoot.SessionLog.KernelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.KernelID(childComplexity), true
+	case "SessionLog.sessionId":
+		if e.ComplexityRoot.SessionLog.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.SessionID(childComplexity), true
+	case "SessionLog.stream":
+		if e.ComplexityRoot.SessionLog.Stream == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.Stream(childComplexity), true
+	case "SessionLog.time":
+		if e.ComplexityRoot.SessionLog.Time == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.Time(childComplexity), true
+
+	case "SessionLogConnection.edges":
+		if e.ComplexityRoot.SessionLogConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLogConnection.Edges(childComplexity), true
+	case "SessionLogConnection.pageInfo":
+		if e.ComplexityRoot.SessionLogConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLogConnection.PageInfo(childComplexity), true
+
+	case "SessionLogEdge.cursor":
+		if e.ComplexityRoot.SessionLogEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLogEdge.Cursor(childComplexity), true
+	case "SessionLogEdge.node":
+		if e.ComplexityRoot.SessionLogEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLogEdge.Node(childComplexity), true
+
 	case "SessionMetricLabel.key":
 		if e.ComplexityRoot.SessionMetricLabel.Key == nil {
 			break
@@ -34232,6 +34332,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionGroupScope", ec.unmarshalInputSessionGroupScope),
 			graphql.NewInputUnmarshaler("SessionIdleCheckTargetInput", ec.unmarshalInputSessionIdleCheckTargetInput),
 			graphql.NewInputUnmarshaler("SessionIngressFrontendInput", ec.unmarshalInputSessionIngressFrontendInput),
+			graphql.NewInputUnmarshaler("SessionLogScope", ec.unmarshalInputSessionLogScope),
 			graphql.NewInputUnmarshaler("SessionMetricLabelValuesInput", ec.unmarshalInputSessionMetricLabelValuesInput),
 			graphql.NewInputUnmarshaler("SessionMetricNamesInput", ec.unmarshalInputSessionMetricNamesInput),
 			graphql.NewInputUnmarshaler("SessionMetricQueryInput", ec.unmarshalInputSessionMetricQueryInput),
@@ -65344,6 +65445,113 @@ extend type Mutation {
   partialBulkPurgeSessionGroup(input: PartialBulkPurgeSessionGroupInput!): PartialBulkSessionGroupPayload!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/session-log.graphqls", Input: `"""
+Added in 27.01.0. The output of a kernel a line was written to.
+"""
+enum SessionLogStream {
+  STDOUT
+  STDERR
+}
+
+"""
+Added in 27.01.0. The order of the lines of session logs.
+"""
+enum SessionLogOrder {
+  OLDEST_FIRST
+  NEWEST_FIRST
+}
+
+"""
+Added in 27.01.0. The scope a query of session logs reads. Set exactly one field: the id of the session, deployment, user, project or domain.
+"""
+input SessionLogScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by ` + "`" + `kernelIds` + "`" + `.
+  """
+  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=DeploymentID UserID ProjectID DomainID,excluded_with=DeploymentID UserID ProjectID DomainID")
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID DomainID,excluded_with=SessionID UserID ProjectID DomainID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID ProjectID DomainID,excluded_with=SessionID DeploymentID ProjectID DomainID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID DomainID,excluded_with=SessionID DeploymentID UserID DomainID")
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID,excluded_with=SessionID DeploymentID UserID ProjectID")
+}
+
+"""
+Added in 27.01.0. One line of session logs.
+"""
+type SessionLog {
+  """
+  Time of the line, null when the log store does not know it.
+  """
+  time: DateTime
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  UUID of the kernel.
+  """
+  kernelId: UUID!
+  """
+  The output the line was written to, null when the log store does not know it.
+  """
+  stream: SessionLogStream
+  """
+  The text of the line.
+  """
+  body: String!
+}
+
+"""
+Added in 27.01.0. A line of session logs with the cursor of its position.
+"""
+type SessionLogEdge {
+  """
+  The line.
+  """
+  node: SessionLog!
+  """
+  Position of the line. Send it as ` + "`" + `after` + "`" + ` to read the lines after it. Null when the lines cannot be read on from this one, as in an answer with no log data source.
+  """
+  cursor: String
+}
+
+"""
+Added in 27.01.0. One page of the lines of session logs. The page has no total count.
+"""
+type SessionLogConnection {
+  """
+  The lines of the page.
+  """
+  edges: [SessionLogEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the session logs of one scope by cursor, with no total count. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. The lines are those from ` + "`" + `since` + "`" + ` to ` + "`" + `until` + "`" + ` that are of ` + "`" + `kernelIds` + "`" + `, were written to ` + "`" + `stream` + "`" + ` and hold ` + "`" + `contains` + "`" + ` as text, not as a pattern; In the scope of a session, ` + "`" + `kernelIds` + "`" + ` left out is the main kernel, ` + "`" + `since` + "`" + ` the creation of the session (not the time it started) and ` + "`" + `until` + "`" + ` the end of the session, with the lines collected shortly after it ended. In the other scopes an argument left out limits nothing, as ` + "`" + `stream` + "`" + ` and ` + "`" + `contains` + "`" + ` do in every scope. The order is ` + "`" + `OLDEST_FIRST` + "`" + ` when left out. A page has at most ` + "`" + `first` + "`" + ` lines: 100 when left out, and a value below 1 or over 1000 is a bad request. ` + "`" + `after` + "`" + ` is the cursor of a query with the same scope, conditions and order.
+  """
+  scopedSessionLogConnection(scope: SessionLogScope!, since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+  """
+  Added in 27.01.0. Read the session logs of the whole system by cursor, with no total count (a superadmin or a monitor). The conditions, the order, ` + "`" + `first` + "`" + ` and ` + "`" + `after` + "`" + ` are those of ` + "`" + `scopedSessionLogConnection` + "`" + `.
+  """
+  adminSessionLogConnection(since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/session-metric.graphqls", Input: `"""
 Added in 27.01.0. The time range of a range query.
 """
@@ -81462,6 +81670,42 @@ func (ec *executionContext) childFields_SessionIdleCheckTargetFailure(ctx contex
 		return ec.fieldContext_SessionIdleCheckTargetFailure_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionIdleCheckTargetFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionLog(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "time":
+		return ec.fieldContext_SessionLog_time(ctx, field)
+	case "sessionId":
+		return ec.fieldContext_SessionLog_sessionId(ctx, field)
+	case "kernelId":
+		return ec.fieldContext_SessionLog_kernelId(ctx, field)
+	case "stream":
+		return ec.fieldContext_SessionLog_stream(ctx, field)
+	case "body":
+		return ec.fieldContext_SessionLog_body(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionLog", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionLogConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "edges":
+		return ec.fieldContext_SessionLogConnection_edges(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_SessionLogConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionLogConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionLogEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "node":
+		return ec.fieldContext_SessionLogEdge_node(ctx, field)
+	case "cursor":
+		return ec.fieldContext_SessionLogEdge_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionLogEdge", field.Name)
 }
 
 func (ec *executionContext) childFields_SessionMetricLabel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
