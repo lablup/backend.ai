@@ -36,7 +36,7 @@ A static Go kernel entrypoint that stays resident in every kernel handles startu
 
 ![Startup and lifetime of the kernel entrypoint](BEP-1090/entrypoint-flow.svg)
 
-The kernel entrypoint is set as the container entrypoint, and a kernel that runs the image ENTRYPOINT and CMD passes that command as the arguments after `--`. It runs startup setup once as root, drops to the user uid, and stays resident until the container ends. It does not use the image's `useradd` or `su-exec`, and uses a shell only when the image has a `bootstrap.sh`.
+The kernel entrypoint is set as the container entrypoint, and a kernel that runs the image ENTRYPOINT and CMD passes that command as the arguments after `--`. It runs startup setup once as root, drops to the user uid, and stays resident until the container ends. It does not use the image's `useradd` or `su-exec`, and uses a shell of the image to run `bootstrap.sh`, the startup command, the ttyd terminal and service-def commands that run in a shell.
 
 | Step | What it does |
 |---|---|

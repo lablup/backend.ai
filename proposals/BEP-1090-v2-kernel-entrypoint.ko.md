@@ -27,7 +27,7 @@
 
 ![kernel entrypoint 의 시작과 수명](BEP-1090/entrypoint-flow.ko.svg)
 
-kernel entrypoint 는 컨테이너 entrypoint 로 지정되고, 이미지의 ENTRYPOINT 와 CMD 를 실행하는 커널은 그 명령을 `--` 뒤의 인자로 받습니다. root 로 시작 설정을 한 번 하고 사용자 uid 로 권한을 내린 후 컨테이너가 끝날 때까지 상주합니다. 이미지의 `useradd`, `su-exec` 를 사용하지 않고, 쉘은 이미지에 `bootstrap.sh` 가 있는 경우에만 사용합니다.
+kernel entrypoint 는 컨테이너 entrypoint 로 지정되고, 이미지의 ENTRYPOINT 와 CMD 를 실행하는 커널은 그 명령을 `--` 뒤의 인자로 받습니다. root 로 시작 설정을 한 번 하고 사용자 uid 로 권한을 내린 후 컨테이너가 끝날 때까지 상주합니다. 이미지의 `useradd`, `su-exec` 를 사용하지 않고, 이미지의 쉘은 `bootstrap.sh`, 시작 명령, ttyd 터미널, 쉘로 실행하는 service-def 명령에 사용합니다.
 
 | 단계 | 내용 |
 |---|---|
