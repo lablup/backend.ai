@@ -156,6 +156,7 @@ func TestCollectorMetrics(t *testing.T) {
 	})
 
 	collector := daemonSet.Spec.Template.Spec.Containers[0]
+	var collectors []string
 	// The Collector of the bare Node has no kubelet to read: its config of nodes alone gives series.
 	for _, c := range []struct{ node, kubelet, config string }{
 		{"node", dockerHost, "node.yaml"},
@@ -174,6 +175,7 @@ func TestCollectorMetrics(t *testing.T) {
 		// The first argument of the DaemonSet is the config of the logs, mounted here as logs.yaml.
 		args = append(args, collector.Args[1:]...)
 		collectorID := strings.TrimSpace(docker(t, args...))
+		collectors = append(collectors, collectorID)
 		t.Cleanup(func() {
 			if t.Failed() {
 				t.Log(docker(t, "logs", "--tail", "50", collectorID))
@@ -364,6 +366,15 @@ func TestCollectorMetrics(t *testing.T) {
 	if !maps.Equal(gotNode, expectedNode) {
 		t.Errorf("series of nodes:\n got %v\nwant %v", gotNode, expectedNode)
 	}
+
+	// No Node here has a dcgm-exporter: discovery finds nothing, which is no error.
+	for _, id := range collectors {
+		for line := range strings.Lines(docker(t, "logs", id)) {
+			if strings.Contains(line, "\terror\t") {
+				t.Errorf("the Collector logs an error: %s", line)
+			}
+		}
+	}
 }
 
 // otlpMetric is the one name of the senders that the store keeps.
@@ -513,6 +524,8 @@ func kernelPod(name, deployment string) corev1.Pod {
 // fakeNode serves the cAdvisor metrics of a kubelet and the Pods and the Nodes of a kube API.
 type fakeNode struct {
 	pods []corev1.Pod
+	// The Pods of every namespace, which discovery reads: those of dcgm-exporter.
+	all []corev1.Pod
 	// The labels of the Nodes by their name.
 	nodes         map[string]map[string]string
 	first, second string
@@ -545,7 +558,7 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := n.scrape()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = io.WriteString(w, body)
-	case r.URL.Path != "/api/v1/namespaces/bai-kernel/pods" && r.URL.Path != "/api/v1/nodes":
+	case r.URL.Path != "/api/v1/namespaces/bai-kernel/pods" && r.URL.Path != "/api/v1/nodes" && r.URL.Path != "/api/v1/pods":
 		w.WriteHeader(http.StatusNotFound)
 	case r.URL.Query().Get("sendInitialEvents") == "true":
 		// The client then lists and watches.
@@ -563,13 +576,30 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/v1/nodes":
 		n.serveNode(w, r)
 	default:
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(corev1.PodList{
-			TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "PodList"},
-			ListMeta: metav1.ListMeta{ResourceVersion: "1"},
-			Items:    n.pods,
-		})
+		n.servePods(w, r)
 	}
+}
+
+// servePods lists the Pods of the node the request selects: those of the namespace of kernels, or
+// those of every namespace.
+func (n *fakeNode) servePods(w http.ResponseWriter, r *http.Request) {
+	pods := n.pods
+	if r.URL.Path == "/api/v1/pods" {
+		pods = n.all
+	}
+	node := strings.TrimPrefix(r.URL.Query().Get("fieldSelector"), "spec.nodeName=")
+	var items []corev1.Pod
+	for _, pod := range pods {
+		if pod.Spec.NodeName == node {
+			items = append(items, pod)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(corev1.PodList{
+		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "PodList"},
+		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
+		Items:    items,
+	})
 }
 
 // serveNode lists the one Node the request selects: the Collector asks for its Node alone. The

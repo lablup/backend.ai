@@ -29,6 +29,9 @@
 # With BAI_K8S_NODE_METRICS=1 as well it collects the metrics of nodes: node-exporter on every node
 # (deploy/k8s/local/node-exporter.yaml), which the Collector alone reaches, and
 # deploy/k8s/local/otel-collector-node-metrics.yaml.
+# The metrics config also reads the dcgm-exporter Pods of each node. With BAI_K8S_GPU_METRICS=1 as
+# well as BAI_K8S_METRICS=1 it installs dcgm-exporter (deploy/k8s/local/dcgm-exporter.yaml) on the
+# nodes of the label nvidia.com/gpu.present=true; the kind nodes have no GPU.
 #
 # Subcommands:
 #   up          create the cluster and install the manifests
@@ -78,6 +81,8 @@
 #   BAI_K8S_METRICS     1 makes `up` install the collection of metrics (default off; no other value)
 #   BAI_K8S_NODE_METRICS  1 makes `up` also install the collection of the metrics of nodes; needs
 #                       BAI_K8S_METRICS=1 (default off; no other value)
+#   BAI_K8S_GPU_METRICS  1 makes `up` also install dcgm-exporter on GPU nodes; needs
+#                       BAI_K8S_METRICS=1 (default off; no other value)
 #   BAI_STORAGE_PROXY_PORT  port of the Storage Proxy api on 127.0.0.1 (default 6022)
 #   BAI_STORAGE_PROXY_CLIENT_PORT  port of the client listener of the Storage Proxy api on
 #                       127.0.0.1 (default 6021)
@@ -97,6 +102,7 @@ volume_id=${BAI_K8S_VOLUME_ID:-019b0000-0000-7000-8000-000000000001}
 token_ttl=${BAI_K8S_TOKEN_TTL:-1h}
 metrics=${BAI_K8S_METRICS:-}
 node_metrics=${BAI_K8S_NODE_METRICS:-}
+gpu_metrics=${BAI_K8S_GPU_METRICS:-}
 namespace=bai-kernel
 service_account=bai-manager-worker
 marker=.bai-local-k8s
@@ -151,6 +157,7 @@ cluster_exists() {
 validate() {
 	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
 	[[ -z $node_metrics || $node_metrics = 1 ]] || die "BAI_K8S_NODE_METRICS must be 1 or unset: $node_metrics"
+	[[ -z $gpu_metrics || $gpu_metrics = 1 ]] || die "BAI_K8S_GPU_METRICS must be 1 or unset: $gpu_metrics"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
 	[[ $volume_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "BAI_K8S_VOLUME_ID must be a lowercase UUID: $volume_id"
 	[[ $volume_dir == /* ]] || die "BAI_K8S_VOLUME_DIR must be an absolute path: $volume_dir"
@@ -257,6 +264,7 @@ up() {
 	require kubectl
 	validate
 	[[ -z $node_metrics || -n $metrics ]] || die "BAI_K8S_NODE_METRICS=1 needs BAI_K8S_METRICS=1"
+	[[ -z $gpu_metrics || -n $metrics ]] || die "BAI_K8S_GPU_METRICS=1 needs BAI_K8S_METRICS=1"
 	if cluster_exists; then
 		die "cluster $cluster already exists; run $0 down first"
 	fi
@@ -281,6 +289,7 @@ up() {
 	kc apply -f "$manifests/local/otel-collector.yaml"
 	[ -z "$metrics" ] || install_metrics
 	[ -z "$node_metrics" ] || install_node_metrics
+	[ -z "$gpu_metrics" ] || kc apply -f "$manifests/local/dcgm-exporter.yaml"
 	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
 	wait_gpu_slice
 	install_envoy_gateway
@@ -288,6 +297,7 @@ up() {
 	kc rollout status daemonset/otel-collector -n bai-logs --timeout=180s
 	[ -z "$metrics" ] || kc rollout status deployment/victoriametrics -n bai-metrics --timeout=180s
 	[ -z "$node_metrics" ] || kc rollout status daemonset/node-exporter -n bai-metrics --timeout=180s
+	[ -z "$gpu_metrics" ] || kc rollout status daemonset/dcgm-exporter -n bai-metrics --timeout=300s
 	# After the DRA driver is up: NoSchedule does not evict its Pod on the node.
 	kc taint nodes "$cluster-worker" backend.ai/node-pool=kernel-b:NoSchedule
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
