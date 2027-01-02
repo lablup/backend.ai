@@ -164,21 +164,15 @@ type DueSessionReplacement struct {
 	Ready, Live, Serving int32
 }
 
-// rolling reports whether the environment may replace its replicas with those of another
-// revision: a call for another one than the sessions run or the applied one, the way back
-// included, is not accepted yet, or an accepted one
-// is not rolled out, back to the revision of the sessions included, or not reported yet.
+// rolling reports whether the environment replaces its replicas with those of another revision
+// than the sessions run, back to the revision of the sessions included.
 func (d DueSessionReplacement) rolling() bool {
 	if d.Current == (deploymententity.RevisionID{}) {
 		return false
 	}
-	if d.Turning {
-		return true
-	}
 	applied := d.Record.Applied
-	sending := d.Record.Sending != nil && (*d.Record.Sending != d.Current || *d.Record.Sending != applied.Target)
 	other := applied.Target != d.Current || d.Ready > d.ReadyApplied
-	return sending || other && d.ReadyApplied < applied.Replicas
+	return other && d.ReadyApplied < applied.Replicas
 }
 
 // Stop is the number of replicas of sessions to end now, the smaller of what the applied steps
@@ -200,12 +194,10 @@ func (d DueSessionReplacement) Stop() int32 {
 		n = asked.Replicas
 	}
 	ready := min(d.Ready, applied.Replicas, n)
-	// While the group is turning, those reported of another revision than the applied one may be gone.
-	if d.Turning {
-		ready = min(ready, d.ReadyApplied)
-	}
-	// A call for another revision than the applied one may be taken, which removes replicas of it.
-	if d.Unsettled || d.Record.Sending != nil && *d.Record.Sending != applied.Target {
+	// A change of revision not reported yet, or a call for another one that may be taken, removes
+	// replicas the last report still has.
+	turning := d.Turning || d.Record.Mixed || d.Record.Sending != nil && *d.Record.Sending != applied.Target
+	if d.Unsettled || turning {
 		ready = 0
 	}
 	now, err := StepsOf(d.Counts.Strategy, d.Settings, n)

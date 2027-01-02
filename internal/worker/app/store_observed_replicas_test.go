@@ -492,7 +492,7 @@ func TestAnOlderReportDoesNotReplaceTheReportedReplicas(t *testing.T) {
 	}
 
 	stale := e.asked()
-	successor, err := workerdeployment.New(e.pool, e.wake, workerdeployment.Collaborators{}, workerdeployment.Options{})
+	successor, err := workerdeployment.New(e.pool, e.wake, workerdeployment.Collaborators{Sessions: fakeSessions{}}, workerdeployment.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestAnOlderReportDoesNotReplaceTheReportedReplicas(t *testing.T) {
 func TestAWithdrawnGroupThatChangedItsStateIsAppliedAgain(t *testing.T) {
 	e := newObservedEnv(t, 1)
 	e.exec(`UPDATE replica_groups SET state = 'deploying' WHERE id = $1`, e.d.group)
-	const applying = `SELECT (observed->>'applying_at')::timestamptz > now() - interval '1 minute' FROM runtime_objects
+	const applying = `SELECT ((observed->>'applying_at')::timestamptz > now() - interval '1 minute')::text FROM runtime_objects
 		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`
 	group := e.asked()
 	if _, err := e.store.RecordApplies(e.ctx, deployment.GroupReady, []deployment.GroupApplyResult{{

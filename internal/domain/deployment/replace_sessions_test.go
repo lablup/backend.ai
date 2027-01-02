@@ -3,8 +3,10 @@ package deployment_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 )
 
 // replaceToTheEnd runs the replacement of n replicas of sessions, all serving, where each pass
@@ -140,11 +142,11 @@ func TestTheSessionsEndWithinTheNumberAndTheStrategyNow(t *testing.T) {
 	}
 }
 
-// Ready replicas reported before a way back was taken end no more sessions than a rollout does.
-func TestATurningGroupIsRolling(t *testing.T) {
+// No ready replica reported before a change of revision was seen ends a session.
+func TestATurningGroupCountsNoReplica(t *testing.T) {
 	t.Parallel()
 	current := newRevision()
-	for turning, want := range map[bool]int32{true: 1, false: 2} {
+	for turning, want := range map[bool]int32{true: 0, false: 2} {
 		due := deployment.DueSessionReplacement{
 			Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: 3},
 			Settings: []byte(`{"max_surge": {"count": 0}, "max_unavailable": {"count": 1}}`),
@@ -174,5 +176,35 @@ func TestAWayBackNotAnsweredCountsNoReplica(t *testing.T) {
 	}
 	if got := due.Stop(); got != 0 {
 		t.Errorf("stop = %d, want 0", got)
+	}
+}
+
+// A way back to the revision of the sessions is not answered, then the applied revision is sent
+// again and accepted: the environment may have changed the revision twice.
+func TestAnAcceptanceAfterCallsOfTwoRevisionsTurnsTheGroup(t *testing.T) {
+	t.Parallel()
+	current, next := newRevision(), newRevision()
+	now := time.Now()
+	applied := deployment.AppliedGroup{
+		Target: next, Replicas: 2, MaxUnavailable: 1, Asked: &deployment.GroupAsk{Replicas: 3, MaxUnavailable: 1},
+	}
+	mark := deployment.EnvironmentGroupRecord{Applied: &applied}
+	stop := func() int32 {
+		return deployment.DueSessionReplacement{
+			Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: 3},
+			Settings: []byte(`{"max_surge": {"count": 0}, "max_unavailable": {"count": 1}}`),
+			Record:   mark, Turning: mark.Turning(time.Second),
+			Current: current, Ready: 2, ReadyApplied: 2, Live: 1, Serving: 1,
+		}.Stop()
+	}
+	for _, target := range []deploymententity.RevisionID{current, next} {
+		mark, _ = mark.Begin(deployment.BegunApply{Apply: deployment.AppliedGroup{Target: target, Replicas: 2, At: now}, Current: &current})
+	}
+	if got := stop(); !mark.Mixed || got != 0 {
+		t.Errorf("mixed = %v, stop = %d before the answer", mark.Mixed, got)
+	}
+	mark = mark.Accept(applied, now)
+	if got := stop(); mark.Mixed || mark.TurnedAt == nil || got != 0 {
+		t.Errorf("accepted: mixed = %v, turned at %v, stop = %d", mark.Mixed, mark.TurnedAt, got)
 	}
 }

@@ -34,6 +34,8 @@ type HeldGroup struct {
 	OthersApplied bool
 	// Sending is the target of the calls not accepted (EnvironmentGroupRecord.Sending).
 	Sending *deploymententity.RevisionID
+	// Mixed is EnvironmentGroupRecord.Mixed.
+	Mixed bool
 	// Turning is set while no report past the last change of revision is recorded
 	// (EnvironmentGroupRecord.Turning).
 	Turning bool
@@ -70,7 +72,7 @@ func (in HeldGroup) kept() AppliedGroup {
 
 // turned reports whether the environment may run replicas of another revision than applied.
 func (in HeldGroup) turned(applied deploymententity.RevisionID) bool {
-	return in.OthersApplied || in.Turning || in.Sending != nil && *in.Sending != applied
+	return in.OthersApplied || in.Turning || in.Mixed || in.Sending != nil && *in.Sending != applied
 }
 
 // PlanHeld returns the apply of a group whose increase was refused, false for a group that is
@@ -230,7 +232,7 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 		surge := out.MaxSurge
 		// A number that is not judged takes no surge past what that revision was approved with.
 		if own && !raise {
-			surge = min(surge, in.ApprovedSurge)
+			surge = min(surge, max(in.Approved-number, 0))
 		}
 		out.Approved += surge
 	}

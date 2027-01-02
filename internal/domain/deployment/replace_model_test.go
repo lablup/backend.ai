@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -60,6 +61,10 @@ type replacementState struct {
 	// sending is the revision of the calls not accepted, below zero for none: another one than
 	// that of the sessions stays.
 	sending int8
+	// mixed is set while those calls had different revisions, and applying is the revision of
+	// the last call.
+	mixed    bool
+	applying int8
 }
 
 type replacementModel struct {
@@ -114,8 +119,12 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	current := revisionOf(0)
 	base := max(0, s.applied.revision)
 	want := deployment.AppliedGroup{Target: revisionOf(byte(revision)), Replicas: n, Approved: n, MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable}
-	// The sessions run revision 0.
-	if (revision != 0 || knowsAnother(s, revision)) && n > 0 {
+	// What the worker knows of another revision was also reported.
+	other := s.reported - s.reportedFresh
+	if revision != s.revision {
+		other = s.reportedFresh
+	}
+	if n > 0 && s.mark().Replaces(deployment.Replacing{Target: want.Target, Current: &current, Others: other > 0, Turning: s.turned}) {
 		want.Approved += steps.MaxSurge
 	}
 	postponement := deployment.Postponement{Surge: steps.MaxSurge, Sessions: sessions, Ready: readyOf(s, base), Current: &current}
@@ -138,11 +147,11 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	if int32(call.number) < held {
 		s.shrunk, s.passed = true, false
 	}
-	// A call that replaces one for another revision turns the group, which may have taken that.
-	if s.sending >= 0 && revision > s.sending {
-		s.turned, s.turnedPassed = true, false
-	}
-	s.call, s.highest, s.sending = call, max(s.highest, call.number), max(s.sending, revision)
+	s.call, s.highest = call, max(s.highest, call.number)
+	mark, _ := s.mark().Begin(deployment.BegunApply{
+		Apply: deployment.AppliedGroup{Target: revisionOf(byte(revision)), Replicas: int32(call.number)}, Current: &current,
+	})
+	s.sending, s.mixed, s.applying = revisionNumber(mark.Sending), mark.Mixed, revision
 	return s, true
 }
 
@@ -153,7 +162,32 @@ func knowsAnother(s replacementState, revision int8) bool {
 	if revision != s.revision {
 		other = s.reportedFresh
 	}
-	return s.applied.number >= 0 && s.applied.revision != revision || s.sending >= 0 && s.sending != revision || other > 0 || s.turned
+	return s.applied.number >= 0 && s.applied.revision != revision || s.mixed || s.sending >= 0 && s.sending != revision || other > 0 || s.turned
+}
+
+// mark is what the worker marked of the calls of s.
+func (s replacementState) mark() deployment.EnvironmentGroupRecord {
+	var r deployment.EnvironmentGroupRecord
+	of := func(n int8) *deploymententity.RevisionID {
+		if n < 0 {
+			return nil
+		}
+		revision := revisionOf(byte(n))
+		return &revision
+	}
+	if s.applied.number >= 0 {
+		r.Applied = &deployment.AppliedGroup{Target: revisionOf(byte(s.applied.revision)), Replicas: int32(s.applied.number)}
+	}
+	r.Sending, r.Mixed, r.ApplyingTarget = of(s.sending), s.mixed, of(s.applying)
+	return r
+}
+
+// revisionNumber is the number revisionOf gave revision, below zero for none.
+func revisionNumber(revision *deploymententity.RevisionID) int8 {
+	if revision == nil {
+		return -1
+	}
+	return int8(revision.UUID()[0]) - 1
 }
 
 // answer ends the call in flight: taken tells whether the environment took it, answered whether
@@ -170,10 +204,11 @@ func (m replacementModel) answer(s replacementState, taken, answered bool) repla
 		s.fresh = min(s.fresh, s.ready)
 	}
 	if answered {
-		if s.applied.number >= 0 && s.applied.revision != s.call.revision || s.sending >= 0 && s.sending != s.call.revision {
+		mark := s.mark().Accept(deployment.AppliedGroup{Target: revisionOf(byte(s.call.revision)), Replicas: int32(s.call.number)}, time.Unix(1, 0))
+		if mark.TurnedAt != nil {
 			s.turned, s.turnedPassed = true, false
 		}
-		s.applied, s.highest, s.sending = s.call, -1, -1
+		s.applied, s.highest, s.sending, s.mixed = s.call, -1, revisionNumber(mark.Sending), mark.Mixed
 	}
 	s.call = replacementCall{number: -1}
 	return s
@@ -193,6 +228,7 @@ func (m replacementModel) replace(s replacementState) (replacementState, bool) {
 	}
 	revisions := []deploymententity.RevisionID{revisionOf(0), revisionOf(1)}
 	record.Applied.Target = revisions[s.applied.revision]
+	record.Mixed = s.mixed
 	if s.sending >= 0 {
 		record.Sending = &revisions[s.sending]
 	}
@@ -366,7 +402,7 @@ func (m replacementModel) keeps(before, after replacementState) bool {
 func (m replacementModel) check(t *testing.T) bool {
 	t.Helper()
 	none := replacementCall{number: -1}
-	start := replacementState{serving: int8(m.configs[0].n), applied: replacementCall{number: -1, revision: -1}, highest: -1, call: none, sending: -1}
+	start := replacementState{serving: int8(m.configs[0].n), applied: replacementCall{number: -1, revision: -1}, highest: -1, call: none, sending: -1, applying: -1}
 	m.settings = &[3][]byte{}
 	for i := range m.settings {
 		_, steps := m.wanted(int8(i))
@@ -387,9 +423,8 @@ func (m replacementModel) check(t *testing.T) bool {
 			t.Errorf("%+v: the replacement ends serving replicas past what the group needs: %+v -> %+v", m, s, r)
 			return false
 		}
-		// On the way back to the revision of the sessions, accepted and not reported yet, a
-		// replica removed is still reported until the next report.
-		if r, ok := m.makeWay(s); ok && s.turned && s.sending < 0 && s.applied.revision == 0 {
+		// While the group is turning, a replica removed is still reported until the next report.
+		if r, ok := m.makeWay(s); ok && s.turned {
 			if e, ok := m.replace(r); ok && !m.keeps(r, e) {
 				t.Errorf("%+v: the replacement counts a replica that made way: %+v -> %+v", m, r, e)
 				return false

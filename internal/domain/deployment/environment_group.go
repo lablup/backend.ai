@@ -86,6 +86,9 @@ type EnvironmentGroupRecord struct {
 	// Sending is the target of the calls begun since the last acceptance. A target other than the
 	// revision of the sessions is kept over one that is it, as the environment may have taken it.
 	Sending *deploymententity.RevisionID `json:"sending,omitempty"`
+	// Mixed is set while those calls had different revisions: the environment may have taken any
+	// of them, so the next acceptance turns the group.
+	Mixed bool `json:"mixed,omitempty"`
 	// TurnedAt is when a call was accepted while the environment had or may have taken another
 	// revision than its target. A call of the same target does not move it.
 	TurnedAt *time.Time `json:"turned_at,omitempty"`
@@ -248,7 +251,7 @@ type Replacing struct {
 // Replaces reports whether applying in replaces replicas: a way back to the current revision
 // does too, from the moment the other one was sent until no replica of it is reported.
 func (r EnvironmentGroupRecord) Replaces(in Replacing) bool {
-	return in.Current != nil && *in.Current != in.Target || in.Others || in.Turning ||
+	return in.Current != nil && *in.Current != in.Target || in.Others || in.Turning || r.Mixed ||
 		r.Sending != nil && *r.Sending != in.Target ||
 		r.Applied != nil && r.Applied.Target != in.Target ||
 		r.ApplyingTarget != nil && *r.ApplyingTarget != in.Target
@@ -408,6 +411,7 @@ func (r EnvironmentGroupRecord) Begin(b BegunApply) (EnvironmentGroupRecord, boo
 		high = max(high, *r.Highest)
 	}
 	r.Highest = &high
+	r.Mixed = r.Mixed || r.Sending != nil && *r.Sending != b.Apply.Target
 	if r.Sending == nil || b.Current == nil || b.Apply.Target != *b.Current {
 		r.Sending = &b.Apply.Target
 	}
@@ -427,10 +431,10 @@ func (r EnvironmentGroupRecord) Accept(applied AppliedGroup, now time.Time) Envi
 	if applied.Replicas < r.Held() {
 		r.ShrunkAt = &now
 	}
-	if r.Applied != nil && r.Applied.Target != applied.Target || r.Sending != nil && *r.Sending != applied.Target {
+	if r.Applied != nil && r.Applied.Target != applied.Target || r.Sending != nil && *r.Sending != applied.Target || r.Mixed {
 		r.TurnedAt = &now
 	}
-	r.Applied, r.Highest, r.Sending, r.HeldFailure = &applied, nil, nil, nil
+	r.Applied, r.Highest, r.Sending, r.Mixed, r.HeldFailure = &applied, nil, nil, false, nil
 	return r
 }
 

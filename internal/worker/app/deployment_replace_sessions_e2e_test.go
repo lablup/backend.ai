@@ -200,7 +200,10 @@ func TestARejectedReplicaGroupKeepsItsSessions(t *testing.T) {
 		t.Fatalf("marks = %d, approved = %d, sessions = %d", r.marks(r.d.group), r.approved(r.d.group), r.unfinishedSessions())
 	}
 	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now(), terminated_at = now() WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
-	// The session path makes the sessions again.
+	// The end of the sessions is recorded as a failed scale; the session path makes them again
+	// after its backoff.
+	r.rounds(1)
+	r.expire(r.d.group)
 	r.settle(true, func() bool {
 		return r.count(`SELECT count(*) FROM sessions WHERE state = 'running' AND replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id) == 3
 	})
