@@ -204,6 +204,7 @@ func (e *envHarness) rounds(n int) {
 }
 
 func TestAnEnvironmentRunsTheReplicaGroupOfADeployment(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -229,6 +230,7 @@ func TestAnEnvironmentRunsTheReplicaGroupOfADeployment(t *testing.T) {
 }
 
 func TestAReplicaGroupNoEnvironmentRunsKeepsItsReason(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		change string
 		code   string
@@ -301,6 +303,7 @@ func (e *envHarness) wantDeleted(group uuid.UUID) {
 }
 
 func TestTheTerminationOfADeploymentDeletesItsReplicaGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -318,6 +321,7 @@ func TestTheTerminationOfADeploymentDeletesItsReplicaGroup(t *testing.T) {
 }
 
 func TestAForcedTerminationDeletesTheReplicaGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -330,6 +334,7 @@ func TestAForcedTerminationDeletesTheReplicaGroup(t *testing.T) {
 }
 
 func TestAMarkedGroupMakesNoSessionWhileItsEnvironmentIsNotRegistered(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -348,6 +353,7 @@ func TestAMarkedGroupMakesNoSessionWhileItsEnvironmentIsNotRegistered(t *testing
 }
 
 func TestAGroupOfAnEnvironmentThatPlacesNoneKeepsTheSessionPath(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, false)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.sessions(d.id) >= 3 })
@@ -357,6 +363,7 @@ func TestAGroupOfAnEnvironmentThatPlacesNoneKeepsTheSessionPath(t *testing.T) {
 }
 
 func TestARefusedOrFailedApplyIsKeptWithoutSecretsAndBacksOff(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		reply replicagroup.Reply
 		err   error
@@ -388,6 +395,7 @@ func TestARefusedOrFailedApplyIsKeptWithoutSecretsAndBacksOff(t *testing.T) {
 }
 
 func TestTheContentOfAReplicaGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	folder := e.scan(`INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
@@ -451,6 +459,7 @@ func TestTheContentOfAReplicaGroup(t *testing.T) {
 }
 
 func TestAReplicaGroupThatDependsOnAnotherDeploymentWaits(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -467,6 +476,7 @@ func TestAReplicaGroupThatDependsOnAnotherDeploymentWaits(t *testing.T) {
 // A group whose deletion keeps failing goes behind the others, so that it does not fill every
 // batch.
 func TestAFailedDeletionDoesNotHoldBackTheNextGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	first, second := e.fresh(), e.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
@@ -497,6 +507,7 @@ func TestAFailedDeletionDoesNotHoldBackTheNextGroup(t *testing.T) {
 }
 
 func TestAReplicaGroupThatNeedsTheDirectoryOfTheOwnerWaits(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -512,6 +523,7 @@ func TestAReplicaGroupThatNeedsTheDirectoryOfTheOwnerWaits(t *testing.T) {
 }
 
 func TestTheMarkOfADeletedEnvironmentIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return len(e.groups.applied) > 0 })
@@ -526,6 +538,7 @@ func TestTheMarkOfADeletedEnvironmentIsDropped(t *testing.T) {
 }
 
 func TestARecheckOfTheSameContentAddsNoObservationOfTheGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -544,6 +557,7 @@ func TestARecheckOfTheSameContentAddsNoObservationOfTheGroup(t *testing.T) {
 }
 
 func TestARefusedOrFailedRecheckIsKeptAndAppliedAgainAfterItsBackoff(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		reply replicagroup.Reply
 		err   error

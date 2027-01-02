@@ -232,6 +232,7 @@ func (e storeProjectEnv) candidates(t *testing.T) []entity.ProjectID {
 }
 
 func TestRequestChildrenChangesOnlyTheChildrenOfAPurgingProject(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	purging, ready, deleted := e.project(t, true), e.project(t, false), e.project(t, false)
 	e.exec(t, `UPDATE projects SET state = 'deleted', deleted_at = now() WHERE id = $1`, deleted)
@@ -322,6 +323,7 @@ func TestRequestChildrenChangesOnlyTheChildrenOfAPurgingProject(t *testing.T) {
 }
 
 func TestRequestChildrenEndsWhatAnEndedGroupOrDeploymentLeft(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	component := e.deployment(t, project)
@@ -341,6 +343,7 @@ func TestRequestChildrenEndsWhatAnEndedGroupOrDeploymentLeft(t *testing.T) {
 }
 
 func TestRequestChildrenWakesTheMachinesOfTheChangedTypes(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	e.session(t, project, nil)

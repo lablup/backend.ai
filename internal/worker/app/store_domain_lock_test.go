@@ -201,6 +201,7 @@ func (r *storeDomainRace) overlap(t *testing.T, request func() error) {
 // The create holds the domain before the user and the project, so that it waits for the purge
 // request of the domain with no row the request writes.
 func TestRequestChildrenAndASessionTemplateCreateTakeTurns(t *testing.T) {
+	t.Parallel()
 	r := newStoreDomainRace(t)
 	r.overlap(t, func() error {
 		_, err := r.templates.Create(r.admin, r.input)
@@ -211,6 +212,7 @@ func TestRequestChildrenAndASessionTemplateCreateTakeTurns(t *testing.T) {
 // The purge request of a domain writes its users before its projects, as the restore of a
 // session template locks them.
 func TestRequestChildrenAndASessionTemplateRestoreTakeTurns(t *testing.T) {
+	t.Parallel()
 	r := newStoreDomainRace(t)
 	made, err := r.templates.Create(r.admin, r.input)
 	require.NoError(t, err)

@@ -128,6 +128,7 @@ func (e *envHarness) timeOut(dep uuid.UUID) {
 }
 
 func TestARollingDeploymentOfAnEnvironmentGroupEndsWhenEveryReplicaIsReplaced(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.served()
 	next := e.next(d, d.current, deployment.StrategyRolling, `{"max_surge":{"percent":0.5},"max_unavailable":{"percent":0.5}}`)
@@ -179,6 +180,7 @@ func TestARollingDeploymentOfAnEnvironmentGroupEndsWhenEveryReplicaIsReplaced(t 
 }
 
 func TestARollingDeploymentOfAnEnvironmentGroupNotReadyInTimeAppliesTheEarlierRevisionAgain(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.served()
 	next := e.next(d, d.current, deployment.StrategyRolling, `{"max_surge":{"count":1},"max_unavailable":{"count":0}}`)
@@ -217,6 +219,7 @@ func TestARollingDeploymentOfAnEnvironmentGroupNotReadyInTimeAppliesTheEarlierRe
 
 // A first deployment that rolls back leaves nothing to run, so the environment deletes the group.
 func TestAFirstDeploymentNotReadyInTimeIsDeletedFromItsEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -237,6 +240,7 @@ func TestAFirstDeploymentNotReadyInTimeIsDeletedFromItsEnvironment(t *testing.T)
 }
 
 func TestACanaryOfAnEnvironmentGroupChangesNoReplicaWithTheRatio(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.served()
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
@@ -271,6 +275,7 @@ func TestACanaryOfAnEnvironmentGroupChangesNoReplicaWithTheRatio(t *testing.T) {
 }
 
 func TestABlueGreenOfAnEnvironmentGroupSwitchesOnceReadyAndDeletesTheEarlierGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.served()
 	next := e.next(d, d.current, deployment.StrategyBlueGreen, `{"auto_promote": true}`)
@@ -301,6 +306,7 @@ func TestABlueGreenOfAnEnvironmentGroupSwitchesOnceReadyAndDeletesTheEarlierGrou
 // A target put back to the current revision while the apply of the other one has no known result
 // ends only after the environment took the current one again.
 func TestATargetPutBackEndsOnlyAfterItIsAppliedAgain(t *testing.T) {
+	t.Parallel()
 	for name, replicas := range map[string]int{"three replicas": 3, "no replica": 0} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnvHarness(t, true)
@@ -331,6 +337,7 @@ func TestATargetPutBackEndsOnlyAfterItIsAppliedAgain(t *testing.T) {
 }
 
 func TestARollbackAfterAnApplyWithNoKnownResultAppliesTheCurrentRevisionAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.served()
 	next := e.next(d, d.current, deployment.StrategyRolling, `{}`)
@@ -348,6 +355,7 @@ func TestARollbackAfterAnApplyWithNoKnownResultAppliesTheCurrentRevisionAtOnce(t
 // The same revision made the target again after its deletion was asked is applied at once, and
 // the deletion listed before neither runs nor takes the group away.
 func TestAGroupUsedAgainAfterItsDeletionWasAskedIsAppliedAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -379,6 +387,7 @@ func TestAGroupUsedAgainAfterItsDeletionWasAskedIsAppliedAtOnce(t *testing.T) {
 }
 
 func TestABlueGreenOrCanaryOfAnEnvironmentGroupNotReadyInTimeKeepsThePrimaryGroup(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ strategy, settings string }{
 		{deployment.StrategyBlueGreen, `{"auto_promote": true}`},
 		{deployment.StrategyCanary, `{"step_weight": 25, "step_interval_seconds": 3600}`},
@@ -422,6 +431,7 @@ func (e *envHarness) receiving(frontend uuid.UUID) map[uuid.UUID]bool {
 // The target group of a deployment whose primary group runs sessions is run by the environment,
 // and the address moves from one to the other.
 func TestTheTargetGroupOfASessionDeploymentIsRunByTheEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.newDeployed(deployment.StrategyBlueGreen, `{}`, 2)
 	frontend := e.frontend(d.id)
@@ -479,6 +489,7 @@ func (e *envHarness) appliedAny(group, revision uuid.UUID) bool {
 // A revision the usage limits or its content keep from the environment does not end the
 // replacement, which rolls back in time and leaves the current revision running.
 func TestAReplacementThatIsNeverAppliedRollsBack(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		code  string
 		block func(e *envHarness, next uuid.UUID)
@@ -515,6 +526,7 @@ func TestAReplacementThatIsNeverAppliedRollsBack(t *testing.T) {
 
 // A first deployment ends only once no replica of another revision runs.
 func TestAFirstDeploymentWaitsForTheReplicasOfAnotherRevision(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -531,6 +543,7 @@ func TestAFirstDeploymentWaitsForTheReplicasOfAnotherRevision(t *testing.T) {
 // A scale during a replacement grows both revisions: 3 replicas of 4 cpu replaced by 10 of 1 cpu
 // with a surge of 5 may run 10 old ones and 5 new ones.
 func TestAReplacementWithMoreReplicasHoldsBothRevisionsGrown(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.exec(`UPDATE deployment_revision_resource_slots s SET quantity = 4 FROM resource_slot_types t
@@ -593,6 +606,7 @@ func (e *envHarness) heldCPU() (string, int64) {
 // A scale during a way back grows the replicas of the revision left behind too: 3 replicas of
 // 4 cpu going back to 10 of 1 cpu with a surge of 5 may run 10 of the former and 5 of the latter.
 func TestAWayBackWithMoreReplicasHoldsBothRevisions(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d, _ := e.revertFrom(1, 4)
 	e.exec(`UPDATE deployments SET replica_count = 10 WHERE id = $1`, d.id)
@@ -605,6 +619,7 @@ func TestAWayBackWithMoreReplicasHoldsBothRevisions(t *testing.T) {
 
 // A way back whose surge the limits refuse is applied at once with no surge.
 func TestAWayBackPastTheLimitsWithItsSurgeRunsNone(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d, _ := e.revertFrom(4, 1)

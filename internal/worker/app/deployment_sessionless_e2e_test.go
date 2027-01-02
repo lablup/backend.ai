@@ -26,6 +26,7 @@ func (h *harness) wantSessionGroupKept(group uuid.UUID) {
 }
 
 func TestAGroupWithoutASessionGroupIsNotScaled(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	sessionless := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
 	later := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
@@ -51,6 +52,7 @@ func TestAGroupWithoutASessionGroupIsNotScaled(t *testing.T) {
 }
 
 func TestATerminatingGroupWithoutASessionGroupEnds(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	sessionless := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
 	other := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
@@ -68,6 +70,7 @@ func TestATerminatingGroupWithoutASessionGroupEnds(t *testing.T) {
 }
 
 func TestAForcedTerminationEndsAGroupWithoutASessionGroup(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	sessionless := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
 	other := h.newDeployed(deployment.StrategyRolling, `{}`, 1)

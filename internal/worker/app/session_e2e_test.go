@@ -270,6 +270,7 @@ func (e *env) phases(id uuid.UUID) []string {
 // state, and from running to terminated after the desired state terminated. The history rows of
 // the Actions carry the phases prepare_kernels and terminate_kernels.
 func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "run")
@@ -313,6 +314,7 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 // group A waits and the session of group B runs. When the first session of group A ends, the
 // waiting one runs.
 func TestALimitBlocksOneResourceGroupOnly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	e.AddAgent(agentBID(), e.GroupB, 8)
@@ -338,6 +340,7 @@ func TestALimitBlocksOneResourceGroupOnly(t *testing.T) {
 // The runtime runs a kernel on another agent than the one it was placed on: the kernel takes the
 // actual agent and the occupied quantities of both agents are right.
 func TestAKernelOnAnotherAgentMovesTheOccupancy(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	e.AddAgent(agentBID(), e.GroupA, 8)
@@ -364,6 +367,7 @@ func TestAKernelOnAnotherAgentMovesTheOccupancy(t *testing.T) {
 // The runtime no longer knows a running kernel: the session terminates and the agent has its
 // quantity back.
 func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "gone")
@@ -380,6 +384,7 @@ func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
 // A kernel the runtime never reports prepared ends its session in terminated after the wait
 // timeout, and the history row of the failure has the reason.
 func TestASessionThatNeverGetsPreparedFailsAfterTheWaitTimeout(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "never prepared")
@@ -440,6 +445,7 @@ func (unreachable) Observe(context.Context, []session.KernelTarget) ([]session.K
 
 // A forced termination reaches terminated while the runtime answers nothing.
 func TestForceTerminateDoesNotWaitForTheRuntime(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, _ := e.AddSession(e.GroupA, "forced")
@@ -476,6 +482,7 @@ func (s slowCreate) CreateKernel(ctx context.Context, r session.KernelRequest) (
 // A forced termination reaches terminated while a create request of the kernel is still being
 // handled.
 func TestForceTerminateDoesNotWaitForACreateRequest(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, _ := e.AddSession(e.GroupA, "forced in creating")
@@ -498,6 +505,7 @@ func TestForceTerminateDoesNotWaitForACreateRequest(t *testing.T) {
 // running with one kernel, one history row of each state and the quantity taken once. The
 // request is idempotent: a repeat of it has no effect.
 func TestARestartedWorkerContinuesWithoutDuplicatingTheKernel(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "restart")

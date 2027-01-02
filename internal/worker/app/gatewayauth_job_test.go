@@ -123,6 +123,7 @@ type gatewayAuthEnv struct {
 }
 
 // newGatewayAuthEnv builds the job on a test database with one cluster; the test is skipped under -short.
+// It replaces the default logger, so its test does not call t.Parallel.
 func newGatewayAuthEnv(t *testing.T) *gatewayAuthEnv {
 	t.Helper()
 	pool := migrationtest.New(t)

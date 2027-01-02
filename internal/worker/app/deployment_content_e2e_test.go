@@ -86,6 +86,7 @@ func (h *harness) complete() {
 // completes it from the profile, leaving out the mounts the owner may not make, and the
 // replicas are made of it.
 func TestAnIncompleteRevisionIsCompletedAndServed(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWith(t, workersession.NewReplicaSessions())
 	d, profile := h.incomplete()
 	kept := h.folder(profile, "", "", rbac.PermissionRead)
@@ -140,6 +141,7 @@ func TestAnIncompleteRevisionIsCompletedAndServed(t *testing.T) {
 // A revision whose values cannot be stored stays incomplete, and one history row holds why
 // however often it is tried.
 func TestARevisionThatCannotBeCompletedKeepsItsReason(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, profile := h.incomplete()
 	h.folder(profile, "/data", "", rbac.PermissionRead)
@@ -161,6 +163,7 @@ func TestARevisionThatCannotBeCompletedKeepsItsReason(t *testing.T) {
 
 // The paths of a profile mount have no length limit, and the completed revision holds them.
 func TestCompletionHoldsTheLongMountPathsOfAProfile(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, profile := h.incomplete()
 	h.folder(profile, "/"+strings.Repeat("d", 1500), "", rbac.PermissionRead)
@@ -176,6 +179,7 @@ func TestCompletionHoldsTheLongMountPathsOfAProfile(t *testing.T) {
 // A value the database or a decoder rejects is a reason as well: it is recorded, and the
 // deploying timeout applies to the revision.
 func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]func(h *harness, profile uuid.UUID){
 		"an environment value that is no text": func(h *harness, profile uuid.UUID) {
 			h.exec(`UPDATE session_profiles SET kernel_environ = '{"A":1}' WHERE id = $1`, profile)
@@ -200,6 +204,7 @@ func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
 
 // The failure of another revision does not end the wait for the target revision.
 func TestTheFailureOfAnotherRevisionDoesNotTimeOutTheTarget(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, _ := h.incomplete()
 	h.deploying(d.id)
@@ -216,6 +221,7 @@ func TestTheFailureOfAnotherRevisionDoesNotTimeOutTheTarget(t *testing.T) {
 
 // Each revision of a deployment keeps its own reason.
 func TestEachRevisionKeepsItsOwnReason(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, _ := h.incomplete()
 	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
@@ -237,6 +243,7 @@ func TestEachRevisionKeepsItsOwnReason(t *testing.T) {
 // A mount the revision has stays as it is, also when the owner may not read the vfolder, and no
 // mount of a profile is added to it.
 func TestCompletionKeepsTheMountsOfTheRevision(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, profile := h.incomplete()
 	own := h.folder(profile, "", "", 0)
@@ -256,6 +263,7 @@ func TestCompletionKeepsTheMountsOfTheRevision(t *testing.T) {
 
 // A revision whose only GPU request is 0 has a slot of its own and takes none of a profile.
 func TestCompletionGivesARevisionOfNoGPUNoSlotOfAProfile(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, profile := h.incomplete()
 	seed.NewCudaMemSlot(t, h.pool)
@@ -276,6 +284,7 @@ func TestCompletionGivesARevisionOfNoGPUNoSlotOfAProfile(t *testing.T) {
 
 // A deployment whose owner is gone is completed with no profile value, and the history says why.
 func TestCompletionRecordsThatNoProfileWasRead(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d, _ := h.incomplete()
 	h.exec(`UPDATE deployments SET owner_id = gen_random_uuid() WHERE id = $1`, d.id)
@@ -293,6 +302,7 @@ func TestCompletionRecordsThatNoProfileWasRead(t *testing.T) {
 // The replicas of a revision being completed keep running, while it is the current one and while
 // a deployment aims at another incomplete one.
 func TestRunningReplicasStayWhileARevisionIsIncomplete(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.exec(`UPDATE deployment_revisions SET content_complete = false WHERE id = $1`, d.current)
@@ -321,6 +331,7 @@ func TestRunningReplicasStayWhileARevisionIsIncomplete(t *testing.T) {
 // A revision made from a component spec without the completion mark is completed and gets its
 // replicas.
 func TestARevisionOfAComponentSpecIsCompletedAndServed(t *testing.T) {
+	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	_, plain := e.SpecInputs(t)
@@ -353,6 +364,7 @@ func TestARevisionOfAComponentSpecIsCompletedAndServed(t *testing.T) {
 // The model folder is a mount of a model revision, so a revision with that folder alone takes no
 // mount of a profile.
 func TestCompletionGivesAModelFolderOnlyRevisionNoMountOfAProfile(t *testing.T) {
+	t.Parallel()
 	e := newStoreDeploymentEnv(t)
 	model := e.ModelComponent(t, "model")
 	d, err := e.store.CreateModel(e.admin, model.Create, deploymentstoretest.DefinitionFile()["model"])

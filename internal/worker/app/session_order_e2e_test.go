@@ -117,6 +117,7 @@ func (g gpus) startPlacing(first func() uuid.UUID) {
 
 // Four sessions of one tier wait for the one GPU: every time it is freed the oldest runs.
 func TestAFreedGPUGoesToTheOldestWaitingSession(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	g, models := newGPUs(e, 1)
 	holder := g.session(models[0], 0)
@@ -145,6 +146,7 @@ func TestAFreedGPUGoesToTheOldestWaitingSession(t *testing.T) {
 
 // Sessions of different tiers wait for the one GPU: the highest tier runs, though it is newest.
 func TestAFreedGPUGoesToTheHighestTier(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	g, models := newGPUs(e, 1)
 	holder := g.session(models[0], 0)
@@ -165,6 +167,7 @@ func TestAFreedGPUGoesToTheHighestTier(t *testing.T) {
 // The device model of the first session has no free GPU: a later session that asks for another
 // model runs and the first one waits.
 func TestAFreeGPUOfAnotherModelGoesToALaterSession(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	g, models := newGPUs(e, 2)
 	holder := g.session(models[0], 0)

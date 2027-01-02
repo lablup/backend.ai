@@ -20,6 +20,7 @@ func (r *touches) Touch(ids ...entity.RuntimeID) { r.ids = append(r.ids, ids...)
 func (r *touches) TouchType(t entity.Type)       { r.types = append(r.types, t) }
 
 func TestTheChangesOfKernelsAndNetworksReachTheReconciler(t *testing.T) {
+	t.Parallel()
 	kernel := entity.KernelKind{}.FieldType()
 	want := []entity.RuntimeID{{Type: kernel, UUID: uuid.Must(uuid.NewV7())}, {Type: network.Type(), UUID: uuid.Must(uuid.NewV7())}}
 	var got touches

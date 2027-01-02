@@ -32,6 +32,7 @@ func completed(t *testing.T) app.Completed {
 }
 
 func TestOptionsCompleteErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		opts app.Options
@@ -62,18 +63,21 @@ func TestOptionsCompleteErrors(t *testing.T) {
 }
 
 func TestOptionsCompleteDefaults(t *testing.T) {
+	t.Parallel()
 	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}}).Complete(); err != nil {
 		t.Errorf("Complete() with the url only: %v", err)
 	}
 }
 
 func TestMetricStoreURLIsOptional(t *testing.T) {
+	t.Parallel()
 	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}, MetricStoreURL: "http://prometheus:9090"}).Complete(); err != nil {
 		t.Errorf("Complete() with a metric store url: %v", err)
 	}
 }
 
 func TestWorkerRegistersTheFairShareRoutines(t *testing.T) {
+	t.Parallel()
 	w, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +92,7 @@ func TestWorkerRegistersTheFairShareRoutines(t *testing.T) {
 
 // Without the watches a worker answers only for the environments whose lease it holds.
 func TestWorkerRunsTheWatchesOfTheEnvironments(t *testing.T) {
+	t.Parallel()
 	c, err := app.Options{Postgres: db.Options{URL: unreachableURL}, Environments: &app.EnvironmentsOptions{AllowFake: true}}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +107,7 @@ func TestWorkerRunsTheWatchesOfTheEnvironments(t *testing.T) {
 }
 
 func TestFairShareIntervals(t *testing.T) {
+	t.Parallel()
 	o, err := app.ParseOptions([]string{"-fair-share-observe-interval", "30s", "-fair-share-calculate-interval", "2m"})
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +122,7 @@ func TestFairShareIntervals(t *testing.T) {
 }
 
 func TestWorkerStartStop(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	w, err := app.New(ctx, completed(t))
 	if err != nil {
@@ -138,6 +145,7 @@ func TestWorkerStartStop(t *testing.T) {
 }
 
 func TestWorkerStopWithoutStart(t *testing.T) {
+	t.Parallel()
 	w, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)
@@ -150,6 +158,7 @@ func TestWorkerStopWithoutStart(t *testing.T) {
 // TestMainReturnsOnContextCancel runs until the deadline of the context ends and
 // checks that Run returns with exit code 0.
 func TestMainReturnsOnContextCancel(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
 	args := []string{"-postgres-url", unreachableURL}
@@ -168,6 +177,7 @@ func TestMainReturnsOnContextCancel(t *testing.T) {
 }
 
 func TestMainReadsEnvironment(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
 	defer cancel()
 	env := map[string]string{"BACKEND_AI_POSTGRES_URL": unreachableURL}
@@ -178,6 +188,7 @@ func TestMainReadsEnvironment(t *testing.T) {
 }
 
 func TestWorkerStopJoinsLoops(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	w, err := app.New(ctx, completed(t))
 	if err != nil {
@@ -209,6 +220,7 @@ func TestWorkerStopJoinsLoops(t *testing.T) {
 }
 
 func TestWorkerStopTimesOut(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	w, err := app.New(ctx, completed(t))
 	if err != nil {
@@ -231,6 +243,7 @@ func TestWorkerStopTimesOut(t *testing.T) {
 }
 
 func TestMainBadInput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		args []string
@@ -254,6 +267,7 @@ func TestMainBadInput(t *testing.T) {
 }
 
 func TestWorkerDoneClosesWhenALoopFails(t *testing.T) {
+	t.Parallel()
 	w, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)

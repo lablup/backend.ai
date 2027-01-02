@@ -12,6 +12,7 @@ import (
 // A rolling update ends with the replicas of the new revision alone, with the default surge of
 // 50% and no unavailable replica too.
 func TestARollingUpdateEndsForEverySurgeAndUnavailable(t *testing.T) {
+	t.Parallel()
 	for name, settings := range map[string]string{
 		"surge 0 unavailable 1": `{"max_surge":{"count":0},"max_unavailable":{"count":1}}`,
 		"surge 1 unavailable 0": `{"max_surge":{"count":1},"max_unavailable":{"count":0}}`,
@@ -37,6 +38,7 @@ func TestARollingUpdateEndsForEverySurgeAndUnavailable(t *testing.T) {
 // replicas that serve do not fall under what they were after the loss, or under the floor of
 // max_unavailable.
 func TestARollingUpdateEndsAfterReplicasOfTheCurrentRevisionAreLost(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		settings    string
 		unavailable func(n int) int
@@ -64,6 +66,7 @@ func TestARollingUpdateEndsAfterReplicasOfTheCurrentRevisionAreLost(t *testing.T
 // A revision that gets no new replica is replaced by the next one though it has lost a replica
 // while the deployment was ready.
 func TestARollingUpdateReplacesAnUnfilledRevisionThatLostAReplica(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 3)
 	h.migrated(`{"models":[{"service":{"port":8000}}]}`, d.current)

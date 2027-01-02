@@ -16,6 +16,7 @@ import (
 // transaction holds the first lock of that order, the scale holds none of the others, so the
 // other transaction can take them without waiting for the scale: no cycle, no deadlock.
 func TestAScaleTakesTheCreationLocksOfAllItsGroupsInOneOrder(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	// The rows of group B are made before the rows of group A, so every id of B sorts below
 	// every id of A, and group A has the lower group id, so the scale handles it first. The

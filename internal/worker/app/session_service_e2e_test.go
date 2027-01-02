@@ -125,6 +125,7 @@ func written(t *testing.T) (*sessionAddresses, *sessionCluster) {
 }
 
 func TestTheEndOfASessionClosesTheAddressesLeftAndItsService(t *testing.T) {
+	t.Parallel()
 	e, cluster := written(t)
 	e.release("web")
 	e.age()
@@ -159,6 +160,7 @@ func TestTheEndOfASessionClosesTheAddressesLeftAndItsService(t *testing.T) {
 }
 
 func TestTheServiceOfARunningSessionStaysWithNoAddressAndGoesAtItsEnd(t *testing.T) {
+	t.Parallel()
 	e, cluster := written(t)
 	e.release("web")
 	e.release("other")
@@ -177,6 +179,7 @@ func TestTheServiceOfARunningSessionStaysWithNoAddressAndGoesAtItsEnd(t *testing
 }
 
 func TestAForcedOrCancelledEndIsFinishedByAWorkerStartedAgain(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(e *sessionAddresses){
 		"forced": func(e *sessionAddresses) { e.terminate(true) },
 		// A session started again is pending, from which its end is a cancel.
@@ -209,6 +212,7 @@ func TestAForcedOrCancelledEndIsFinishedByAWorkerStartedAgain(t *testing.T) {
 }
 
 func TestAFailedDeleteOfASessionAddressIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e, cluster := written(t)
 	e.release("other")
 	e.age()
@@ -242,6 +246,7 @@ func TestAFailedDeleteOfASessionAddressIsTriedAgain(t *testing.T) {
 }
 
 func TestAnAbsentSessionServiceCountsAsDeleted(t *testing.T) {
+	t.Parallel()
 	e, cluster := written(t)
 	e.terminate(false)
 	if err := e.apps.DeleteEndpoint(t.Context(), appaddress.EndpointTarget{Session: &appaddress.SessionRun{Session: e.sessionID()}}); err != nil {

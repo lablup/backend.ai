@@ -148,6 +148,7 @@ func (e *proxyEnv) succeed(op string, attempt int) {
 }
 
 func TestMachineCreateWaitsForTheStorageProxyAndRecordsThePath(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	s := &vfolderStore{work: []vfolder.Work{proxyWork(id)}}
@@ -193,6 +194,7 @@ func TestMachineCreateWaitsForTheStorageProxyAndRecordsThePath(t *testing.T) {
 }
 
 func TestMachinePollFailsOnlyTheOperationWithABadState(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	good, bad := newVFolderID(), newVFolderID()
 	s := &recordingStore{vfolderStore: &vfolderStore{work: []vfolder.Work{proxyWork(good), proxyWork(bad)}}, all: map[entity.VFolderID]vfolder.Status{}}
@@ -233,6 +235,7 @@ func TestMachinePollFailsOnlyTheOperationWithABadState(t *testing.T) {
 }
 
 func TestMachineAWorkerThatStaysDownPastTheTTLThenReturnsReachesReady(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	s := &vfolderStore{work: []vfolder.Work{proxyWork(id)}}
@@ -279,6 +282,7 @@ func TestMachineAWorkerThatStaysDownPastTheTTLThenReturnsReachesReady(t *testing
 }
 
 func TestMachineATransientFailureIsRequestedAgainAndNotFailed(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	s := &vfolderStore{work: []vfolder.Work{proxyWork(id)}}
@@ -319,6 +323,7 @@ func TestMachineATransientFailureIsRequestedAgainAndNotFailed(t *testing.T) {
 }
 
 func TestMachineFinishCreateNeedsThePathOnAVolumeAStorageProxyServes(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	s := &vfolderStore{work: []vfolder.Work{proxyWork(id)}, moved: []entity.VFolderID{id}}
@@ -352,6 +357,7 @@ func TestMachineFinishCreateNeedsThePathOnAVolumeAStorageProxyServes(t *testing.
 }
 
 func TestMachinePurgeOfAFolderWhoseSucceededPathIsMissingIsAnError(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	w := proxyWork(id)
@@ -375,6 +381,7 @@ func TestMachinePurgeOfAFolderWhoseSucceededPathIsMissingIsAnError(t *testing.T)
 }
 
 func TestMachinePurgeOfAFailedCreateOnAProxyVolumeNeedsNoRequest(t *testing.T) {
+	t.Parallel()
 	e := newProxyEnv(t)
 	id := newVFolderID()
 	s := &vfolderStore{work: []vfolder.Work{proxyWork(id)}}

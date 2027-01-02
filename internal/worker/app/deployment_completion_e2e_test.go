@@ -161,6 +161,7 @@ func (w *sessionWorld) sessionValues(t *testing.T, id entity.DeploymentID) strin
 // The replica of a revision the api completes at its creation and that of a revision the job
 // completes later take the same values of the session profiles.
 func TestReplicaOfARevisionCompletedLaterEqualsThatOfACompleteOne(t *testing.T) {
+	t.Parallel()
 	const want = `sudo true
 interpolation {"delimiters": [{"end": "]]", "start": "[["}]}
 account 1500 1501 {1502,1601,1701,1801}
@@ -222,6 +223,7 @@ func (noShareAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return 
 // A revoked share keeps the replica made with the shared folder and refuses a new revision that
 // mounts it.
 func TestRevokedShareKeepsTheReplicaAndRefusesANewRevision(t *testing.T) {
+	t.Parallel()
 	w := newSessionWorld(t)
 	var domain entity.DomainID
 	if err := w.Pool.QueryRow(t.Context(), `SELECT domain_id FROM projects WHERE id = $1`, w.project).Scan(&domain); err != nil {

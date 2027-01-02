@@ -38,7 +38,7 @@ func (m logMessages) WithAttrs([]slog.Attr) slog.Handler { return m }
 func (m logMessages) WithGroup(string) slog.Handler { return m }
 
 // captureLogMessages sends the messages of the default logger to the returned handler until the
-// test ends.
+// test ends. A test that calls it does not call t.Parallel.
 func captureLogMessages(t *testing.T) logMessages {
 	t.Helper()
 	logs := logMessages{out: make(chan string, 1024)}

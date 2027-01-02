@@ -73,6 +73,7 @@ func serverRegistry(t *testing.T, f clusterFactory, reg executionenvironment.Reg
 // One server holds the lease of the environment and another runs the Machines of the session and
 // the kernel: the second reads the cluster with its own watch, so the session runs and ends.
 func TestASessionRunsWhenAnotherServerHoldsTheLeaseOfTheEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	var id uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`).Scan(&id); err != nil {

@@ -23,6 +23,7 @@ import (
 )
 
 func TestTheMetricsEndpointOfTheRevisionReachesTheReplicaGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.exec(`UPDATE deployment_revisions SET metrics_port = 9100, metrics_path = '/metrics' WHERE id = $1`, d.current)
@@ -38,6 +39,7 @@ func TestTheMetricsEndpointOfTheRevisionReachesTheReplicaGroup(t *testing.T) {
 // An environment whose connection could not be made starts nothing for a group with no replica
 // of a session, and keeps the sessions of one that runs as sessions.
 func TestAnEnvironmentWithNoRuntimeStartsNoNewReplicaGroup(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	id := e.scan(`INSERT INTO execution_environments (name, kind) VALUES ('unbuilt', 'fake') RETURNING id`)
@@ -96,6 +98,7 @@ func (p twoPlacing) ReplicaEnvironments() (executionenvironment.ReplicaEnvironme
 // An environment that does not answer holds the groups of a call that ran out of time, which
 // stay candidates: they leave room for those of another environment.
 func TestTheGroupsOfOneEnvironmentLeaveRoomForThoseOfAnother(t *testing.T) {
+	t.Parallel()
 	envs := twoPlacing{ids: []entity.ExecutionEnvironmentID{
 		entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())),
 		entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())),
@@ -139,6 +142,7 @@ func TestTheGroupsOfOneEnvironmentLeaveRoomForThoseOfAnother(t *testing.T) {
 
 // With more environments than the limit, each of them is picked in some call.
 func TestEveryEnvironmentGetsATurn(t *testing.T) {
+	t.Parallel()
 	var ids []entity.ExecutionEnvironmentID
 	for range 3 {
 		ids = append(ids, entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())))
@@ -178,6 +182,7 @@ func TestEveryEnvironmentGetsATurn(t *testing.T) {
 // The first read of the registered environments wakes the replica groups: no group is a
 // candidate before it.
 func TestTheFirstReadOfTheEnvironmentsWakesTheReplicaGroups(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	conn, err := pool.Acquire(t.Context())
 	if err != nil {
@@ -223,6 +228,7 @@ func TestTheFirstReadOfTheEnvironmentsWakesTheReplicaGroups(t *testing.T) {
 // An environment given to the resource group and not read yet starts nothing, and a resource
 // group with no environment keeps starting sessions.
 func TestAnEnvironmentNotReadYetStartsNothing(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	id := e.scan(`INSERT INTO execution_environments (name, kind) VALUES ('later', 'fake') RETURNING id`)

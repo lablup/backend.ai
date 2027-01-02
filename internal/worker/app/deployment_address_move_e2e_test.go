@@ -89,6 +89,7 @@ func (a *addressed) served(purpose, domain string) (uuid.UUID, uuid.UUID) {
 }
 
 func TestThePreviousAddressStaysUntilTheNewOneIsApplied(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.served("public", "s.example.com")
 	// The frontend of another deployment.
@@ -138,6 +139,7 @@ func TestThePreviousAddressStaysUntilTheNewOneIsApplied(t *testing.T) {
 }
 
 func TestANewAddressThatCannotBeWrittenKeepsThePreviousOneInTheRatioOfNow(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, _ := a.served("public", "u.example.com")
 	group := a.group("public", "")
@@ -154,6 +156,7 @@ func TestANewAddressThatCannotBeWrittenKeepsThePreviousOneInTheRatioOfNow(t *tes
 }
 
 func TestTheStepsOfAMoveThatFailAreDoneAgain(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	a.retry = true
 	frontend, group := a.served("public", "v.example.com")
@@ -187,6 +190,7 @@ func TestTheStepsOfAMoveThatFailAreDoneAgain(t *testing.T) {
 }
 
 func TestAMoveBackDeletesTheRouteOfThePreviousAddress(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.served("public", "w.example.com")
 	a.accept = false
@@ -205,6 +209,7 @@ func TestAMoveBackDeletesTheRouteOfThePreviousAddress(t *testing.T) {
 }
 
 func TestAMoveBetweenPurposesDoesNotPutAnAuthenticatedHostOnThePublicGateway(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ from, to string }{
 		"public to authenticated": {"public", "authenticated"},
 		"authenticated to public": {"authenticated", "public"},
@@ -250,6 +255,7 @@ func TestAMoveBetweenPurposesDoesNotPutAnAuthenticatedHostOnThePublicGateway(t *
 }
 
 func TestAPreviousAuthenticatedAddressThatWasAppliedWaitsForItsSettings(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.served("authenticated", "x.example.com")
 	ingressGateway := a.scan(`SELECT id FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group)
@@ -274,6 +280,7 @@ func TestAPreviousAuthenticatedAddressThatWasAppliedWaitsForItsSettings(t *testi
 
 // An address that was never applied is not kept open: nothing of it holds back the new one.
 func TestAPreviousAddressThatWasNeverAppliedIsNotWritten(t *testing.T) {
+	t.Parallel()
 	for _, purpose := range []string{"public", "authenticated"} {
 		t.Run(purpose, func(t *testing.T) {
 			a := newAddressed(t)
@@ -296,6 +303,7 @@ func TestAPreviousAddressThatWasNeverAppliedIsNotWritten(t *testing.T) {
 }
 
 func TestARejectedWriteOfAMove(t *testing.T) {
+	t.Parallel()
 	const refused = "the cluster refused the address: invalid"
 	previous := func(address appaddress.Address) bool { return address.Previous }
 	for name, c := range map[string]struct {
@@ -330,6 +338,7 @@ func TestARejectedWriteOfAMove(t *testing.T) {
 }
 
 func TestThePreviousPortIsGivenUpOnceTheNewOneIsApplied(t *testing.T) {
+	t.Parallel()
 	a := newAddressed(t)
 	frontend, group := a.served("public", "r.example.com")
 	a.move(frontend, group, "old")
