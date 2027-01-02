@@ -6,7 +6,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 type scaledDeployment struct {
@@ -82,11 +86,15 @@ func createDeployment(t *testing.T, s *Scenario) string {
 	return created.ID
 }
 
+// removeDeployment terminates and purges the deployment. One that is already purged is removed.
 func removeDeployment(ctx context.Context, c Caller, id string) error {
 	at := func(method, suffix string) Route {
 		return Route{Method: method, Path: "/v2/deployments/{deployment_id}" + suffix, Args: []string{id}}
 	}
 	if err := c.REST(ctx, at(http.MethodPost, "/terminate"), map[string]any{}, nil); err != nil {
+		if refusedAs(err, errcode.NotFound) {
+			return nil
+		}
 		return err
 	}
 	err := Wait(ctx, func(ctx context.Context) (bool, error) {
@@ -111,6 +119,15 @@ func removeDeployment(ctx context.Context, c Caller, id string) error {
 		return errors.Join(err, last)
 	}
 	return nil
+}
+
+// refusedAs reports whether the server refused the call with an error code of the kind, in
+// either protocol.
+func refusedAs(err error, kind errcode.Kind) bool {
+	callErr, ok := errors.AsType[*CallError](err)
+	return ok && slices.ContainsFunc(callErr.Codes, func(code string) bool {
+		return strings.HasSuffix(code, "_"+string(kind))
+	})
 }
 
 // scaleByGraphQL changes the replica count and returns the one read back.

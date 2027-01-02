@@ -18,6 +18,10 @@ const (
 	servingHealthInterval   = 1
 	servingHealthMaxRetries = 3
 	servingHealthMaxWait    = 5
+
+	// breakableHealthPath reads a file a replica removes when it serves breakReplicaPath.
+	breakableHealthPath = "/health"
+	breakReplicaPath    = "/cgi-bin/break"
 )
 
 // servingRevision is a revision whose replicas answer body on addressAppPort with the httpd of
@@ -27,6 +31,10 @@ type servingRevision struct {
 	// healthPath is the path of the health check. The replicas are ready with
 	// servingHealthPath and never with a path httpd does not have.
 	healthPath string
+	// perReplica makes each replica answer an id it makes at its start in place of body, and
+	// answer breakReplicaPath with it after removing the file of breakableHealthPath. The host
+	// names of the replicas do not tell them apart.
+	perReplica bool
 }
 
 // addressedDeploymentSpec is what a deployment with an address is made of.
@@ -50,12 +58,22 @@ type addressedDeployment struct {
 	revisionID string
 }
 
+// command serves addressAppPort.
+func (r servingRevision) command() string {
+	page := "echo " + r.body + " >/tmp/www/index.html"
+	if r.perReplica {
+		page = "cat /proc/sys/kernel/random/uuid >/tmp/www/index.html && echo ok >/tmp/www" + breakableHealthPath +
+			" && printf '%s\\n' '#!/bin/sh' 'rm -f /tmp/www" + breakableHealthPath + "'" +
+			" 'echo Content-Type: text/plain' 'echo' 'cat /tmp/www/index.html' >/tmp/www" + breakReplicaPath +
+			" && chmod +x /tmp/www" + breakReplicaPath
+	}
+	return fmt.Sprintf("mkdir -p /tmp/www/cgi-bin && %s && exec httpd -f -p %d -h /tmp/www", page, addressAppPort)
+}
+
 // input is the revision as a REST create or add takes it.
 func (r servingRevision) input(image string) map[string]any {
 	in := deploymentRevisionInput(ProtocolREST, image, r.body)
-	command := fmt.Sprintf("mkdir -p /tmp/www && echo %s >/tmp/www/index.html && exec httpd -f -p %d -h /tmp/www",
-		r.body, addressAppPort)
-	in["startup_command"] = command
+	in["startup_command"] = r.command()
 	in["ports"] = []map[string]any{{"port": addressAppPort, "protocol": "http"}}
 	in["health_check"] = map[string]any{
 		"port": addressAppPort, "path": r.healthPath, "interval": servingHealthInterval,
@@ -65,8 +83,8 @@ func (r servingRevision) input(image string) map[string]any {
 }
 
 // createAddressedDeployment creates a deployment with one public address and waits until it is
-// ready and its address answers the body of its revision. The cleanup terminates and purges it
-// and waits until its ingress frontend is gone.
+// ready and its address answers 200, with the body of its revision unless perReplica. The
+// cleanup terminates and purges it and waits until its ingress frontend is gone.
 func createAddressedDeployment(t *testing.T, s *Scenario, spec addressedDeploymentSpec) addressedDeployment {
 	t.Helper()
 	ctx, setup := t.Context(), s.Call(PhaseSetup)
@@ -120,7 +138,9 @@ func createAddressedDeployment(t *testing.T, s *Scenario, spec addressedDeployme
 	made.frontendID = page.Items[0].ID
 	awaitMovedFrontend(t, frontendAPI{c: setup, protocol: ProtocolREST}, made.frontendID)
 	awaitAddressStatus(t, spec.address, addressCall{subdomain: made.subdomain}, http.StatusOK)
-	awaitAddressBody(t, spec.address, made.subdomain, spec.revision.body)
+	if !spec.revision.perReplica {
+		awaitAddressBody(t, spec.address, made.subdomain, spec.revision.body)
+	}
 	return made
 }
 
