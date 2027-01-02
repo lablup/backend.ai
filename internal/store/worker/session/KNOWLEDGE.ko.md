@@ -58,4 +58,5 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - 배치와 대기 사유는 `replicausage` 가 계산한 값을 세션에 더해 판정합니다. replica 하나가 세션 하나입니다.
 - replica group 의 수는 `CheckReplicas` 가 배치와 같은 query 로 판정합니다. 소유자 lock 다음에 scheduler lock 을 잡습니다.
 - 교체 중인 replica group 은 교체되는 리비전의 몫과 새 리비전의 surge 를 함께 판정합니다.
+- 세션 replica 의 배치는 자기 replica group 이 차지한 몫을 빼고 판정합니다. group 의 세션을 교체하는 동안 그 몫을 이 세션이 사용합니다.
 - `CheckReplicas` 는 수가 아니라 전후 사용량의 비교로 판정합니다. 수가 줄어도 늘어나는 자원이 있으면 판정합니다.

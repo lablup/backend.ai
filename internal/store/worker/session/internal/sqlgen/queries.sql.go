@@ -5020,6 +5020,34 @@ func (q *Queries) SessionKernels(ctx context.Context, db DBTX, sessionIds []uuid
 	return items, nil
 }
 
+const sessionReplicaGroup = `-- name: SessionReplicaGroup :many
+SELECT r.replica_group_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = $1
+`
+
+// The replica group of the replica of a session, no row for a session of none.
+func (q *Queries) SessionReplicaGroup(ctx context.Context, db DBTX, id entity.SessionID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, sessionReplicaGroup, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var replica_group_id uuid.UUID
+		if err := rows.Scan(&replica_group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, replica_group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setNetworkOwner = `-- name: SetNetworkOwner :exec
 UPDATE networks SET owner_session_id = $1 WHERE id = $2
 `

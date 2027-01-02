@@ -14,6 +14,12 @@
 // with a runtime object, gets no session, has its replicas recorded by
 // `periodic/observedreplicagroup` and is deleted by `periodic/releasedreplicagroup`.
 //
+// A ready group that runs as sessions in such an environment is applied the same way, with the
+// number the surge leaves free of sessions (deployment.MigrationNumber), and with
+// RunReplacements, replace_sessions (deploying and ready) ends its sessions as the replicas of
+// the environment get ready (deployment.SessionReplacement). Until the environment accepts it,
+// the sessions are scaled as before, and a rejection takes the mark back.
+//
 // Before a group is applied, its number is judged against the usage limits of the owner, the
 // project and the domain and stored in replica_groups.approved_replica_count, the surge of a
 // replacement included; the environment is scaled to the number without the surge. A number past

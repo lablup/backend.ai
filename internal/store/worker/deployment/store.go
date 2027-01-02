@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -78,6 +79,9 @@ type Collaborators struct {
 // defaultApplyRecheck is the default of Options.ApplyRecheck.
 const defaultApplyRecheck = time.Minute
 
+// defaultApplyCallTimeout is the default of Options.ApplyCallTimeout.
+const defaultApplyCallTimeout = 10 * time.Second
+
 // The defaults of Options.ApplyBackoff, those of the Machines of the worker.
 const (
 	defaultApplyBackoffBase = time.Second
@@ -123,6 +127,12 @@ type Options struct {
 	// ApplyBackoff is the backoff of the apply Action, the one its candidates are chosen with:
 	// a plan reads with it whether a refused increase is due again. Zero means 1s up to 5m.
 	ApplyBackoff deployment.Backoff
+	// ApplyCallTimeout is the call timeout of the apply Action. After the number of an environment
+	// was lowered, its ready replicas end no session until a report asked past it. Zero means 10s.
+	ApplyCallTimeout time.Duration
+	// WithdrawWait is how long after an unanswered call to apply a group of sessions a rejection
+	// deletes it. Zero means twice ApplyCallTimeout.
+	WithdrawWait time.Duration
 }
 
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
@@ -150,6 +160,12 @@ type Store struct {
 	applyRecheck time.Duration
 	// applyBackoff is Options.ApplyBackoff.
 	applyBackoff deployment.Backoff
+	// observer names this process in the reports it writes to the marks.
+	observer string
+	// applyCallTimeout is Options.ApplyCallTimeout.
+	applyCallTimeout time.Duration
+	// withdrawWait is Options.WithdrawWait.
+	withdrawWait time.Duration
 	// addresses reads the frontends the URL of a deployment is picked from.
 	addresses *ingressaddress.Reader
 }
@@ -171,6 +187,10 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		return nil, errors.New("worker deployment store: the address timeout is negative")
 	case opts.ApplyRecheck < 0:
 		return nil, errors.New("worker deployment store: the apply recheck time is negative")
+	case opts.ApplyCallTimeout < 0:
+		return nil, errors.New("worker deployment store: the apply call timeout is negative")
+	case opts.WithdrawWait < 0:
+		return nil, errors.New("worker deployment store: the withdraw wait is negative")
 	case opts.AddressRecheck < 0:
 		return nil, errors.New("worker deployment store: the address recheck time is negative")
 	}
@@ -179,6 +199,12 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	}
 	if opts.ApplyBackoff == (deployment.Backoff{}) {
 		opts.ApplyBackoff = deployment.Backoff{Base: defaultApplyBackoffBase, Max: defaultApplyBackoffMax}
+	}
+	if opts.ApplyCallTimeout == 0 {
+		opts.ApplyCallTimeout = defaultApplyCallTimeout
+	}
+	if opts.WithdrawWait == 0 {
+		opts.WithdrawWait = 2 * opts.ApplyCallTimeout
 	}
 	if opts.AddressRecheck == 0 {
 		opts.AddressRecheck = defaultAddressRecheck
@@ -192,6 +218,10 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	if opts.AddressTimeout == 0 {
 		opts.AddressTimeout = defaultAddressTimeout
 	}
+	observer, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("name the worker deployment store: %w", err)
+	}
 	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
 	if err != nil {
 		return nil, err
@@ -200,7 +230,8 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
 		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck, applyBackoff: opts.ApplyBackoff,
-		allocations: replicaallocation.New(),
+		allocations:  replicaallocation.New(),
+		withdrawWait: opts.WithdrawWait, applyCallTimeout: opts.ApplyCallTimeout, observer: observer.String(),
 	}, nil
 }
 

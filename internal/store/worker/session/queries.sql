@@ -2060,3 +2060,10 @@ SET state = 'creating', failure_code = NULL, updated_at = now()
 FROM targets t
 WHERE d.id = t.id AND d.state = 'failed'
 RETURNING d.id;
+
+-- name: SessionReplicaGroup :many
+-- The replica group of the replica of a session, no row for a session of none.
+SELECT r.replica_group_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = @id;

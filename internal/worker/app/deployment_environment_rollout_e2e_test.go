@@ -194,6 +194,14 @@ func TestARollingDeploymentOfAnEnvironmentGroupNotReadyInTimeAppliesTheEarlierRe
 		t.Fatalf("history of the rollback = %q", got)
 	}
 	e.observe(d.group, ready(d.current, 3))
+	// A report asked within the call timeout of the way back does not end the replacement.
+	e.rounds(2)
+	if e.approved(d.group) != 4 {
+		t.Fatalf("approved = %d after a report within the call timeout, want 4", e.approved(d.group))
+	}
+	e.exec(`UPDATE runtime_objects SET observed = jsonb_set(observed, '{turned_at}', to_jsonb(now() - interval '1 minute'))
+		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, d.group.String())
+	e.observe(d.group, ready(d.current, 3))
 	// No replica of another revision is left: nothing is replaced any more.
 	e.settle(false, func() bool { return e.approved(d.group) == 3 })
 	if got := e.text(`SELECT state || ' ' || reason FROM replicas WHERE replica_group_id = $1 AND revision_id = $2`, d.group, next); got != "terminated ImagePullBackOff" {

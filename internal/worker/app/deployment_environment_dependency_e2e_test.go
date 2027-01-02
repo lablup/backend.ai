@@ -286,6 +286,8 @@ func TestAnAppliedReplicaGroupIsScaledWhileAValueIsMissing(t *testing.T) {
 
 func TestANewAddressAloneAppliesTheReplicaGroupAgain(t *testing.T) {
 	e := newEnvHarness(t, true)
+	// The deployment depended on has no image, so the apply of its group is refused and retried.
+	e.retry = true
 	d, dep := e.applied()
 	calls := len(e.groups.applied)
 	e.exec(`UPDATE ingress_frontends SET url = 'https://moved.example', updated_at = now() + interval '1 second' WHERE id = $1`, dep.frontend)

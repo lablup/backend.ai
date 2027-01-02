@@ -87,6 +87,8 @@ func (s *Store) applyScan(ctx context.Context, db sqlgen.DBTX, from deployment.G
 type wantedGroup struct {
 	apply  deployment.AppliedGroup
 	record deployment.EnvironmentGroupRecord
+	// turning is record.Turning.
+	turning bool
 }
 
 // wanted is what a group is to be applied with now, and its mark.
@@ -114,10 +116,11 @@ func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGrou
 	revision := entity.NewFieldID[deploymententity.RevisionKind](target.UUID)
 	approved := number
 	// The surge runs only while replicas are replaced.
-	if number > 0 && record.Replaces(deployment.Replacing{Target: revision, Current: currentOf(r), Others: r.Others}) {
+	turning := record.Turning(s.applyCallTimeout)
+	if number > 0 && record.Replaces(deployment.Replacing{Target: revision, Current: currentOf(r), Others: r.Others, Turning: turning}) {
 		approved += steps.MaxSurge
 	}
-	return wantedGroup{record: record, apply: deployment.AppliedGroup{
+	return wantedGroup{record: record, turning: turning, apply: deployment.AppliedGroup{
 		Target: revision, Replicas: number, Approved: approved,
 		MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable, Dependencies: r.Dependencies, At: now,
 	}.WithinApproval()}, nil
@@ -250,14 +253,19 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 				return planned{refusal: refusal}, err
 			}
 			appendFailure(refusal, record.HeldFailure)
-			if back, ok := deployment.PlanRevert(heldGroup(r, w), held); ok {
-				made, err = s.judged(ctx, tx, r, heldJudge{record: &record, next: back})
+			back, ok, err := deployment.PlanRevert(heldGroup(r, w), held)
+			if err != nil {
+				return none, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
+			}
+			if ok {
+				judgement, err := s.judgedWithin(ctx, tx, r, heldJudge{record: &record, next: back})
+				made = judgement.made
 				wakes = append(wakes, made.wakes...)
 				if err != nil {
 					return none, err
 				}
 				if made.refusal == nil {
-					next = back
+					next = judgement.next
 					next.Rejudge = false
 				}
 			}
@@ -277,27 +285,37 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 		}
 	}
 	if next.Rejudge {
-		again, err := s.judged(ctx, tx, r, heldJudge{record: &record, next: next})
-		wakes = append(wakes, again.wakes...)
-		if err != nil || again.refusal != nil {
+		again, err := s.judgedWithin(ctx, tx, r, heldJudge{record: &record, next: next})
+		wakes = append(wakes, again.made.wakes...)
+		if err != nil || again.made.refusal != nil {
 			return planned{refusal: refusal}, err
 		}
-		made = again
+		made, next = again.made, again.next
 	} else if next.Held {
 		if err := s.lowerApproval(ctx, tx, r, heldJudge{record: &record, next: next}); err != nil {
 			return none, err
 		}
 	}
+	if next.Postponed && refusal == nil {
+		refusal = &rejection{code: deployment.CodeGroupReplacing, message: "the new revision waits until the sessions are replaced, as the deployment allows no surge"}
+	}
 	// A refused plan with nothing new to send calls nothing, so that a failure of the call does
 	// not end the count of the refusals.
-	if refusal != nil && !s.due(record, next, now) {
-		return planned{refusal: refusal}, s.keepMark(ctx, tx, groupIDs([]uuid.UUID{r.ID})[0], groupMark{record: record, at: now})
+	if refusal != nil {
+		due, err := s.dueSent(r, record, next)
+		if err != nil {
+			return none, err
+		}
+		if !due {
+			return planned{refusal: refusal}, s.keepMark(ctx, tx, groupIDs([]uuid.UUID{r.ID})[0], groupMark{record: record, at: now})
+		}
 	}
 	apply, err := s.markApplying(ctx, tx, r, applying{record: record, next: next.Apply})
 	if err != nil {
 		return none, err
 	}
-	apply.Spec, apply.Held = made.spec, next.Held
+	apply.Spec, apply.Held = made.spec, next.Held || next.Postponed
+	apply.Spec.MaxSurge, apply.Spec.MaxUnavailable = apply.Applied.MaxSurge, apply.Applied.MaxUnavailable
 	return planned{apply: apply, refusal: refusal}, nil
 }
 
@@ -336,6 +354,10 @@ func (s *Store) planNumber(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentG
 		if !approved {
 			plan = deployment.PlanNumber(group, false)
 		}
+	}
+	plan, err := group.PlanMoved(plan)
+	if err != nil {
+		return none, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
 	}
 	next := deployment.HeldApply{Apply: plan.Apply, Held: true}
 	if !plan.Raise && (plan.Call || plan.Lower) {
@@ -387,19 +409,22 @@ func (s *Store) markApplying(ctx context.Context, tx pgx.Tx, r sqlgen.Environmen
 	if err != nil {
 		return none, err
 	}
-	record := in.record
-	same := record.Holds(in.next)
-	// A group applied again after its deletion was asked is not being deleted any more.
-	record.EnvironmentID, record.ApplyingAt, record.DeleteRequestedAt = env, in.next.At, nil
-	record.ApplyingTarget = &in.next.Target
+	sent, err := environmentSteps(r, in.record, in.next)
+	if err != nil {
+		return none, err
+	}
+	same := in.record.Holds(sent)
+	record, withdrawable := in.record.Begin(deployment.BegunApply{
+		Environment: env, Apply: sent, Current: currentOf(r), HasSessions: r.HasSessionReplicas, WithdrawWait: s.withdrawWait,
+	})
 	state, err := s.applyState(ctx, tx, id, same)
 	if err != nil {
 		return none, err
 	}
-	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: in.next.At}); err != nil {
+	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: sent.At}); err != nil {
 		return none, err
 	}
-	return deployment.GroupApply{EnvironmentID: env, Applied: in.next}, nil
+	return deployment.GroupApply{EnvironmentID: env, Applied: sent, Withdrawable: withdrawable, PlannedAt: sent.At}, nil
 }
 
 // keepApproval keeps in the mark what an approval was judged with.
@@ -427,6 +452,26 @@ func (s *Store) judged(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroup
 	}
 	keepApproval(in.record, a)
 	return made, nil
+}
+
+// heldResult is what the judgement of a held apply gave, and the apply it judged last.
+type heldResult struct {
+	made groupResult
+	next deployment.HeldApply
+}
+
+// judgedWithin is judged, once more without the surge when the usage limits refuse it with one.
+func (s *Store) judgedWithin(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, in heldJudge) (heldResult, error) {
+	out := heldResult{next: in.next}
+	made, err := s.judged(ctx, tx, r, in)
+	out.made = made
+	if err != nil || made.refusal == nil || made.refusal.code != deployment.CodeGroupLimit || in.next.Apply.Approved <= in.next.Apply.Replicas {
+		return out, err
+	}
+	out.next = in.next.WithoutSurge()
+	out.made, err = s.judged(ctx, tx, r, heldJudge{record: in.record, next: out.next})
+	out.made.wakes = append(made.wakes, out.made.wakes...)
+	return out, err
 }
 
 // appendFailure adds the failure of the last held call to the message of a refusal.
@@ -614,17 +659,42 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 		for _, res := range results {
 			id := res.Apply.Spec.Group
 			if !slices.Contains(locked, id.UUID()) {
-				continue
-			}
-			if res.Code != "" && res.Apply.Held {
-				// A failure row of a held apply would end the count of the refusals.
-				if err := s.markHeldFailure(ctx, tx, id, deployment.HeldFailure{At: now.Time, Code: res.Code, Message: res.Message}); err != nil {
-					return err
+				// The group left from while it was deleted from its environment.
+				if res.Withdrawn {
+					if _, err := s.q.LockGroup(ctx, tx, id.UUID()); err != nil {
+						return fmt.Errorf("lock the replica group %s: %w", id, err)
+					}
+					if err := s.markLost(ctx, tx, id, now.Time); err != nil {
+						return err
+					}
 				}
 				continue
 			}
 			if res.Code != "" {
-				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseApply}, res.Code, res.Message))
+				if res.Apply.Held {
+					// A failure row of a held apply would end the count of the refusals.
+					if err := s.markHeldFailure(ctx, tx, id, deployment.HeldFailure{At: now.Time, Code: res.Code, Message: res.Message}); err != nil {
+						return err
+					}
+				} else {
+					c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseApply}, res.Code, res.Message))
+				}
+				withdrawable, err := s.unchanged(ctx, tx, res.Apply)
+				if err != nil {
+					return err
+				}
+				switch {
+				case !res.Withdrawn:
+				case withdrawable:
+					if err := s.withdraw(ctx, tx, id); err != nil {
+						return err
+					}
+				default:
+					// A later call began before the deletion, which may have taken away what it made.
+					if err := s.markLost(ctx, tx, id, now.Time); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			record, marked, err := s.markOf(ctx, tx, id)
@@ -634,8 +704,7 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 			if !marked {
 				continue
 			}
-			applied := res.Apply.Applied
-			record.Applied, record.HeldFailure = &applied, nil
+			record = record.Accept(res.Apply.Applied, now.Time)
 			if err := s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupApplied, record: record, at: now.Time}); err != nil {
 				return err
 			}
@@ -658,6 +727,15 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 		s.notify(groupType())
 	}
 	return out, nil
+}
+
+// markLost keeps in the mark that what the environment holds of the group may be gone.
+func (s *Store) markLost(ctx context.Context, tx pgx.Tx, id deployment.ReplicaGroupID, now time.Time) error {
+	record, marked, err := s.markOf(ctx, tx, id)
+	if err != nil || !marked {
+		return err
+	}
+	return s.keepMark(ctx, tx, id, groupMark{record: record.Lost(now), at: now})
 }
 
 // markHeldFailure keeps in the mark the failure of the call of a held apply.
@@ -764,4 +842,40 @@ func (s *Store) RecordGroupDeletion(ctx context.Context, due deployment.DueGroup
 	}
 	s.notify(groupType())
 	return nil
+}
+
+// withdraw takes back the mark of a group its environment rejected before it accepted it, so
+// that its sessions are scaled again. The mark and the approval end together.
+func (s *Store) withdraw(ctx context.Context, tx pgx.Tx, id deployment.ReplicaGroupID) error {
+	if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: 0, ID: id.UUID()}); err != nil {
+		return fmt.Errorf("drop the approved number of the replica group %s: %w", id, err)
+	}
+	if err := s.endRuntimeReplicas(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := s.objects.Delete(ctx, tx, groupKey(id)); err != nil {
+		return fmt.Errorf("unmark the replica group %s: %w", id, err)
+	}
+	return nil
+}
+
+// unchanged reports whether the group of apply is still as its apply was planned: not accepted
+// and with no later call.
+func (s *Store) unchanged(ctx context.Context, tx pgx.Tx, apply deployment.GroupApply) (bool, error) {
+	record, marked, err := s.markOf(ctx, tx, apply.Spec.Group)
+	if err != nil {
+		return false, err
+	}
+	return marked && record.Unaccepted(apply.PlannedAt), nil
+}
+
+// Withdrawable reports whether the group of apply may still be deleted from its environment.
+func (s *Store) Withdrawable(ctx context.Context, apply deployment.GroupApply) (bool, error) {
+	var out bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		out, err = s.unchanged(ctx, tx, apply)
+		return err
+	})
+	return out, err
 }

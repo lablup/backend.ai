@@ -470,3 +470,58 @@ func TestALateReportAfterTheMarkIsRemovedRecordsNothing(t *testing.T) {
 	e.wantUsed("0")
 	e.settle(false, func() bool { return state() == "terminated" })
 }
+
+// A report asked before the one kept does not bring back a replica, also one of an earlier worker
+// process whose successor found nothing changed.
+func TestAnOlderReportDoesNotReplaceTheReportedReplicas(t *testing.T) {
+	e := newObservedEnv(t, 2)
+	a, b := e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)
+	both := func(g deployment.ObservedGroup) replicagroup.ReplicaGroupReport {
+		return replicagroup.ReplicaGroupReport{Group: g.ID, Replicas: []replicagroup.ReplicaReport{a, b}}
+	}
+	one := func(g deployment.ObservedGroup) replicagroup.ReplicaGroupReport {
+		return replicagroup.ReplicaGroupReport{Group: g.ID, Replicas: []replicagroup.ReplicaReport{a}}
+	}
+	const reported = `SELECT observed->>'reported' FROM runtime_objects WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`
+	older := e.asked()
+	newer := e.asked()
+	e.record(newer, one(newer))
+	e.record(older, both(older))
+	if got := e.text(reported, e.d.group.String()); got != `["a"]` {
+		t.Fatalf("reported = %s after an older report", got)
+	}
+
+	stale := e.asked()
+	successor, err := workerdeployment.New(e.pool, e.wake, workerdeployment.Collaborators{Sessions: fakeSessions{}}, workerdeployment.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The successor finds the same replicas and still marks when it asked.
+	latest := e.asked()
+	if _, err := successor.RecordObservation(e.ctx, latest, one(latest)); err != nil {
+		t.Fatal(err)
+	}
+	e.record(stale, both(stale))
+	if got := e.text(reported, e.d.group.String()); got != `["a"]` {
+		t.Errorf("reported = %s after a report of the earlier process", got)
+	}
+}
+
+// A rejection of a group that left the state of its apply while it was deleted still applies it
+// again.
+func TestAWithdrawnGroupThatChangedItsStateIsAppliedAgain(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.exec(`UPDATE replica_groups SET state = 'deploying' WHERE id = $1`, e.d.group)
+	const applying = `SELECT ((observed->>'applying_at')::timestamptz > now() - interval '1 minute')::text FROM runtime_objects
+		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`
+	group := e.asked()
+	if _, err := e.store.RecordApplies(e.ctx, deployment.GroupReady, []deployment.GroupApplyResult{{
+		Apply: deployment.GroupApply{Spec: replicagroup.ReplicaGroupSpec{Group: group.ID}},
+		Code:  deployment.CodeGroupRejected, Withdrawn: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.text(applying, e.d.group.String()); got != "true" {
+		t.Errorf("applied again = %s, want true", got)
+	}
+}

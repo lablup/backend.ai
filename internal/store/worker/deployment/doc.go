@@ -135,4 +135,12 @@
 //     A ready group with no revision (a first deployment that rolled back) is deleted from its
 //     environment like an ended one, and loses its mark.
 //   - A group receives requests when it has a running, active replica, whoever runs it.
+//
+// A ready group with replicas of sessions in an environment that places its replicas is applied
+// with the number the surge leaves free of them, and approved_replica_count stays its number.
+// Until the environment accepts it its sessions are scaled as before: a refusal before the call
+// leaves no mark, a rejection takes the mark back (after WithdrawWait when an earlier answer is
+// unknown), and an unknown answer keeps it. While sessions remain the number never goes below what
+// the environment may run, and with no surge a new revision waits for the sessions to end. After that
+// ReplaceSessions ends the replicas of sessions as the replicas of the environment get ready.
 package workerdeployment

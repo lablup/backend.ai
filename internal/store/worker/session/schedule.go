@@ -460,6 +460,10 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 	if err != nil {
 		return nil, fmt.Errorf("read the resource policies: %w", err)
 	}
+	own, err := p.ownReplicaGroup(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, pol := range policies {
 		rg := uuid.NullUUID{}
 		if pol.PerGroup {
@@ -473,6 +477,8 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 		if err != nil {
 			return nil, err
 		}
+		// The session takes a place its own replica group holds for it.
+		filter.Except = own
 		replicas, err := p.usage.Total(ctx, p.tx, filter)
 		if err != nil {
 			return nil, err
@@ -491,6 +497,19 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 		}
 	}
 	return nil, nil
+}
+
+// ownReplicaGroup is the replica group of the session of a replica.
+func (p placing) ownReplicaGroup(ctx context.Context) (uuid.NullUUID, error) {
+	ids, err := p.q.SessionReplicaGroup(ctx, p.tx, p.row.ID)
+	if err != nil {
+		return uuid.NullUUID{}, fmt.Errorf("read the replica group of the session %s: %w", p.row.ID, err)
+	}
+	var out uuid.NullUUID
+	for _, id := range ids {
+		out = uuid.NullUUID{UUID: id, Valid: true}
+	}
+	return out, nil
 }
 
 // limitCheck is one policy to check: the demand of the kernels or of a replica group, and what
