@@ -148,6 +148,8 @@ func earlierRequest(e *env, command string, kind session.Kind) session.KernelReq
 	return newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.Kernel = entity.NewFieldID[entity.KernelKind](id(1))
 		r.Name, r.SessionID = r.Kernel.String(), entity.NewID[entity.SessionKind](id(2))
+		// The hashes were taken of a request with no cluster index.
+		r.ClusterIdx = 0
 		owner, volume, uid := entity.NewID[entity.UserKind](id(3)), entity.NewID[entity.StorageVolumeKind](id(4)), int32(1001)
 		r.OwnerID, r.UID, r.SessionType = &owner, &uid, kind
 		r.Environ = map[string]string{"FOO": "bar", kernelentrypoint.EnvUID: "0"}

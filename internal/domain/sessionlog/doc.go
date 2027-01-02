@@ -7,7 +7,15 @@
 //
 //   - session, deployment: the READ of that entity.
 //   - user, project, domain: the label of the scope; with the READ of some of its sessions only,
-//     the ids of those sessions are a condition too, and with none the condition is the nil UUID,
-//     so the answer holds no line.
-//   - global: a superadmin and a monitor.
+//     the ids of those sessions are a condition too, and with no readable session and no readable
+//     deployment without a session the condition is the nil UUID, so the answer holds no line.
+//   - global: a superadmin and a monitor. Only the lines with a project are read: those of
+//     sessions and of replicas without a session, not those of nodes.
+//
+// The lines of a replica without a session have no session id and have its deployment id as
+// `backendai_sessionless_deployment_id`; their permission is the READ of the deployment, decided
+// in a user, project or domain scope beside that of sessions. The condition is an alternative of
+// the sessions (every one: `backendai_session_id` is not empty) and of the deployments (every one:
+// `backendai_sessionless_deployment_id` is not empty), each left out when none is readable. A
+// query with every session and every deployment adds none.
 package sessionlog

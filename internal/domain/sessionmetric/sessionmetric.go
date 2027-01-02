@@ -1,6 +1,7 @@
 package sessionmetric
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -85,6 +86,10 @@ type Grant struct {
 	// Partial says the acting user reads only the sessions of Sessions in the scope.
 	Partial  bool
 	Sessions []entity.SessionID
+	// PartialDeployments says the acting user reads only the replicas without a session of
+	// Deployments in the scope. Without it the user reads those of every deployment.
+	PartialDeployments bool
+	Deployments        []entity.DeploymentID
 	// DataSource is the data source the query runs on.
 	DataSource datasourceentity.DataSourceID
 }
@@ -99,21 +104,60 @@ func Conditions(s Scope, g Grant) []metric.Condition {
 	if label := s.label(); label != "" {
 		out = append(out, metric.Condition{Label: label, Operator: metric.Equal, Value: s.ID.String()})
 	}
-	if g.Partial {
-		ids := make([]string, len(g.Sessions))
-		for i, id := range g.Sessions {
-			ids[i] = id.UUID().String()
-		}
-		if len(ids) == 0 {
-			// An empty value would match the series with no session label.
-			ids = []string{noSessionID}
-		}
-		out = append(out, metric.Condition{Label: metric.LabelSession, Operator: metric.Regexp, Value: strings.Join(ids, "|")})
-	}
+	out = append(out, readable(g)...)
 	switch s.Kind {
 	case ScopeAgent, ScopeResourceGroup, ScopeGlobal:
-		out = append(out, metric.Condition{Label: metric.LabelSession, Operator: metric.NotEqual})
+		// A node series has no project; a replica without a session has no session.
+		out = append(out, metric.Condition{Label: metric.LabelProject, Operator: metric.NotEqual})
 	case ScopeSession, ScopeDeployment, ScopeUser, ScopeProject, ScopeDomain:
+	}
+	return out
+}
+
+// readable are the conditions that limit a query to what the acting user reads in the scope. A
+// series of a replica without a session has no session id and has its deployment id as
+// LabelSessionlessDeployment. An empty alternative of a pattern matches a series with no such
+// label.
+func readable(g Grant) []metric.Condition {
+	sessions, deployments := texts(g.Sessions), texts(g.Deployments)
+	condition := func(label string, op metric.Operator, value string) metric.Condition {
+		return metric.Condition{Label: label, Operator: op, Value: value}
+	}
+	oneOf := func(label string, ids []string) metric.Condition {
+		return condition(label, metric.Regexp, strings.Join(ids, "|"))
+	}
+	switch {
+	case !g.Partial && !g.PartialDeployments:
+		return nil
+	case !g.Partial && len(deployments) == 0:
+		return []metric.Condition{condition(metric.LabelSession, metric.NotEqual, "")}
+	case !g.Partial:
+		return []metric.Condition{oneOf(metric.LabelSessionlessDeployment, append(deployments, ""))}
+	case len(sessions) == 0 && !g.PartialDeployments:
+		return []metric.Condition{
+			condition(metric.LabelSession, metric.Equal, ""),
+			condition(metric.LabelSessionlessDeployment, metric.NotEqual, ""),
+		}
+	case len(sessions) == 0 && len(deployments) == 0:
+		return []metric.Condition{oneOf(metric.LabelSession, []string{noSessionID})}
+	case len(sessions) == 0:
+		return []metric.Condition{oneOf(metric.LabelSessionlessDeployment, deployments)}
+	case !g.PartialDeployments:
+		return []metric.Condition{oneOf(metric.LabelSession, append(sessions, ""))}
+	case len(deployments) == 0:
+		return []metric.Condition{oneOf(metric.LabelSession, sessions)}
+	default:
+		return []metric.Condition{
+			oneOf(metric.LabelSession, append(sessions, "")),
+			oneOf(metric.LabelSessionlessDeployment, append(deployments, "")),
+		}
+	}
+}
+
+func texts[T fmt.Stringer](ids []T) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
 	}
 	return out
 }

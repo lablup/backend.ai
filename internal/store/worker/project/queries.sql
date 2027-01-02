@@ -279,3 +279,193 @@ UPDATE vfolders v
 SET desired_state = 'purged', updated_at = now()
 WHERE v.id = ANY(@ids::uuid[]) AND v.project_id = @project_id
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = v.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteDeploymentsCandidates :many
+-- The conditions of LockEndedDeployments, UnreleasedDeployments and LockEndedDeploymentGroups: a
+-- project that only waits is not returned.
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state = 'terminated'
+                AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+                AND NOT EXISTS (
+                    SELECT 1 FROM replica_groups r
+                    WHERE r.deployment_id = d.id AND NOT EXISTS (
+                        SELECT 1 FROM runtime_objects o
+                        WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+                    )
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM deployment_group_components c
+                    JOIN deployment_groups g ON g.id = c.deployment_group_id
+                    WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+                )
+        )
+        OR EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state = 'terminated'
+                AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+        )
+        OR EXISTS (SELECT 1 FROM deployment_groups g WHERE g.project_id = p.id AND g.state = 'terminated')
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_deployments')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT @lim;
+
+-- name: LockEndedDeployments :many
+-- The deployments to delete, in the order of the ids. The row lock holds off a new ingress.
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = @project_id AND d.state = 'terminated'
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+    AND NOT EXISTS (
+        SELECT 1 FROM replica_groups r
+        WHERE r.deployment_id = d.id AND NOT EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id
+LIMIT @lim
+FOR UPDATE OF d;
+
+-- name: LockEndedReplicaGroups :exec
+-- Waits for the worker to commit the record of an app Service, as the purge of the deployment API.
+SELECT r.id
+FROM replica_groups r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: RecheckEndedDeployments :many
+-- The condition of LockEndedDeployments, read again under the locks of the rows and their groups.
+SELECT d.id
+FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id AND d.state = 'terminated'
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+    AND NOT EXISTS (
+        SELECT 1 FROM replica_groups r
+        WHERE r.deployment_id = d.id AND NOT EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id;
+
+-- name: EndedSessionGroups :many
+SELECT r.session_group_id
+FROM replica_groups r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteEndedServiceRecords :exec
+DELETE FROM runtime_objects o
+USING replica_groups r, deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id AND r.deployment_id = d.id
+    AND o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteEndedDeployments :execrows
+-- The revisions, the replica groups, the replicas and the model deployment go with the row.
+DELETE FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteEndedSessionGroups :many
+-- A session group another replica group names is left to the delete of that group.
+DELETE FROM session_groups s
+WHERE s.id = ANY(@ids::uuid[])
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = s.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = @project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING s.id;
+
+-- name: UnreleasedDeployments :many
+-- The ended deployments with an ingress no release was asked for: waiting does not end it.
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = @project_id AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id;
+
+-- name: LockUnreleasedDeployment :many
+-- The condition of UnreleasedDeployments, read again under the lock of the row.
+SELECT d.id
+FROM deployments d
+WHERE d.id = @id AND d.project_id = @project_id AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF d;
+
+-- name: LockEndedDeploymentGroups :many
+SELECT g.id
+FROM deployment_groups g
+WHERE g.project_id = @project_id AND g.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+LIMIT @lim
+FOR UPDATE OF g;
+
+-- name: DeleteEndedDeploymentGroupTokens :exec
+-- The access tokens issued to the components of the groups.
+DELETE FROM ingress_access_tokens
+WHERE id IN (
+    SELECT dep.access_token_id
+    FROM deployment_groups g
+    JOIN deployment_group_components c ON c.deployment_group_id = g.id
+    JOIN deployment_group_dependencies dep ON dep.component_id = c.id
+    WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id AND g.state = 'terminated'
+        AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+);
+
+-- name: DeleteEndedDeploymentGroups :many
+-- The components and their dependencies go with the row. The deployments of the components stay.
+DELETE FROM deployment_groups g
+WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id AND g.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING g.id;
+
+-- name: PhaseFailed :one
+-- Whether the last row of the phase after the last state change of the project is a failure.
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = @project_id::uuid AND h.target_type = 'project' AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = 'purging' AND l.to_state = 'purging'
+) AS failed;

@@ -133,6 +133,63 @@ func New(p *db.Pools) Deps { return Deps{Pools: p} }
 // inPackageDB renames the package of src to db, the package of the directory of poolsSrc.
 func inPackageDB(src string) string { return strings.Replace(src, "package p\n", "package db\n", 1) }
 
+// releaseSrc releases on lines 10, 14, 18 and 19 without a defer; K releases as the rule asks.
+const releaseSrc = `package p
+
+import (
+	"context"
+	"sync"
+)
+
+func U(mu *sync.Mutex) {
+	_ = mu
+	mu.Unlock()
+}
+
+func L(mu *sync.Mutex) {
+	mu.Lock()
+}
+
+func C(ctx context.Context) {
+	_, cancel := context.WithCancel(ctx)
+	cancel()
+}
+
+func K(ctx context.Context, mu *sync.Mutex) {
+	mu.Lock()
+	defer mu.Unlock()
+	_, cancel := context.WithCancel(ctx)
+	defer cancel()
+}
+`
+
+// resultSrc has three results on line 3 and the lookup shape on line 5.
+const resultSrc = `package p
+
+func Three() (int, int, error) { return 0, 0, nil }
+
+func Lookup() (int, bool, error) { return 0, false, nil }
+`
+
+const blankSrc = "package p\n\nimport _ \"strings\"\n"
+
+// setenvSrc changes global state in a test, which only the disabled globalstate reports.
+const setenvSrc = `package p
+
+import "testing"
+
+func TestSetenv(t *testing.T) { t.Setenv("A", "b") }
+`
+
+// markDevflow appends `// want devflow` to the given lines of src.
+func markDevflow(src string, lines ...int) string {
+	parts := strings.Split(src, "\n")
+	for _, n := range lines {
+		parts[n-1] += " // want devflow"
+	}
+	return strings.Join(parts, "\n")
+}
+
 // migrationsSrc imports the migrations on line 3.
 func migrationsSrc(rejected bool) string {
 	src := "package p\n\nimport \"github.com/lablup/backend.ai/migrations\"\n\nfunc UsesFS() { _ = migrations.FS }\n"
@@ -231,6 +288,15 @@ func fixtureFiles() map[string]string {
 	rejectedKind := markLines(kindSrc, 5)
 	testSrc := strings.Replace(errorsSrc, "func F(", "func G(", 1)
 	return map[string]string{
+		// devflow: deferrelease, resultcount and blankimport; the other analyzers are disabled.
+		"internal/service/devflow/release.go": markDevflow(releaseSrc, 10, 14, 18, 19),
+		"internal/service/devflow/release_test.go": markDevflow(
+			"package p\n\nimport \"sync\"\n\nfunc unlock(mu *sync.Mutex) {\n\tmu.Unlock()\n}\n", 6),
+		"internal/service/devflow/result.go":      markDevflow(resultSrc, 3),
+		"internal/service/devflow/blank.go":       markDevflow(blankSrc, 3),
+		"internal/service/devflow/blank_test.go":  markDevflow(blankSrc, 3),
+		"internal/service/devflow/setenv_test.go": setenvSrc,
+
 		"docs/architecture/code/all.yaml":        codemapSrc,
 		"docs/architecture/code/assembly.yaml":   codemapAssemblySrc,
 		"docs/architecture/code/store.yaml":      codemapStoreSrc,
@@ -417,7 +483,7 @@ func TestFixture(t *testing.T) {
 func lint(t *testing.T, dir string) []string {
 	t.Helper()
 	out := filepath.Join(dir, "issues.json")
-	cmd := exec.Command(os.Args[0], "run", "--enable-only=forbidigo,depguard,gochecknoinits,nolintlint,bai", "--output.text.path=/dev/null", "--output.json.path="+out, "./...")
+	cmd := exec.Command(os.Args[0], "run", "--enable-only=forbidigo,depguard,gochecknoinits,nolintlint,bai,devflow", "--output.text.path=/dev/null", "--output.json.path="+out, "./...")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), helperEnv+"=1")
 	var stderr bytes.Buffer

@@ -133,7 +133,7 @@ func TestSessionTargets(t *testing.T) {
 			`"backendai_deployment_id":"` + deployment + `","backendai_domain_id":"00000000-0000-0000-0000-000000000001",` +
 			`"backendai_kernel_id":"00000000-0000-0000-0000-000000000007","backendai_project_id":"00000000-0000-0000-0000-000000000002",` +
 			`"backendai_resource_group_id":"00000000-0000-0000-0000-000000000003","backendai_session_id":"00000000-0000-0000-0000-000000000006",` +
-			`"backendai_user_id":"` + user + `"}}`
+			`"backendai_user_id":"` + user + `","backendai_workload_id":"00000000-0000-0000-0000-000000000006"}}`
 	}
 	want := "[" + labels("undefined", "undefined") + "," + labels("00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005") + "]\n"
 	if got.code != http.StatusOK || got.body != want {

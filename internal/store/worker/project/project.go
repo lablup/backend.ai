@@ -1,6 +1,7 @@
 package workerproject
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,11 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/project/internal/sqlgen"
@@ -42,6 +45,23 @@ type Sessions interface {
 	Terminate(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, force bool) error
 }
 
+const defaultDeleteBatch = 100
+
+// Options tunes the store. A zero field takes its default.
+type Options struct {
+	// DeleteBatch is the most rows one transaction of DeleteDeployments deletes. Default 100.
+	DeleteBatch int
+}
+
+// Complete fills the defaults and checks the options.
+func (o Options) Complete() (Options, error) {
+	if o.DeleteBatch < 0 {
+		return Options{}, fmt.Errorf("worker project store options must not be negative: %+v", o)
+	}
+	o.DeleteBatch = cmp.Or(o.DeleteBatch, defaultDeleteBatch)
+	return o, nil
+}
+
 // Deps are what New takes.
 type Deps struct {
 	Pool        *pgxpool.Pool
@@ -56,14 +76,24 @@ type Store struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
+	claim   *ingressclaim.Writer
+	opts    Options
 }
 
 // New returns a Store on the primary pool.
-func New(d Deps) (*Store, error) {
+func New(d Deps, o Options) (*Store, error) {
 	if d.Pool == nil || d.Wake == nil || d.Deployments == nil || d.Sessions == nil {
 		return nil, errors.New("worker project store: pool, wake-up notifier, deployments and sessions are required")
 	}
-	return &Store{deps: d, q: sqlgen.New(), graph: graph.New(), history: history.New()}, nil
+	o, err := o.Complete()
+	if err != nil {
+		return nil, err
+	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
+	return &Store{deps: d, q: sqlgen.New(), graph: graph.New(), history: history.New(), claim: claim, opts: o}, nil
 }
 
 // Current returns the rows of the projects of ids that exist.

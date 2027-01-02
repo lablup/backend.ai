@@ -24,6 +24,7 @@ import (
 
 const (
 	envToken       = "INTEGRATION_TOKEN"
+	envUserToken   = "INTEGRATION_USER_TOKEN"
 	scenarioMarker = "BAI-SCENARIO "
 	requestTimeout = 30 * time.Second
 )

@@ -105,10 +105,19 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		if err != nil {
 			return err
 		}
-		if err := ensure(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), group); err != nil {
+		if err := r.ensureGroup(ctx, group); err != nil {
 			return err
 		}
-		if err := r.labelGroup(ctx, group.Name, kernel); err != nil {
+		if isMainKernel(req) {
+			if err := r.labelGroup(ctx, group.Name, kernel); err != nil {
+				return err
+			}
+		}
+	}
+	// The environ Secret makes the kernel prepared, and every kernel of a session is prepared
+	// before one is created: no Pod of a new run meets the policy with the mark of an earlier one.
+	if isMainKernel(req) {
+		if err := r.ensureSessionPolicy(ctx, req); err != nil {
 			return err
 		}
 	}
@@ -170,6 +179,21 @@ func (r *Runtime) ensureClaim(ctx context.Context, claim *resourcev1.ResourceCla
 		return nil
 	}
 	return specConflict(claim.Name)
+}
+
+// ensureGroup creates the PodGroup of a session. One that is being deleted, by the release of an
+// earlier run, is an error to retry.
+func (r *Runtime) ensureGroup(ctx context.Context, group *schedulingv1beta1.PodGroup) error {
+	cur, created, err := obtain(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace), group)
+	switch {
+	case err != nil || created:
+		return err
+	case cur.DeletionTimestamp != nil:
+		return fmt.Errorf("the PodGroup %s is being deleted", group.Name)
+	case sameSpec(cur, group):
+		return nil
+	}
+	return specConflict(group.Name)
 }
 
 // errClaimDeleting is the error to retry for a ResourceClaim that is being deleted: the request
@@ -417,17 +441,21 @@ func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secr
 	return secret, nil
 }
 
-// labelGroup adds the label of the kernel to the PodGroup of its session, after the hash of the
-// group was taken, so the session of a kernel is found from the group when no other object of
-// the kernel is left.
-func (r *Runtime) labelGroup(ctx context.Context, group, kernel string) error {
+// labelGroup marks the PodGroup of a session with the main kernel of the run that uses it, after
+// the hash of the group was taken: a restarted session reuses a group that is still there, and the
+// release of the earlier run leaves it.
+func (r *Runtime) labelGroup(ctx context.Context, group, main string) error {
 	release, err := r.limit.acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
-	patch := []byte(`{"metadata":{"labels":{"` + LabelKernelPrefix + kernel + `":"true"}}}`)
+	patch := []byte(`{"metadata":{"labels":{"` + LabelMainKernel + `":"` + main + `"}}}`)
 	_, err = r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace).Patch(ctx, group, types.MergePatchType, patch, metav1.PatchOptions{})
+	if apierrors.IsNotFound(err) {
+		// A release of an earlier run deleted it since: the request is retried.
+		return fmt.Errorf("the PodGroup %s was deleted", group)
+	}
 	if err != nil {
 		return classifyCreate(err)
 	}
@@ -689,25 +717,13 @@ func (r *Runtime) markCreated(ctx context.Context, kernel string) (*corev1.Secre
 	return env, nil
 }
 
-// TerminateKernel deletes the Job (first, so it makes no Pod again), the Pod, the ResourceClaim and
-// the PodGroup of the session of the kernel, and the environ Secret last, so that a repeated request still finds the
-// session. An object that is absent is success. A Pod that outlived its grace period is
-// deleted with a grace period of zero.
+// TerminateKernel deletes the Job (first, so it makes no Pod again), the Pod, the ResourceClaim
+// and the environ Secret of the kernel. An object that is absent is success. A Pod that outlived
+// its grace period is deleted with a grace period of zero.
 func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
-	return k.ReleaseKernel(ctx, name, true)
-}
-
-// ReleaseKernel is TerminateKernel of a kernel that ended on its own. It deletes the PodGroup of
-// the session only when deleteGroup is true: a kernel of an earlier generation of the session
-// leaves it, because the new generation may have made a PodGroup of the same name.
-func (k *Kernels) ReleaseKernel(ctx context.Context, name string, deleteGroup bool) error {
 	r := k.rt
 	ns := r.opts.Namespace
 	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), LabelKernel+"="+name)
-	if err != nil {
-		return err
-	}
-	sessionID, err := r.sessionOf(ctx, name, pods)
 	if err != nil {
 		return err
 	}
@@ -721,61 +737,7 @@ func (k *Kernels) ReleaseKernel(ctx context.Context, name string, deleteGroup bo
 	if err := remove(ctx, r.limit, drop(r.client.ResourceV1().ResourceClaims(ns), claimName(name))); err != nil {
 		return err
 	}
-	if deleteGroup && sessionID != "" && !r.opts.DisablePodGroups {
-		if err := remove(ctx, r.limit, drop(r.client.SchedulingV1beta1().PodGroups(ns), sessionID)); err != nil {
-			return err
-		}
-	}
-	if deleteGroup && sessionID != "" && !r.opts.DisableNetworkIsolation {
-		if err := remove(ctx, r.limit, drop(r.client.NetworkingV1().NetworkPolicies(ns), sessionPolicyName(sessionID))); err != nil {
-			return err
-		}
-	}
 	return remove(ctx, r.limit, drop(r.client.CoreV1().Secrets(ns), environName(name)))
-}
-
-// sessionOf finds the session of a kernel: from its environ Secret, else from the session label
-// of what remains of it (a Pod, a ResourceClaim, a Job), so that the cleanup of a preparation
-// that failed before the Secret still reaches the PodGroup. It is empty when nothing is left.
-func (r *Runtime) sessionOf(ctx context.Context, name string, pods *corev1.PodList) (string, error) {
-	ns := r.opts.Namespace
-	env, ok, err := find[*corev1.Secret](ctx, r.limit, r.client.CoreV1().Secrets(ns), environName(name))
-	if err != nil {
-		return "", err
-	}
-	if ok {
-		var rec prepared
-		if json.Unmarshal([]byte(env.Annotations[AnnotationPrepared]), &rec) == nil && rec.Session != "" {
-			return rec.Session, nil
-		}
-	}
-	for _, p := range pods.Items {
-		if id := p.Labels[LabelSession]; id != "" {
-			return id, nil
-		}
-	}
-	claim, ok, err := find[*resourcev1.ResourceClaim](ctx, r.limit, r.client.ResourceV1().ResourceClaims(ns), claimName(name))
-	if err != nil {
-		return "", err
-	}
-	if ok && claim.Labels[LabelSession] != "" {
-		return claim.Labels[LabelSession], nil
-	}
-	job, ok, err := find[*batchv1.Job](ctx, r.limit, r.client.BatchV1().Jobs(ns), name)
-	if err != nil {
-		return "", err
-	}
-	if ok && job.Labels[LabelSession] != "" {
-		return job.Labels[LabelSession], nil
-	}
-	if r.opts.DisablePodGroups {
-		return "", nil
-	}
-	groups, err := list[*schedulingv1beta1.PodGroupList](ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), LabelKernelPrefix+name)
-	if err != nil || len(groups.Items) == 0 {
-		return "", err
-	}
-	return groups.Items[0].Name, nil
 }
 
 // deletePods deletes the Pods of the kernel: the Pod named by it and the Pod of its Job.

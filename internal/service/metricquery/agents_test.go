@@ -92,7 +92,7 @@ func TestARefusedAgentScopeQueriesNothing(t *testing.T) {
 
 func TestListsSendTheConditionsOfAQuery(t *testing.T) {
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{Partial: true, Sessions: nil}, m, metricqueryservice.Options{MaxValues: 7})
+	s := newService(t, sessionmetric.Grant{Partial: true, PartialDeployments: true}, m, metricqueryservice.Options{MaxValues: 7})
 	at := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
 	in := metric.ValuesInput{End: &at}
 	if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`}); err != nil {

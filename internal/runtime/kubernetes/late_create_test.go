@@ -166,8 +166,8 @@ func TestAKernelMadeAfterItsReleaseIsDeleted(t *testing.T) {
 			}
 			setSecretUID(t, e, "env-"+req.Name, "uid-"+req.Name)
 			late.beforeKernel = func() {
-				if err := k.ReleaseKernel(t.Context(), req.Name, true); err != nil {
-					t.Fatalf("ReleaseKernel: %v", err)
+				if err := k.TerminateKernel(t.Context(), req.Name); err != nil {
+					t.Fatalf("TerminateKernel: %v", err)
 				}
 			}
 

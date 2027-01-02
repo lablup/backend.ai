@@ -129,6 +129,7 @@ func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
 			metric.LabelUser:          user,
 			metric.LabelDeployment:    deployment,
 			metric.LabelSession:       k.SessionID.UUID().String(),
+			metric.LabelWorkload:      k.SessionID.UUID().String(),
 			metric.LabelKernel:        k.KernelID.UUID().String(),
 			metric.LabelAgent:         k.ID.UUID().String(),
 		}

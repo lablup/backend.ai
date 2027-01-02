@@ -114,15 +114,25 @@ func (s *source) read(ctx context.Context, p page) (logquery.Result, bool, error
 
 // streamFilter is the LogsQL filter of the conditions on the stream fields.
 func streamFilter(conditions []logquery.Condition) string {
-	parts := make([]string, len(conditions))
-	for i, c := range conditions {
-		if c.Present {
-			parts[i] = strconv.Quote(c.Label) + `!=""`
-			continue
+	// A stream filter has no parentheses, so each alternative repeats the other conditions.
+	alternatives := []string{""}
+	for _, c := range conditions {
+		var next []string
+		for _, have := range alternatives {
+			for a := &c; a != nil; a = a.Or {
+				part := strconv.Quote(a.Label) + `!=""`
+				if !a.Present {
+					part = strconv.Quote(a.Label) + " in(" + quoted(a.Values) + ")"
+				}
+				if have != "" {
+					part = have + "," + part
+				}
+				next = append(next, part)
+			}
 		}
-		parts[i] = strconv.Quote(c.Label) + " in(" + quoted(c.Values) + ")"
+		alternatives = next
 	}
-	return "_stream:{" + strings.Join(parts, ",") + "}"
+	return "_stream:{" + strings.Join(alternatives, " or ") + "}"
 }
 
 func quoted(values []string) string {

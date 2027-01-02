@@ -199,16 +199,16 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if state.Stored != nil {
 		return none, invalidCursor()
 	}
-	if d.Grant.Partial && len(d.Grant.Sessions) == 0 {
+	if d.Grant.Partial && d.Grant.PartialDeployments && len(d.Grant.Sessions) == 0 && len(d.Grant.Deployments) == 0 {
 		return none, nil
 	}
 	// A session with no main kernel has no default: no kernel condition would read every kernel.
 	if defaults := d.Grant.Defaults; defaults != nil && len(in.Filter.Kernels) == 0 && len(defaults.MainKernels) == 0 {
 		return none, nil
 	}
-	if len(d.Grant.Sessions) > s.options.MaxSessions {
+	if len(d.Grant.Sessions)+len(d.Grant.Deployments) > s.options.MaxSessions {
 		return none, sessionlog.Invalid(fmt.Sprintf(
-			"you read only some sessions of the scope and they are over %d: query a smaller scope", s.options.MaxSessions))
+			"you read only some sessions and deployments of the scope and they are over %d: query a smaller scope", s.options.MaxSessions))
 	}
 	connections, err := usable(d.Sources)
 	if err != nil {

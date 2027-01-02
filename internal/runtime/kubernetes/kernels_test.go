@@ -380,6 +380,10 @@ func TestTerminateDeletesEveryPreparedObject(t *testing.T) {
 			t.Fatalf("TerminateKernel: %v", err)
 		}
 	}
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Errorf("pod groups after the termination = %d, want 1: the release of the run deletes it", n)
+	}
+	releaseRun(t, e, req)
 	ns := testNamespace
 	if claims, _ := e.client.ResourceV1().ResourceClaims(ns).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
 		t.Errorf("resource claims left: %d", len(claims.Items))
@@ -446,7 +450,9 @@ func TestAPodPastItsGracePeriodIsDeletedWithZeroGrace(t *testing.T) {
 	}
 }
 
-func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {
+// The preparation failed after the claim and the group and before the environ Secret: the
+// termination deletes the claim and the release of the run the group.
+func TestAPreparationThatFailedBeforeTheEnvironSecretLeavesNothing(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.ClusterSize = 2
@@ -455,15 +461,15 @@ func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
-	// the preparation failed after the claim and the group and before the environ Secret
 	if err := e.client.CoreV1().Secrets(testNamespace).Delete(t.Context(), "env-"+req.Name, metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
 		t.Fatal(err)
 	}
+	releaseRun(t, e, req)
 	if n := len(groupObjects(t, e)); n != 0 {
-		t.Errorf("pod groups left: %d, want the group of the session found by the claim label", n)
+		t.Errorf("pod groups left: %d", n)
 	}
 	if claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
 		t.Errorf("claims left: %d", len(claims.Items))
@@ -668,41 +674,20 @@ func (r *rotating) Login(context.Context, entity.ContainerRegistryID) (container
 	return containerregistry.Login{Host: "v" + strconv.Itoa(r.n), Username: "u", Password: "p"}, true, nil
 }
 
-func TestTerminateFindsTheSessionFromThePodGroupWhenNothingElseIsLeft(t *testing.T) {
-	e := newEnv(t, nil)
-	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
-	other := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
-	other.SessionID = newID[entity.SessionKind]()
-	for _, r := range []session.KernelRequest{req, other} {
-		if _, err := e.rt.Kernels().PrepareKernel(t.Context(), r); err != nil {
-			t.Fatal(err)
-		}
-		// the environ secret was rejected after the pod group was created
-		if err := e.client.CoreV1().Secrets(testNamespace).Delete(t.Context(), "env-"+r.Name, metav1.DeleteOptions{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
-		t.Fatal(err)
-	}
-	groups := groupObjects(t, e)
-	if len(groups) != 1 || groups[0].GetName() != other.SessionID.String() {
-		t.Errorf("pod groups left = %v, want only the group of the other session", groups)
-	}
-}
-
 func TestAKernelOfTheSameSessionJoinsTheGroupWithoutAConflict(t *testing.T) {
 	e := newEnv(t, nil)
 	a := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
-	b := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2; r.SessionID = a.SessionID })
+	b := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) {
+		r.ClusterSize, r.SessionID, r.ClusterRole = 2, a.SessionID, "sub"
+	})
 	for _, r := range []session.KernelRequest{a, b} {
 		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), r); err != nil || reply.Rejected {
 			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
 		}
 	}
 	group, err := e.client.SchedulingV1beta1().PodGroups(testNamespace).Get(t.Context(), a.SessionID.String(), metav1.GetOptions{})
-	if err != nil || group.Labels[kubernetes.LabelKernelPrefix+a.Name] == "" || group.Labels[kubernetes.LabelKernelPrefix+b.Name] == "" {
-		t.Fatalf("pod group labels = %v, %v, want a label for each kernel", group.Labels, err)
+	if err != nil || group.Labels[kubernetes.LabelMainKernel] != a.Name {
+		t.Fatalf("pod group labels = %v, %v, want the mark of the main kernel", group.Labels, err)
 	}
 }
 
@@ -1013,35 +998,4 @@ func withMeta(o kubernetes.Options) kubernetes.Options {
 	c := k8sfake.NewClientset()
 	o.Client, o.MetadataClient = c, kubernetes.MetadataOf(c)
 	return o
-}
-
-// A release of a kernel of an earlier generation deletes the objects of the kernel and leaves the
-// PodGroup of the session, which the new generation may own; a release that asks for it deletes
-// the PodGroup too.
-func TestReleaseDeletesThePodGroupOnlyWhenAsked(t *testing.T) {
-	e := newEnv(t, nil)
-	registry := newID[entity.ContainerRegistryKind]()
-	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize, r.RegistryID = 2, &registry })
-	prepareAndCreate(t, e, req)
-	if n := len(groupObjects(t, e)); n != 1 {
-		t.Fatalf("pod groups = %d, want 1", n)
-	}
-	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, false); err != nil {
-		t.Fatalf("ReleaseKernel: %v", err)
-	}
-	if n := len(groupObjects(t, e)); n != 1 {
-		t.Errorf("pod groups after a release that keeps them = %d, want 1", n)
-	}
-	if pods, _ := e.client.CoreV1().Pods(testNamespace).List(t.Context(), metav1.ListOptions{}); len(pods.Items) != 0 {
-		t.Errorf("pods left: %d", len(pods.Items))
-	}
-	if secrets := secretObjects(t, e); len(secrets) != 1 || secrets[0].GetName() != "pull-"+registry.String() {
-		t.Errorf("secrets left = %v, want only the pull secret of the registry", secrets)
-	}
-	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, true); err != nil {
-		t.Fatalf("ReleaseKernel: %v", err)
-	}
-	if n := len(groupObjects(t, e)); n != 0 {
-		t.Errorf("pod groups after a release that deletes them = %d, want 0", n)
-	}
 }

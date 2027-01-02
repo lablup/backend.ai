@@ -39,7 +39,7 @@ type FakeEnvironment struct {
 	unsynced bool
 	nodes    []agent.Report
 	fail     error
-	labels   map[entity.AgentID]entity.ResourceGroupID
+	labels   map[entity.AgentID]agent.NodeLabels
 	failMark error
 }
 
@@ -118,23 +118,23 @@ func (e *FakeEnvironment) Nodes(context.Context) ([]agent.Report, error) {
 	return out, nil
 }
 
-// LabelNode records the resource group of the node of the agent, or fails with the error of
+// LabelNode records the labels of the node of the agent, or fails with the error of
 // FailLabelNode.
-func (e *FakeEnvironment) LabelNode(_ context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
+func (e *FakeEnvironment) LabelNode(_ context.Context, labels agent.NodeLabels) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.failMark != nil {
 		return e.failMark
 	}
 	if e.labels == nil {
-		e.labels = map[entity.AgentID]entity.ResourceGroupID{}
+		e.labels = map[entity.AgentID]agent.NodeLabels{}
 	}
-	e.labels[id] = group
+	e.labels[labels.AgentID] = labels
 	return nil
 }
 
-// NodeLabels returns the resource group LabelNode recorded for each agent.
-func (e *FakeEnvironment) NodeLabels() map[entity.AgentID]entity.ResourceGroupID {
+// NodeLabels returns what LabelNode recorded for each agent.
+func (e *FakeEnvironment) NodeLabels() map[entity.AgentID]agent.NodeLabels {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return maps.Clone(e.labels)

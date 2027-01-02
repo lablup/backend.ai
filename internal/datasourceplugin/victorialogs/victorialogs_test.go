@@ -225,3 +225,21 @@ func TestConfigureRejectsAnAddressWithAQueryString(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryRepeatsTheConditionsForEachAlternative(t *testing.T) {
+	s := &store{status: http.StatusOK}
+	q := logquery.Query{
+		Conditions: []logquery.Condition{
+			{Label: logquery.LabelProject, Values: []string{"p"}},
+			{Label: logquery.LabelSession, Values: []string{"s"}, Or: &logquery.Condition{Label: logquery.LabelSessionlessDeployment, Values: []string{"d"}}},
+		},
+		Limit: 5,
+	}
+	if _, err := configure(t, serve(t, s)).Query(t.Context(), q); err != nil {
+		t.Fatal(err)
+	}
+	want := `_stream:{"backendai_project_id" in("p"),"backendai_session_id" in("s") or "backendai_project_id" in("p"),"backendai_sessionless_deployment_id" in("d")}`
+	if got := s.form["extra_stream_filters"]; got != want {
+		t.Errorf("extra_stream_filters = %s, want %s", got, want)
+	}
+}

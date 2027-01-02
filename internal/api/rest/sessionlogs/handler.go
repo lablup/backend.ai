@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -136,7 +137,14 @@ func cursor(l sessionlog.Line) *string {
 }
 
 func line(l sessionlog.Line) gen.SessionLog {
-	out := gen.SessionLog{Time: l.Time, SessionId: l.SessionID.UUID(), KernelId: l.KernelID.UUID(), Body: l.Body}
+	out := gen.SessionLog{Time: l.Time, Body: l.Body}
+	// A line of a replica without a session has neither id.
+	if !l.SessionID.IsZero() {
+		out.SessionId = new(l.SessionID.UUID())
+	}
+	if l.KernelID.UUID() != uuid.Nil {
+		out.KernelId = new(l.KernelID.UUID())
+	}
 	if l.Stream != "" {
 		s := gen.SessionLogStream(l.Stream)
 		out.Stream = &s

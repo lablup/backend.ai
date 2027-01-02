@@ -13,4 +13,10 @@ const (
 	LabelSession       = LabelPrefix + "session_id"
 	LabelKernel        = LabelPrefix + "kernel_id"
 	LabelAgent         = LabelPrefix + "agent_id"
+	// LabelWorkload is the session id on the series of a session and the deployment id on those of
+	// a replica without one. Series of a session recorded before the label have none.
+	LabelWorkload = LabelPrefix + "workload_id"
+	// LabelSessionlessDeployment is the deployment id on the series of a replica without a session.
+	// The series of a session do not have it.
+	LabelSessionlessDeployment = LabelPrefix + "sessionless_deployment_id"
 )

@@ -27,6 +27,8 @@ type Store interface {
 	Purge(ctx context.Context, ids []entity.ProjectID) (project.PurgeResult, error)
 	RequestChildrenCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error)
 	RequestChildren(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error)
+	DeleteDeploymentsCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.ProjectID, error)
+	DeleteDeployments(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error)
 }
 
 // Machine is the Machine of the project. Build it with New.
@@ -73,9 +75,9 @@ func (m *Machine) Steps() []reconcile.Step[lifecycle.State, lifecycle.DesiredSta
 	return m.steps
 }
 
-// Actions returns the Action request_children.
+// Actions returns the Actions request_children and delete_deployments.
 func (m *Machine) Actions() []reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
-	return []reconcile.Action[lifecycle.State, lifecycle.DesiredState]{requestChildren{store: m.store}}
+	return []reconcile.Action[lifecycle.State, lifecycle.DesiredState]{requestChildren{store: m.store}, deleteDeployments{store: m.store}}
 }
 
 func projectIDs(ids []entity.RuntimeID) ([]entity.ProjectID, error) {

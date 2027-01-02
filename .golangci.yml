@@ -23,6 +23,8 @@ linters:
     - revive
     # The analyzers of tools/lint/rules, built into `go tool lint`.
     - bai
+    # The shared analyzers of github.com/lablup/devflow, built into `go tool lint`.
+    - devflow
   exclusions:
     # `// Code generated ... DO NOT EDIT.` before the package clause, the rule of `ast.IsGenerated`.
     generated: strict
@@ -121,6 +123,13 @@ linters:
       bai:
         type: module
         description: The code rules of this repository (tools/lint/rules).
+      devflow:
+        type: module
+        description: The shared code rules of github.com/lablup/devflow.
+        settings:
+          # globalstate and concretetype are not rules of this repository; `bai` still checks
+          # packagevar, goroutine, anyuse and siblingimport.
+          disable: [globalstate, concretetype, packagevar, goroutine, anyuse, siblingimport]
     revive:
       # Only the rules listed here run. A function takes at most 4 arguments, ctx included.
       rules:

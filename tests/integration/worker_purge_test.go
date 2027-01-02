@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -143,16 +144,12 @@ func call(t *testing.T, method, url, body string) (int, map[string]any) {
 	return resp.StatusCode, out
 }
 
-// requestPurge creates a domain through the API, soft deletes it and requests its purge.
-// It returns the URL of the domain.
-func requestPurge(t *testing.T, domains, name string) string {
+// requestPurge soft deletes a new domain through the API and requests its purge. It returns
+// the URL of the domain. seed makes the domain, with no child: a domain create of the API makes
+// a model-store project.
+func requestPurge(t *testing.T, pool *pgxpool.Pool, domains, name string) string {
 	t.Helper()
-	status, body := call(t, http.MethodPost, domains, `{"name":"`+name+`"}`)
-	id, _ := body["id"].(string)
-	if status != http.StatusCreated || id == "" {
-		t.Fatalf("create %s: %d %v", name, status, body)
-	}
-	one := domains + "/" + id
+	one := domains + "/" + seed.NewDomain(t, pool, seed.Domain{Name: name}).UUID().String()
 	if status, body := call(t, http.MethodPost, one+"/delete", ""); status != http.StatusOK {
 		t.Fatalf("soft delete %s: %d %v", name, status, body)
 	}
@@ -202,7 +199,7 @@ func TestTheWorkerPurgesADomainOnTheWakeUpOfThePurgeRequest(t *testing.T) {
 	startWorker(t, pool, "worker-1")
 	waitUntil(t, "the lease of the domain", waitFor, func() bool { return leaseHolder(t, pool) == "worker-1" })
 
-	one := requestPurge(t, domains, "gone")
+	one := requestPurge(t, pool, domains, "gone")
 	waitUntil(t, "the purge of the domain", waitFor, gone(t, one))
 }
 
@@ -215,12 +212,12 @@ func TestAnotherWorkerTakesOverWhenTheHolderOfTheLeaseStops(t *testing.T) {
 	}
 	var first string
 	waitUntil(t, "the lease of the domain", waitFor, func() bool { first = leaseHolder(t, pool); return first != "" })
-	waitUntil(t, "the purge by "+first, waitFor, gone(t, requestPurge(t, domains, "first")))
+	waitUntil(t, "the purge by "+first, waitFor, gone(t, requestPurge(t, pool, domains, "first")))
 
 	if err := workers[first].Stop(t.Context()); err != nil {
 		t.Fatalf("stop %s: %v", first, err)
 	}
 	var second string
 	waitUntil(t, "the takeover of the lease", waitFor, func() bool { second = leaseHolder(t, pool); return second != "" && second != first })
-	waitUntil(t, "the purge by "+second, waitFor, gone(t, requestPurge(t, domains, "second")))
+	waitUntil(t, "the purge by "+second, waitFor, gone(t, requestPurge(t, pool, domains, "second")))
 }

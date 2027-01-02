@@ -16,9 +16,10 @@
 #                Jupyter image, the entrypoint image, the Storage Proxy and the cluster, and delete
 #                the state directory
 #   status       print what runs
-#   env          print the API address, the user token and the CA, domains and ports of the public
-#                addresses as shell variables; a certificate of the Gateways that is expired or
-#                expires within a day is made again first
+#   env          print the API address, the user token, the token of the viewer (a plain user) and
+#                the CA, domains and ports of the public addresses as shell variables; a
+#                certificate of the Gateways that is expired or expires within a day is made again
+#                first
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
@@ -836,6 +837,8 @@ print_env() {
 	renew_gateway_cert
 	printf 'BAI_LOCAL_API=%s\n' "$api"
 	printf 'BAI_LOCAL_TOKEN=%s\n' "$(user_token)"
+	# A stack made before `up` added the viewer has no token of one.
+	[ ! -s "$stack_dir/viewer.token" ] || printf 'BAI_LOCAL_VIEWER_TOKEN=%s\n' "$(cat "$stack_dir/viewer.token")"
 	printf 'BAI_LOCAL_ADDRESS_CA=%q\n' "$stack_dir/gateway.crt"
 	printf 'BAI_LOCAL_ADDRESS_A_DOMAIN=%s\n' "$gateway_domain_a"
 	printf 'BAI_LOCAL_ADDRESS_A_PORT=%s\n' "$gateway_port"

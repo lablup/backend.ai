@@ -217,8 +217,10 @@ func checkTargetType(op errcode.Operation, t TargetType) error {
 }
 
 // CheckLabels refuses the labels `backendai_session_id`, `backendai_kernel_id`,
-// `backendai_user_id`, `backendai_project_id` and `backendai_deployment_id` in the filter and
-// group labels of an agent preset. An update checks the labels the preset ends up with.
+// `backendai_user_id`, `backendai_project_id`, `backendai_deployment_id`, `backendai_workload_id`,
+// `backendai_runtime_id`, `backendai_replica_group_id`, `backendai_revision_id` and
+// `backendai_sessionless_deployment_id` in the filter and group labels of an agent preset. An
+// update checks the labels the preset ends up with.
 func CheckLabels(op errcode.Operation, target *TargetType, filter, group []string) error {
 	if target == nil || *target != TargetAgent {
 		return nil
@@ -226,7 +228,8 @@ func CheckLabels(op errcode.Operation, target *TargetType, filter, group []strin
 	for _, labels := range [][]string{filter, group} {
 		for _, l := range labels {
 			switch l {
-			case "backendai_session_id", "backendai_kernel_id", "backendai_user_id", "backendai_project_id", "backendai_deployment_id":
+			case "backendai_session_id", "backendai_kernel_id", "backendai_user_id", "backendai_project_id", "backendai_deployment_id", "backendai_workload_id",
+				"backendai_runtime_id", "backendai_replica_group_id", "backendai_revision_id", "backendai_sessionless_deployment_id":
 				return invalid(op, fmt.Sprintf("an agent preset does not take the label %q", l))
 			}
 		}

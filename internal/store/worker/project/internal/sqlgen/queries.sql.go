@@ -243,6 +243,214 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 	return items, nil
 }
 
+const deleteDeploymentsCandidates = `-- name: DeleteDeploymentsCandidates :many
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state = 'terminated'
+                AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+                AND NOT EXISTS (
+                    SELECT 1 FROM replica_groups r
+                    WHERE r.deployment_id = d.id AND NOT EXISTS (
+                        SELECT 1 FROM runtime_objects o
+                        WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+                    )
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM deployment_group_components c
+                    JOIN deployment_groups g ON g.id = c.deployment_group_id
+                    WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+                )
+        )
+        OR EXISTS (
+            SELECT 1 FROM deployments d
+            WHERE d.project_id = p.id AND d.state = 'terminated'
+                AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+        )
+        OR EXISTS (SELECT 1 FROM deployment_groups g WHERE g.project_id = p.id AND g.state = 'terminated')
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_deployments')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT $4
+`
+
+type DeleteDeploymentsCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The conditions of LockEndedDeployments, UnreleasedDeployments and LockEndedDeploymentGroups: a
+// project that only waits is not returned.
+func (q *Queries) DeleteDeploymentsCandidates(ctx context.Context, db DBTX, arg DeleteDeploymentsCandidatesParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, deleteDeploymentsCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteEndedDeploymentGroupTokens = `-- name: DeleteEndedDeploymentGroupTokens :exec
+DELETE FROM ingress_access_tokens
+WHERE id IN (
+    SELECT dep.access_token_id
+    FROM deployment_groups g
+    JOIN deployment_group_components c ON c.deployment_group_id = g.id
+    JOIN deployment_group_dependencies dep ON dep.component_id = c.id
+    WHERE g.id = ANY($1::uuid[]) AND g.project_id = $2 AND g.state = 'terminated'
+        AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+)
+`
+
+type DeleteEndedDeploymentGroupTokensParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The access tokens issued to the components of the groups.
+func (q *Queries) DeleteEndedDeploymentGroupTokens(ctx context.Context, db DBTX, arg DeleteEndedDeploymentGroupTokensParams) error {
+	_, err := db.Exec(ctx, deleteEndedDeploymentGroupTokens, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const deleteEndedDeploymentGroups = `-- name: DeleteEndedDeploymentGroups :many
+DELETE FROM deployment_groups g
+WHERE g.id = ANY($1::uuid[]) AND g.project_id = $2 AND g.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING g.id
+`
+
+type DeleteEndedDeploymentGroupsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The components and their dependencies go with the row. The deployments of the components stay.
+func (q *Queries) DeleteEndedDeploymentGroups(ctx context.Context, db DBTX, arg DeleteEndedDeploymentGroupsParams) ([]deploymentgroup.DeploymentGroupID, error) {
+	rows, err := db.Query(ctx, deleteEndedDeploymentGroups, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []deploymentgroup.DeploymentGroupID{}
+	for rows.Next() {
+		var id deploymentgroup.DeploymentGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteEndedDeployments = `-- name: DeleteEndedDeployments :execrows
+DELETE FROM deployments d
+WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2 AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type DeleteEndedDeploymentsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The revisions, the replica groups, the replicas and the model deployment go with the row.
+func (q *Queries) DeleteEndedDeployments(ctx context.Context, db DBTX, arg DeleteEndedDeploymentsParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteEndedDeployments, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteEndedServiceRecords = `-- name: DeleteEndedServiceRecords :exec
+DELETE FROM runtime_objects o
+USING replica_groups r, deployments d
+WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2 AND r.deployment_id = d.id
+    AND o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type DeleteEndedServiceRecordsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+func (q *Queries) DeleteEndedServiceRecords(ctx context.Context, db DBTX, arg DeleteEndedServiceRecordsParams) error {
+	_, err := db.Exec(ctx, deleteEndedServiceRecords, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const deleteEndedSessionGroups = `-- name: DeleteEndedSessionGroups :many
+DELETE FROM session_groups s
+WHERE s.id = ANY($1::uuid[])
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = s.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = $2 AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING s.id
+`
+
+type DeleteEndedSessionGroupsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// A session group another replica group names is left to the delete of that group.
+func (q *Queries) DeleteEndedSessionGroups(ctx context.Context, db DBTX, arg DeleteEndedSessionGroupsParams) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, deleteEndedSessionGroups, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var id entity.SessionGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteProject = `-- name: DeleteProject :execrows
 DELETE FROM projects
 WHERE id = $1
@@ -406,6 +614,39 @@ func (q *Queries) DeleteProjectSessionTemplates(ctx context.Context, db DBTX, pr
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endedSessionGroups = `-- name: EndedSessionGroups :many
+SELECT r.session_group_id
+FROM replica_groups r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type EndedSessionGroupsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+func (q *Queries) EndedSessionGroups(ctx context.Context, db DBTX, arg EndedSessionGroupsParams) ([]*entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, endedSessionGroups, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*entity.SessionGroupID{}
+	for rows.Next() {
+		var session_group_id *entity.SessionGroupID
+		if err := rows.Scan(&session_group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_group_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -579,6 +820,111 @@ func (q *Queries) LockChildVFolders(ctx context.Context, db DBTX, projectID enti
 	return items, nil
 }
 
+const lockEndedDeploymentGroups = `-- name: LockEndedDeploymentGroups :many
+SELECT g.id
+FROM deployment_groups g
+WHERE g.project_id = $1 AND g.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+LIMIT $2
+FOR UPDATE OF g
+`
+
+type LockEndedDeploymentGroupsParams struct {
+	ProjectID entity.ProjectID
+	Lim       int32
+}
+
+func (q *Queries) LockEndedDeploymentGroups(ctx context.Context, db DBTX, arg LockEndedDeploymentGroupsParams) ([]deploymentgroup.DeploymentGroupID, error) {
+	rows, err := db.Query(ctx, lockEndedDeploymentGroups, arg.ProjectID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []deploymentgroup.DeploymentGroupID{}
+	for rows.Next() {
+		var id deploymentgroup.DeploymentGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEndedDeployments = `-- name: LockEndedDeployments :many
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = $1 AND d.state = 'terminated'
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+    AND NOT EXISTS (
+        SELECT 1 FROM replica_groups r
+        WHERE r.deployment_id = d.id AND NOT EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id
+LIMIT $2
+FOR UPDATE OF d
+`
+
+type LockEndedDeploymentsParams struct {
+	ProjectID entity.ProjectID
+	Lim       int32
+}
+
+// The deployments to delete, in the order of the ids. The row lock holds off a new ingress.
+func (q *Queries) LockEndedDeployments(ctx context.Context, db DBTX, arg LockEndedDeploymentsParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockEndedDeployments, arg.ProjectID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEndedReplicaGroups = `-- name: LockEndedReplicaGroups :exec
+SELECT r.id
+FROM replica_groups r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockEndedReplicaGroupsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// Waits for the worker to commit the record of an app Service, as the purge of the deployment API.
+func (q *Queries) LockEndedReplicaGroups(ctx context.Context, db DBTX, arg LockEndedReplicaGroupsParams) error {
+	_, err := db.Exec(ctx, lockEndedReplicaGroups, arg.Ids, arg.ProjectID)
+	return err
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT p.id
 FROM projects p
@@ -605,6 +951,69 @@ func (q *Queries) LockPurging(ctx context.Context, db DBTX, ids []uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUnreleasedDeployment = `-- name: LockUnreleasedDeployment :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = $1 AND d.project_id = $2 AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF d
+`
+
+type LockUnreleasedDeploymentParams struct {
+	ID        entity.DeploymentID
+	ProjectID entity.ProjectID
+}
+
+// The condition of UnreleasedDeployments, read again under the lock of the row.
+func (q *Queries) LockUnreleasedDeployment(ctx context.Context, db DBTX, arg LockUnreleasedDeploymentParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockUnreleasedDeployment, arg.ID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const phaseFailed = `-- name: PhaseFailed :one
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = $1::uuid AND h.target_type = 'project' AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = 'purging' AND l.to_state = 'purging'
+) AS failed
+`
+
+type PhaseFailedParams struct {
+	ProjectID uuid.UUID
+	Phase     string
+}
+
+// Whether the last row of the phase after the last state change of the project is a failure.
+func (q *Queries) PhaseFailed(ctx context.Context, db DBTX, arg PhaseFailedParams) (bool, error) {
+	row := db.QueryRow(ctx, phaseFailed, arg.ProjectID, arg.Phase)
+	var failed bool
+	err := row.Scan(&failed)
+	return failed, err
 }
 
 const purgeCandidates = `-- name: PurgeCandidates :many
@@ -658,6 +1067,53 @@ func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandida
 	items := []entity.ProjectID{}
 	for rows.Next() {
 		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recheckEndedDeployments = `-- name: RecheckEndedDeployments :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2 AND d.state = 'terminated'
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
+    AND NOT EXISTS (
+        SELECT 1 FROM replica_groups r
+        WHERE r.deployment_id = d.id AND NOT EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_group_components c
+        JOIN deployment_groups g ON g.id = c.deployment_group_id
+        WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id
+`
+
+type RecheckEndedDeploymentsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The condition of LockEndedDeployments, read again under the locks of the rows and their groups.
+func (q *Queries) RecheckEndedDeployments(ctx context.Context, db DBTX, arg RecheckEndedDeploymentsParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, recheckEndedDeployments, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -801,6 +1257,36 @@ type RequestVFoldersPurgeParams struct {
 func (q *Queries) RequestVFoldersPurge(ctx context.Context, db DBTX, arg RequestVFoldersPurgeParams) error {
 	_, err := db.Exec(ctx, requestVFoldersPurge, arg.Ids, arg.ProjectID)
 	return err
+}
+
+const unreleasedDeployments = `-- name: UnreleasedDeployments :many
+SELECT d.id
+FROM deployments d
+WHERE d.project_id = $1 AND d.state = 'terminated'
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY d.id
+`
+
+// The ended deployments with an ingress no release was asked for: waiting does not end it.
+func (q *Queries) UnreleasedDeployments(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, unreleasedDeployments, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const withChildren = `-- name: WithChildren :many

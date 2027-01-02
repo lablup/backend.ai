@@ -156,8 +156,9 @@ func (r *Runtime) syncPolicies(ctx context.Context) error {
 }
 
 // syncSessionPolicies reads the cache: it deletes the policy of a session that two syncs in a row
-// found with no kernel (so the policy that CreateKernel makes before its Pod stays) and makes the policy of a session of several kernels that has none. It makes no request for a
-// session that is as it should be.
+// found with no kernel, unless a kernel of the session has an environ Secret (the preparation of
+// the main kernel makes the policy before any Pod), and makes the policy of a session of several
+// kernels that has none. It makes no request for a session whose kernels the cache holds.
 func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 	l, err := r.cache.view()
 	if err != nil || l.policies == nil {
@@ -186,6 +187,14 @@ func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 		}
 		if !r.idle[p.Name] {
 			idle[p.Name] = true
+			continue
+		}
+		prepared, err := r.sessionHasEnviron(ctx, s)
+		if err != nil || prepared {
+			idle[p.Name] = true
+			if err != nil {
+				errs = append(errs, err)
+			}
 			continue
 		}
 		if err := r.deleteIdlePolicy(ctx, p); err != nil {
@@ -430,7 +439,17 @@ func (r *Runtime) ensureSessionPolicy(ctx context.Context, req session.KernelReq
 		return err
 	}
 	// The cache may still hold a policy that the sync deletes as idle: create, do not read it.
-	return r.createPolicy(ctx, policy)
+	cur, created, err := obtain(ctx, r.limit, r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace), policy)
+	if err != nil {
+		return policyForbidden(err)
+	}
+	if !created && cur.DeletionTimestamp != nil {
+		return fmt.Errorf("the NetworkPolicy %s is being deleted", policy.Name)
+	}
+	if !isMainKernel(req) {
+		return nil
+	}
+	return r.markSessionPolicy(ctx, req)
 }
 
 // deleteIdlePolicy deletes the policy as the cache saw it: with its UID and resourceVersion as
@@ -447,20 +466,6 @@ func (r *Runtime) deleteIdlePolicy(ctx context.Context, p *networkingv1.NetworkP
 	err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Delete(ctx, p.Name, opts)
 	if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
 		return fmt.Errorf("delete the NetworkPolicy %s: %w", p.Name, classify(err))
-	}
-	return nil
-}
-
-// createPolicy creates the NetworkPolicy and leaves one that exists as it is, with no read of the cache.
-func (r *Runtime) createPolicy(ctx context.Context, p *networkingv1.NetworkPolicy) error {
-	release, err := r.limit.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	_, err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Create(ctx, p, metav1.CreateOptions{})
-	if err != nil && !apierrors.IsAlreadyExists(err) {
-		return policyForbidden(classifyCreate(err))
 	}
 	return nil
 }

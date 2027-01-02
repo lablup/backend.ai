@@ -89,8 +89,13 @@ func lineCursor(l sessionlog.Line) *string {
 }
 
 func sessionLogLine(l sessionlog.Line) *gen.SessionLog {
-	out := &gen.SessionLog{
-		Time: l.Time, SessionID: l.SessionID.UUID(), KernelID: l.KernelID.UUID(), Body: l.Body,
+	out := &gen.SessionLog{Time: l.Time, Body: l.Body}
+	// A line of a replica without a session has neither id.
+	if !l.SessionID.IsZero() {
+		out.SessionID = new(l.SessionID.UUID())
+	}
+	if l.KernelID.UUID() != uuid.Nil {
+		out.KernelID = new(l.KernelID.UUID())
 	}
 	if l.Stream != "" {
 		s := gen.SessionLogStream(strings.ToUpper(string(l.Stream)))

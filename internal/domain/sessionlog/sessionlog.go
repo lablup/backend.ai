@@ -162,6 +162,10 @@ type Grant struct {
 	// Partial says the acting user reads only the sessions of Sessions in the scope.
 	Partial  bool
 	Sessions []entity.SessionID
+	// PartialDeployments says the acting user reads only the replicas without a session of
+	// Deployments in the scope. Without it the user reads those of every deployment.
+	PartialDeployments bool
+	Deployments        []entity.DeploymentID
 	// Defaults is set for the session scope only.
 	Defaults *SessionDefaults
 	// Stored is the stored output of the kernels the query of one session reads, by creation
@@ -178,27 +182,52 @@ type StoredLog struct {
 }
 
 // Conditions are the conditions the server adds to a query of the scope. The global scope reads
-// only the lines of a session, as a store can hold the logs of nodes too.
+// only the lines with a project, those of sessions and of replicas without a session, as a store
+// can hold the logs of nodes too.
 func Conditions(s Scope, g Grant) []logquery.Condition {
 	var out []logquery.Condition
 	if s.Kind == ScopeGlobal {
-		out = append(out, logquery.Condition{Label: logquery.LabelSession, Present: true})
+		// A replica without a session has a project and no session.
+		out = append(out, logquery.Condition{Label: logquery.LabelProject, Present: true})
 	}
 	if label := s.label(); label != "" {
 		out = append(out, logquery.Condition{Label: label, Values: []string{s.ID.String()}})
 	}
-	if g.Partial {
-		ids := make([]string, len(g.Sessions))
-		for i, id := range g.Sessions {
-			ids[i] = id.String()
-		}
-		if len(ids) == 0 {
-			// A Condition has a value: the nil UUID, which no session has.
-			ids = []string{uuid.Nil.String()}
-		}
-		out = append(out, logquery.Condition{Label: logquery.LabelSession, Values: ids})
+	if c, ok := readable(g); ok {
+		out = append(out, c)
 	}
 	return out
+}
+
+// readable is the condition that limits a query to what the acting user reads in the scope, and
+// false when it reads all of it. A line of a replica without a session has no session id and has
+// its deployment id as LabelSessionlessDeployment, so the condition is the readable sessions or
+// the readable deployments without a session.
+func readable(g Grant) (logquery.Condition, bool) {
+	if !g.Partial && !g.PartialDeployments {
+		return logquery.Condition{}, false
+	}
+	sessions := logquery.Condition{Label: logquery.LabelSession, Present: !g.Partial}
+	for _, id := range g.Sessions {
+		sessions.Values = append(sessions.Values, id.String())
+	}
+	deployments := logquery.Condition{Label: logquery.LabelSessionlessDeployment, Present: !g.PartialDeployments}
+	for _, id := range g.Deployments {
+		deployments.Values = append(deployments.Values, id.String())
+	}
+	someSessions := !g.Partial || len(sessions.Values) > 0
+	someDeployments := !g.PartialDeployments || len(deployments.Values) > 0
+	switch {
+	case someSessions && someDeployments:
+		sessions.Or = &deployments
+		return sessions, true
+	case someDeployments:
+		return deployments, true
+	case !someSessions:
+		// A Condition has a value: the nil UUID, which no session has.
+		sessions.Values = []string{uuid.Nil.String()}
+	}
+	return sessions, true
 }
 
 // Invalid is the error of a query that cannot run (400).

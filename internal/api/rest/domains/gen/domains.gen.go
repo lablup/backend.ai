@@ -927,7 +927,7 @@ type ServerInterface interface {
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
 	// (POST /v2/domain-container-registries/unlink)
 	UnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
-	// AdminCreateDomain Create a domain (superadmin only).
+	// AdminCreateDomain Create a domain (superadmin only). The request also creates the model-store project (`model-store`) of the domain.
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
 	// AdminAggregateDomains Aggregate domains in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready domains count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
@@ -2323,7 +2323,7 @@ type StrictServerInterface interface {
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
 	// (POST /v2/domain-container-registries/unlink)
 	UnlinkDomainContainerRegistry(ctx context.Context, request UnlinkDomainContainerRegistryRequestObject) (UnlinkDomainContainerRegistryResponseObject, error)
-	// AdminCreateDomain Create a domain (superadmin only).
+	// AdminCreateDomain Create a domain (superadmin only). The request also creates the model-store project (`model-store`) of the domain.
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
 	// AdminAggregateDomains Aggregate domains in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready domains count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.

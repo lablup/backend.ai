@@ -26,11 +26,11 @@ func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment:
 		return pipeline.Authorize(ctx, s.env, entityRead{s: s, req: req})
 	case sessionmetric.ScopeUser:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfUser})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfUser})
 	case sessionmetric.ScopeProject:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfProject})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfProject})
 	case sessionmetric.ScopeDomain:
-		return pipeline.Authorize(ctx, s.env, scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
+		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
 	case sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
 		return pipeline.Authorize(ctx, s.env, globalRead{s: s, req: req})
 	}
@@ -96,15 +96,15 @@ type scopeRead struct {
 	kind sessionpage.Kind
 }
 
-func (r scopeRead) Requirement() rbac.Requirement {
+func (r *scopeRead) Requirement() rbac.Requirement {
 	return rbac.ScopeRequirement{Op: rbac.ScopeOp(sessionReadOp()), Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}}
 }
 
-func (scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+func (*scopeRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 // Candidates are the sessions of the scope that lived in the time of the query, from the newest.
 // A scope with more than Request.MaxScanned sessions to decide is refused.
-func (r scopeRead) Candidates() pipeline.Candidates {
+func (r *scopeRead) Candidates() pipeline.Candidates {
 	return pipeline.Candidates{
 		Op:       sessionReadOp(),
 		Pages:    r.s.sessions.Pages(sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: &r.req.From, Until: &r.req.To}),
@@ -114,7 +114,24 @@ func (r scopeRead) Candidates() pipeline.Candidates {
 	}
 }
 
-func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
+// Second decides the deployments of the scope: the READ of deployments in the scope, else the
+// deployments with replicas without a session the acting user may read. It is decided also for a
+// scope with no such deployment, as the series or lines of one that is gone are still stored.
+func (r *scopeRead) Second(context.Context, pgx.Tx) (*pipeline.Second, error) {
+	scope := sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: &r.req.From, Until: &r.req.To}
+	op := sessionmetric.NewReadOperation(sessionmetric.ScopeDeployment)
+	return &pipeline.Second{
+		Requirement: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op}, Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}},
+		Candidates: pipeline.Candidates{
+			Op: rbac.BulkOp{Operation: op}, Pages: r.s.sessions.DeploymentPages(scope, r.req.MaxScanned+1),
+			PageSize: r.s.page, MaxAllowed: r.req.MaxSessions, MaxDecided: r.req.MaxScanned,
+			OverDecided: sessionmetric.Invalid(fmt.Sprintf(
+				"the scope has over %d deployments: query a smaller scope", r.req.MaxScanned)),
+		},
+	}, nil
+}
+
+func (r *scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
 	// No readable session is not a refusal, so a scope that does not exist is not told from one
 	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
 	// decide, which is refused.
@@ -123,6 +140,12 @@ func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readab
 		return sessionDecision{}, err
 	}
 	grant := sessionmetric.Grant{Partial: !readable.All, Sessions: sessions}
+	if second := readable.Second; second != nil && !second.All {
+		grant.PartialDeployments = true
+		if grant.Deployments, err = sessionpage.DeploymentIDs(second.IDs); err != nil {
+			return sessionDecision{}, err
+		}
+	}
 	if grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource)); err != nil {
 		return sessionDecision{}, err
 	}

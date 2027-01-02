@@ -64,12 +64,20 @@ func (q *Queries) DefaultSource(ctx context.Context, db DBTX) ([]datasource.Data
 
 const deploymentNodeSources = `-- name: DeploymentNodeSources :many
 SELECT DISTINCT COALESCE(l.data_source_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS data_source_id
-FROM replicas r
-JOIN sessions s ON s.replica_id = r.id
-JOIN kernels k ON k.session_id = s.id
-LEFT JOIN agent_data_sources l ON l.agent_id = k.agent_id AND l.signal = 'metric'
-WHERE r.deployment_id = $1 AND k.agent_id IS NOT NULL
-  AND k.created_at <= $2::timestamptz AND (k.terminated_at IS NULL OR k.terminated_at >= $3::timestamptz)
+FROM (
+  SELECT k.agent_id
+  FROM replicas r
+  JOIN sessions s ON s.replica_id = r.id
+  JOIN kernels k ON k.session_id = s.id
+  WHERE r.deployment_id = $1 AND k.agent_id IS NOT NULL
+    AND k.created_at <= $2::timestamptz AND (k.terminated_at IS NULL OR k.terminated_at >= $3::timestamptz)
+  UNION ALL
+  SELECT r.agent_id
+  FROM replicas r
+  WHERE r.deployment_id = $1 AND r.runtime_id IS NOT NULL AND r.agent_id IS NOT NULL
+    AND r.created_at <= $2::timestamptz AND (r.terminated_at IS NULL OR r.terminated_at >= $3::timestamptz)
+) AS n
+LEFT JOIN agent_data_sources l ON l.agent_id = n.agent_id AND l.signal = 'metric'
 `
 
 type DeploymentNodeSourcesParams struct {
@@ -78,7 +86,8 @@ type DeploymentNodeSourcesParams struct {
 	Since        pgtype.Timestamptz
 }
 
-// The nodes of the kernels that ran between since and until.
+// The nodes of the replicas that ran between since and until: those of the kernels of a replica of
+// a session, and that of a replica without one.
 func (q *Queries) DeploymentNodeSources(ctx context.Context, db DBTX, arg DeploymentNodeSourcesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, deploymentNodeSources, arg.DeploymentID, arg.Until, arg.Since)
 	if err != nil {
