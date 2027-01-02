@@ -80,6 +80,7 @@ func (r *rollout) finished(serving, dropped uuid.UUID) func() bool {
 }
 
 func TestACanaryFinishesWithNoExtAuthzSettings(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, false, deployment.StrategyCanary, eagerCanary)
 	u.unanswered(u.finished(u.target, u.old.group))
 	u.wantWeight(100, "after the rollout")
@@ -87,6 +88,7 @@ func TestACanaryFinishesWithNoExtAuthzSettings(t *testing.T) {
 }
 
 func TestARollbackFinishesWithNoExtAuthzSettings(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, false, deployment.StrategyCanary, hourlyCanary)
 	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
 	u.recheck()
@@ -102,12 +104,14 @@ func TestARollbackFinishesWithNoExtAuthzSettings(t *testing.T) {
 }
 
 func TestARolloutFinishesWithNoStatusOfTheRoute(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, true, deployment.StrategyBlueGreen, `{"auto_promote": true}`)
 	u.unanswered(u.finished(u.target, u.old.group))
 	u.wantAddress(u.frontend, "pending", "", appaddress.ReasonNoRouteStatus)
 }
 
 func TestAPendOfAnUnopenedAddressDoesNotRestartTheStepInterval(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, false, deployment.StrategyCanary, hourlyCanary)
 	u.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '3 hours' WHERE id = $1`, u.target)
 	u.recheck()
@@ -136,6 +140,7 @@ func TestAPendOfAnUnopenedAddressDoesNotRestartTheStepInterval(t *testing.T) {
 }
 
 func TestARecordPastTheRecheckTimeWakesTheRollout(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, false, deployment.StrategyCanary, hourlyCanary)
 	notes := make(chan worker.Notification, 64)
 	u.forward(notes)
@@ -163,6 +168,7 @@ func TestARecordPastTheRecheckTimeWakesTheRollout(t *testing.T) {
 }
 
 func TestAnOpenedAddressPendingAgainHoldsTheRatio(t *testing.T) {
+	t.Parallel()
 	r := newRollout(t, deployment.StrategyCanary, hourlyCanary)
 	url := r.text(`SELECT url FROM ingress_frontends WHERE id = $1`, r.frontend)
 	r.silent, r.accept = true, false
@@ -187,6 +193,7 @@ func TestAnOpenedAddressPendingAgainHoldsTheRatio(t *testing.T) {
 }
 
 func TestARolloutWaitsForAnAddressThatMayStillOpen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		// reason of the frontend, empty for one not tried.
@@ -218,6 +225,7 @@ func TestARolloutWaitsForAnAddressThatMayStillOpen(t *testing.T) {
 }
 
 func TestAWaitingAddressOpensWithThePresentRatio(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, false, deployment.StrategyCanary, eagerCanary)
 	u.unanswered(u.finished(u.target, u.old.group))
 	if _, ok := u.written(u.frontend); ok {
@@ -242,6 +250,7 @@ func TestAWaitingAddressOpensWithThePresentRatio(t *testing.T) {
 }
 
 func TestAnUnsyncedEnvironmentLeavesAnUnopenedAddressAsItIs(t *testing.T) {
+	t.Parallel()
 	u := newUnopened(t, true, deployment.StrategyCanary, hourlyCanary)
 	u.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE id = $1`, u.frontend)
 	u.due(u.frontend)

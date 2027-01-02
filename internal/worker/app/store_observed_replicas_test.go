@@ -117,6 +117,7 @@ func (e observedEnv) wantUsed(want string) {
 }
 
 func TestAReplicaMadeAgainIsANewRowAndCountedOnce(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	for range 2 {
 		e.observe(e.replica("a", replicagroup.ReplicaReady))
@@ -136,6 +137,7 @@ func TestAReplicaMadeAgainIsANewRowAndCountedOnce(t *testing.T) {
 }
 
 func TestAnEndedReplicaThatIsStillReportedIsNotAddedAgain(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady), e.replica("c", replicagroup.ReplicaReady))
 	e.observe(e.replica("d", replicagroup.ReplicaReady))
@@ -149,6 +151,7 @@ func TestAnEndedReplicaThatIsStillReportedIsNotAddedAgain(t *testing.T) {
 }
 
 func TestAFailedObservationAndAnUnknownReplicaChangeNothing(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.observe(e.replica("a", replicagroup.ReplicaUnknown))
@@ -170,6 +173,7 @@ func TestAFailedObservationAndAnUnknownReplicaChangeNothing(t *testing.T) {
 }
 
 func TestAForcedTerminationFreesAndALateObservationDoesNotUndoIt(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	group := e.asked()
@@ -190,6 +194,7 @@ func TestAForcedTerminationFreesAndALateObservationDoesNotUndoIt(t *testing.T) {
 }
 
 func TestTheFirstDeploymentOfAGroupAnEnvironmentRunsBecomesReady(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 2)
 	a, b := e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)
 	e.settle(false, func() bool {
@@ -200,6 +205,7 @@ func TestTheFirstDeploymentOfAGroupAnEnvironmentRunsBecomesReady(t *testing.T) {
 }
 
 func TestAnEndedReplicaIsKeptUntilItsUsageIsRecordedAndThenDeleted(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.observe()
@@ -231,6 +237,7 @@ func TestAnEndedReplicaIsKeptUntilItsUsageIsRecordedAndThenDeleted(t *testing.T)
 }
 
 func TestTheConfirmedDeletionOfAGroupEndsItsReplicas(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.exec(`UPDATE replica_groups SET state = 'terminated' WHERE id = $1`, e.d.group)
@@ -248,6 +255,7 @@ func TestTheConfirmedDeletionOfAGroupEndsItsReplicas(t *testing.T) {
 }
 
 func TestTheGroupOfADeletedEnvironmentEndsItsReplicas(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.exec(`UPDATE runtime_objects SET observed = observed || jsonb_build_object('execution_environment_id', uuid_generate_v7()::text)
@@ -265,6 +273,7 @@ func TestTheGroupOfADeletedEnvironmentEndsItsReplicas(t *testing.T) {
 }
 
 func TestTheHealthOfAReplicaIsItsReadinessOnlyWithAHealthCheck(t *testing.T) {
+	t.Parallel()
 	const health = `SELECT COALESCE((SELECT o.observed_state FROM runtime_objects o JOIN replicas r ON o.external_id = r.id::text
 		WHERE o.external_kind = 'health_check' AND r.runtime_id = 'a'), '')`
 	for name, checked := range map[string]bool{"with a health check": true, "with none": false} {
@@ -293,6 +302,7 @@ func TestTheHealthOfAReplicaIsItsReadinessOnlyWithAHealthCheck(t *testing.T) {
 }
 
 func TestAReplicaOfAMissingRevisionEndsAndIsNotAdded(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	other := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
@@ -309,6 +319,7 @@ func TestAReplicaOfAMissingRevisionEndsAndIsNotAdded(t *testing.T) {
 }
 
 func TestAnAbsentGroupRightAfterAnApplyChangesNothing(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.exec(`UPDATE runtime_objects SET observed = observed || jsonb_build_object('applying_at', now())
@@ -323,6 +334,7 @@ func TestAnAbsentGroupRightAfterAnApplyChangesNothing(t *testing.T) {
 }
 
 func TestAReplicaMissingFromOneReportStays(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	group := e.asked()
@@ -337,6 +349,7 @@ func TestAReplicaMissingFromOneReportStays(t *testing.T) {
 }
 
 func TestAnEndedReplicaWithNoRecordIsAddedOnlyWhenItEndedLately(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	now := time.Now()
 	for id, ended := range map[string]*time.Time{"old": new(now.Add(-25 * time.Hour)), "unknown": nil, "late": new(now.Add(-time.Hour))} {
@@ -351,6 +364,7 @@ func TestAnEndedReplicaWithNoRecordIsAddedOnlyWhenItEndedLately(t *testing.T) {
 }
 
 func TestTheEndOfAReplicaIsTheReportedOneAndNotBeforeItsRecordedUsage(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 2)
 	a, b := e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)
 	e.observe(a, b)
@@ -366,6 +380,7 @@ func TestTheEndOfAReplicaIsTheReportedOneAndNotBeforeItsRecordedUsage(t *testing
 }
 
 func TestAGPUReplicaIsCountedOnceWithTheDevicesItGot(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.exec(`UPDATE deployment_revisions SET cuda_devices = 2 WHERE id = $1`, e.d.current)
 	for name, memory := range map[string]int{"whole": 1000, "shared": 2000} {
@@ -394,11 +409,13 @@ func TestAGPUReplicaIsCountedOnceWithTheDevicesItGot(t *testing.T) {
 }
 
 func TestAFirstDeploymentWithNoReplicaBecomesReady(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 0)
 	e.settle(false, func() bool { return e.depState(e.d.id) == "ready" })
 }
 
 func TestAFirstDeploymentWhoseGroupHoldsTheRevisionBecomesReady(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 2)
 	e.exec(`UPDATE replica_groups SET state = 'deploying', current_revision_id = $2, desired_current_replica_count = 2 WHERE id = $1`, e.d.group, e.d.current)
 	e.exec(`UPDATE deployments SET state = 'deploying' WHERE id = $1`, e.d.id)
@@ -410,6 +427,7 @@ func TestAFirstDeploymentWhoseGroupHoldsTheRevisionBecomesReady(t *testing.T) {
 }
 
 func TestTheComponentsOfADeploymentGroupAnEnvironmentRunsBecomeReady(t *testing.T) {
+	t.Parallel()
 	g := newStoreDeploymentEnv(t)
 	w := g.worker(t)
 	id := g.createGroup(t, g.GroupOf(t, "svc", g.PlainComponent(t, "api", nil), g.PlainComponent(t, "web", nil)), nil).ID
@@ -449,6 +467,7 @@ func TestTheComponentsOfADeploymentGroupAnEnvironmentRunsBecomeReady(t *testing.
 }
 
 func TestALateReportAfterTheMarkIsRemovedRecordsNothing(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	group := e.asked()
@@ -474,6 +493,7 @@ func TestALateReportAfterTheMarkIsRemovedRecordsNothing(t *testing.T) {
 // A report asked before the one kept does not bring back a replica, also one of an earlier worker
 // process whose successor found nothing changed.
 func TestAnOlderReportDoesNotReplaceTheReportedReplicas(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 2)
 	a, b := e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)
 	both := func(g deployment.ObservedGroup) replicagroup.ReplicaGroupReport {
@@ -510,6 +530,7 @@ func TestAnOlderReportDoesNotReplaceTheReportedReplicas(t *testing.T) {
 // A rejection of a group that left the state of its apply while it was deleted still applies it
 // again.
 func TestAWithdrawnGroupThatChangedItsStateIsAppliedAgain(t *testing.T) {
+	t.Parallel()
 	e := newObservedEnv(t, 1)
 	e.exec(`UPDATE replica_groups SET state = 'deploying' WHERE id = $1`, e.d.group)
 	const applying = `SELECT ((observed->>'applying_at')::timestamptz > now() - interval '1 minute')::text FROM runtime_objects

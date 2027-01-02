@@ -149,6 +149,7 @@ func (e storeProjectEnv) deleteDeployments(t *testing.T, s *workerproject.Store,
 }
 
 func TestDeleteDeploymentsDeletesTheEndedRowsOfAPurgingProject(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	s := e.batchOfTwo(t)
 	purging, ready, deleted := e.project(t, true), e.project(t, false), e.project(t, false)
@@ -188,6 +189,7 @@ func TestDeleteDeploymentsDeletesTheEndedRowsOfAPurgingProject(t *testing.T) {
 }
 
 func TestDeleteDeploymentsKeepsWhatIsNotReleasedOrEnded(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	var kept []uuid.UUID
@@ -225,6 +227,7 @@ func TestDeleteDeploymentsKeepsWhatIsNotReleasedOrEnded(t *testing.T) {
 }
 
 func TestDeleteDeploymentsReleasesTheAddressesFirst(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	deployment, ids := e.released(t, project, true)
@@ -281,6 +284,7 @@ func (e storeProjectEnv) phaseRows(t *testing.T, project uuid.UUID) []string {
 }
 
 func TestTheActionsOfAProjectCompleteAPhaseThatFailed(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	s := e.batchOfTwo(t)
 	for _, c := range []struct {
@@ -358,6 +362,7 @@ func (e storeProjectEnv) wakesProject(t *testing.T, call func(context.Context) e
 }
 
 func TestACallThatFailsAfterACommitWakesTheProjects(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 
 	first, second := e.project(t, true), e.project(t, true)

@@ -164,6 +164,7 @@ func projectIDsOf(ids ...uuid.UUID) []entity.ProjectID {
 }
 
 func TestDeleteSessionsEmptiesAPurgingProject(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	s := e.batchOfTwo(t)
 	purging, ready, deleted := e.project(t, true), e.project(t, false), e.project(t, false)
@@ -222,6 +223,7 @@ func TestDeleteSessionsEmptiesAPurgingProject(t *testing.T) {
 }
 
 func TestDeleteSessionsGoesOnAfterAFailure(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	s := e.batchOfTwo(t)
 	project := e.project(t, true)
@@ -254,6 +256,7 @@ func TestDeleteSessionsGoesOnAfterAFailure(t *testing.T) {
 }
 
 func TestDeleteSessionsSkipsASessionAnotherTransactionHolds(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	s := e.batchOfTwo(t)
 	project := e.project(t, true)
@@ -301,6 +304,7 @@ func TestDeleteSessionsSkipsASessionAnotherTransactionHolds(t *testing.T) {
 }
 
 func TestDeleteSessionsKeepsWhatIsNotDone(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project, other := e.project(t, true), e.project(t, false)
 	var kept []uuid.UUID
@@ -353,6 +357,7 @@ func TestDeleteSessionsKeepsWhatIsNotDone(t *testing.T) {
 }
 
 func TestDeleteSessionsDoesNotWaitForKernelsWithNothingToRecord(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	var all []uuid.UUID
@@ -376,6 +381,7 @@ func TestDeleteSessionsDoesNotWaitForKernelsWithNothingToRecord(t *testing.T) {
 }
 
 func TestDeleteSessionsReleasesTheAddressesFirst(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	session, ids := e.endedSession(t, project, 1)
@@ -405,6 +411,7 @@ func TestDeleteSessionsReleasesTheAddressesFirst(t *testing.T) {
 }
 
 func TestDeleteDeploymentsWaitsForTheUsageOfItsReplicas(t *testing.T) {
+	t.Parallel()
 	e := newStoreProjectEnv(t)
 	project := e.project(t, true)
 	deployment, ids := e.released(t, project, true)

@@ -33,6 +33,7 @@ func (p placingFake) ReplicaEnvironments() (executionenvironment.ReplicaEnvironm
 }
 
 func TestAReplicaGroupPastTheLimitsKeepsItsApprovedNumberAndRecordsWhy(t *testing.T) {
+	t.Parallel()
 	env := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	h := newHarnessCollab(t, workerdeployment.Collaborators{
 		Sessions: fakeSessions{}, Contents: limitContents{workersession.NewReplicaSessions()}, Environments: placingFake{id: env},
@@ -114,6 +115,7 @@ func (e *envHarness) recheck(group uuid.UUID) {
 }
 
 func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -159,6 +161,7 @@ func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
 }
 
 func TestTheApprovedNumberIsDroppedWhenADeploymentEnds(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"terminated": `UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`,
 		"forced":     `UPDATE deployments SET desired_state = 'terminated', force_requested_at = now() WHERE id = $1`,
@@ -178,6 +181,7 @@ func TestTheApprovedNumberIsDroppedWhenADeploymentEnds(t *testing.T) {
 }
 
 func TestAnApprovedNumberIsHeldWhileItsCallFails(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -200,6 +204,7 @@ func TestAnApprovedNumberIsHeldWhileItsCallFails(t *testing.T) {
 }
 
 func TestAReplacementIsApprovedWithItsSurge(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -213,6 +218,7 @@ func TestAReplacementIsApprovedWithItsSurge(t *testing.T) {
 
 // The environment of a group is gone: its mark goes and nothing holds the approved number.
 func TestTheApprovedNumberIsDroppedWithADeletedEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
@@ -254,6 +260,7 @@ func (e *envHarness) replace(dep, group, current uuid.UUID, cpu float64) uuid.UU
 // The replicas of the replaced revision are not observed yet, and still count beside the surge of
 // a smaller one.
 func TestAReplacementByASmallerRevisionHoldsTheReplacedOneAndTheSurge(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -280,6 +287,7 @@ func TestAReplacementByASmallerRevisionHoldsTheReplacedOneAndTheSurge(t *testing
 }
 
 func TestAFailedHeldCallKeepsTheCountOfTheRefusals(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -320,6 +328,7 @@ func TestAFailedHeldCallKeepsTheCountOfTheRefusals(t *testing.T) {
 }
 
 func TestARequestOtherThanTheRefusedOneIsJudgedAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -337,6 +346,7 @@ func TestARequestOtherThanTheRefusedOneIsJudgedAtOnce(t *testing.T) {
 }
 
 func TestADecreaseUnderARefusedRevisionLowersTheApprovedNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -351,6 +361,7 @@ func TestADecreaseUnderARefusedRevisionLowersTheApprovedNumber(t *testing.T) {
 
 // A bigger number was approved and its call got no answer: a refusal of a bigger one applies it.
 func TestARefusalAppliesTheApprovedNumberWithNoAnswer(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -370,6 +381,7 @@ func TestARefusalAppliesTheApprovedNumberWithNoAnswer(t *testing.T) {
 }
 
 func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -392,6 +404,7 @@ func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
 }
 
 func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -422,6 +435,7 @@ func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {
 
 // A group refused before its first call has no mark, so a change of the environment applies to it.
 func TestARefusedGroupIsNotPinnedToItsEnvironment(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -441,6 +455,7 @@ func TestARefusedGroupIsNotPinnedToItsEnvironment(t *testing.T) {
 
 // A revert approved under a refusal whose call failed is sent again during the backoff.
 func TestAnApprovedRevertIsSentAgainAfterItsCallFails(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -474,6 +489,7 @@ func TestAnApprovedRevertIsSentAgainAfterItsCallFails(t *testing.T) {
 // A way back after a call with no answer is applied with no surge when the limits refuse the
 // one: 1 replica of 4 cpu within 6, not 2.
 func TestAWayBackAfterAnUnansweredCallRunsWithoutTheRefusedSurge(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()

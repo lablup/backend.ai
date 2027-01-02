@@ -149,6 +149,7 @@ const (
 )
 
 func TestTheSessionsOfAReplicaGroupAreReplaced(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		settings string
 		floor    int
@@ -168,6 +169,7 @@ func TestTheSessionsOfAReplicaGroupAreReplaced(t *testing.T) {
 }
 
 func TestSessionsStayWhileTheNewReplicasAreNotReady(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	for range 5 {
 		r.pass(false)
@@ -181,6 +183,7 @@ func TestSessionsStayWhileTheNewReplicasAreNotReady(t *testing.T) {
 }
 
 func TestAChangeOfTheNumberAndARestartEndAtTheNumber(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]int{"down": 1, "none": 0} {
 		t.Run(name, func(t *testing.T) {
 			r := newReplacing(t, 3, surgeOne)
@@ -194,6 +197,7 @@ func TestAChangeOfTheNumberAndARestartEndAtTheNumber(t *testing.T) {
 }
 
 func TestARejectedReplicaGroupKeepsItsSessions(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.groups.reply = replicagroup.Reply{Rejected: true, Code: "refused", Message: "no room"}
 	r.settle(true, func() bool { return r.failures(r.d.group, "refused") > 0 })
@@ -211,6 +215,7 @@ func TestARejectedReplicaGroupKeepsItsSessions(t *testing.T) {
 }
 
 func TestAReplicaGroupNoEnvironmentRunsKeepsScalingItsSessions(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		change string
 		code   string
@@ -238,6 +243,7 @@ func TestAReplicaGroupNoEnvironmentRunsKeepsScalingItsSessions(t *testing.T) {
 }
 
 func TestARevisionActivatedWhileTheSessionsAreReplaced(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		settings string
 		floor    int
@@ -281,6 +287,7 @@ func TestARevisionActivatedWhileTheSessionsAreReplaced(t *testing.T) {
 }
 
 func TestSessionsAreMadeAgainAfterAnUnknownAnswer(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.groups.err = errors.New("timeout")
 	r.settle(true, func() bool { return r.failures(r.d.group, deployment.CodeGroupUnreached) > 0 })
@@ -293,6 +300,7 @@ func TestSessionsAreMadeAgainAfterAnUnknownAnswer(t *testing.T) {
 }
 
 func TestTheReasonOfAReplicaThatIsNotReadyIsRead(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.pass(false)
 	r.pass(false)
@@ -322,6 +330,7 @@ func (r *replacing) plan() deployment.GroupApply {
 }
 
 func TestALateRejectionLeavesTheMarkOfALaterApply(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	first := r.plan()
 	if !first.Withdrawable {
@@ -361,6 +370,7 @@ func TestALateRejectionLeavesTheMarkOfALaterApply(t *testing.T) {
 }
 
 func TestNoSessionEndsOnReadyReplicasUntilAReportPastALoweredNumber(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.pass(true)
 	// The store of the default call timeout.
@@ -400,6 +410,7 @@ func TestNoSessionEndsOnReadyReplicasUntilAReportPastALoweredNumber(t *testing.T
 }
 
 func TestAReplicaGoneFromTheReportIsNotCountedAtOnce(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.missingWait = time.Hour
 	r.restart()
@@ -432,6 +443,7 @@ func TestAReplicaGoneFromTheReportIsNotCountedAtOnce(t *testing.T) {
 }
 
 func TestARefusedIncreaseWhileReplacingTakesTheSessionsOff(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.pass(false)
 	if got := r.number(r.d.group); got != 1 {
@@ -470,6 +482,7 @@ func (r *replacing) untilReplaced(want, floor int) {
 // A content that cannot be made any more still gets the number the sessions leave free, on the
 // applied revision, for the same target and for another one.
 func TestTheSessionsAreReplacedWhileTheContentCannotBeMade(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{"same revision": false, "new revision": true}
 	for name, activate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -496,6 +509,7 @@ func TestTheSessionsAreReplacedWhileTheContentCannotBeMade(t *testing.T) {
 }
 
 func TestARevertWhileTheSessionsAreReplaced(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.limitCPU(r.n + 1)
 	r.pass(true)
@@ -509,6 +523,7 @@ func TestARevertWhileTheSessionsAreReplaced(t *testing.T) {
 // A replica the environment made after an apply with no answer is not one of the sessions the
 // step of the rolling deployment counts.
 func TestTheStepOfSessionsDoesNotCountTheReplicasOfTheEnvironment(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, unavailableOne)
 	next := r.next(r.d, r.d.current, deployment.StrategyRolling, unavailableOne)
 	r.exec(`UPDATE deployments SET state = 'deploying' WHERE id = $1`, r.d.id)
@@ -532,6 +547,7 @@ func TestTheStepOfSessionsDoesNotCountTheReplicasOfTheEnvironment(t *testing.T) 
 // A report of a job that no longer holds the lease of the observation, by its holder or its
 // term, is not kept.
 func TestAReportPastTheLeaseOfTheObservationIsNotKept(t *testing.T) {
+	t.Parallel()
 	r := newReplacing(t, 3, surgeOne)
 	r.pass(true)
 	r.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'holder', 2, now() + interval '1 hour')`, observedreplicagroupjob.Name)

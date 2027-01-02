@@ -18,6 +18,7 @@ import (
 )
 
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder"}.Complete()
 	if err != nil {
@@ -82,6 +83,9 @@ const (
 	checkEvery = 50 * time.Millisecond
 	// stopWithin bounds the stop of a worker at the end of a test.
 	stopWithin = 10 * time.Second
+	// acquireDelay is app.Options.AcquireDelay of a test that waits for leased work. With the
+	// default of 1s the worker takes its last lease some 40s after its start, past waitFor.
+	acquireDelay = time.Millisecond
 )
 
 // waitUntil checks cond until it holds or waitFor passes.
@@ -114,11 +118,13 @@ func domainRows(t *testing.T, pool *pgxpool.Pool, name string) int {
 // type arrives. The domain is written with SQL, since the worker app does not import an
 // API store.
 func TestTheWorkerPurgesADomainOnTheWakeUp(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{
-		Postgres: db.Options{URL: dbtest.URL(t, pool)},
-		Holder:   "holder",
-		Machine:  reconcile.Options{PollInterval: time.Hour},
+		Postgres:     db.Options{URL: dbtest.URL(t, pool)},
+		Holder:       "holder",
+		Machine:      reconcile.Options{PollInterval: time.Hour},
+		AcquireDelay: acquireDelay,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -159,11 +165,13 @@ func TestTheWorkerPurgesADomainOnTheWakeUp(t *testing.T) {
 // vfolder: the card goes, the vfolder is purged, then the project. The rows are written with
 // SQL, since the worker app does not import an API store.
 func TestTheWorkerPurgesAProjectWithAModelCard(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	c, err := app.Options{
-		Postgres: db.Options{URL: dbtest.URL(t, pool)},
-		Holder:   "holder",
-		Machine:  reconcile.Options{PollInterval: checkEvery},
+		Postgres:     db.Options{URL: dbtest.URL(t, pool)},
+		Holder:       "holder",
+		Machine:      reconcile.Options{PollInterval: checkEvery},
+		AcquireDelay: acquireDelay,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)

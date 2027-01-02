@@ -117,6 +117,7 @@ func (h *health) objects(dep uuid.UUID) int {
 }
 
 func TestTheHealthOfARunningReplicaIsRecordedWhenItChanges(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, kernels := h.deployWithCheck()
 	written := func() string {
@@ -162,6 +163,7 @@ func (q *queries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQ
 func (q *queries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestReportsThatChangeNothingTakeTheSameQueriesForAnyNumberOfReplicas(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, _ := h.deployWithCheck()
 	h.observe()
@@ -210,6 +212,7 @@ func TestReportsThatChangeNothingTakeTheSameQueriesForAnyNumberOfReplicas(t *tes
 }
 
 func TestTheReplicasOfARevisionWithNoHealthCheckAreNotObserved(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
@@ -221,6 +224,7 @@ func TestTheReplicasOfARevisionWithNoHealthCheckAreNotObserved(t *testing.T) {
 }
 
 func TestATerminatedReplicaHasNoHealthCheck(t *testing.T) {
+	t.Parallel()
 	for name, force := range map[string]string{"stepped": "NULL", "forced": "now()"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHealth(t)
@@ -240,6 +244,7 @@ func TestATerminatedReplicaHasNoHealthCheck(t *testing.T) {
 }
 
 func TestADeploymentWithAHealthCheckIsReadyAfterItsAppIsHealthy(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, kernels := h.deployWithCheck()
 	h.observe()
@@ -261,6 +266,7 @@ func TestADeploymentWithAHealthCheckIsReadyAfterItsAppIsHealthy(t *testing.T) {
 }
 
 func TestAnUnhealthyReplicaLeavesTheTrafficAndComesBack(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, kernels := h.deployWithCheck()
 	h.set(session.KernelHealthy, kernels...)
@@ -291,6 +297,7 @@ func TestAnUnhealthyReplicaLeavesTheTrafficAndComesBack(t *testing.T) {
 
 // A rolling step waits while a new replica is not healthy, and goes on when it is.
 func TestARollingUpdateWaitsForTheHealthOfTheNewReplicas(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, kernels := h.deployWithCheck()
 	h.set(session.KernelHealthy, kernels...)
@@ -330,6 +337,7 @@ func TestARollingUpdateWaitsForTheHealthOfTheNewReplicas(t *testing.T) {
 // During a canary the health of a replica pends the frontends, and an unhealthy target group
 // stays ready.
 func TestTheHealthOfACanaryReplicaPendsTheFrontends(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
 	d := h.newDeployed(deployment.StrategyCanary, settings, 2)
@@ -388,6 +396,7 @@ func (h *health) notified(record func(*workerdeployment.Store)) []string {
 }
 
 func TestAChangeOfHealthWakesTheMachinesThatReadTheTraffic(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, _ := h.deployWithCheck()
 	h.observe()
@@ -413,6 +422,7 @@ func TestAChangeOfHealthWakesTheMachinesThatReadTheTraffic(t *testing.T) {
 // loop: a new one has no label written before, and one labelled not_receiving just before is
 // written again.
 func TestAHealthyReplicaIsLabelledAtOnce(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	_, kernels := h.deployWithCheck()
 	receives := func() bool {
@@ -441,6 +451,7 @@ func TestAHealthyReplicaIsLabelledAtOnce(t *testing.T) {
 // A replica whose recorded health and traffic disagree, as one made active before the health
 // moved the traffic, follows the report.
 func TestAnUnchangedHealthStillSetsTheTraffic(t *testing.T) {
+	t.Parallel()
 	h := newHealth(t)
 	d, _ := h.deployWithCheck()
 	h.observe()

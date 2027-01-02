@@ -268,6 +268,7 @@ func (e *sessionAddresses) routed(frontend uuid.UUID) bool {
 }
 
 func TestTheAddressOfARunningSessionFollowsItsMainKernel(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web, db, unknown := e.frontend("web", e.group), e.frontend("db", e.group), e.frontend("unknown", e.group)
 
@@ -308,6 +309,7 @@ func TestTheAddressOfARunningSessionFollowsItsMainKernel(t *testing.T) {
 }
 
 func TestTheAddressOfAnAuthenticatedGroupWaitsForTheExtAuthzSettings(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	group := e.gatewayGroup("auth", "authenticated")
 	web := e.frontend("web", group)
@@ -325,6 +327,7 @@ func TestTheAddressOfAnAuthenticatedGroupWaitsForTheExtAuthzSettings(t *testing.
 }
 
 func TestThePreviousAddressOfASessionIsClosedAfterTheNewOneApplies(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	e.write(session.StateRunning)
@@ -354,6 +357,7 @@ func TestThePreviousAddressOfASessionIsClosedAfterTheNewOneApplies(t *testing.T)
 }
 
 func TestTheAddressOfASessionWithReplicasSendsToTheMainKernelAlone(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 2)
 	e.frontend("web", e.group)
 
@@ -366,6 +370,7 @@ func TestTheAddressOfASessionWithReplicasSendsToTheMainKernelAlone(t *testing.T)
 }
 
 func TestAnAddressRegisteredBeforeARestartOfTheWorkerIsWritten(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	_, ok, err := e.store.AddressTarget(e.t.Context(), e.sessionID(), entity.NewFieldID[ingressfrontend.Kind](web))
@@ -387,6 +392,7 @@ func TestAnAddressRegisteredBeforeARestartOfTheWorkerIsWritten(t *testing.T) {
 }
 
 func TestTheAddressOfACreatingSessionIsWritten(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	// The state of a session whose main kernel runs and another kernel does not yet.
@@ -402,6 +408,7 @@ func TestTheAddressOfACreatingSessionIsWritten(t *testing.T) {
 }
 
 func TestTheAddressOfAnEndedSessionIsNotWrittenAndTheSessionIsKept(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	e.write(session.StateRunning)
@@ -513,6 +520,7 @@ func (e *sessionAddresses) record(state session.State) {
 // A session with two kernels in its main group, of which only the one of rank 1 runs, has no
 // main kernel to send to yet.
 func TestASessionWhoseMainKernelDoesNotRunIsNotACandidate(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 2)
 	web := e.frontend("web", e.group)
 	e.exec(`UPDATE sessions SET state = 'creating' WHERE id = $1`, e.id)
@@ -537,6 +545,7 @@ func TestASessionWhoseMainKernelDoesNotRunIsNotACandidate(t *testing.T) {
 
 // A pass ends the failures of its own write in the state it wrote alone.
 func TestAPassRecordsACompletionOnlyAfterAFailureOfItsOwnState(t *testing.T) {
+	t.Parallel()
 	writeFailed := func(state session.State) history.Changes {
 		return history.Changes{Failures: []history.Failure{{State: lifecycle.State(state),
 			Phase: session.PhaseWriteAddress, ErrorCode: session.CodeAddressUnreached}}}
@@ -583,6 +592,7 @@ func TestAPassRecordsACompletionOnlyAfterAFailureOfItsOwnState(t *testing.T) {
 }
 
 func TestAnAddressTheClusterCouldNotBeAskedForIsWrittenAgain(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	web := e.frontend("web", e.group)
 	e.asked = func() error { return errors.New("no route to the cluster") }
@@ -612,6 +622,7 @@ func TestAnAddressTheClusterCouldNotBeAskedForIsWrittenAgain(t *testing.T) {
 }
 
 func TestAWriteDoesNotOverwriteAFrontendReleasedDuringIt(t *testing.T) {
+	t.Parallel()
 	for name, answer := range map[string]error{"answered": nil, "not answered": errors.New("no route to the cluster")} {
 		t.Run(name, func(t *testing.T) {
 			e := newSessionAddresses(t, 1)
@@ -640,6 +651,7 @@ func TestAWriteDoesNotOverwriteAFrontendReleasedDuringIt(t *testing.T) {
 // The removal of a released frontend whose ingress is being purged takes a backend from the
 // session, so its other frontends are written again. One whose ingress stays changes nothing.
 func TestTheRemovalOfAReleasedFrontendWritesTheOtherAddressesOfALostBackend(t *testing.T) {
+	t.Parallel()
 	for name, purged := range map[string]bool{"purged ingress": true, "kept ingress": false} {
 		t.Run(name, func(t *testing.T) {
 			e := newSessionAddresses(t, 1)
@@ -689,6 +701,7 @@ func TestTheRemovalOfAReleasedFrontendWritesTheOtherAddressesOfALostBackend(t *t
 }
 
 func TestASessionAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T) {
+	t.Parallel()
 	e := newSessionAddresses(t, 1)
 	group := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network, wildcard_domain)

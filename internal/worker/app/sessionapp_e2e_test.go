@@ -46,12 +46,9 @@ func (e appEnv) start(t *testing.T, holder string) (stop func()) {
 func (e appEnv) startPolling(t *testing.T, holder string, interval time.Duration) (stop func()) {
 	t.Helper()
 	c, err := app.Options{
-		Postgres: db.Options{URL: dbtest.URL(t, e.Pool)},
-		Holder:   holder,
-		// The worker takes its leases this far apart, 1s by default, to spread them over
-		// servers. One worker with the default holds its last Machine more than 20s after
-		// its start.
-		AcquireDelay: time.Millisecond,
+		Postgres:     db.Options{URL: dbtest.URL(t, e.Pool)},
+		Holder:       holder,
+		AcquireDelay: acquireDelay,
 		Machine:      reconcile.Options{PollInterval: 100 * time.Millisecond, ScanGap: 20 * time.Millisecond},
 		AppRequests:  sessionappjob.Options{Concurrency: 1, Interval: interval},
 		Environments: &app.EnvironmentsOptions{Default: e.fake},
@@ -140,6 +137,7 @@ func (e appEnv) finished(t *testing.T, r session.AppRequest, status session.AppR
 // A request recorded by the API server succeeds, and one the app answers with a failure fails
 // with its reason.
 func TestTheWorkerPassesTheAppRequestsToTheKernel(t *testing.T) {
+	t.Parallel()
 	e := newAppEnv(t)
 	e.start(t, "apps")
 	id := e.running(t, "apps")
@@ -165,6 +163,7 @@ func TestTheWorkerPassesTheAppRequestsToTheKernel(t *testing.T) {
 
 // The notification of the API store has the worker pass a request without waiting for its poll.
 func TestARecordedRequestWakesTheWorker(t *testing.T) {
+	t.Parallel()
 	e := newAppEnv(t)
 	wake, err := wakeup.New(e.Pool, wakeup.Options{})
 	if err != nil {
@@ -198,6 +197,7 @@ func TestARecordedRequestWakesTheWorker(t *testing.T) {
 // An app that does not answer keeps no kernel from being created, and a worker that restarts
 // during the call handles the request again.
 func TestAnAppThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
 	e := newAppEnv(t)
 	stop := e.start(t, "first")
 	id := e.running(t, "apps")

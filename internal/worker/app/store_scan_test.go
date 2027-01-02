@@ -89,6 +89,7 @@ func newStoreScanMachine(t *testing.T, pool *pgxpool.Pool, c registryclient.Scan
 }
 
 func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
@@ -148,6 +149,7 @@ func TestAScanReadsEveryPageAndSucceeds(t *testing.T) {
 }
 
 func TestScanningTheSamePageAgainUpdatesTheImagesInPlace(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
@@ -178,6 +180,7 @@ func TestScanningTheSamePageAgainUpdatesTheImagesInPlace(t *testing.T) {
 }
 
 func TestScanningAgainFillsTheEntrypointAndCmd(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
@@ -214,6 +217,7 @@ func TestScanningAgainFillsTheEntrypointAndCmd(t *testing.T) {
 }
 
 func TestAStopFailsTheScanAndATransientErrorDoesNot(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	scan := scanstoretest.New(t, pool).Scan
@@ -243,6 +247,7 @@ func TestAStopFailsTheScanAndATransientErrorDoesNot(t *testing.T) {
 }
 
 func TestAScanPastItsDeadlineFails(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)
@@ -273,6 +278,7 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 }
 
 func TestAScanOfANamespaceBeingPurgedReadsNoMorePages(t *testing.T) {
+	t.Parallel()
 	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	f := scanstoretest.New(t, pool)

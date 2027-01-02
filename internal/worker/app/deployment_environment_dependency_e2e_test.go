@@ -103,6 +103,7 @@ func (e *envHarness) reason(group uuid.UUID) string {
 }
 
 func TestAReplicaGroupTakesTheAddressAndTheTokenOfItsDependencies(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -153,6 +154,7 @@ func TestAReplicaGroupTakesTheAddressAndTheTokenOfItsDependencies(t *testing.T) 
 }
 
 func TestAReplicaGroupWithATokenThatCannotBeReadIsNotApplied(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -182,6 +184,7 @@ func (e *envHarness) localMount(revision uuid.UUID) (folder uuid.UUID) {
 }
 
 func TestAReplicaGroupIsAppliedOnceItsUserDirectoryIsReady(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -233,6 +236,7 @@ func TestAReplicaGroupIsAppliedOnceItsUserDirectoryIsReady(t *testing.T) {
 }
 
 func TestAReplicaGroupWithAFinalDirectoryFailureKeepsIt(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -263,6 +267,7 @@ func (e *envHarness) applied() (deployed, dependent) {
 }
 
 func TestAnAppliedReplicaGroupIsScaledWhileAValueIsMissing(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d, dep := e.applied()
@@ -285,6 +290,7 @@ func TestAnAppliedReplicaGroupIsScaledWhileAValueIsMissing(t *testing.T) {
 }
 
 func TestANewAddressAloneAppliesTheReplicaGroupAgain(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	// The deployment depended on has no image, so the apply of its group is refused and retried.
 	e.retry = true
@@ -326,6 +332,7 @@ func TestAFailedApplyOfDependencyValuesLogsNoToken(t *testing.T) {
 }
 
 func TestAnAppliedReplicaGroupWithARefusedContentIsScaledDownAlone(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d, _ := e.applied()
@@ -350,6 +357,7 @@ func TestAnAppliedReplicaGroupWithARefusedContentIsScaledDownAlone(t *testing.T)
 }
 
 func TestARefusedEarlierRevisionDoesNotBlockTheTarget(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
@@ -379,6 +387,7 @@ func TestARefusedEarlierRevisionDoesNotBlockTheTarget(t *testing.T) {
 // While a value is missing the number goes up within the usage limits, and a refusal of both is
 // one failure row of the wait with both reasons.
 func TestAWaitingReplicaGroupIsScaledUpWithinTheUsageLimits(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d, dep := e.applied()
@@ -413,6 +422,7 @@ func TestAWaitingReplicaGroupIsScaledUpWithinTheUsageLimits(t *testing.T) {
 
 // The surge left in the approval of a replacement that ended goes down with no call.
 func TestTheSurgeOfAnEndedReplacementIsNotHeld(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d, dep := e.applied()
@@ -430,6 +440,7 @@ func TestTheSurgeOfAnEndedReplacementIsNotHeld(t *testing.T) {
 // The revision the usage limits keep running cannot be made: its content is not applied and the
 // number does not go up, with both reasons. A smaller number is still set.
 func TestARefusedIncreaseWithAnUnmakeableAppliedRevisionKeepsTheNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnvHarness(t, true)
 	e.retry = true
 	d := e.fresh()
