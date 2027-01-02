@@ -12,7 +12,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
+	"testing"
 )
 
 const (
@@ -24,11 +26,24 @@ const (
 type Caller struct {
 	s     *Scenario
 	phase Phase
+	token string
 }
 
 // Call returns the caller of the phase.
 func (s *Scenario) Call(phase Phase) Caller {
-	return Caller{s: s, phase: phase}
+	return Caller{s: s, phase: phase, token: s.opts.Token}
+}
+
+// CallAsUser returns the caller of the phase that calls with the token of a plain user. It skips
+// the test without INTEGRATION_USER_TOKEN.
+func (s *Scenario) CallAsUser(t *testing.T, phase Phase) Caller {
+	t.Helper()
+	token := os.Getenv(envUserToken)
+	if token == "" {
+		t.Skipf("%s is not set", envUserToken)
+	}
+	s.Secret(token)
+	return Caller{s: s, phase: phase, token: token}
 }
 
 // Route is a REST operation. Path is the template of api/openapi, such as
@@ -216,7 +231,7 @@ func (c Caller) send(ctx context.Context, method, target string, in any) (respon
 	if err != nil {
 		return response{}, fmt.Errorf("make the request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.s.opts.Token)
+	req.Header.Set("Authorization", "Bearer "+c.token)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
