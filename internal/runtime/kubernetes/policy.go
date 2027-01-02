@@ -156,8 +156,9 @@ func (r *Runtime) syncPolicies(ctx context.Context) error {
 }
 
 // syncSessionPolicies reads the cache: it deletes the policy of a session that two syncs in a row
-// found with no kernel (so the policy that CreateKernel makes before its Pod stays) and makes the policy of a session of several kernels that has none. It makes no request for a
-// session that is as it should be.
+// found with no kernel, unless a kernel of the session has an environ Secret (the preparation of
+// the main kernel makes the policy before any Pod), and makes the policy of a session of several
+// kernels that has none. It makes no request for a session whose kernels the cache holds.
 func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 	l, err := r.cache.view()
 	if err != nil || l.policies == nil {
@@ -186,6 +187,14 @@ func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 		}
 		if !r.idle[p.Name] {
 			idle[p.Name] = true
+			continue
+		}
+		prepared, err := r.sessionHasEnviron(ctx, s)
+		if err != nil || prepared {
+			idle[p.Name] = true
+			if err != nil {
+				errs = append(errs, err)
+			}
 			continue
 		}
 		if err := r.deleteIdlePolicy(ctx, p); err != nil {
