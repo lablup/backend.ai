@@ -15,7 +15,7 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 ## 완성된 revision
 
-`content_complete` 가 참인 revision 은 replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(BEP-1110). 거짓이면 아래 column 을 읽지 않고 생성할 때 프로필을 합칩니다. revision 을 복사하는 경로는 이 column 들을 함께 복사합니다.
+`content_complete` 가 참인 revision 은 replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(BEP-1110). 거짓이면 아래 column 을 읽지 않고, `store/worker/deployment` 는 그 revision 의 replica 를 생성하지 않습니다. 실행 중인 replica 는 유지합니다. revision 을 복사하는 경로는 이 column 들을 함께 복사합니다.
 
 - revision 을 생성하는 api 는 `completeRevision` 에서 deployment 소유자에게 적용되는 프로필을 `deployment.CompleteRevision` 으로 합칩니다.
 - 프로필의 mount 는 revision 에 mount 가 하나도 없을 때만 사용합니다. model folder 도 mount 입니다.

@@ -48,7 +48,7 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 ## Complete revisions
 
-The creation of a replica takes no value of a session profile for a revision with `content_complete` true (BEP-1110). With false it reads none of the columns below and merges the profiles. A path that copies a revision copies these columns too.
+The creation of a replica takes no value of a session profile for a revision with `content_complete` true (BEP-1110). With false it reads none of the columns below, and `store/worker/deployment` creates no replica of that revision; the running replicas stay. A path that copies a revision copies these columns too.
 
 - The API that creates a revision merges the profiles that apply to the owner of the deployment with `deployment.CompleteRevision`, in `completeRevision`.
 - The mounts of the profiles are used only for a revision with no mount. The model folder is a mount.

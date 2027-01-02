@@ -672,6 +672,7 @@ sql:
         <<: *go
         out: internal/store/worker/project/internal/sqlgen
   - {<<: *store, queries: internal/store/worker/retention/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/retention/internal/sqlgen}}}
+  - {<<: *store, queries: internal/store/worker/revisioncontent/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/revisioncontent/internal/sqlgen}}}
   - {<<: *store, queries: internal/store/worker/revisionports/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/revisionports/internal/sqlgen}}}
   - {<<: *store, queries: internal/store/worker/sessionapp/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/sessionapp/internal/sqlgen}}}
   - <<: *store
