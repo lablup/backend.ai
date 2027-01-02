@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,7 +121,7 @@ func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
 	const observations = `SELECT count(*) FROM runtime_observations WHERE target_id = $1`
 	rows := e.count(observations, d.group)
 
-	e.exec(`UPDATE deployments SET replica_count = 5 WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployments SET replica_count = 5, updated_at = now() WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
 	// A long backoff, so that the refusal is not judged again during the test.
 	e.exec(`UPDATE transition_history SET attempts = 20, updated_at = now() WHERE target_id = $1 AND result = 'failure'`, d.group)
@@ -274,7 +275,7 @@ func TestAFailedHeldCallKeepsTheCountOfTheRefusals(t *testing.T) {
 	d := e.fresh()
 	e.limitCPU(3)
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
-	e.exec(`UPDATE deployments SET replica_count = 5 WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployments SET replica_count = 5, updated_at = now() WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
 	expire := func() {
 		e.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1 AND result = 'failure'`, d.group)
@@ -301,6 +302,11 @@ func TestAFailedHeldCallKeepsTheCountOfTheRefusals(t *testing.T) {
 	if n := e.failures(d.group, deployment.CodeGroupUnreached); n != 0 {
 		t.Errorf("%d rows of the failed call, want none", n)
 	}
+	message := e.text(`SELECT message FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2
+		ORDER BY created_at DESC, id DESC LIMIT 1`, d.group, deployment.CodeGroupLimit)
+	if !strings.Contains(message, deployment.CodeGroupUnreached) {
+		t.Errorf("message = %q, want the failed call in it", message)
+	}
 }
 
 func TestARequestOtherThanTheRefusedOneIsJudgedAtOnce(t *testing.T) {
@@ -309,11 +315,11 @@ func TestARequestOtherThanTheRefusedOneIsJudgedAtOnce(t *testing.T) {
 	d := e.fresh()
 	e.limitCPU(4)
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
-	e.exec(`UPDATE deployments SET replica_count = 6 WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployments SET replica_count = 6, updated_at = now() WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
 	e.exec(`UPDATE transition_history SET attempts = 20, updated_at = now() WHERE target_id = $1 AND result = 'failure'`, d.group)
 
-	e.exec(`UPDATE deployments SET replica_count = 4 WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployments SET replica_count = 4, updated_at = now() WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.number(d.group) == 4 })
 	if got := e.approved(d.group); got != 4 {
 		t.Errorf("approved = %d, want 4", got)
@@ -329,6 +335,88 @@ func TestADecreaseUnderARefusedRevisionLowersTheApprovedNumber(t *testing.T) {
 	e.replace(d.id, d.group, d.current, 2)
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
 
-	e.exec(`UPDATE deployments SET replica_count = 1 WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployments SET replica_count = 1, updated_at = now() WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.number(d.group) == 1 && e.approved(d.group) == 1 })
+}
+
+// A bigger number was approved and its call got no answer: a refusal of a bigger one applies it.
+func TestARefusalAppliesTheApprovedNumberWithNoAnswer(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	e.limitCPU(8)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.groups.err = errors.New("unreachable")
+	e.exec(`UPDATE deployments SET replica_count = 8, updated_at = now() WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.approved(d.group) == 8 })
+
+	e.exec(`UPDATE deployments SET replica_count = 9, updated_at = now() WHERE id = $1`, d.id)
+	e.groups.err = nil
+	e.settle(false, func() bool { return e.number(d.group) == 8 })
+	if n := e.failures(d.group, deployment.CodeGroupLimit); n == 0 {
+		t.Error("no refusal is recorded")
+	}
+}
+
+func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	policy := e.limitCPU(20)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	next := e.replace(d.id, d.group, d.current, 0.5)
+	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == next })
+
+	e.exec(`UPDATE resource_policy_slots SET quantity = 6 WHERE resource_policy_id = $1`, policy)
+	e.exec(`UPDATE replica_groups SET target_revision_id = $2 WHERE id = $1`, d.group, d.current)
+	e.exec(`UPDATE deployments SET target_revision_id = $2, replica_count = 10, updated_at = now() WHERE id = $1`, d.id, d.current)
+	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == d.current })
+	if e.number(d.group) != 3 || e.approved(d.group) != 3 {
+		t.Errorf("number = %d, approved = %d, want 3", e.number(d.group), e.approved(d.group))
+	}
+}
+
+func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.groups.err = errors.New("unreachable")
+	e.replace(d.id, d.group, d.current, 0.5)
+	e.settle(false, func() bool { return e.approved(d.group) > 3 })
+	e.exec(`UPDATE deployments SET replica_count = 1, updated_at = now() WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.approved(d.group) == 2 })
+
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 1 replica of 1 cpu and a surge of 1 replica of 0.5 cpu.
+	cpu := ""
+	for _, s := range total.Slots {
+		if s.Name == "cpu" {
+			cpu = s.Quantity.RatString()
+		}
+	}
+	if cpu != "3/2" || total.Replicas != 2 {
+		t.Errorf("cpu = %s, replicas = %d, want 3/2 and 2", cpu, total.Replicas)
+	}
+}
+
+// A group refused before its first call has no mark, so a change of the environment applies to it.
+func TestARefusedGroupIsNotPinnedToItsEnvironment(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	policy := e.limitCPU(0)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
+	if e.marks(d.group) != 0 {
+		t.Fatalf("marks = %d, want none", e.marks(d.group))
+	}
+	e.exec(`UPDATE resource_groups SET execution_environment_id = NULL WHERE id = $1`, e.rg)
+	e.exec(`UPDATE resource_policy_slots SET quantity = 3 WHERE resource_policy_id = $1`, policy)
+	e.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1 AND result = 'failure'`, d.group)
+	e.rounds(3)
+	if e.marks(d.group) != 0 || len(e.groups.applied) != 0 {
+		t.Errorf("marks = %d, calls = %d, want the group left to its sessions", e.marks(d.group), len(e.groups.applied))
+	}
 }

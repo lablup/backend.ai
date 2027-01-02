@@ -154,6 +154,7 @@ func (a apply) call(ctx context.Context, p deployment.GroupApply) deployment.Gro
 		slog.WarnContext(ctx, "apply the replica group failed", "replica_group", p.Spec.Group, "execution_environment", p.EnvironmentID)
 		out.Code, out.Message = deployment.CodeGroupUnreached, "the execution environment could not be reached"
 	case reply.Rejected:
+		slog.WarnContext(ctx, "the execution environment refused the replica group", "replica_group", p.Spec.Group, "execution_environment", p.EnvironmentID, "code", reply.Code)
 		out.Code, out.Message = cmp.Or(reply.Code, deployment.CodeGroupRefused), cmp.Or(reply.Message, fmt.Sprintf("the replica group %s was refused", p.Spec.Group))
 	}
 	return out

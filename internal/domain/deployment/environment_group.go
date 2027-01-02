@@ -20,8 +20,6 @@ const (
 	EnvironmentGroupApplying = "applying"
 	EnvironmentGroupApplied  = "applied"
 	EnvironmentGroupDeleting = "deleting"
-	// EnvironmentGroupRefused is a group the usage limits refused before its first call.
-	EnvironmentGroupRefused = "refused"
 
 	// PhaseApply is the phase of the apply of a replica group to its environment.
 	PhaseApply = "apply"
@@ -57,10 +55,8 @@ type EnvironmentGroupRecord struct {
 	// Previous is what was approved of the current revision when another one was approved to
 	// replace it. It counts while the group still has that current revision.
 	Previous *PreviousApproval `json:"previous,omitempty"`
-	// Refused is what the usage limits refused last; only that request waits for its backoff.
-	Refused *RefusedRequest `json:"refused,omitempty"`
-	// HeldFailedAt is when the call of a held apply failed last.
-	HeldFailedAt *time.Time `json:"held_failed_at,omitempty"`
+	// HeldFailure is the failure of the last call of a held apply.
+	HeldFailure *HeldFailure `json:"held_failure,omitempty"`
 	// DeleteRequestedAt is when the first deletion was asked.
 	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
 }
@@ -157,10 +153,11 @@ type PreviousApproval struct {
 	DeviceMemory int64                       `json:"device_memory,omitempty"`
 }
 
-// RefusedRequest is a number of a revision the usage limits refused, the surge included.
-type RefusedRequest struct {
-	Target   deploymententity.RevisionID `json:"target"`
-	Approved int32                       `json:"approved"`
+// HeldFailure is a failed call of a held apply.
+type HeldFailure struct {
+	At      time.Time `json:"at"`
+	Code    string    `json:"code"`
+	Message string    `json:"message"`
 }
 
 // ContainerResult is the content of the container of a revision, or why there is none.

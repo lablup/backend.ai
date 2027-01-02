@@ -58,7 +58,7 @@ func approvalOf(r sqlgen.EnvironmentGroupsRow, record deployment.EnvironmentGrou
 	if same && record.ApprovedDeviceMemory > 0 && apply.Approved <= r.ApprovedReplicaCount {
 		out.memory = record.ApprovedDeviceMemory
 	}
-	out.previous = previousOf(r, record, apply.Target)
+	out.previous = lowered(previousOf(r, record, apply.Target), apply.Replicas)
 	return out
 }
 
@@ -80,6 +80,17 @@ func previousOf(r sqlgen.EnvironmentGroupsRow, record deployment.EnvironmentGrou
 		return record.Previous
 	}
 	return nil
+}
+
+// lowered is previous with at most replicas: a decrease during a replacement lowers what is
+// kept of the replaced revision too.
+func lowered(previous *deployment.PreviousApproval, replicas int32) *deployment.PreviousApproval {
+	if previous == nil || previous.Replicas <= replicas {
+		return previous
+	}
+	out := *previous
+	out.Replicas = replicas
+	return &out
 }
 
 // effective is what a group is to be applied with while the usage limits decide the number.
@@ -146,12 +157,25 @@ type heldNumber struct {
 }
 
 // heldSteps is the number and the steps of a held apply of at most the asked replicas. The
-// applied ones stay for an increase. A stored number below the applied one is an approved
-// decrease: then, and for a decrease, it is the largest number that fits stored with its surge.
+// applied ones stay for an increase, unless a bigger number was approved and its call did not
+// record an answer. A stored number below the applied one is an approved decrease: then, and for
+// a decrease, it is the largest number that fits stored with its surge.
 func heldSteps(r sqlgen.EnvironmentGroupsRow, applied deployment.AppliedGroup, in heldBounds) (heldNumber, error) {
-	if applied.Approved <= in.stored && in.asked >= applied.Replicas {
-		return heldNumber{number: applied.Replicas, steps: deployment.GroupSteps{MaxSurge: applied.MaxSurge, MaxUnavailable: applied.MaxUnavailable}}, nil
+	stay := heldNumber{number: applied.Replicas, steps: deployment.GroupSteps{MaxSurge: applied.MaxSurge, MaxUnavailable: applied.MaxUnavailable}}
+	increase := applied.Approved <= in.stored && in.asked >= applied.Replicas
+	if increase && applied.Approved == in.stored {
+		return stay, nil
 	}
+	fit, err := fitting(r, in)
+	if increase && fit.number <= applied.Replicas {
+		return stay, err
+	}
+	return fit, err
+}
+
+// fitting is the largest number of at most the asked replicas that stays within stored with its
+// surge.
+func fitting(r sqlgen.EnvironmentGroupsRow, in heldBounds) (heldNumber, error) {
 	for number := min(in.asked, in.stored); ; number-- {
 		steps, err := deployment.StepsOf(r.Strategy, r.StrategySettings, number)
 		if err != nil || !in.replacing || number <= 1 || number+steps.MaxSurge <= in.stored {
@@ -160,15 +184,27 @@ func heldSteps(r sqlgen.EnvironmentGroupsRow, applied deployment.AppliedGroup, i
 	}
 }
 
+// reverted is the held apply of a group whose refused request goes back to its current revision:
+// the kept number with that revision, which is judged before it is applied. false for any other
+// request.
+func reverted(r sqlgen.EnvironmentGroupsRow, w wantedGroup, held effective) (effective, bool) {
+	current := r.CurrentRevisionID
+	if !current.Valid || current.UUID != w.apply.Target.UUID() || held.apply.Target == w.apply.Target {
+		return effective{}, false
+	}
+	out := held
+	out.apply.Target, out.apply.Approved, out.rejudge = w.apply.Target, held.apply.Replicas, true
+	return out, true
+}
+
 // asked returns what the next apply of a group uses before the usage limits are judged, false
-// when there is nothing to apply. While its backoff lasts the refused request is not judged
-// again; any other request is.
+// when there is nothing to apply. While the backoff of a refusal lasts and the deployment did not
+// change, the request is not judged again, nor is another revision than the applied one.
 func (s *Store) asked(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (effective, bool, error) {
 	out := effective{apply: w.apply}
-	refused := w.record.Refused
-	if r.LimitDeferred && refused != nil && refused.Target == w.apply.Target && refused.Approved == w.apply.Approved {
+	if r.LimitDeferred {
 		held, ok, err := limited(r, w)
-		if err != nil || !ok {
+		if err != nil || !ok || held.rejudge {
 			return effective{}, false, err
 		}
 		out = held
@@ -179,7 +215,7 @@ func (s *Store) asked(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (effective, 
 // due reports whether the apply of next has to be called now. A held apply whose call failed
 // waits the recheck.
 func (s *Store) due(record deployment.EnvironmentGroupRecord, next effective, now time.Time) bool {
-	if next.held && record.HeldFailedAt != nil && now.Sub(*record.HeldFailedAt) < s.applyRecheck {
+	if next.held && record.HeldFailure != nil && now.Sub(record.HeldFailure.At) < s.applyRecheck {
 		return false
 	}
 	return record.Applied.Due(next.apply, s.applyRecheck)

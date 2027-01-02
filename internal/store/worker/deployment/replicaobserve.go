@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -22,9 +23,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
-
-// gpuMemorySlot is the slot a GPU is held with (`store/common/devicecount`).
-const gpuMemorySlot = "cuda.mem"
 
 // ObservableGroups returns at most limit marked replica groups after after whose environment is
 // to be asked about their replicas, in the order of their ids.
@@ -547,12 +545,12 @@ func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaRe
 		return holding{}, fmt.Errorf("read the resources of the revision: %w", err)
 	}
 	for _, slot := range slots {
-		if slot.SlotName != gpuMemorySlot {
+		if slot.SlotName != resourceopts.SlotCudaMem {
 			out.Slots = append(out.Slots, replicaallocation.Slot{Name: slot.SlotName, Quantity: slot.Quantity})
 		}
 	}
 	if len(out.Devices) > 0 {
-		out.Slots = append(out.Slots, replicaallocation.Slot{Name: gpuMemorySlot, Quantity: memory.String()})
+		out.Slots = append(out.Slots, replicaallocation.Slot{Name: resourceopts.SlotCudaMem, Quantity: memory.String()})
 	}
 	return holdingOf(out), nil
 }

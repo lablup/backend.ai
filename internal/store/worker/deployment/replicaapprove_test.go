@@ -109,27 +109,57 @@ func TestARefusedRevisionRunsOnTheAppliedOne(t *testing.T) {
 	}
 }
 
-func TestOnlyTheRefusedRequestWaitsItsBackoff(t *testing.T) {
+func TestADeferredRefusalJudgesNoOtherRevision(t *testing.T) {
 	old := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
 	next := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
-	cases := map[string]struct {
-		refused deployment.RefusedRequest
-		due     bool
-	}{
-		"the refused request": {refused: deployment.RefusedRequest{Target: next, Approved: 12}},
-		"another number":      {refused: deployment.RefusedRequest{Target: next, Approved: 40}, due: true},
-		"another revision":    {refused: deployment.RefusedRequest{Target: old, Approved: 12}, due: true},
+	w := wantedGroup{apply: deployment.AppliedGroup{Target: next, Replicas: 2, Approved: 2}}
+	w.record.ApprovedRevision = &next
+	w.record.Applied = &deployment.AppliedGroup{Target: old, Replicas: 2, Approved: 2}
+	s := &Store{applyRecheck: time.Minute}
+	_, due, err := s.asked(sqlgen.EnvironmentGroupsRow{ApprovedReplicaCount: 10, LimitDeferred: true}, w)
+	if err != nil || due {
+		t.Errorf("asked = %v, %v, want nothing while the refusal backs off", due, err)
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			w := wantedGroup{apply: deployment.AppliedGroup{Target: next, Replicas: 12, Approved: 12}}
-			w.record.Refused = &tc.refused
-			s := &Store{applyRecheck: time.Minute}
-			_, due, err := s.asked(sqlgen.EnvironmentGroupsRow{LimitDeferred: true}, w)
-			if err != nil || due != tc.due {
-				t.Errorf("asked = %v, %v, want %v", due, err, tc.due)
-			}
-		})
+}
+
+// A bigger number approved whose call did not record an answer is applied, not the applied one.
+func TestARefusalKeepsTheApprovedNumberOfAnUnknownAnswer(t *testing.T) {
+	revision := uuid.Must(uuid.NewV7())
+	target := entity.NewFieldID[deploymententity.RevisionKind](revision)
+	row := sqlgen.EnvironmentGroupsRow{
+		ApprovedReplicaCount: 100, Strategy: deployment.StrategyRolling, StrategySettings: []byte(`{}`),
+		TargetRevisionID: uuid.NullUUID{UUID: revision, Valid: true}, CurrentRevisionID: uuid.NullUUID{UUID: revision, Valid: true},
+	}
+	w := wantedGroup{apply: deployment.AppliedGroup{Target: target, Replicas: 120, Approved: 120}}
+	w.record.ApprovedRevision = &target
+	w.record.Applied = &deployment.AppliedGroup{Target: target, Replicas: 10, Approved: 10}
+	got, ok, err := limited(row, w)
+	if err != nil || !ok || got.apply.Replicas != 100 || got.apply.Approved != 100 {
+		t.Errorf("limited = %+v, %v, %v, want 100", got.apply, ok, err)
+	}
+}
+
+func TestARefusedRevertIsJudgedWithTheCurrentRevision(t *testing.T) {
+	a := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
+	b := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
+	row := sqlgen.EnvironmentGroupsRow{CurrentRevisionID: uuid.NullUUID{UUID: a.UUID(), Valid: true}}
+	held := effective{apply: deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5}, held: true}
+	got, ok := reverted(row, wantedGroup{apply: deployment.AppliedGroup{Target: a, Replicas: 4}}, held)
+	if !ok || got.apply.Target != a || got.apply.Approved != 3 || !got.rejudge || !got.held {
+		t.Errorf("reverted = %+v, %v, want 3 of the current revision", got, ok)
+	}
+	if _, ok := reverted(row, wantedGroup{apply: deployment.AppliedGroup{Target: b}}, held); ok {
+		t.Error("a request of another revision reverts")
+	}
+}
+
+func TestADecreaseDuringAReplacementLowersWhatIsKept(t *testing.T) {
+	previous := &deployment.PreviousApproval{Replicas: 10}
+	if got := lowered(previous, 4); got.Replicas != 4 || previous.Replicas != 10 {
+		t.Errorf("lowered = %+v of %+v, want 4 with the given one kept", got, previous)
+	}
+	if got := lowered(previous, 20); got.Replicas != 10 {
+		t.Errorf("lowered = %+v, want 10", got)
 	}
 }
 
@@ -138,7 +168,7 @@ func TestAHeldApplyWaitsTheRecheckAfterAFailedCall(t *testing.T) {
 	s := &Store{applyRecheck: time.Minute}
 	next := effective{apply: deployment.AppliedGroup{Replicas: 2, At: now}, held: true}
 	failed := now.Add(-time.Second)
-	record := deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{Replicas: 3, At: now}, HeldFailedAt: &failed}
+	record := deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{Replicas: 3, At: now}, HeldFailure: &deployment.HeldFailure{At: failed}}
 	if s.due(record, next, now) {
 		t.Error("due right after the failed call")
 	}

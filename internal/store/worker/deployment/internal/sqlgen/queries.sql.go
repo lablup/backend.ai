@@ -673,13 +673,15 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
-    o.observed, g.approved_replica_count, COALESCE(l.backing_off, false)::boolean AS limit_deferred
+    o.observed, g.approved_replica_count,
+    -- A change of the deployment after the refusal is judged at once.
+    COALESCE(l.backing_off AND d.updated_at <= l.updated_at, false)::boolean AS limit_deferred
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
 LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = g.id::text
 LEFT JOIN LATERAL (
-    SELECT h.error_code,
+    SELECT h.error_code, h.updated_at,
         (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
             AND h.updated_at + LEAST($2::float8 * power(2, LEAST(h.attempts - 1, $3::int)), $4::float8) * interval '1 second' > now()
         ) AS backing_off
