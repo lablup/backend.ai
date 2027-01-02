@@ -54,6 +54,12 @@ func (s *Store) completeRevision(ctx context.Context, tx pgx.Tx, req completionR
 	if found && unit.Valid {
 		draft.CudaShareUnitMemory = unit.Int64
 	}
+	// A GPU of 0 a profile asks is gone after the conversion.
+	if !draft.HasSlots {
+		if err := s.checkRequestedGPU(ctx, tx, op, sessionvalues.Merge(profiles.Profiles).Slots); err != nil {
+			return nr, err
+		}
+	}
 	done, err := deployment.CompleteRevision(draft, profiles.Profiles)
 	if err != nil {
 		return nr, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a session profile: " + err.Error())

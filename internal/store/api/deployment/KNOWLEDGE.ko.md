@@ -20,7 +20,7 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 - revision 을 생성하는 api 는 `completeRevision` 에서 deployment 소유자에게 적용되는 프로필을 `deployment.CompleteRevision` 으로 합칩니다.
 - 프로필의 mount 는 revision 에 mount 가 하나도 없을 때만 사용합니다. model folder 도 mount 입니다.
 - 프로필의 mount 는 요청 사용자가 folder 의 READ(rw 는 UPDATE 까지)를 갖는지 gate 에 묻고, 거부 에러에 folder id 를 표시합니다. 권한 상한과 저장소 정책은 요청의 mount 와 같이 `checkFolders` 가 판정합니다.
-- 프로필의 slot 은 요청의 slot 과 같이 `resourceopts.RequiredSlotRefusal` 로 확인해, 0 으로 지정한 필수 slot 을 거부합니다.
+- 프로필의 slot 은 요청의 slot 과 같이 `resourceopts.RequiredSlotRefusal` 로 확인해, 0 으로 지정한 필수 slot 을 거부합니다. GPU slot 은 변환 전의 값도 확인합니다.
 - 권한이 `none` 인 프로필 mount 는 거부합니다. destination 이 없는 mount 는 `/home/work/<vfolder 이름>` 으로, 프로필의 공유 메모리는 요청과 같은 text 로 저장합니다. `"0"` 은 replica 만 읽고 요청에서는 거부됩니다.
 - deployment group 의 component 는 저장할 때 완성해 `spec` 의 `Revision.content` 에 둡니다. `content` 가 없는 `spec` 은 완성되지 않은 것이고 worker 는 `content_complete` 를 거짓으로 넣습니다.
 
