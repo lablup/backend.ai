@@ -56,6 +56,11 @@
 //     with session.Placement whether each kernel of a session that would be created fits, and on
 //     which device model. It follows the placement of the worker (FindAgents and domain/gpufit)
 //     and checks no resource policy.
+//   - Details reads, among the rest, why each pending session waits (`session_wait_reasons`).
+//     The kind needs the READ of the session alone. The message of a dependency needs the READ of
+//     the session it names, and the message of a limit the READ of every resource policy of the
+//     limit's scope that applies to the session; without it the message is nil. Each is decided
+//     in one Gate.Bulk for all sessions.
 //   - KernelGroups and Kernels read the fields of one session under its READ.
 //   - KernelDevicesOf and BulkGetKernelDevices read `kernel_devices` under the READ of the
 //     session. The identity and the location of a device (agent device id, UUID, driver, pool,

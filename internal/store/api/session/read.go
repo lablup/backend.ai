@@ -184,7 +184,7 @@ func (r kernelsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 }
 
 // Details reads the detail of each session of ids in one read: its domain, main kernel group,
-// allocation, dependencies and apps. A session the caller may not read is in
+// allocation, dependencies, apps and why it waits. A session the caller may not read is in
 // Failed. The caller needs the READ of each session.
 func (s *Store) Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
 	return pipeline.ReadNested(ctx, s.std.Pipeline, detailsRead{s: s, ids: ids})
@@ -264,6 +264,13 @@ func (r detailsRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.Sessi
 	for _, a := range agents {
 		x := &out[at[a.SessionID]]
 		x.DesignatedAgents = append(x.DesignatedAgents, a.AgentID)
+	}
+	reasons, err := r.s.waitReasons(ctx, tx, uuids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].WaitReason = reasons[out[i].SessionID]
 	}
 	return out, nil
 }
