@@ -65,7 +65,7 @@ func newEnvHarness(t *testing.T, places bool) *envHarness {
 		t.Fatal(err)
 	}
 	sessions := workersession.NewReplicaSessions()
-	h := newHarnessCollab(t, workerdeployment.Collaborators{Sessions: sessions, Contents: sessions, Environments: reg})
+	h := newHarnessCollab(t, workerdeployment.Collaborators{Sessions: sessions, Contents: testContents(t), Environments: reg})
 	id := h.scan(`INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`)
 	h.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, h.rg, id)
 	envID := entity.NewID[entity.ExecutionEnvironmentKind](id)

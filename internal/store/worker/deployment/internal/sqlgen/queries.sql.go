@@ -674,27 +674,44 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
     o.observed, g.approved_replica_count,
-    -- A change of the deployment after the refusal is judged at once.
-    COALESCE(l.backing_off AND d.updated_at <= l.updated_at, false)::boolean AS limit_deferred
+    -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
+    COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
+        FROM deployment_group_components c
+        JOIN deployment_group_dependencies e ON e.component_id = c.id
+        LEFT JOIN ingress_access_tokens a ON a.id = e.access_token_id
+        LEFT JOIN ingress_frontends f ON f.ingress_id = a.ingress_id AND f.state <> 'releasing'
+        WHERE c.deployment_id = g.deployment_id), '')::text AS dependencies,
+    COALESCE(l.error_code, '')::text AS failure_code,
+    -- A change after the judgement is judged at once.
+    COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY($1::text[])), false)::boolean AS deferred
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
-LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = g.id::text
+LEFT JOIN runtime_objects o ON o.external_kind = $2::text AND o.external_id = g.id::text
 LEFT JOIN LATERAL (
     SELECT h.error_code, h.updated_at,
         (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
-            AND h.updated_at + LEAST($2::float8 * power(2, LEAST(h.attempts - 1, $3::int)), $4::float8) * interval '1 second' > now()
-        ) AS backing_off
+            AND h.updated_at + LEAST($3::float8 * power(2, LEAST(h.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+        ) AS backing_off,
+        -- The deployment changed, or a token or an address of what it depends on.
+        (d.updated_at > h.updated_at OR EXISTS (
+            SELECT 1
+            FROM deployment_group_components c
+            JOIN deployment_group_dependencies e ON e.component_id = c.id
+            JOIN ingress_access_tokens a ON a.id = e.access_token_id
+            LEFT JOIN ingress_frontends f ON f.ingress_id = a.ingress_id AND f.state <> 'releasing'
+            WHERE c.deployment_id = g.deployment_id AND (a.created_at > h.updated_at OR f.updated_at > h.updated_at)
+        )) AS changed
     FROM transition_history h
     WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
         AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1
 ) l ON true
-WHERE g.state IN ('deploying', 'ready') AND g.state = $5::text AND d.desired_state = 'ready'
+WHERE g.state IN ('deploying', 'ready') AND g.state = $6::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (o.id IS NOT NULL OR (
-        rg.execution_environment_id = ANY($6::uuid[])
+        rg.execution_environment_id = ANY($7::uuid[])
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
@@ -704,17 +721,17 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $5::text AND d.desired_sta
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
-    AND ($7::uuid[] IS NULL OR g.id = ANY($7::uuid[]))
-    AND ($8::uuid IS NULL OR g.id > $8::uuid)
-    AND ($9::uuid[] IS NULL OR NOT g.id = ANY($9::uuid[]))
-    -- A refusal of the usage limits does not delay the group: limit_deferred tells it is not
-    -- judged again yet, and the content is still applied with the approved number.
-    AND (NOT COALESCE(l.backing_off, false) OR l.error_code = $10::text)
+    AND ($8::uuid[] IS NULL OR g.id = ANY($8::uuid[]))
+    AND ($9::uuid IS NULL OR g.id > $9::uuid)
+    AND ($10::uuid[] IS NULL OR NOT g.id = ANY($10::uuid[]))
+    -- A judgement within its backoff keeps an applied group: its number can still be set.
+    AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY($1::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
 LIMIT $11
 `
 
 type EnvironmentGroupsParams struct {
+	JudgedCodes  []string
 	GroupKind    string
 	BaseSeconds  float64
 	MaxExponent  int32
@@ -724,7 +741,6 @@ type EnvironmentGroupsParams struct {
 	Ids          []uuid.UUID
 	After        uuid.NullUUID
 	Skip         []uuid.UUID
-	LimitCode    string
 	Lim          int32
 }
 
@@ -749,15 +765,18 @@ type EnvironmentGroupsRow struct {
 	EnvironmentID              uuid.UUID
 	Observed                   []byte
 	ApprovedReplicaCount       int32
-	LimitDeferred              bool
+	Dependencies               string
+	FailureCode                string
+	Deferred                   bool
 }
 
 // The replica groups of a state that an environment runs: the marked ones, and those with no
 // session replica in an environment that places its replicas. A revision of the group whose
 // content is not complete, or whose ports are not filled, waits. A failure within its backoff
-// delays the group.
+// delays the group. deferred is set when what the group asks is not judged again yet.
 func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg EnvironmentGroupsParams) ([]EnvironmentGroupsRow, error) {
 	rows, err := db.Query(ctx, environmentGroups,
+		arg.JudgedCodes,
 		arg.GroupKind,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -767,7 +786,6 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 		arg.Ids,
 		arg.After,
 		arg.Skip,
-		arg.LimitCode,
 		arg.Lim,
 	)
 	if err != nil {
@@ -798,7 +816,9 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.EnvironmentID,
 			&i.Observed,
 			&i.ApprovedReplicaCount,
-			&i.LimitDeferred,
+			&i.Dependencies,
+			&i.FailureCode,
+			&i.Deferred,
 		); err != nil {
 			return nil, err
 		}

@@ -182,3 +182,15 @@ func ComponentEnvironNames(name string) (url, token string) {
 	prefix := ComponentEnvironPrefix + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 	return prefix + "_URL", prefix + "_TOKEN"
 }
+
+// MissingComponents returns those of the components of names whose variables environ lacks.
+func MissingComponents(names []string, environ map[string]string) []string {
+	var out []string
+	for _, name := range names {
+		url, _ := ComponentEnvironNames(name)
+		if _, ok := environ[url]; !ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}

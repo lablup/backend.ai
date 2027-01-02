@@ -40,6 +40,14 @@
 // keeps the command of its image (`runs_image_command`, `image_command`), so a later scan of the
 // image changes nothing of the session.
 //
+// ReplicaContents makes the content of the container of a replica an environment runs
+// (`workerdeployment.ReplicaContents`) and no session. The URL and the access token of every
+// component the deployment depends on are secrets of the container, by the names and the reading of
+// the kernels of a session, and it answers Waiting while one of them is not known or a token cannot
+// be decrypted: a name is not added to an applied revision. It makes the user directories the
+// mounts of the revision need, sets the failed ones back to creating and answers Waiting, which
+// names the code of a failure, until all are ready; their mounts are of the kind user-directory.
+//
 // RecordObservations records the GPUs of a report in `kernel_devices` in the same transaction: the
 // devices of the agent of the kernel at the reported locations, all of them or none, so a later
 // observation records the kernel whose device the agent does not hold yet. A record stays as it is,

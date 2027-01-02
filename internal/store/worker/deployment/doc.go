@@ -24,6 +24,15 @@
 //     has not filled, gets no new replica; the replicas it has stay. While the target revision is
 //     one, the replicas of the current revision are not stopped down to less than the replica count.
 //     Metrics is optional: the Action that needs it is served only when it is set.
+//   - A replica group an execution environment runs is applied again when its content or its number
+//     changes, when an access token or an address of a dependency changes (a hash of the ids of their
+//     rows and the URLs, no token) and after Options.ApplyRecheck. A group that waits gets a
+//     failure row and is tried again after its backoff, at once after a change of the deployment
+//     or of a token or an address it depends on. An applied group whose content is held back still
+//     gets a number on the applied revision (deployment.PlanNumber): it goes down, also while
+//     another revision is the target, and up to the approved one, or above it within the usage
+//     limits while it only waits. A revision other than the target that is refused or waits is
+//     left out.
 //   - A replica records whether its revision had ports when it was made (`ports_declared`). The
 //     live replicas that did not and whose revision has ports are replaced while the group has no
 //     target revision (deployment.PlanReplace): by the rolling settings of the deployment, the

@@ -673,29 +673,46 @@ func (w replicaCreate) recordUserDirectories(ctx context.Context, tx pgx.Tx, id 
 		return fmt.Errorf("record the user directories: %w", err)
 	}
 	reset, err := q.ResetUserDirectories(ctx, tx, sqlgen.ResetUserDirectoriesParams{
-		UserID: w.in.OwnerID.UUID(), FinalCodes: []string{storageproxy.CodeOwnerMismatch, vfolder.CodeVFolderFailed}, SessionID: id,
+		UserID: w.in.OwnerID.UUID(), FinalCodes: finalDirectoryCodes(), SessionID: id,
 	})
 	if err != nil {
 		return fmt.Errorf("reset the user directories: %w", err)
 	}
+	changes, err := w.r.directoryChanges(ctx, tx, made, reset)
+	if err != nil {
+		return err
+	}
+	*w.directories = append(*w.directories, changes...)
+	return nil
+}
+
+// finalDirectoryCodes are the failures of a user directory a new request does not repair.
+func finalDirectoryCodes() []string {
+	return []string{storageproxy.CodeOwnerMismatch, vfolder.CodeVFolderFailed}
+}
+
+// directoryChanges forgets the operations of the reset user directories and returns the history
+// of the made and the reset ones.
+func (r *ReplicaSessions) directoryChanges(ctx context.Context, tx pgx.Tx, made, reset []entity.UserDirectoryID) ([]history.StateChange, error) {
 	if len(reset) > 0 {
 		ids := make([]uuid.UUID, len(reset))
 		for i, d := range reset {
 			ids[i] = d.UUID()
 		}
-		if err := q.ForgetUserDirectoryOperations(ctx, tx, ids); err != nil {
-			return fmt.Errorf("forget the operations of the user directories: %w", err)
+		if err := r.q.ForgetUserDirectoryOperations(ctx, tx, ids); err != nil {
+			return nil, fmt.Errorf("forget the operations of the user directories: %w", err)
 		}
 	}
+	var out []history.StateChange
 	for _, d := range made {
-		*w.directories = append(*w.directories, history.StateChange{Target: directoryTarget(d), To: vfolder.StateCreating})
+		out = append(out, history.StateChange{Target: directoryTarget(d), To: vfolder.StateCreating})
 	}
 	for _, d := range reset {
-		*w.directories = append(*w.directories, history.StateChange{
+		out = append(out, history.StateChange{
 			Target: directoryTarget(d), From: vfolder.StateFailed, To: vfolder.StateCreating, Phase: vfolder.PhaseResetUserDirectory,
 		})
 	}
-	return nil
+	return out, nil
 }
 
 func directoryTarget(id entity.UserDirectoryID) entity.RuntimeID {

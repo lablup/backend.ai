@@ -43,10 +43,15 @@ func TestAppliedGroupDue(t *testing.T) {
 		t.Error("the same content is due before the recheck")
 	}
 	want.Replicas = 3
+	want.Replicas = 3
 	if !applied.Due(want, time.Minute) {
 		t.Error("another number is not due")
 	}
-	want.Replicas, want.At = 2, at.Add(time.Minute)
+	want.Replicas, want.Dependencies = 2, "changed"
+	if !applied.Due(want, time.Minute) {
+		t.Error("another token or address is not due")
+	}
+	want.Dependencies, want.At = "", at.Add(time.Minute)
 	if !applied.Due(want, time.Minute) {
 		t.Error("the recheck is not due")
 	}
@@ -57,5 +62,13 @@ func TestAppliedGroupDue(t *testing.T) {
 	}
 	if !applied.Same(want) {
 		t.Error("another approved number is another content")
+	}
+}
+
+func TestMissingComponents(t *testing.T) {
+	url, _ := deployment.ComponentEnvironNames("main-db")
+	got := deployment.MissingComponents([]string{"main-db", "cache"}, map[string]string{url: "https://db.example"})
+	if len(got) != 1 || got[0] != "cache" {
+		t.Errorf("missing = %v, want cache", got)
 	}
 }

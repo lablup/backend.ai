@@ -230,3 +230,94 @@ func TestAReplacementKeepsWhatWasApprovedOfTheCurrentRevision(t *testing.T) {
 		t.Errorf("previous with no replacement = %+v, want none", got)
 	}
 }
+
+func TestPlanNumber(t *testing.T) {
+	target, other := newRevision(), newRevision()
+	// number is a group: what is applied, approved and asked for.
+	type number struct{ applied, approved, surge, asked int32 }
+	type plan struct {
+		replicas, approved int32
+		call, raise, lower bool
+	}
+	for _, tc := range []struct {
+		name            string
+		number          number
+		waiting, failed bool
+		// wanted, current and judged are target unless set.
+		wanted, current, judged *deploymententity.RevisionID
+		want                    plan
+	}{
+		{name: "a decrease of a refused content", number: number{applied: 4, approved: 4, asked: 3}, want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "a decrease to none", number: number{applied: 4, approved: 4}, want: plan{call: true}},
+		{name: "no increase of a refused content", number: number{applied: 4, approved: 4, asked: 5}, want: plan{replicas: 4, approved: 4}},
+		{name: "an increase of a waiting content", number: number{applied: 4, approved: 4, asked: 5}, waiting: true,
+			want: plan{replicas: 5, approved: 5, call: true, raise: true}},
+		{name: "more than a decrease whose call failed approved", number: number{applied: 5, approved: 2, asked: 4}, failed: true,
+			want: plan{replicas: 2, approved: 2, call: true}},
+		{name: "more than it approved while waiting is an increase", number: number{applied: 5, approved: 2, asked: 4}, waiting: true, failed: true,
+			want: plan{replicas: 4, approved: 4, call: true, raise: true}},
+		{name: "back after an increase whose call failed", number: number{applied: 3, approved: 5, asked: 3},
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "the same number after a failed call", number: number{applied: 3, approved: 3, asked: 3}, failed: true,
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "the surge of an ended replacement", number: number{applied: 3, approved: 5, surge: 2, asked: 3},
+			want: plan{replicas: 3, approved: 3, lower: true}},
+		{name: "the surge of a running replacement stays", number: number{applied: 3, approved: 5, surge: 2, asked: 3}, current: &other,
+			want: plan{replicas: 3, approved: 5}},
+		{name: "a decrease while another revision is asked", number: number{applied: 5, approved: 5, asked: 3}, wanted: &other,
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "no increase while another revision is asked", number: number{applied: 3, approved: 3, asked: 5}, wanted: &other, waiting: true,
+			want: plan{replicas: 3, approved: 3}},
+		{name: "the approval of another revision raises nothing", number: number{applied: 3, approved: 10, asked: 12}, judged: &other,
+			want: plan{replicas: 3, approved: 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			or := func(r *deploymententity.RevisionID) *deploymententity.RevisionID {
+				if r == nil {
+					return &target
+				}
+				return r
+			}
+			got := deployment.PlanNumber(deployment.HeldGroup{
+				Wanted:  deployment.AppliedGroup{Target: *or(tc.wanted), Replicas: tc.number.asked, Dependencies: "changed"},
+				Applied: &deployment.AppliedGroup{Target: target, MaxSurge: 2, Replicas: tc.number.applied, Dependencies: "applied"},
+				Current: or(tc.current), ApprovedRevision: or(tc.judged),
+				Approved: tc.number.approved, ApprovedSurge: tc.number.surge, Failed: tc.failed,
+			}, tc.waiting)
+			a := got.Apply
+			if (plan{a.Replicas, a.Approved, got.Call, got.Raise, got.Lower}) != tc.want || a.Target != target || a.Dependencies != "applied" {
+				t.Errorf("plan = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	if got := deployment.PlanNumber(deployment.HeldGroup{}, true); got.Call || got.Lower {
+		t.Errorf("a group never applied: %+v", got)
+	}
+	unjudged := deployment.HeldGroup{
+		Wanted:  deployment.AppliedGroup{Target: target, Replicas: 3},
+		Applied: &deployment.AppliedGroup{Target: target, Replicas: 3},
+	}
+	if got := deployment.PlanNumber(unjudged, false); got.Call || got.Apply.Replicas != 3 {
+		t.Errorf("a group with no approval kept: %+v", got)
+	}
+}
+
+func TestApprovedMemory(t *testing.T) {
+	approved, other := newRevision(), newRevision()
+	record := deployment.EnvironmentGroupRecord{ApprovedRevision: &approved, ApprovedDeviceMemory: 40}
+	for _, tc := range []struct {
+		name   string
+		record deployment.EnvironmentGroupRecord
+		target deploymententity.RevisionID
+		memory int64
+		ok     bool
+	}{
+		{name: "the approved revision", record: record, target: approved, memory: 40, ok: true},
+		{name: "another revision", record: record, target: other},
+		{name: "nothing approved", target: approved},
+	} {
+		if memory, ok := tc.record.ApprovedMemory(tc.target); memory != tc.memory || ok != tc.ok {
+			t.Errorf("%s: %d, %v, want %d, %v", tc.name, memory, ok, tc.memory, tc.ok)
+		}
+	}
+}

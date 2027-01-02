@@ -1914,23 +1914,6 @@ func (q *Queries) GetReplicaRevisionServing(ctx context.Context, db DBTX, id uui
 	return i, err
 }
 
-const hasReplicaDependencies = `-- name: HasReplicaDependencies :one
-SELECT EXISTS (
-    SELECT 1
-    FROM deployment_group_components c
-    JOIN deployment_group_dependencies d ON d.component_id = c.id
-    WHERE c.deployment_id = $1
-) AS found
-`
-
-// Whether the deployment is a component that depends on another one.
-func (q *Queries) HasReplicaDependencies(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
-	row := db.QueryRow(ctx, hasReplicaDependencies, deploymentID)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
 SELECT EXISTS (
     SELECT 1
@@ -2696,6 +2679,36 @@ func (q *Queries) ListLiveVFolders(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const listReplicaDependencies = `-- name: ListReplicaDependencies :many
+SELECT COALESCE(t.name, '')::text AS name
+FROM deployment_group_components c
+JOIN deployment_group_dependencies d ON d.component_id = c.id
+LEFT JOIN deployment_group_components t ON t.id = d.depends_on_component_id
+WHERE c.deployment_id = $1
+ORDER BY 1
+`
+
+// The names of the components the deployment depends on, empty for one that is gone.
+func (q *Queries) ListReplicaDependencies(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]string, error) {
+	rows, err := db.Query(ctx, listReplicaDependencies, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReplicaDeviceModelNames = `-- name: ListReplicaDeviceModelNames :many
 SELECT driver, model_name
 FROM device_model_names
@@ -2875,6 +2888,52 @@ func (q *Queries) ListRequiredSlotTypes(ctx context.Context, db DBTX) ([]ListReq
 	for rows.Next() {
 		var i ListRequiredSlotTypesRow
 		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisionUserDirectories = `-- name: ListRevisionUserDirectories :many
+SELECT d.vfolder_id, d.state, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+FROM vfolder_user_directories d
+LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+WHERE d.user_id = $1::uuid AND d.vfolder_id = ANY($2::uuid[])
+ORDER BY d.vfolder_id
+`
+
+type ListRevisionUserDirectoriesParams struct {
+	UserID     uuid.UUID
+	VfolderIds []uuid.UUID
+}
+
+type ListRevisionUserDirectoriesRow struct {
+	VfolderID entity.VFolderID
+	State     string
+	ErrorCode string
+	Message   string
+}
+
+// The user directories of the user in the vfolders, with the reason of a failed one as UserDirectoryFailedReasons.
+func (q *Queries) ListRevisionUserDirectories(ctx context.Context, db DBTX, arg ListRevisionUserDirectoriesParams) ([]ListRevisionUserDirectoriesRow, error) {
+	rows, err := db.Query(ctx, listRevisionUserDirectories, arg.UserID, arg.VfolderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionUserDirectoriesRow{}
+	for rows.Next() {
+		var i ListRevisionUserDirectoriesRow
+		if err := rows.Scan(
+			&i.VfolderID,
+			&i.State,
+			&i.ErrorCode,
+			&i.Message,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3851,6 +3910,40 @@ func (q *Queries) RecordKernelDevices(ctx context.Context, db DBTX, devices []by
 	return items, nil
 }
 
+const recordRevisionUserDirectories = `-- name: RecordRevisionUserDirectories :many
+INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
+SELECT DISTINCT x.id, $1::uuid, 'creating'
+FROM unnest($2::uuid[]) AS x(id)
+ON CONFLICT (vfolder_id, user_id) DO NOTHING
+RETURNING id
+`
+
+type RecordRevisionUserDirectoriesParams struct {
+	UserID     uuid.UUID
+	VfolderIds []uuid.UUID
+}
+
+// As RecordUserDirectories, for the `.local` vfolders of projects a revision mounts. It returns the rows it made.
+func (q *Queries) RecordRevisionUserDirectories(ctx context.Context, db DBTX, arg RecordRevisionUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, recordRevisionUserDirectories, arg.UserID, arg.VfolderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordUserDirectories = `-- name: RecordUserDirectories :many
 INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
 SELECT DISTINCT v.id, $1::uuid, 'creating'
@@ -4401,6 +4494,49 @@ func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAl
 	var i ReserveAllocationsRow
 	err := row.Scan(&i.Expected, &i.Reserved)
 	return i, err
+}
+
+const resetRevisionUserDirectories = `-- name: ResetRevisionUserDirectories :many
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.user_id = $1::uuid AND d.state = 'failed' AND COALESCE(d.failure_code, '') <> ALL($2::text[])
+        AND d.vfolder_id = ANY($3::uuid[])
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', failure_code = NULL, updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'failed'
+RETURNING d.id
+`
+
+type ResetRevisionUserDirectoriesParams struct {
+	UserID     uuid.UUID
+	FinalCodes []string
+	VfolderIds []uuid.UUID
+}
+
+// As ResetUserDirectories, for the vfolders a revision mounts.
+func (q *Queries) ResetRevisionUserDirectories(ctx context.Context, db DBTX, arg ResetRevisionUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, resetRevisionUserDirectories, arg.UserID, arg.FinalCodes, arg.VfolderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const resetUserDirectories = `-- name: ResetUserDirectories :many

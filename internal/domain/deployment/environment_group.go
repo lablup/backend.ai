@@ -29,11 +29,13 @@ const (
 	CodeGroupCluster          = "replica_group_cluster"
 	// CodeGroupRefused is a group the rules of the session creation refuse.
 	CodeGroupRefused = "replica_group_refused"
-	// CodeGroupWaiting is a revision that needs what the worker does not prepare yet.
+	// CodeGroupWaiting is a revision that needs what is not there yet.
 	CodeGroupWaiting = "replica_group_waiting"
 	// CodeGroupLimit is a number of replicas the usage limits of the owner, the project or the
 	// domain do not allow; the approved number stays.
 	CodeGroupLimit = "replica_group_limit"
+	// CodeGroupRejected is a call the environment rejected with no code.
+	CodeGroupRejected = "replica_group_rejected"
 	// CodeGroupUnreached is a call to the environment that failed.
 	CodeGroupUnreached = "replica_group_unreached"
 )
@@ -71,8 +73,11 @@ type AppliedGroup struct {
 	// Approved is the number approved against the usage limits and stored in
 	// replica_groups.approved_replica_count: Replicas, plus MaxSurge while the group replaces a
 	// revision, as the environment may run that many more of them.
-	Approved int32     `json:"approved,omitempty"`
-	At       time.Time `json:"at"`
+	Approved int32 `json:"approved,omitempty"`
+	// Dependencies marks the access tokens and the addresses of the components the deployment
+	// depends on, a hash of the ids of their rows and the URLs; empty with none.
+	Dependencies string    `json:"dependencies,omitempty"`
+	At           time.Time `json:"at"`
 }
 
 // GroupCounts are what the number of replicas of a group an environment runs is made from.
@@ -124,7 +129,23 @@ func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
 // approved number is not sent to the environment and is not part of it.
 func (a *AppliedGroup) Same(want AppliedGroup) bool {
 	return a != nil && a.Target == want.Target && a.MaxSurge == want.MaxSurge && a.MaxUnavailable == want.MaxUnavailable &&
-		a.Replicas == want.Replicas
+		a.Replicas == want.Replicas && a.Dependencies == want.Dependencies
+}
+
+// ApprovedMemory returns the device memory target was approved with, false when target is not
+// the revision approved last.
+func (r EnvironmentGroupRecord) ApprovedMemory(target deploymententity.RevisionID) (int64, bool) {
+	if r.ApprovedRevision == nil || *r.ApprovedRevision != target {
+		return 0, false
+	}
+	return r.ApprovedDeviceMemory, true
+}
+
+// JudgedGroupCodes are the failures that judge what a group asks for. A change of the deployment
+// or of what it depends on is judged again within their backoff, and the number of an applied
+// group can still be set within what is approved.
+func JudgedGroupCodes() []string {
+	return []string{CodeGroupLimit, CodeGroupWaiting, CodeGroupRefused, CodeGroupDesignatedAgents, CodeGroupCluster}
 }
 
 // ReplicaCheck is a number of replicas a group asks to hold against the usage limits.
@@ -169,6 +190,10 @@ type ContainerResult struct {
 	Refusal string
 	// Waiting is the reason the revision cannot be applied yet; empty when it can.
 	Waiting string
+	// Code is the error code of Waiting; empty for CodeGroupWaiting.
+	Code string
+	// Wakes are the types whose Machines the caller wakes after the commit.
+	Wakes []entity.Type
 }
 
 // GroupApply is one group to apply to its environment.
@@ -176,14 +201,18 @@ type GroupApply struct {
 	EnvironmentID entity.ExecutionEnvironmentID
 	Spec          replicagroup.ReplicaGroupSpec
 	Applied       AppliedGroup
-	// Held is set when Applied keeps the approved number because the usage limits refused the
-	// increase.
+	// Held is set when Applied is not all the group asks for, because the usage limits refused
+	// the increase or the content cannot be made. The failure row is written with the plan, and
+	// the call writes none.
 	Held bool
+	// NumberOnly is set when the number of Applied alone is set in the environment, and Spec
+	// names the group alone.
+	NumberOnly bool
 }
 
 // GroupApplies are the groups to apply, those a rule refused, whose failure row is written, and
-// those held back because their environment was to be left out, of which nothing is written. A group whose increase the usage
-// limits refused may be in Applies and Refused both.
+// those held back because their environment was to be left out, of which nothing is written. A
+// held apply may be in Applies and Refused both.
 type GroupApplies struct {
 	Applies []GroupApply
 	Refused []ReplicaGroupID

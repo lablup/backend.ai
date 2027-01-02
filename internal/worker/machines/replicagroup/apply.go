@@ -140,10 +140,15 @@ func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID, stalled ma
 	return reconcile.Applied, nil
 }
 
-// call applies the content of one group and then its number.
+// call applies the content of one group and then its number, the number alone when the content
+// is held back.
 func (a apply) call(ctx context.Context, p deployment.GroupApply) deployment.GroupApplyResult {
 	out := deployment.GroupApplyResult{Apply: p}
-	reply, err := a.runtime.Apply(ctx, p.EnvironmentID, p.Spec)
+	var reply replicagroup.Reply
+	var err error
+	if !p.NumberOnly {
+		reply, err = a.runtime.Apply(ctx, p.EnvironmentID, p.Spec)
+	}
 	if err == nil && !reply.Rejected {
 		scale := replicagroup.Scale{Fixed: &replicagroup.FixedScale{Replicas: p.Applied.Replicas}}
 		reply, err = a.runtime.Scale(ctx, p.EnvironmentID, p.Spec.Group, scale)
@@ -155,7 +160,7 @@ func (a apply) call(ctx context.Context, p deployment.GroupApply) deployment.Gro
 		out.Code, out.Message = deployment.CodeGroupUnreached, "the execution environment could not be reached"
 	case reply.Rejected:
 		slog.WarnContext(ctx, "the execution environment refused the replica group", "replica_group", p.Spec.Group, "execution_environment", p.EnvironmentID, "code", reply.Code)
-		out.Code, out.Message = cmp.Or(reply.Code, deployment.CodeGroupRefused), cmp.Or(reply.Message, fmt.Sprintf("the replica group %s was refused", p.Spec.Group))
+		out.Code, out.Message = cmp.Or(reply.Code, deployment.CodeGroupRejected), cmp.Or(reply.Message, fmt.Sprintf("the replica group %s was refused", p.Spec.Group))
 	}
 	return out
 }

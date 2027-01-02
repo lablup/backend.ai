@@ -1424,7 +1424,7 @@ SELECT EXISTS (
 -- The replica groups of a state that an environment runs: the marked ones, and those with no
 -- session replica in an environment that places its replicas. A revision of the group whose
 -- content is not complete, or whose ports are not filled, waits. A failure within its backoff
--- delays the group.
+-- delays the group. deferred is set when what the group asks is not judged again yet.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
     g.desired_target_replica_count, g.session_group_id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
     (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group,
@@ -1432,8 +1432,16 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
     o.observed, g.approved_replica_count,
-    -- A change of the deployment after the refusal is judged at once.
-    COALESCE(l.backing_off AND d.updated_at <= l.updated_at, false)::boolean AS limit_deferred
+    -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
+    COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
+        FROM deployment_group_components c
+        JOIN deployment_group_dependencies e ON e.component_id = c.id
+        LEFT JOIN ingress_access_tokens a ON a.id = e.access_token_id
+        LEFT JOIN ingress_frontends f ON f.ingress_id = a.ingress_id AND f.state <> 'releasing'
+        WHERE c.deployment_id = g.deployment_id), '')::text AS dependencies,
+    COALESCE(l.error_code, '')::text AS failure_code,
+    -- A change after the judgement is judged at once.
+    COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -1442,7 +1450,16 @@ LEFT JOIN LATERAL (
     SELECT h.error_code, h.updated_at,
         (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
             AND h.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(h.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
-        ) AS backing_off
+        ) AS backing_off,
+        -- The deployment changed, or a token or an address of what it depends on.
+        (d.updated_at > h.updated_at OR EXISTS (
+            SELECT 1
+            FROM deployment_group_components c
+            JOIN deployment_group_dependencies e ON e.component_id = c.id
+            JOIN ingress_access_tokens a ON a.id = e.access_token_id
+            LEFT JOIN ingress_frontends f ON f.ingress_id = a.ingress_id AND f.state <> 'releasing'
+            WHERE c.deployment_id = g.deployment_id AND (a.created_at > h.updated_at OR f.updated_at > h.updated_at)
+        )) AS changed
     FROM transition_history h
     WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
         AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
@@ -1465,9 +1482,8 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
-    -- A refusal of the usage limits does not delay the group: limit_deferred tells it is not
-    -- judged again yet, and the content is still applied with the approved number.
-    AND (NOT COALESCE(l.backing_off, false) OR l.error_code = @limit_code::text)
+    -- A judgement within its backoff keeps an applied group: its number can still be set.
+    AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY(@judged_codes::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
 LIMIT @lim;
 

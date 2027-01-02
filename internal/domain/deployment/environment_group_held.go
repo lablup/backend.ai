@@ -22,6 +22,10 @@ type HeldGroup struct {
 	// ApprovedRevision and Approved are the revision and the number approved last.
 	ApprovedRevision *deploymententity.RevisionID
 	Approved         int32
+	// ApprovedSurge is the part of Approved that is the surge of a replacement.
+	ApprovedSurge int32
+	// Failed is set when the last call of a held apply failed.
+	Failed bool
 	// Current is the current revision of the group; nil for none.
 	Current  *deploymententity.RevisionID
 	Strategy string
@@ -98,6 +102,60 @@ func PlanResumedRevert(in HeldGroup) (HeldApply, bool, error) {
 	want.Replicas, want.Approved = number, number
 	want.MaxSurge, want.MaxUnavailable = steps.MaxSurge, steps.MaxUnavailable
 	return HeldApply{Apply: want, Held: true}, true, nil
+}
+
+// NumberPlan is what is done with the number of a group whose content cannot be made.
+type NumberPlan struct {
+	// Apply is the content applied already with the number to hold.
+	Apply AppliedGroup
+	// Call is set when the number is sent to the environment.
+	Call bool
+	// Raise is set when the number is above the approved one and has to be judged before.
+	Raise bool
+	// Lower is set when the approval goes down with no call.
+	Lower bool
+}
+
+// PlanNumber plans the number of a group whose content cannot be made, on the revision applied
+// already; the zero plan for a group never applied. waiting is set while the content only waits
+// and no rule refuses it: a number above the approved one is then asked for. Otherwise the number
+// does not pass the approved one. While the target is another revision, it only goes down. The
+// number of the applied revision is sent again when more was approved or the last call failed.
+func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
+	applied := in.Applied
+	if applied == nil {
+		return NumberPlan{}
+	}
+	// With no approval kept the applied number stands. An approval of another revision says how
+	// low the applied one went alone.
+	own := in.ApprovedRevision != nil && *in.ApprovedRevision == applied.Target
+	approved := applied.Replicas
+	switch {
+	case own:
+		approved = max(in.Approved-in.ApprovedSurge, 0)
+	case in.ApprovedRevision != nil:
+		approved = min(in.Approved, applied.Replicas)
+	}
+	same := in.Wanted.Target == applied.Target
+	raise := same && waiting && in.Wanted.Replicas > approved
+	number := in.Wanted.Replicas
+	if !raise {
+		number = min(number, approved)
+	}
+	if !same {
+		number = min(number, applied.Replicas)
+	}
+	out := *applied
+	out.Replicas, out.Approved, out.At = number, number, in.Wanted.At
+	replacing := in.Current != nil && *in.Current != applied.Target
+	if replacing && number > 0 {
+		out.Approved += out.MaxSurge
+	}
+	plan := NumberPlan{Apply: out, Raise: raise}
+	plan.Call = raise || number != applied.Replicas || same && (approved > number || in.Failed)
+	// The surge of a replacement that ended is not held any more.
+	plan.Lower = !plan.Call && same && own && !replacing && out.Approved < in.Approved
+	return plan
 }
 
 // keptBounds are what limits the number of a held apply.

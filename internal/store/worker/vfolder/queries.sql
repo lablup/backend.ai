@@ -403,15 +403,16 @@ WHERE d.id = r.id AND d.state = 'creating'
 RETURNING d.id, (CASE WHEN r.observed_state = 'failed' THEN r.observed ELSE jsonb_build_object('code', @vfolder_failed::text, 'message', 'the vfolder is not available for the directory') END)::jsonb AS observed;
 
 -- name: LoadUserDirectories :many
--- The folder of the vfolder of each user directory of ids and the uid of the kernels that mount it: the uid of a current kernel of the user's newest session that mounts the vfolder, an unfinished session first. With no such kernel it is the container uid of the user. -1 is no uid.
+-- The folder of the vfolder of each user directory of ids and the uid of what mounts it. The uid is that of the first of: a current kernel of an unfinished session of the user; the revision of a group of a live deployment of the user, which a replica group runs without a session (the target group before the primary one, in it the complete target revision, else the current one; of several deployments the newest revision); a current kernel of a finished session; the container uid of the user. A session is the newest one. -1 is no uid.
 SELECT d.id, d.user_id, d.vfolder_id, v.quota_scope_id, sv.name AS volume_name, v.relative_path,
-    COALESCE(CASE WHEN k.id IS NULL THEN u.container_uid ELSE k.uid END, -1)::integer AS uid
+    COALESCE(CASE WHEN k.id IS NOT NULL AND NOT k.finished THEN k.uid WHEN r.id IS NOT NULL THEN r.container_uid
+        WHEN k.id IS NOT NULL THEN k.uid ELSE u.container_uid END, -1)::integer AS uid
 FROM vfolder_user_directories d
 JOIN vfolders v ON v.id = d.vfolder_id
 JOIN users u ON u.id = d.user_id
 LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
 LEFT JOIN LATERAL (
-    SELECT k.id, k.uid
+    SELECT k.id, k.uid, (s.state IN ('terminated', 'cancelled'))::boolean AS finished
     FROM sessions s
     JOIN kernels k ON k.session_id = s.id AND k.is_current
     JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = k.kernel_group_id AND m.vfolder_id = d.vfolder_id
@@ -419,6 +420,20 @@ LEFT JOIN LATERAL (
     ORDER BY (s.state IN ('terminated', 'cancelled')), s.created_at DESC, s.id DESC, k.id
     LIMIT 1
 ) k ON true
+LEFT JOIN LATERAL (
+    SELECT c.id, c.container_uid
+    FROM (
+        SELECT DISTINCT ON (p.id) rv.id, rv.container_uid, rv.created_at
+        FROM deployments p
+        JOIN replica_groups g ON g.deployment_id = p.id AND (g.id = p.primary_replica_group_id OR g.id = p.target_replica_group_id)
+        JOIN deployment_revisions rv ON (rv.id = g.target_revision_id OR rv.id = g.current_revision_id) AND rv.content_complete
+        JOIN deployment_revision_mounts rm ON rm.deployment_revision_id = rv.id AND rm.vfolder_id = d.vfolder_id
+        WHERE p.owner_id = d.user_id AND p.state <> 'terminated'
+        ORDER BY p.id, (g.id IS NOT DISTINCT FROM p.target_replica_group_id) DESC, (rv.id IS NOT DISTINCT FROM g.target_revision_id) DESC
+    ) c
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT 1
+) r ON true
 WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: ShareCreatingUserDirectories :many
