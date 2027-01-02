@@ -3,6 +3,14 @@ INSERT INTO domains (name, description, is_default, state)
 VALUES (@name, sqlc.narg(description), false, @state)
 RETURNING id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at;
 
+-- name: CreateModelStoreProject :one
+INSERT INTO projects (domain_id, name, description, type, resource_policy_id, storage_policy_id, state, total_resource_slots, allowed_vfolder_hosts)
+VALUES (
+    @domain_id, @name, @description, @type,
+    (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), @state, '{}', '{}')
+RETURNING id, resource_policy_id, storage_policy_id;
+
 -- name: GetDomain :one
 SELECT id, name, description, is_default, resource_policy_id, desired_state, state, created_at, updated_at
 FROM domains
