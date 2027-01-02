@@ -1,4 +1,4 @@
-.TH ALL-SMI 1 "December 27, 2026" "all-smi 0.31.3" "User Commands"
+.TH ALL-SMI 1 "January 2, 2027" "all-smi 0.32.0-rc.1" "User Commands"
 .SH NAME
 all-smi \- Command-line utility for monitoring GPU hardware
 .SH SYNOPSIS
@@ -109,7 +109,7 @@ Use this TOML config file instead of the default locations. A missing or malform
 .SS Local Mode Options
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
-The interval in seconds at which to update the hardware information.
+The interval in seconds at which to update the hardware information, 1 to 3600.
 Default: 1 second (Apple Silicon) or 2 seconds (others)
 .TP
 .B \-\-hide\-storage
@@ -132,7 +132,7 @@ The file should contain one URL per line. Hosts from both options are merged, an
 In view mode the file is checked every refresh and re-read when it changes, so added hosts get a tab on the next refresh and removed hosts leave; if the file cannot be read, the previous host list is kept.
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
-The interval in seconds at which to update the hardware information. 
+The interval in seconds at which to update the hardware information, 1 to 3600.
 If not specified, uses adaptive interval based on node count:
 .RS
 .IP \(bu 3
@@ -179,13 +179,13 @@ SSH private key. Overrides the default probe of ~/.ssh/id_ed25519, id_ecdsa, and
 Accepted for compatibility; currently has no effect.
 .TP
 .B \-\-ssh\-strict\-host\-key \fIPOLICY\fR
-yes (default) refuses unknown host keys, accept-new trusts a host on first use, no accepts any key.
+yes (default) refuses unknown host keys, accept-new trusts a host on first use, no accepts any key. yes and accept-new evaluate hashed known_hosts entries and @revoked lines. accept-new does not add a host while known_hosts has entries that might cover it but cannot be evaluated.
 .TP
 .B \-\-ssh\-known\-hosts \fIFILE\fR
 known_hosts file (default: ~/.ssh/known_hosts).
 .TP
 .B \-\-ssh\-timeout\-secs \fISECONDS\fR
-Connect timeout per target (default: 10). Remote commands have a separate 15-second limit.
+Limit per target for the TCP connect, SSH handshake, and authentication together (default: 10). Remote commands have a separate 15-second limit.
 .TP
 .B \-\-ssh\-fallback \fILIST\fR
 Comma-separated fallback order: nvidia-smi, rocm-smi, or none. Both are enabled when omitted.
@@ -194,25 +194,38 @@ Comma-separated fallback order: nvidia-smi, rocm-smi, or none. Both are enabled 
 Maximum concurrent SSH connections (default: 32).
 .SS API Mode Options
 .TP
+.B \-\-bind \fIADDR\fR
+IPv4 or IPv6 address to listen on (default: 0.0.0.0). \fB127.0.0.1\fR or \fB::1\fR accepts connections from this host only. Also \fBALL_SMI_API_BIND\fR.
+.TP
 .B \-p, \-\-port \fIPORT\fR
 The port to listen on for the API server (default: 9090). Use 0 to disable TCP listener when using Unix socket.
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
-The interval in seconds at which to update the hardware information (default: 3)
+The interval in seconds at which to update the hardware information, 1 to 3600 (default: 3)
 .TP
 .B \-\-processes
 Include the process list in the API output
 .TP
+.B \-\-process\-scope \fISCOPE\fR
+Processes to export with \-\-processes: \fBgpu\fR (processes that use an accelerator) or \fBall\fR (every process on the host, on NVIDIA, Jetson, Tenstorrent, and Windows AMD and Intel hosts) (default: gpu). Processes cannot be attributed to Tenstorrent devices, so a Tenstorrent host exports none with gpu. Also \fBALL_SMI_API_PROCESS_SCOPE\fR.
+.TP
+.B \-\-process\-command \fIPOLICY\fR
+Command line to export for each process: \fBfull\fR, \fBargv0\fR (the text up to the first whitespace), or \fBomit\fR (default: full). Also \fBALL_SMI_API_PROCESS_COMMAND\fR.
+.TP
 .B \-s, \-\-socket \fR[\fIPATH\fR]
-Unix domain socket path for local IPC (Unix only). When specified without a path, uses platform default:
+Unix domain socket path for local IPC (Unix only). When specified without a path, uses \fIall\-smi.sock\fR in the first of these that applies:
 .RS
 .IP \(bu 3
-Linux: /var/run/all-smi.sock (fallback to /tmp/all-smi.sock if no write permission)
+\fI$RUNTIME_DIRECTORY\fR, which systemd sets (\fI/run/all\-smi\fR in the shipped unit)
 .IP \(bu 3
-macOS: /tmp/all-smi.sock
+\fI/var/run\fR as root
+.IP \(bu 3
+\fI$XDG_RUNTIME_DIR\fR, if only the user can access it
+.IP \(bu 3
+\fIall\-smi\-<uid>\fR in the temporary directory, created with mode 0700
 .RE
 .RS
-Socket permissions are set to 0600 (owner-only access) for security.
+The socket has mode 0600 (owner-only access). A file at the path that is not an unused socket is left alone, and the socket is then not opened.
 Can be used together with --port for simultaneous TCP and Unix socket listeners.
 .RE
 .SS Snapshot Options
@@ -261,7 +274,7 @@ Comma-separated sections: gpu, cpu, memory, chassis, process (default: gpu,cpu,m
 Rotate a segment at this size, such as 10M or 2G (default: 100M; 0 disables rotation).
 .TP
 .B \-\-max\-files \fIN\fR
-Maximum number of segments to keep (default: 10).
+Maximum number of segments to keep (default: 10). With 1, the active file starts over at each rollover.
 .TP
 .B \-\-compress \fICODEC\fR
 zstd, gzip, or none. Overrides the file extension.
@@ -274,10 +287,10 @@ Print a JSON report.
 Include extra detail for each check.
 .TP
 .B \-\-bundle \fIFILE\fR
-Write a tar.gz support bundle.
+Write a tar.gz support bundle, readable by its owner only. An existing file or symlink at this path is replaced.
 .TP
 .B \-\-include\-identifiers
-Keep hostnames, IP and MAC addresses, and usernames, which are scrubbed by default.
+Keep hostnames, IP and MAC addresses, and usernames, which are scrubbed by default. Secret values and URL credentials are removed either way.
 .TP
 .B \-\-remote\-check \fIHOST\fR...
 Probe remote endpoints (DNS, TCP, and HTTP /metrics).
@@ -321,6 +334,13 @@ boot.
 the binary, or when the existing service definition lacks the
 \fB# Managed by 'all\-smi service'\fR marker.
 .TP
+.B \-\-allow\-untrusted\-path
+(\fBinstall\fR only) Register a system service although an account other than
+root (Administrators on Windows) can replace the executable. Prints a warning.
+Not implied by \fB\-\-force\fR. Does not help on Linux for a file below
+\fI/home\fR, \fI/root\fR, \fI/run/user\fR, \fI/tmp\fR, or \fI/var/tmp\fR,
+which the unit cannot see.
+.TP
 .B \-\-json
 (\fBstatus\fR only) Emit a machine\-readable object instead of the human summary.
 Schema: \fB{ "installed": bool, "enabled": bool|null, "running": bool, "pid":
@@ -347,6 +367,22 @@ for a
 query on a stopped or absent service, and
 .B 1
 for every failure.
+.PP
+A system service runs the registered executable at every start, by default as
+root or LocalSystem. A system\-wide \fBinstall\fR therefore refuses an
+executable that someone else can replace. On Linux and macOS the file and every
+directory above it must belong to root and must not be writable by others or by
+a group other than gid 0 (on macOS also \fIadmin\fR), except that a sticky
+directory may be group\-writable. Access control lists are not read. On Windows, no account
+other than the system, Administrators, and TrustedInstaller may be able to change the file
+or its folder, or to replace a folder above. A binary in a home directory or a Homebrew
+prefix does not pass; install from a root\-owned copy:
+.RS
+.nf
+sudo install \-m 0755 "$(command \-v all\-smi)" /usr/local/bin/
+sudo /usr/local/bin/all\-smi service install \-\-now
+.fi
+.RE
 .\" Additional platform subsections (macOS launchd, Windows Service Control
 .\" Manager) are appended below the Linux subsection as they land.
 .SS Linux (systemd)
@@ -396,14 +432,25 @@ touch a unit file lacking the \fB# Managed by 'all\-smi service'\fR marker.
 .PP
 The unit enables \fBNoNewPrivileges\fR, \fBProtectSystem=strict\fR,
 \fBProtectHome\fR, \fBPrivateTmp\fR, \fBProtectKernelModules\fR,
-\fBProtectControlGroups\fR, and \fBRestrictSUIDSGID\fR. \fBPrivateDevices=\fR
+\fBProtectControlGroups\fR, \fBProtectKernelTunables\fR,
+\fBProtectKernelLogs\fR, \fBProtectHostname\fR, \fBLockPersonality\fR,
+\fBRestrictNamespaces\fR, \fBRestrictRealtime\fR, and
+\fBRestrictSUIDSGID\fR, allows IP, Unix, and netlink sockets and the
+\fB@system\-service\fR system calls only, and sets \fBLimitNOFILE=4096\fR,
+\fBTasksMax=1024\fR, and \fBMemoryMax=1G\fR. A unit with an account also has an
+empty \fBCapabilityBoundingSet=\fR; one that runs as root does not, and may
+also call \fBperf_event_open\fR.
+\fBPrivateDevices=\fR
 and \fBProtectProc=\fR are deliberately absent: the former would hide
 \fI/dev/nvidia*\fR and \fI/dev/dri/*\fR from NVML and the AMD/Intel readers,
 the latter would hide the processes the process\-metrics reader enumerates.
 .PP
-A user\-scope unit keeps only the hardening that needs no privilege,
-\fBNoNewPrivileges=\fR and \fBRestrictSUIDSGID=\fR, and drops
-\fBSupplementaryGroups=\fR, \fBProtectKernelModules=\fR, \fBProtectSystem=\fR,
+A user\-scope unit keeps only what needs no privilege,
+\fBNoNewPrivileges=\fR, the system call and socket restrictions, and the
+resource limits, and drops
+\fBSupplementaryGroups=\fR, \fBCapabilityBoundingSet=\fR,
+\fBProtectKernelTunables=\fR, \fBProtectKernelLogs=\fR,
+\fBProtectHostname=\fR, \fBProtectKernelModules=\fR, \fBProtectSystem=\fR,
 \fBProtectHome=\fR, \fBPrivateTmp=\fR, and \fBProtectControlGroups=\fR. A
 per\-user manager runs unprivileged, and a directive whose setup it cannot
 perform makes the unit fail before \fBExecStart\fR, so the service never starts:
@@ -416,10 +463,10 @@ user service never holds that capability anyway. \fBProtectHome=\fR is dropped
 for a second reason as well, since it would hide the operator's own
 \fI~/.config/all\-smi/config.toml\fR from their own service.
 .PP
-Because \fBPrivateTmp=true\fR namespaces \fI/tmp\fR, the default
-\fI/tmp/all\-smi.sock\fR fallback is unreachable from outside the service. Set
-\fBALL_SMI_API_SOCKET=/run/all\-smi/all\-smi.sock\fR in the environment file
-instead; \fBRuntimeDirectory=\fR provides \fI/run/all\-smi\fR.
+Set \fBALL_SMI_API_SOCKET=true\fR in the environment file for a Unix socket at
+\fI/run/all\-smi/all\-smi.sock\fR; \fBRuntimeDirectory=\fR provides the
+directory. A path in \fI/tmp\fR is unreachable from outside the service, because
+\fBPrivateTmp=true\fR namespaces it.
 .PP
 OpenRC, runit, and sysvinit are not supported by the subcommand. It detects the
 absence of systemd and points at the canonical unit for manual adaptation.
@@ -574,6 +621,18 @@ here. Environment variables such as \fBRUST_LOG\fR are set for the service
 through the \fBEnvironment\fR value (\fBREG_MULTI_SZ\fR) under
 \fIHKLM\\SYSTEM\\CurrentControlSet\\Services\\all\-smi\fR.
 .PP
+.B service install
+gives \fI%PROGRAMDATA%\\all\-smi\fR and its \fIlogs\fR subdirectory their own
+permissions: Users can read the former and have no access to the latter. An
+existing directory that is a junction, is not owned by the system or
+Administrators, or whose permissions another account can change is refused and
+nothing is registered. The service ignores a configuration file, log directory,
+or \fB[energy] wal_path\fR that another account owns or can write to. If it uses
+the defaults and writes no log file, run the install from an elevated prompt to
+see which path was refused. Re\-run
+.B all\-smi service install
+once after upgrading from an earlier release.
+.PP
 Because stdout is void under the Service Control Manager, the service logs to
 \fI%PROGRAMDATA%\\all\-smi\\logs\\all\-smi.<date>.log\fR, rotated daily and
 pruned to the last 14 files. The default level is \fBinfo\fR.
@@ -662,7 +721,7 @@ flag it used to require is now an accepted no-op. When
 .I libze_loader.so.1
 (Linux) or
 .I ze_loader.dll
-(Windows, installed with the Intel graphics driver) is present at runtime, additional per-engine activity metrics (including the XMX
+(Windows, loaded only from System32, where the Intel graphics driver installs it) is present at runtime, additional per-engine activity metrics (including the XMX
 .B COMPUTE_SINGLE
 class not reachable via sysfs), energy-counter-derived power, temperature, dedicated/local memory state, frequency, and fan readings are surfaced when the corresponding Sysman domains are available and fresh. Seeded power and engine samples do not overwrite sysfs/WMI fallbacks. Missing loaders, missing optional symbols, unsupported domains, and permission failures degrade silently to the sysfs/WMI baseline, and per-field detail entries identify mixed metric sources.
 .TP
@@ -705,19 +764,30 @@ Prometheus-compatible metrics endpoint with hardware statistics. Always answers
 including before the first collection cycle has completed. The body is never
 empty: every response carries
 .B all_smi_up
-(0 until the first collection cycle lands, 1 afterwards) and
+(1 while collection cycles complete, 0 before the first one and when
+collection has stalled) and
 .BR all_smi_build_info ,
 so a scrape taken during startup is distinguishable from a scrape of a host
-with no devices.
+with no devices. From the first cycle on it also carries
+.BR all_smi_last_collection_timestamp_seconds ,
+.BR all_smi_collection_duration_seconds ,
+and
+.BR all_smi_collection_section_errors_total .
+When a driver call hangs, its section is left out and counted there, and the
+others stay current. When no cycle completes any more, the body carries only
+these families, without device series.
+.B ALL_SMI_API_SECTION_TIMEOUT_SECS
+(1 to 3600) sets how long a section may take; the default is 10 times the
+interval, at least 30 and at most 300 seconds.
 .TP
 .B /-/ready
 Readiness probe. Returns
 .B 503 Service Unavailable
 with
 .B Retry-After: 1
-until the first collection cycle has populated the exporter, and
+before the first collection cycle and when collection has stalled, and
 .B 200 OK
-afterwards. Use this, not
+otherwise. Use this, not
 .BR /metrics ,
 for a Kubernetes
 .BR readinessProbe ,
@@ -733,6 +803,12 @@ and
 .TP
 .B /events
 Server-Sent Events stream, one JSON frame per collection cycle.
+.PP
+With a bearer token configured (\fBALL_SMI_API_AUTH_TOKEN_FILE\fR,
+\fBALL_SMI_API_AUTH_TOKEN\fR), \fI/metrics\fR, \fI/snapshot\fR, and
+\fI/events\fR answer \fB401 Unauthorized\fR over TCP without it, and with
+\fBALL_SMI_API_ALLOWED_HOSTS\fR they answer \fB421 Misdirected Request\fR for
+other hosts. \fI/\-/ready\fR and the Unix socket are exempt.
 .SH EXAMPLES
 .TP
 Monitor local hardware in interactive TUI:
@@ -752,13 +828,13 @@ Start API server with Unix socket (default path):
 .B all-smi api --socket
 .TP
 Start API server with TCP and Unix socket simultaneously:
-.B all-smi api --port 9090 --socket /tmp/all-smi.sock
+.B all-smi api --port 9090 --socket
 .TP
 Start API server with Unix socket only (no TCP):
 .B all-smi api --port 0 --socket
 .TP
 Access metrics via Unix socket:
-.B curl --unix-socket /tmp/all-smi.sock http://localhost/metrics
+.B curl --unix-socket $XDG_RUNTIME_DIR/all-smi.sock http://localhost/metrics
 .TP
 Monitor local hardware with custom interval:
 .B all-smi local --interval 5
@@ -832,6 +908,13 @@ A missing or malformed
 target is a hard error (exit 2); implicit discovery silently falls back
 to compiled defaults plus env vars when no candidate file exists.
 .RE
+.RS
+On Linux and macOS, root skips a candidate, with a warning, unless the file
+and every directory above it belong to root and are not writable by other users
+or by a group other than gid 0. This affects \fBsudo\fR with a preserved
+\fBHOME\fR; use \fBsudo -H\fR there. A path given with \fB--config\fR is never
+skipped.
+.RE
 .TP
 .I energy-wal.bin
 Disk-backed write-ahead log persisting the cumulative joules counter
@@ -848,6 +931,12 @@ If the file cannot be opened, API mode keeps counting in memory, logs a
 warning, and tries again every minute and at shutdown. If it cannot be read
 at startup, the counters start from zero until the next restart, and the
 recorded totals stay in the file.
+On Unix a \fI.lock\fR file next to it marks it as in use. A second instance on
+the same file starts from the recorded totals and does not persist its own.
+The directory must not be a symbolic link. For root on Linux and macOS, it and
+every directory above it must also belong to root and not be writable by other
+users or by a group other than gid 0. Otherwise the file is not used and the
+counters stay in memory.
 See
 .B ENERGY ACCOUNTING
 below for the \fBALL_SMI_ENERGY_WAL_PATH\fR / \fBALL_SMI_ENERGY_NO_WAL\fR
@@ -876,8 +965,11 @@ declaration has to stay on line 1, so unlike a systemd unit the marker cannot
 be the first line); the subcommand refuses to overwrite or remove a plist
 without it unless \fB--force\fR is passed. The canonical source is
 \fIpackaging/launchd/com.lablup.all-smi.plist\fR in the all-smi source tree.
-Logs go to \fI/var/log/all-smi/all-smi.log\fR and
-\fI~/Library/Logs/all-smi/all-smi.log\fR respectively;
+Logs go to \fIall-smi.<date>.log\fR in \fI/var/log/all-smi\fR and
+\fI~/Library/Logs/all-smi\fR respectively, with daily rotation and the last 14
+files retained. With \fB\-\-service\-user\fR \fINAME\fR they go to
+\fI/var/log/all-smi/NAME\fR. \fIall-smi.log\fR has the startup messages, reader
+warnings, and panics that launchd captures;
 .B uninstall
 leaves them in place.
 .TP
@@ -892,7 +984,7 @@ whose registered binary path is not the running executable, unless
 value (\fBREG_MULTI_SZ\fR) under
 \fIHKLM\\SYSTEM\\CurrentControlSet\\Services\\all\-smi\fR.
 .TP
-.I %PROGRAMDATA%\\all-smi\\logs\\all-smi.<date>.log
+.I %PROGRAMDATA%\eall-smi\elogs\eall-smi.<date>.log
 Rolling log written by the Windows service, because stdout is void under the
 Service Control Manager. Daily rotation, last 14 files retained, \fBinfo\fR
 level unless \fBRUST_LOG\fR says otherwise.
@@ -959,11 +1051,40 @@ above which the integrator switches from trapezoidal to hold-last
 integration. Default: 10.
 .SH ENVIRONMENT
 .TP
+.B ALL_SMI_AUTH_TOKEN
+Bearer token that \fBview\fR and \fBrecord \-\-source remote\fR send to every remote host. It is sent only over https:// and to loopback. Other hosts are not contacted while it is set.
+.TP
+.B ALL_SMI_ALLOW_INSECURE_AUTH
+Set to 1 or true to send the token over cleartext HTTP to non\-loopback hosts too.
+.TP
+.B HTTP_PROXY\fR, \fBHTTPS_PROXY\fR, \fBALL_PROXY\fR, \fBNO_PROXY
+Proxy for HTTP remote monitoring. It also applies to loopback addresses, and it can read the token in requests to http:// hosts.
+.TP
 .B ALL_SMI_AMD_PLUGIN
-Absolute path to the glibc Linux AMD companion library. When unset, all-smi searches beside the current executable, then ../lib/all-smi relative to it, then /usr/local/lib/all-smi and /usr/lib/all-smi. Relative overrides and world-writable plugin paths are refused; the current working directory is never searched.
+Absolute path to the glibc Linux AMD companion library. When unset, all-smi searches beside the current executable, then ../lib/all-smi relative to it, then /usr/local/lib/all-smi and /usr/lib/all-smi. Relative overrides are refused, and so is a plugin when the file or a directory above it belongs to anyone but root or the running user, or is writable by other users or by a group other than gid 0 (a copy installed with the program may also be controlled by whoever can already replace the program); the current working directory is never searched.
+.TP
+.B ALL_SMI_API_AUTH_TOKEN_FILE
+File with the bearer token that TCP clients of \fBall\-smi api\fR must send (also \fBauth_token_file\fR in \fB[api]\fR). It must belong to root or to the account that all\-smi runs as, without access for group and others. An unusable file stops the server. The token travels unencrypted, so put a reverse proxy that terminates TLS in front for clients on other hosts.
+.TP
+.B ALL_SMI_API_AUTH_TOKEN
+The bearer token itself, used when no token file is set. Programs that all\-smi starts inherit it, so prefer the file.
+.TP
+.B ALL_SMI_API_ALLOWED_HOSTS
+Comma-separated \fIhost\fR or \fIhost:port\fR values accepted in the Host header of TCP requests. Every host is accepted when unset.
+.TP
+.B ALL_SMI_API_MAX_CONNECTIONS
+Limit on open API connections (default: 512, 0 for no limit). When both listeners are used, 16 of them are reserved for the Unix socket. Connections that send no request headers, or take no data that is waiting for them, for 30 seconds are closed.
+.TP
+.B ALL_SMI_LOG_DIR
+Directory in which \fBall\-smi api\fR writes daily log files
+(\fIall\-smi.<date>.log\fR, the last 14 are kept) instead of logging to
+standard output. If it cannot be used, all\-smi prints a warning and logs to
+standard output.
 .TP
 .B RUST_LOG
-Set logging level (e.g., debug, info, warn, error)
+Set logging level (e.g., debug, info, warn, error). The default is
+\fBall_smi=info,tower_http=warn\fR. Requests are logged with
+\fBtower_http=debug\fR.
 .SH NOTES
 .IP \(bu 3
 On macOS, no sudo permissions are required (uses native APIs: IOReport, SMC, NSProcessInfo)
