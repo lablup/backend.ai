@@ -59,11 +59,11 @@ func (ec *executionContext) _SessionLog_sessionId(ctx context.Context, field gra
 			return obj.SessionID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
-			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_SessionLog_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -82,11 +82,11 @@ func (ec *executionContext) _SessionLog_kernelId(ctx context.Context, field grap
 			return obj.KernelID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
-			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_SessionLog_kernelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -358,12 +358,12 @@ func (ec *executionContext) _SessionLog(ctx context.Context, sel ast.SelectionSe
 			}
 		case "sessionId":
 			out.Values[i] = ec._SessionLog_sessionId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "kernelId":
 			out.Values[i] = ec._SessionLog_kernelId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "stream":

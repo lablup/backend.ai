@@ -71,8 +71,9 @@
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
 //     term of the lease it was built for, so a write under an old term is rejected.
 //   - Once every node is reported, the node report marks the node of each applied report with the
-//     ids of the agent and of its resource group in the DB (`Environment.LabelNode`), so that a
-//     slow or refused label delays no report. A failure is logged once for each node and reason.
+//     ids of the agent and of its resource group in the DB and with whether the agent takes new
+//     work (`Environment.LabelNode`), so that a slow or refused label delays no report. A failure is
+//     logged once for each node and reason.
 //     The labels of one pass take `NodeOptions.LabelTimeout` at most, and the next pass goes on
 //     from where it stopped.
 //   - The Syncer deletes the expired lease rows of the environments that no longer exist

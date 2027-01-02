@@ -19,6 +19,8 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/project/internal/sqlgen"
 )
 
+const requestChildrenPhase = "request_children"
+
 // RequestChildrenCandidates returns at most limit purging projects that have a child
 // RequestChildren would change and whose last failure row of the phase request_children,
 // after the last state change, is not within the backoff of base, at most maximum.
@@ -38,17 +40,24 @@ func (s *Store) RequestChildrenCandidates(ctx context.Context, base, maximum tim
 // separate transactions, in this order: a deployment releases addresses under the locks of
 // ingress gateway groups, which two deployments in one transaction could take in opposite orders.
 // The project row is not locked, since a purging project does not go back. The Machines of the
-// changed types are woken, those committed before an error too.
+// changed types are woken, those committed before an error too, and the completion row and the
+// wake of the project are those of DeleteDeployments.
 func (s *Store) RequestChildren(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
 	woken := map[entity.Type]bool{}
 	defer s.notify(woken)
 	var changed []entity.ProjectID
+	committed := 0
 	for _, id := range ids {
-		ok, err := s.requestChildren(ctx, id, woken)
+		n, err := s.requestChildren(ctx, id, woken)
+		committed += n
+		if err == nil {
+			err = s.completePhase(ctx, id, requestChildrenPhase)
+		}
 		if err != nil {
+			woken[entity.ProjectKind{}.Type()] = committed > 0
 			return nil, err
 		}
-		if ok {
+		if n > 0 {
 			changed = append(changed, id)
 		}
 	}
@@ -56,38 +65,38 @@ func (s *Store) RequestChildren(ctx context.Context, ids []entity.ProjectID) ([]
 }
 
 // requestChildren requests the children of one project, marks in woken the types it committed a
-// change of and reports whether anything changed.
-func (s *Store) requestChildren(ctx context.Context, id entity.ProjectID, woken map[entity.Type]bool) (bool, error) {
+// change of and returns how many rows it committed a change of, with an error too.
+func (s *Store) requestChildren(ctx context.Context, id entity.ProjectID, woken map[entity.Type]bool) (int, error) {
 	groups, err := s.requestGroups(ctx, id)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	woken[deploymentgroup.Kind{}.Type()] = woken[deploymentgroup.Kind{}.Type()] || groups > 0
 	deployments, err := s.requestDeployments(ctx, id)
 	woken[deployment.Type()] = woken[deployment.Type()] || deployments > 0
 	if err != nil {
-		return false, err
+		return groups + deployments, err
 	}
 	sessions, err := s.requestSessions(ctx, id)
 	if err != nil {
-		return false, err
+		return groups + deployments, err
 	}
 	woken[session.Type()] = woken[session.Type()] || sessions > 0
 	networks, err := s.requestNetworks(ctx, id)
 	if err != nil {
-		return false, err
+		return groups + deployments + sessions, err
 	}
 	woken[network.Type()] = woken[network.Type()] || networks > 0
 	cards, err := s.deleteModelCards(ctx, id)
 	if err != nil {
-		return false, err
+		return groups + deployments + sessions + networks, err
 	}
 	folders, err := s.requestVFolders(ctx, id)
 	if err != nil {
-		return false, err
+		return groups + deployments + sessions + networks + cards, err
 	}
 	woken[vfolder.Type()] = woken[vfolder.Type()] || folders > 0
-	return groups+deployments+sessions+networks+cards+folders > 0, nil
+	return groups + deployments + sessions + networks + cards + folders, nil
 }
 
 // requestGroups requests the termination of the deployment groups and returns how many.
@@ -267,10 +276,11 @@ func (s *Store) recordPurgeRequests(ctx context.Context, tx pgx.Tx, targets []en
 }
 
 // notify marks the Machine of each type of woken, after the commits: the loop of the project
-// type does not wake another type.
+// type does not wake another type, and wakes its own only for a call that returns results.
 func (s *Store) notify(woken map[entity.Type]bool) {
 	for _, t := range []entity.Type{
 		deploymentgroup.Kind{}.Type(), deployment.Type(), session.Type(), network.Type(), vfolder.Type(),
+		entity.ProjectKind{}.Type(),
 	} {
 		if woken[t] {
 			s.deps.Wake.Notify(t)

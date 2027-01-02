@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -77,7 +78,7 @@ func tail() string {
 // write position is recorded only for a user that exists.
 func (e *env) userCtx(t *testing.T, role rbac.SystemRole) (context.Context, entity.UserID) {
 	t.Helper()
-	d := e.create(t, "home-"+tail())
+	d := seed.NewDomain(t, e.pool, seed.Domain{Name: "home-" + tail()})
 	var id uuid.UUID
 	name := "u" + tail()
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
@@ -87,7 +88,7 @@ func (e *env) userCtx(t *testing.T, role rbac.SystemRole) (context.Context, enti
 	err := e.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
 		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, d.ID.UUID()).Scan(&id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, d.UUID()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +115,8 @@ func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 	if u, p := e.positions(t, user); u != "0/0" || p != "0/0" {
 		t.Fatalf("positions before = %s, %s", u, p)
 	}
+	// With no default project policy the create shares nothing: it provisions and relates only.
+	e.markDefaultProjectPolicies(t, false)
 
 	d, err := e.store.Create(ctx, domain.CreateInput{Name: "written"})
 	if err != nil {
@@ -134,6 +137,29 @@ func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 	}
 	if after, _ := e.positions(t, user); after != before {
 		t.Errorf("a read moved the user position %s -> %s", before, after)
+	}
+
+	// With a default project policy the create shares it with the model-store project.
+	e.markDefaultProjectPolicies(t, true)
+	if _, err := e.store.Create(ctx, domain.CreateInput{Name: "shared"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, shared := e.positions(t, user); shared == "0/0" {
+		t.Error("a create that shares a policy left no permission position")
+	}
+}
+
+// markDefaultProjectPolicies sets or clears the project default mark of the policies named
+// default.
+func (e *env) markDefaultProjectPolicies(t *testing.T, mark bool) {
+	t.Helper()
+	for _, q := range []string{
+		`UPDATE resource_policies SET is_project_default = $1 WHERE name = 'default'`,
+		`UPDATE storage_policies SET is_project_default = $1 WHERE name = 'default'`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), q, mark); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

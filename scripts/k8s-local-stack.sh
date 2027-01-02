@@ -2,7 +2,8 @@
 # Starts and stops the whole local v2 stack on the kind cluster of k8s-local.sh: the cluster and the
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
-# and a user token. With BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
+# a user token, and two public Gateways with their ingress gateway groups and a port-forward to
+# each. With BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
 # metrics of kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
 # the state directory. With BAI_K8S_NODE_METRICS=1 as well, also the
 # collection of the metrics of nodes, known the same way. Sessions and vfolders are then
@@ -15,7 +16,10 @@
 #                Jupyter image, the entrypoint image, the Storage Proxy and the cluster, and delete
 #                the state directory
 #   status       print what runs
-#   env          print the API address and the user token as shell variables
+#   env          print the API address, the user token, the token of the viewer (a plain user) and
+#                the CA, domains and ports of the public addresses as shell variables; a
+#                certificate of the Gateways that is expired or expires within a day is made again
+#                first
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
@@ -37,7 +41,8 @@
 #                the resource group scopes and no connection from a kernel to node-exporter
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
-#   logs <name>  print a log: manager, worker, logs-forward, metrics-forward
+#   logs <name>  print a log: manager, worker, logs-forward, metrics-forward, gateway-a-forward,
+#                gateway-b-forward
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
@@ -63,6 +68,11 @@
 #      the storage volume and the image rows of the kernel and the Jupyter image (no API registers
 #      them)
 #   8. the worker, and `manager token issue` for admin@example.com and viewer@example.com
+#   9. a self-signed certificate of *.a.pub.bai-local.test and *.b.pub.bai-local.test (30 days, the
+#      Secret local-public-tls), and for each of local-public-a and local-public-b: a Gateway, a
+#      `kubectl port-forward` to it (`gateway-a-forward`, `gateway-b-forward`) and, through the API, a
+#      public ingress gateway group of its domain that the domain and the project may use. The smoke
+#      of the addresses uses local-public-a
 # A plain user cannot create a session: the image row made by SQL has no node in the permission
 # graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
 # API calls of that user; the permission paths of plain users it checks are those of session logs.
@@ -75,7 +85,7 @@
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, openssl, psql and uuidgen. Two stacks
 # at once need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
 # BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_GATEWAY_PORT,
-# BAI_LOCAL_LOGS_PORT and, with metrics, BAI_LOCAL_METRICS_PORT. Run from any
+# BAI_LOCAL_GATEWAY_B_PORT, BAI_LOCAL_LOGS_PORT and, with metrics, BAI_LOCAL_METRICS_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -83,8 +93,10 @@
 # Environment variables (those of k8s-local.sh also apply):
 #   BAI_LOCAL_DB_PORT        port of the PostgreSQL container on 127.0.0.1 (default 18432)
 #   BAI_LOCAL_MANAGER_PORT   port of the Manager api on 127.0.0.1 (default 18091)
-#   BAI_LOCAL_GATEWAY_PORT   port on 127.0.0.1 that the smoke of the session addresses forwards to
-#                            the Gateway (default 18443)
+#   BAI_LOCAL_GATEWAY_PORT   port on 127.0.0.1 forwarded to the Gateway local-public-a
+#                            (default 18443)
+#   BAI_LOCAL_GATEWAY_B_PORT  port on 127.0.0.1 forwarded to the Gateway local-public-b
+#                            (default 18444)
 #   BAI_LOCAL_LOGS_PORT      port on 127.0.0.1 forwarded to VictoriaLogs (default 19428)
 #   BAI_LOCAL_METRICS_PORT   port on 127.0.0.1 forwarded to VictoriaMetrics (default 18428)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
@@ -111,6 +123,7 @@ stack_dir=$state_dir/stack
 db_port=${BAI_LOCAL_DB_PORT:-18432}
 manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
+gateway_b_port=${BAI_LOCAL_GATEWAY_B_PORT:-18444}
 logs_port=${BAI_LOCAL_LOGS_PORT:-19428}
 metrics_port=${BAI_LOCAL_METRICS_PORT:-18428}
 metrics=${BAI_K8S_METRICS:-}
@@ -138,8 +151,13 @@ entrypoint_dir=/opt/backend.ai/entrypoint
 app_ports=(8000 8001)
 # The host name of the Pod of the main kernel of a session.
 main_hostname=main1
-# The domain of the public ingress gateway groups of the smoke, resolved by curl --connect-to.
+# The domains of the public ingress gateway groups are under this one; a client connects to the
+# forwarded port of the group instead of resolving them (curl --connect-to).
 wildcard_base=pub.bai-local.test
+gateway_domain_a=a.$wildcard_base
+gateway_domain_b=b.$wildcard_base
+# The Secret of the certificate of the public Gateways.
+gateway_secret=local-public-tls
 # The resources of a session of the Jupyter image: the server does not start in the 30 seconds of an
 # app start with those of the other sessions.
 jupyter_cpu=1
@@ -161,7 +179,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-metrics|smoke-terminal|logs <manager|worker|logs-forward|metrics-forward>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-metrics|smoke-terminal|logs <manager|worker|logs-forward|metrics-forward|gateway-a-forward|gateway-b-forward>" >&2
 	exit 2
 }
 
@@ -186,6 +204,8 @@ validate() {
 	[[ $db_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_DB_PORT must be a number: $db_port"
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $gateway_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_PORT must be a number: $gateway_port"
+	[[ $gateway_b_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_B_PORT must be a number: $gateway_b_port"
+	[ "$gateway_port" != "$gateway_b_port" ] || die "BAI_LOCAL_GATEWAY_PORT and BAI_LOCAL_GATEWAY_B_PORT must differ: $gateway_port"
 	[[ $logs_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_LOGS_PORT must be a number: $logs_port"
 	[[ $metrics_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_METRICS_PORT must be a number: $metrics_port"
 	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
@@ -210,6 +230,8 @@ pid_running() {
 	case $1 in
 	logs-forward) mark="--kubeconfig $kubeconfig port-forward -n bai-logs" ;;
 	metrics-forward) mark="--kubeconfig $kubeconfig port-forward -n bai-metrics" ;;
+	# The arguments hold the Service of the Gateway and the port, which differ per forward.
+	gateway-*-forward) mark=$(cat "$stack_dir/$1.mark" 2>/dev/null) || return 1 ;;
 	esac
 	[ -f "$stack_dir/$1.pid" ] || return 1
 	pid=$(cat "$stack_dir/$1.pid")
@@ -252,8 +274,8 @@ preflight() {
 	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
 	! cluster_exists || die "the cluster $cluster exists"
 	! db_exists || die "the container $db_name exists"
-	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port"; do
-		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT or BAI_LOCAL_LOGS_PORT"
+	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port" "$gateway_port" "$gateway_b_port"; do
+		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_LOGS_PORT, BAI_LOCAL_GATEWAY_PORT or BAI_LOCAL_GATEWAY_B_PORT"
 	done
 	[ -z "$metrics" ] || ! port_in_use "$metrics_port" || die "the port $metrics_port is in use; set BAI_LOCAL_METRICS_PORT"
 }
@@ -600,6 +622,80 @@ start_worker() {
 	wait_started worker grep -q "worker started" "$stack_dir/worker.log"
 }
 
+# write_gateway_cert makes a self-signed certificate of the domains of the public Gateways and
+# applies it to their Secret. The files are replaced after the Secret has the certificate, so a
+# failure leaves the expired one and the next `env` tries again.
+write_gateway_cert() {
+	local key=$stack_dir/gateway.key.new crt=$stack_dir/gateway.crt.new
+	(umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$wildcard_base" \
+		-addext "subjectAltName=DNS:*.$gateway_domain_a,DNS:*.$gateway_domain_b" -keyout "$key" -out "$crt" 2>/dev/null) ||
+		die "make the certificate of the Gateways"
+	kc create secret tls "$gateway_secret" -n "$namespace" --cert "$crt" --key "$key" --dry-run=client -o yaml |
+		kc apply -f - >/dev/null || die "apply the Secret $gateway_secret"
+	mv "$key" "$stack_dir/gateway.key"
+	mv "$crt" "$stack_dir/gateway.crt"
+}
+
+# renew_gateway_cert makes the certificate again when it is missing, expired or expires within a day.
+renew_gateway_cert() {
+	! openssl x509 -checkend 86400 -noout -in "$stack_dir/gateway.crt" >/dev/null 2>&1 || return 0
+	require openssl
+	require kubectl
+	echo "making the certificate of the Gateways again" >&2
+	write_gateway_cert
+}
+
+# add_public_gateway makes a Gateway of the name with the certificate of write_gateway_cert,
+# forwards the port of the host to it (the process gateway-<last part of the name>-forward), and
+# makes a public ingress gateway group of the same name and the domain that the domain and the
+# project of the stack may use. It sets created_id to the id of the group. Args: token, name, domain,
+# port.
+add_public_gateway() {
+	local token=$1 name=$2 domain_name=$3 port=$4 envoy svc domain environment group forward
+	forward=gateway-${name##*-}-forward
+	kc apply -f - >/dev/null <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: $name, namespace: $namespace}
+spec:
+  gatewayClassName: eg
+  listeners:
+    - {name: https, protocol: HTTPS, port: 443, tls: {certificateRefs: [{name: $gateway_secret}]}}
+EOF
+	envoy=gateway.envoyproxy.io/owning-gateway-name=$name
+	wait_for "the Deployment of the Gateway $name" 180 kc_has deployment -n envoy-gateway-system -l "$envoy"
+	kc wait --for=condition=Available deployment -n envoy-gateway-system -l "$envoy" --timeout=180s >/dev/null
+	svc=$(kc get service -n envoy-gateway-system -l "$envoy" -o jsonpath='{.items[0].metadata.name}')
+	local args=(--kubeconfig "$kubeconfig" port-forward -n envoy-gateway-system --address 127.0.0.1 "service/$svc" "$port:443")
+	printf '%s\n' "${args[*]}" >"$stack_dir/$forward.mark"
+	start_process "$forward" kubectl "${args[@]}"
+	wait_started "$forward" grep -q "Forwarding from" "$stack_dir/$forward.log"
+
+	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
+	environment=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
+	group=$(call_api "$token" POST /ingress-gateway-groups 201 "$(jq -n --arg n "$name" --arg d "$domain_name" \
+		'{name: $n, purpose: "public", network: "external", wildcard_domain: $d}')" | id_of) || die "create the ingress gateway group $name"
+	call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" --arg o "$name" \
+		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: $o}}')" >/dev/null ||
+		die "create the ingress gateway $name"
+	call_api "$token" POST /domain-ingress-gateway-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, ingress_gateway_group_id: $g}')" >/dev/null ||
+		die "allow the group $name for the domain"
+	call_api "$token" POST /project-ingress-gateway-groups/link 200 "$(jq -n --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$group" '{project_id: $p, ingress_gateway_group_id: $g}')" >/dev/null ||
+		die "allow the group $name for the project"
+	created_id=$group
+}
+
+# add_public_gateways makes the two public Gateways of the stack. Args: token.
+add_public_gateways() {
+	# shellcheck disable=SC1091
+	. "$stack_dir/ids.env"
+	write_gateway_cert
+	add_public_gateway "$1" local-public-a "$gateway_domain_a" "$gateway_port"
+	printf 'BAI_LOCAL_GATEWAY_GROUP_A_ID=%s\n' "$created_id" >>"$stack_dir/ids.env"
+	add_public_gateway "$1" local-public-b "$gateway_domain_b" "$gateway_b_port"
+	printf 'BAI_LOCAL_GATEWAY_GROUP_B_ID=%s\n' "$created_id" >>"$stack_dir/ids.env"
+}
+
 up() {
 	local admin_token user_token viewer_token
 	require docker
@@ -608,6 +704,7 @@ up() {
 	require go
 	require curl
 	require jq
+	require openssl
 	require psql
 	require uuidgen
 	validate
@@ -653,11 +750,13 @@ up() {
 	(umask 077 && printf '%s\n' "$user_token" >"$stack_dir/user.token")
 	viewer_token=$(issue_token "$viewer_email" viewer)
 	(umask 077 && printf '%s\n' "$viewer_token" >"$stack_dir/viewer.token")
+	add_public_gateways "$user_token"
 	echo "the stack is up"
 	echo "  api:   $api"
 	echo "  user:  $user_email"
 	echo "  token: $user_token"
 	echo "  logs:  http://127.0.0.1:$logs_port (VictoriaLogs)"
+	echo "  addresses: https://<name>.$gateway_domain_a on 127.0.0.1:$gateway_port, https://<name>.$gateway_domain_b on 127.0.0.1:$gateway_b_port"
 	if metrics_on; then
 		echo "  metrics: http://127.0.0.1:$metrics_port (VictoriaMetrics)"
 	fi
@@ -672,6 +771,8 @@ down() {
 	stop_one worker
 	stop_one logs-forward
 	stop_one metrics-forward
+	stop_one gateway-a-forward
+	stop_one gateway-b-forward
 	if db_exists; then
 		docker rm -f -v "$db_name" >/dev/null
 	fi
@@ -692,7 +793,7 @@ down() {
 
 status() {
 	validate
-	local name names="manager worker logs-forward"
+	local name names="manager worker logs-forward gateway-a-forward gateway-b-forward"
 	if metrics_on; then
 		names="$names metrics-forward"
 	fi
@@ -724,8 +825,25 @@ user_token() {
 }
 
 print_env() {
+	validate
+	# Fails before anything is made or printed when the stack is not up, or when `up` did not finish
+	# the public Gateways (it failed, or an earlier script made the stack): ids.env has the id of the
+	# group of each finished one.
+	user_token >/dev/null
+	if ! grep -q '^BAI_LOCAL_GATEWAY_GROUP_A_ID=.' "$stack_dir/ids.env" 2>/dev/null ||
+		! grep -q '^BAI_LOCAL_GATEWAY_GROUP_B_ID=.' "$stack_dir/ids.env" 2>/dev/null; then
+		die "the stack has no public Gateways: run $0 down, then $0 up"
+	fi
+	renew_gateway_cert
 	printf 'BAI_LOCAL_API=%s\n' "$api"
 	printf 'BAI_LOCAL_TOKEN=%s\n' "$(user_token)"
+	# A stack made before `up` added the viewer has no token of one.
+	[ ! -s "$stack_dir/viewer.token" ] || printf 'BAI_LOCAL_VIEWER_TOKEN=%s\n' "$(cat "$stack_dir/viewer.token")"
+	printf 'BAI_LOCAL_ADDRESS_CA=%q\n' "$stack_dir/gateway.crt"
+	printf 'BAI_LOCAL_ADDRESS_A_DOMAIN=%s\n' "$gateway_domain_a"
+	printf 'BAI_LOCAL_ADDRESS_A_PORT=%s\n' "$gateway_port"
+	printf 'BAI_LOCAL_ADDRESS_B_DOMAIN=%s\n' "$gateway_domain_b"
+	printf 'BAI_LOCAL_ADDRESS_B_PORT=%s\n' "$gateway_b_port"
 }
 
 new_token() {
@@ -798,46 +916,21 @@ created_id=
 # The name of the address of the app the last start_app started.
 app_subdomain=
 
-# The ingress gateway and group of a smoke run that are not purged yet, and the suffix of the Gateway
-# and Secret of the run that are not deleted yet.
-smoke_gateway=
-smoke_gateway_group=
-smoke_gateway_objects=
-
-# purged asks the purge of the path ($1).
-purged() {
-	[ "$(curl_api "$token" POST "$1/purge")" = 200 ]
-}
-
-# delete_gateway_objects deletes the Gateway and the Secret of the run and the certificate files.
-delete_gateway_objects() {
-	[ -n "$smoke_gateway_objects" ] || return 0
-	kc delete gateway "bai-smoke-$smoke_gateway_objects" -n "$namespace" --ignore-not-found >/dev/null || return 1
-	kc delete secret "bai-smoke-tls-$smoke_gateway_objects" -n "$namespace" --ignore-not-found >/dev/null || return 1
-	rm -f "$stack_dir/gateway.key" "$stack_dir/gateway.crt" "$stack_dir/address.body"
-	smoke_gateway_objects=
-}
-
 # smoke_cleanup ends what a failed run left: it starts the worker when a run left none, switches the
 # network isolation on again, terminates the deployments and the sessions, leaves the joined
-# projects, purges the networks, deletes and purges the vfolders, then purges the ingress gateway and
-# group and deletes their Gateway and Secret. Errors are ignored. With no Manager it only prints what
-# is left of the API and deletes the objects of the cluster.
+# projects, purges the networks and deletes and purges the vfolders. Errors are ignored. With no
+# Manager it only prints what is left of the API and deletes the Pods of the run.
 smoke_cleanup() {
 	local id ids left
-	stop_forward
 	# They need no Manager.
 	for id in $smoke_pods; do
 		kc delete pod "$id" -n "$namespace" --ignore-not-found --wait=false >/dev/null || true
 	done
 	left="isolation-off:$smoke_isolation_off deployments:$smoke_deployments sessions:$smoke_sessions"
 	left="$left projects:$smoke_joined_projects networks:$smoke_networks vfolders:$smoke_vfolders"
-	left="$left ingress-gateway:$smoke_gateway ingress-gateway-group:$smoke_gateway_group"
 	ids="$smoke_isolation_off$smoke_deployments$smoke_sessions$smoke_joined_projects$smoke_networks$smoke_vfolders"
-	ids="$ids$smoke_gateway$smoke_gateway_group"
 	if ! pid_running manager; then
 		[ -z "${ids// /}" ] || echo "smoke: the manager is not running, the API is not cleaned up; left: $left" >&2
-		delete_gateway_objects || true
 		return 0
 	fi
 	if ! pid_running worker; then
@@ -845,7 +938,6 @@ smoke_cleanup() {
 		(start_worker) || true
 	fi
 	if [ -z "${ids// /}" ]; then
-		delete_gateway_objects || true
 		return 0
 	fi
 	echo "smoke: cleaning up: $left" >&2
@@ -879,14 +971,6 @@ smoke_cleanup() {
 		curl_api "$token" POST "/vfolders/$id/delete" >/dev/null || true
 		curl_api "$token" POST "/vfolders/$id/purge" >/dev/null || true
 	done
-	# The frontends of an ended session are removed about a minute after its end.
-	if [ -n "$smoke_gateway" ]; then
-		poll_quiet 150 purged "/ingress-gateways/$smoke_gateway" || true
-	fi
-	if [ -n "$smoke_gateway_group" ]; then
-		poll_quiet 30 purged "/ingress-gateway-groups/$smoke_gateway_group" || true
-	fi
-	delete_gateway_objects || true
 }
 
 poll_quiet() {
@@ -936,7 +1020,6 @@ smoke_setup() {
 	. "$stack_dir/k8s.env"
 	require jq
 	require curl
-	require openssl
 	require psql
 	require kubectl
 	require unzip
@@ -2213,16 +2296,6 @@ network_gone() {
 
 # --- smoke: the public addresses of sessions ---
 
-# The kubectl port-forward to the Gateway of the smoke.
-forward_pid=
-
-stop_forward() {
-	[ -n "$forward_pid" ] || return 0
-	kill "$forward_pid" 2>/dev/null || true
-	wait "$forward_pid" 2>/dev/null || true
-	forward_pid=
-}
-
 # address_status asks the path ($2, / when left out) of the address of the subdomain ($1) through the
 # Gateway, keeps the body in $stack_dir/address.body and prints the status (000 with no answer).
 address_status() {
@@ -2326,73 +2399,24 @@ wait_address_end() {
 	wait_address "$sub_b" 404
 }
 
-# open_public_gateway makes a Gateway with a self-signed certificate, forwards the gateway port to
-# it, and makes a public ingress gateway group of its domain that the domain and the project of the
-# stack may use. It sets wildcard_domain and smoke_gateway_group. Args: the suffix of the run.
-open_public_gateway() {
-	local sfx=$1 envoy domain environment group gateway svc
-	local object=bai-smoke-$1 secret=bai-smoke-tls-$1
-	# Every name holds the suffix, so what a failed run left does not stop the next one.
-	wildcard_domain=$sfx.$wildcard_base
-	smoke_gateway_objects=$sfx
-	(umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$wildcard_domain" \
-		-addext "subjectAltName=DNS:*.$wildcard_domain" -keyout "$stack_dir/gateway.key" -out "$stack_dir/gateway.crt" 2>/dev/null) ||
-		smoke_fail "make the certificate of the Gateway"
-	kc create secret tls "$secret" -n "$namespace" --cert "$stack_dir/gateway.crt" --key "$stack_dir/gateway.key" \
-		--dry-run=client -o yaml | kc apply -f - >/dev/null
-	kc apply -f - >/dev/null <<EOF
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
-metadata: {name: $object, namespace: $namespace}
-spec:
-  gatewayClassName: eg
-  listeners:
-    - {name: https, protocol: HTTPS, port: 443, tls: {certificateRefs: [{name: $secret}]}}
-EOF
-	envoy=gateway.envoyproxy.io/owning-gateway-name=$object
-	poll_until "the Deployment of the Gateway" 90 kc_has deployment -n envoy-gateway-system -l "$envoy"
-	kc wait --for=condition=Available deployment -n envoy-gateway-system -l "$envoy" --timeout=180s >/dev/null
-	svc=$(kc get service -n envoy-gateway-system -l "$envoy" -o jsonpath='{.items[0].metadata.name}')
-	! port_in_use "$gateway_port" || smoke_fail "the port $gateway_port is in use; set BAI_LOCAL_GATEWAY_PORT"
-	kubectl --kubeconfig "$kubeconfig" port-forward -n envoy-gateway-system "service/$svc" "$gateway_port:443" >"$stack_dir/forward.log" 2>&1 &
-	forward_pid=$!
-	poll_until "the port-forward to the Gateway" 30 port_in_use "$gateway_port"
-
-	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
-	environment=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
-	group=$(call_api "$token" POST /ingress-gateway-groups 201 "$(jq -n --arg n "smoke-public-$sfx" --arg d "$wildcard_domain" \
-		'{name: $n, purpose: "public", network: "external", wildcard_domain: $d}')" | id_of) || smoke_fail "create the ingress gateway group"
-	smoke_gateway_group=$group
-	gateway=$(call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" --arg o "$object" \
-		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: $o}}')" | id_of) ||
-		smoke_fail "create the ingress gateway"
-	smoke_gateway=$gateway
-	call_api "$token" POST /domain-ingress-gateway-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, ingress_gateway_group_id: $g}')" >/dev/null ||
-		smoke_fail "allow the group for the domain"
-	call_api "$token" POST /project-ingress-gateway-groups/link 200 "$(jq -n --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$group" '{project_id: $p, ingress_gateway_group_id: $g}')" >/dev/null ||
-		smoke_fail "allow the group for the project"
+# use_public_gateway sets wildcard_domain and public_group to those of local-public-a, which `up`
+# made.
+use_public_gateway() {
+	[ -n "${BAI_LOCAL_GATEWAY_GROUP_A_ID:-}" ] || smoke_fail "the stack has no public Gateway: run down and up"
+	pid_running gateway-a-forward || smoke_fail "the gateway-a-forward is not running: run down and up"
+	wildcard_domain=$gateway_domain_a
+	public_group=$BAI_LOCAL_GATEWAY_GROUP_A_ID
 }
 
-# close_public_gateway purges the gateway and group of open_public_gateway, stops the forward and
-# deletes the Gateway and its Secret. The frontends of the ended sessions must be released before.
-close_public_gateway() {
-	call_api "$token" POST "/ingress-gateways/$smoke_gateway/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway"
-	smoke_gateway=
-	call_api "$token" POST "/ingress-gateway-groups/$smoke_gateway_group/purge" 200 >/dev/null || smoke_fail "purge the ingress gateway group"
-	smoke_gateway_group=
-	stop_forward
-	delete_gateway_objects || smoke_fail "delete the Gateway and its Secret"
-}
-
-# smoke_session_address checks the public addresses of sessions on a public ingress gateway group and
-# a Gateway with a self-signed certificate: the addresses answer, answer 503 while the session is
+# smoke_session_address checks the public addresses of sessions on the public ingress gateway group
+# of local-public-a: the addresses answer, answer 503 while the session is
 # stopped, one is released alone, the end of the session deletes the routes and the Service and frees
 # the names, and the same after a forced end with the worker killed and started again.
 smoke_session_address() {
 	local sfx=$1 group name sub_a sub_b session route_a route_b from kernels
 	echo "session addresses:"
-	open_public_gateway "$sfx"
-	group=$smoke_gateway_group
+	use_public_gateway
+	group=$public_group
 
 	name=addr-$sfx
 	sub_a=a-$sfx
@@ -2468,7 +2492,6 @@ smoke_session_address() {
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the last session"
 	wait_address_end "$session" "$from" "$sub_a" "$sub_b" "$route_a" "$route_b"
 
-	close_public_gateway
 	echo "session addresses: ok"
 }
 
@@ -2547,8 +2570,8 @@ end_app_session() {
 smoke_apps() {
 	local sfx=$1 session
 	echo "apps of a session:"
-	open_public_gateway "$sfx"
-	app_session "apps-$sfx" "$smoke_gateway_group"
+	use_public_gateway
+	app_session "apps-$sfx" "$public_group"
 	session=$created_id
 
 	start_app "$session" jupyter
@@ -2565,7 +2588,6 @@ smoke_apps() {
 	echo "  GET / of ttyd -> 200, the page of ttyd"
 
 	end_app_session "$session"
-	close_public_gateway
 	echo "apps of a session: ok"
 }
 
@@ -2576,15 +2598,14 @@ smoke_terminal() {
 	require go
 	sfx=$(date +%s)-$RANDOM
 	echo "terminal with no input:"
-	open_public_gateway "$sfx"
-	app_session "terminal-$sfx" "$smoke_gateway_group"
+	use_public_gateway
+	app_session "terminal-$sfx" "$public_group"
 	session=$created_id
 	start_app "$session" ttyd
 	poll_until "ttyd to answer at its address" 60 app_answers "$app_subdomain" /token 'has("token")'
 	go -C "$repo_root" run ./tools/ttydidle -url "wss://$app_subdomain.$wildcard_domain/ws" \
 		-connect "127.0.0.1:$gateway_port" -ca "$stack_dir/gateway.crt" || smoke_fail "the terminal did not stay"
 	end_app_session "$session"
-	close_public_gateway
 	echo "terminal with no input: ok"
 }
 
@@ -2612,7 +2633,7 @@ smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
 	case "$2" in
-	manager | worker | logs-forward | metrics-forward) cat "$stack_dir/$2.log" ;;
+	manager | worker | logs-forward | metrics-forward | gateway-a-forward | gateway-b-forward) cat "$stack_dir/$2.log" ;;
 	*) usage ;;
 	esac
 	;;

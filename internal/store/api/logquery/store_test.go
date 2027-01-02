@@ -316,6 +316,56 @@ func sameIDs(got, want []entity.SessionID) bool {
 	return len(got) == len(want) && !slices.ContainsFunc(want, func(id entity.SessionID) bool { return !slices.Contains(got, id) })
 }
 
+// sessionless inserts a deployment of owner in the project with a replica without a session.
+func (e *env) sessionless(owner entity.UserID) entity.DeploymentID {
+	e.t.Helper()
+	id := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	e.exec(`INSERT INTO deployments (id, name, owner_id, domain_id, project_id, resource_group_id, desired_state, state, state_changed_at, replica_count, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 'ready', 'ready', now(), 1, now())`,
+		id.UUID(), id.UUID().String(), owner.UUID(), e.domain.UUID(), e.project.UUID(), uuid.Must(uuid.NewV7()))
+	e.exec(`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+		VALUES (gen_random_uuid(), $1, gen_random_uuid(), gen_random_uuid(), 'running', now(), 'active', gen_random_uuid()::text)`, id.UUID())
+	if err := pgx.BeginFunc(e.t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(e.t.Context(), tx, id.Runtime(), []entity.RuntimeID{e.project.Runtime()})
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// The lines of the replicas without a session of a project are decided by the READ of
+// deployments, apart from the sessions.
+func TestReplicasWithoutASession(t *testing.T) {
+	e := newEnv(t)
+	shared := e.sessionless(e.owner)
+	e.sessionless(e.owner)
+	e.grant(e.admin, e.project.Runtime(), entity.SessionKind{}.Type())
+	e.grant(e.outsider, e.project.Runtime(), entity.DeploymentKind{}.Type())
+	e.grant(e.member, e.member.Runtime(), entity.DeploymentKind{}.Type())
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: e.member.Runtime(), Entity: shared.Runtime()}, rbac.PermissionRead)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: e.project.UUID()}}
+
+	// Every session and no deployment.
+	got, err := e.authorize(as(e.admin, rbac.User), req)
+	if err != nil || got.Grant.Partial || !got.Grant.PartialDeployments || len(got.Grant.Deployments) != 0 {
+		t.Fatalf("every session = %+v, %v", got.Grant, err)
+	}
+	// Every deployment and no session.
+	got, err = e.authorize(as(e.outsider, rbac.User), req)
+	if err != nil || !got.Grant.Partial || got.Grant.PartialDeployments {
+		t.Fatalf("every deployment = %+v, %v", got.Grant, err)
+	}
+	// One deployment.
+	got, err = e.authorize(as(e.member, rbac.User), req)
+	if err != nil || !got.Grant.PartialDeployments || !slices.Equal(got.Grant.Deployments, []entity.DeploymentID{shared}) {
+		t.Fatalf("one deployment = %+v, %v", got.Grant, err)
+	}
+}
+
 func TestGlobalScope(t *testing.T) {
 	e := newEnv(t)
 	req := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeGlobal}}

@@ -17093,10 +17093,10 @@ type SessionIngressFrontendInput struct {
 type SessionLog struct {
 	// Time of the line, null when the log store does not know it.
 	Time *time.Time `json:"time,omitempty"`
-	// UUID of the session.
-	SessionID uuid.UUID `json:"sessionId"`
-	// UUID of the kernel.
-	KernelID uuid.UUID `json:"kernelId"`
+	// UUID of the session, null for a line of a replica without a session.
+	SessionID *uuid.UUID `json:"sessionId,omitempty"`
+	// UUID of the kernel, null for a line of a replica without a session.
+	KernelID *uuid.UUID `json:"kernelId,omitempty"`
 	// The output the line was written to, null when the log store does not know it.
 	Stream *SessionLogStream `json:"stream,omitempty"`
 	// The text of the line.

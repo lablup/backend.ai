@@ -23,6 +23,8 @@ linters:
     - revive
     # The analyzers of tools/lint/rules, built into `go tool lint`.
     - bai
+    # The shared analyzers of github.com/lablup/devflow, built into `go tool lint`.
+    - devflow
   exclusions:
     # `// Code generated ... DO NOT EDIT.` before the package clause, the rule of `ast.IsGenerated`.
     generated: strict
@@ -121,6 +123,52 @@ linters:
       bai:
         type: module
         description: The code rules of this repository (tools/lint/rules).
+      devflow:
+        type: module
+        description: The shared code rules of github.com/lablup/devflow.
+        settings:
+          # globalstate and concretetype are not rules of this repository.
+          disable: [globalstate, concretetype]
+          packagevar:
+            # The directory whose `//go:embed` variables are allowed.
+            embed: [migrations]
+          goroutine:
+            allow: [internal/routine]
+          anyuse:
+            check: [internal/..., cmd/...]
+            # Where an external API requires `any`. Each entry is one directory without its
+            # subdirectories, never a package of an entity or one under internal/domain
+            # (tools/lint/rules tests it).
+            allow:
+              # The arguments and the scan targets of pgx.
+              - internal/store/api/search
+              # The methods of the transaction of a check-only read take the arguments of pgx as `any`.
+              - internal/store/api/pipeline/checktx
+              # The extensions map of a gqlgen error and its recover function.
+              - internal/api/graphql/resolver
+              # gqlgen passes the input of a custom scalar to `UnmarshalGQL` as `any`.
+              - internal/api/graphql/scalar
+              # validator takes the input as `any`, and the strict server middleware of oapi-codegen
+              # and the field middleware of gqlgen pass the request and the arguments as `any`.
+              - internal/api/validate
+              # A client-go informer transform takes and returns the object as `any`.
+              - internal/runtime/kubernetes/informer
+              # A user file of no fixed schema is decoded into `any`.
+              - internal/service/modeldefinition
+          siblingimport:
+            # The directories below `dir` are one entity each and do not import each other,
+            # the `shared` ones excepted.
+            groups:
+              # tools/lint/rules compares this `shared` with sharedAPIStore() of standardop.
+              - dir: internal/store/api
+                shared: [pipeline, standard, search, rbac, audit, writepos]
+              - dir: internal/store/worker
+                shared: [lease, listen, history]
+              - dir: internal/worker/machines
+              - dir: internal/domain
+                shared: [entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export, metric, logquery, container, replicagroup, sessionvalues]
+            # `<entity>test` and `<entity>storetest` are test-support packages.
+            test_suffixes: [test, storetest]
     revive:
       # Only the rules listed here run. A function takes at most 4 arguments, ctx included.
       rules:

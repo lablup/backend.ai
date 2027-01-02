@@ -33,20 +33,22 @@
 //     the session ends it. The reason stays in the observations, and in the history row of `fail`
 //     unless a termination or stop request comes first: the session then ends by that request.
 //   - release_kernels of a kernel that is terminated and whose release is not recorded
-//     (`kernels.released_at`) deletes, through `ReleaseKernel`, what the kernel left (the Job,
-//     the Pod, the Secret, the claim) once its session ends or the kernel is of an earlier
-//     generation, and records the release. A termination request that succeeded records it too
-//     (`terminate_kernels`); the transition that ends a kernel does not. While a log data source
-//     is registered, a kernel that ended on its own (from creating or running, or with its session
-//     still desiring running, and no force termination requested before it ended) is released only
-//     after the release grace of the worker, counted from `kernels.terminated_at`, so the
-//     collector reads the last lines of its Pod. The allocations of a kernel are freed by the transition that ends it, whatever the
-//     release. The PodGroup of the
-//     session goes only with a current-generation kernel of an ending session
-//     (`KernelTarget.DeleteGroup`). The request succeeds for an object that is absent, and a
-//     kernel that was never placed on an agent (`KernelTarget.NoAgent`) is recorded with no request.
-//     A create request still being handled may make its object after the release is recorded; the
-//     runtime has it deleted (the Kubernetes runtime makes the environ Secret its owner).
+//     (`kernels.released_at`) deletes, through `TerminateKernel`, what the kernel left (the Job,
+//     the Pod, the Secret, the claim) once its session stops or ends or the kernel is of an earlier
+//     generation, and records the release. The main kernel of a run (the kernels created together:
+//     the first ones of the session, or those of one restart or start) is taken after the others of
+//     the run are released; it then releases the run through `ReleaseSession`
+//     (`KernelTarget.Run`), and is recorded only when that succeeded. A termination request that
+//     succeeded records the release too (`terminate_kernels`), except that of a main kernel; the
+//     transition that ends a kernel does not. While a log data source is registered, a kernel that
+//     ended on its own (from creating or running, or with its session still desiring running, and
+//     no force termination requested before it ended) is released only after the release grace of
+//     the worker, counted from `kernels.terminated_at`, so the collector reads the last lines of
+//     its Pod. The allocations of a kernel are freed by the transition that ends it, whatever the
+//     release. The request succeeds for an object that is absent, and a kernel that was never
+//     placed on an agent (`KernelTarget.NoAgent`) is recorded with no request. A create request
+//     still being handled may make its object after the release is recorded; the runtime has it
+//     deleted (the Kubernetes runtime makes the environ Secret its owner).
 //
 // The Runtime takes the environment of each kernel (`session.KernelTarget`), which the store
 // reads from the agent of the kernel, so a call reaches only the runtime of that environment.

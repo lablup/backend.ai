@@ -3,7 +3,7 @@ package migrate_test
 import "testing"
 
 // A negative uid or main gid of a revision is refused.
-func TestMigration0161ChecksTheAccountOfARevision(t *testing.T) {
+func TestMigration0162ChecksTheAccountOfARevision(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, "revision_content_limits")
 	db.SetMaxOpenConns(1)

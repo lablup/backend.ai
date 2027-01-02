@@ -26,6 +26,7 @@ type fakeStore struct {
 	err        error
 
 	children []entity.ProjectID
+	deleted  []entity.ProjectID
 	limit    int
 
 	applied []entity.ProjectID
@@ -76,17 +77,34 @@ func (f *fakeStore) RequestChildren(_ context.Context, ids []entity.ProjectID) (
 	return f.children, f.err
 }
 
+func (f *fakeStore) DeleteDeploymentsCandidates(_ context.Context, _, _ time.Duration, limit int) ([]entity.ProjectID, error) {
+	f.called, f.limit = "delete_deployments", limit
+	return f.candidates, f.err
+}
+
+func (f *fakeStore) DeleteDeployments(_ context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
+	f.applied, f.called = ids, "delete_deployments"
+	return f.deleted, f.err
+}
+
 func childrenAction(t *testing.T, s *fakeStore) reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
+	t.Helper()
+	return action(t, s, "request_children")
+}
+
+func action(t *testing.T, s *fakeStore, phase string) reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
 	t.Helper()
 	m, err := projectmachine.New(s)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	actions := m.Actions()
-	if len(actions) != 1 || actions[0].Phase() != "request_children" || actions[0].State() != lifecycle.StatePurging {
-		t.Fatalf("actions = %v, want request_children of purging", actions)
+	for _, a := range m.Actions() {
+		if a.Phase() == phase && a.State() == lifecycle.StatePurging {
+			return a
+		}
 	}
-	return actions[0]
+	t.Fatalf("no action %s of purging", phase)
+	return nil
 }
 
 func stepFrom(t *testing.T, s *fakeStore, phase string, from lifecycle.State) reconcile.Step[lifecycle.State, lifecycle.DesiredState] {
@@ -209,6 +227,30 @@ func TestRequestChildrenIsAppliedForAChangedProjectAndStaleForTheOthers(t *testi
 	a, b := newID(), newID()
 	s := &fakeStore{children: []entity.ProjectID{a}}
 	got, err := childrenAction(t, s).Apply(context.Background(), rows(lifecycle.StatePurging, a, b))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Stale}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
+func TestDeleteDeploymentsLeavesOutTheSkippedProjects(t *testing.T) {
+	a, b, c := newID(), newID(), newID()
+	s := &fakeStore{candidates: []entity.ProjectID{a, b, c}}
+	got, err := action(t, s, "delete_deployments").Candidates(context.Background(), reconcile.Backoff{}, []entity.RuntimeID{a.Runtime()}, 1)
+	if err != nil {
+		t.Fatalf("Candidates: %v", err)
+	}
+	if want := []entity.RuntimeID{b.Runtime()}; !slices.Equal(got, want) || s.limit != 2 || s.called != "delete_deployments" {
+		t.Fatalf("candidates = %v, limit asked %d, want %v and 2", got, s.limit, want)
+	}
+}
+
+func TestDeleteDeploymentsIsAppliedForAChangedProjectAndStaleForTheOthers(t *testing.T) {
+	a, b := newID(), newID()
+	s := &fakeStore{deleted: []entity.ProjectID{a}}
+	got, err := action(t, s, "delete_deployments").Apply(context.Background(), rows(lifecycle.StatePurging, a, b))
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

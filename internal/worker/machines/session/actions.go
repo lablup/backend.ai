@@ -227,10 +227,11 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	return res, nil
 }
 
-// releaseAction deletes what the runtime still holds of a kernel that ended on its own: a
+// releaseAction deletes what the runtime still holds of an ended kernel, and what its run left: a
 // kernel that exits is terminated at once and never asked to terminate, so its finished Pod or
-// Job, its claim and its environ Secret stay. The request is the one of a termination, and the
-// kernel is marked released after it.
+// Job, its claim and its environ Secret stay. The request is the one of a termination. The main
+// kernel of a run comes after the others, releases the run and is marked released only when both
+// succeeded, so a failed release of the run is asked again.
 type releaseAction struct {
 	store Store
 	rt    Runtime
@@ -251,9 +252,9 @@ func (a releaseAction) Candidates(ctx context.Context, b reconcile.Backoff, skip
 	return kernelRuntimeIDs(ids), nil
 }
 
-// Apply asks the runtime to delete each kernel and marks the answered ones released. A failed
-// call is returned after the others are marked, so the loop records the failure and asks again
-// after the backoff.
+// Apply asks the runtime to delete each kernel, and the run of a main kernel, and marks the
+// answered ones released. A failed call is returned after the others are marked, so the loop
+// records the failure and asks again after the backoff.
 func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
 	ids := make([]entity.RuntimeID, 0, len(rows))
 	for _, r := range rows {
@@ -271,7 +272,7 @@ func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	var failed error
 	for _, t := range targets {
 		if !t.NoAgent {
-			if err := a.rt.ReleaseKernel(ctx, t); err != nil {
+			if err := a.release(ctx, t); err != nil {
 				failed = errors.Join(failed, err)
 				continue
 			}
@@ -295,4 +296,16 @@ func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 		res[i] = reconcile.Result{Kind: reconcile.Done}
 	}
 	return res, nil
+}
+
+// release deletes the ended kernel of the target, then the run it is the main kernel of.
+func (a releaseAction) release(ctx context.Context, t session.KernelTarget) error {
+	t.Ended = true
+	if err := a.rt.TerminateKernel(ctx, t); err != nil {
+		return err
+	}
+	if t.Run == nil {
+		return nil
+	}
+	return a.rt.ReleaseSession(ctx, t)
 }

@@ -28,10 +28,11 @@ import (
 type KernelRuntime interface {
 	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
+	// TerminateKernel deletes a kernel that runs or ended on its own. An absent kernel is success.
 	TerminateKernel(ctx context.Context, name string) error
-	// ReleaseKernel is TerminateKernel for a kernel that ended on its own; the PodGroup of its
-	// session is deleted only when deleteGroup is true.
-	ReleaseKernel(ctx context.Context, name string, deleteGroup bool) error
+	// ReleaseSession deletes what one run of a session left once all its kernels ended. It does not
+	// affect a new run of a restarted session.
+	ReleaseSession(ctx context.Context, run entity.SessionRun) error
 	// Observe returns the report of each kernel of names; a kernel the runtime does not know has
 	// the state absent.
 	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
@@ -144,9 +145,10 @@ type Environment interface {
 	// reports name no resource group: the row of the resource group decides it.
 	Nodes(ctx context.Context) ([]agent.Report, error)
 	// LabelNode marks the node of the agent with the ids of the agent and of its resource group,
-	// so that what is collected from the node can be told by them. It writes nothing when the
-	// node already has both.
-	LabelNode(ctx context.Context, agent entity.AgentID, group entity.ResourceGroupID) error
+	// so that what is collected from the node can be told by them, and with whether the agent
+	// takes new work, so that no new replica is placed on the node of one that does not. It
+	// writes nothing when the node is marked so already.
+	LabelNode(ctx context.Context, labels agent.NodeLabels) error
 	// Close releases what the runtime holds, such as its watches and connections. The registry
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.

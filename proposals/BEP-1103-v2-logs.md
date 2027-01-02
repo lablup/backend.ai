@@ -19,7 +19,7 @@ Users query the logs of the sessions and nodes they can see by scope, and read t
 | Log query by scope | Does not exist yet (`api/graphql/`) | A project scope query returns only the logs of sessions with session READ | (no issue yet) |
 | Node log query | Does not exist yet (`api/graphql/`) | superadmin and monitor query a node's logs by agent scope | (no issue yet) |
 | Log data source | Does not exist yet (`internal/manager/app/app.go` has only the metric store address) | VictoriaLogs is registered as a log data source and queried | (no issue yet) |
-| Kubernetes log collection | Does not exist yet (`ReleaseKernel` in `internal/runtime/kubernetes/kernels.go`) | The last output of a kernel that ended by itself stays in the store | (no issue yet) |
+| Kubernetes log collection | Does not exist yet (`TerminateKernel` in `internal/runtime/kubernetes/kernels.go`) | The last output of a kernel that ended by itself stays in the store | (no issue yet) |
 
 ## Non-goals
 

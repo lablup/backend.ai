@@ -149,3 +149,13 @@ func TestErrorsOfTheRunnerKeepTheirStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestALineOfAReplicaWithoutASessionHasNullIDs(t *testing.T) {
+	runner := &fakeRunner{result: sessionlog.Result{Lines: []sessionlog.Line{{Body: "served"}}}}
+	rec := post(t, runner, adminPath, `{}`)
+	for _, want := range []string{`"session_id":null`, `"kernel_id":null`} {
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("status %d, want %s: %s", rec.Code, want, rec.Body)
+		}
+	}
+}

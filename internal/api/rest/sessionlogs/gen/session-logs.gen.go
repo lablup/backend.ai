@@ -165,11 +165,11 @@ type SessionLog struct {
 	// Body The text of the line.
 	Body string `json:"body"`
 
-	// KernelId UUID of the kernel.
-	KernelId openapi_types.UUID `json:"kernel_id"`
+	// KernelId UUID of the kernel, null for a line of a replica without a session.
+	KernelId *openapi_types.UUID `json:"kernel_id"`
 
-	// SessionId UUID of the session.
-	SessionId openapi_types.UUID `json:"session_id"`
+	// SessionId UUID of the session, null for a line of a replica without a session.
+	SessionId *openapi_types.UUID `json:"session_id"`
 
 	// Stream The output of a kernel a line was written to.
 	Stream *SessionLogStream `json:"stream,omitempty"`

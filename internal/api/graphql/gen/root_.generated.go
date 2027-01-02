@@ -45797,7 +45797,7 @@ extend type Query {
 
 type Mutation {
   """
-  Added in 27.01.0. Create a domain (superadmin only).
+  Added in 27.01.0. Create a domain (superadmin only). The request also creates the model-store project (` + "`" + `model-store` + "`" + `) of the domain.
   """
   adminCreateDomain(input: CreateDomainInput!): Domain!
   """
@@ -65905,13 +65905,13 @@ type SessionLog {
   """
   time: DateTime
   """
-  UUID of the session.
+  UUID of the session, null for a line of a replica without a session.
   """
-  sessionId: UUID!
+  sessionId: UUID
   """
-  UUID of the kernel.
+  UUID of the kernel, null for a line of a replica without a session.
   """
-  kernelId: UUID!
+  kernelId: UUID
   """
   The output the line was written to, null when the log store does not know it.
   """

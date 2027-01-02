@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"path"
 	"slices"
 	"strings"
 
@@ -75,7 +76,21 @@ func standardOperation(exceptions []standardException) *analysis.Analyzer {
 func entityStorePkg(dir string) (string, bool) {
 	rel, found := strings.CutPrefix(dir, apiStoreDir+"/")
 	name, _, _ := strings.Cut(rel, "/")
-	return rel, found && !slices.Contains(sharedAPIStore(), name) && !testSupport(dir)
+	return rel, found && !slices.Contains(sharedAPIStore(), name) && !testSupport(rel)
+}
+
+// sharedAPIStore lists the subdirectories of internal/store/api that are not entity stores. It is
+// the `shared` of that group of `siblingimport` in .golangci.yml.
+func sharedAPIStore() []string {
+	return []string{"pipeline", "standard", "search", "rbac", "audit", "writepos"}
+}
+
+// testSupport reports whether rel, a directory relative to internal/store/api, is a test-support
+// package of an entity: a subpackage whose last element is `<entity>test` or `<entity>storetest`.
+func testSupport(rel string) bool {
+	entity, sub, found := strings.Cut(rel, "/")
+	last := path.Base(sub)
+	return found && (last == entity+"test" || last == entity+"storetest")
 }
 
 func checkStandard(pass *analysis.Pass, pkg string, exceptions []standardException) {

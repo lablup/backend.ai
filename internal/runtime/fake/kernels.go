@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,11 +41,11 @@ type Kernels struct {
 	kernels    map[string]kernel
 	creates    map[string]int
 	terminates map[string]int
-	// groupDeleted holds the deleteGroup of the last terminate or release of a kernel.
-	groupDeleted map[string]bool
-	reject       map[string]session.Reply
-	runOn        map[string]entity.AgentID
-	failNext     error
+	// released are the runs of the successful ReleaseSession calls, in their order.
+	released []entity.SessionRun
+	reject   map[string]session.Reply
+	runOn    map[string]entity.AgentID
+	failNext error
 	// holdPrepare is the reason kernels wait in preparation: set, PrepareKernel takes the request
 	// and the kernel is never reported prepared.
 	holdPrepare string
@@ -57,7 +58,7 @@ type Kernels struct {
 // NewKernels returns an empty runtime.
 func NewKernels() *Kernels {
 	return &Kernels{
-		kernels: map[string]kernel{}, creates: map[string]int{}, terminates: map[string]int{}, groupDeleted: map[string]bool{},
+		kernels: map[string]kernel{}, creates: map[string]int{}, terminates: map[string]int{},
 		reject: map[string]session.Reply{}, runOn: map[string]entity.AgentID{},
 		apps: map[appKey]session.AppStartRequest{}, failedApps: map[appKey]string{},
 	}
@@ -109,25 +110,29 @@ func (k *Kernels) CreateKernel(_ context.Context, r session.KernelRequest) (sess
 }
 
 // TerminateKernel ends the kernel with exit code 0. A kernel the runtime does not know is left out.
-func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
-	return k.ReleaseKernel(ctx, name, true)
-}
-
-// ReleaseKernel is TerminateKernel that keeps the PodGroup of the session unless deleteGroup is
-// true. The fake has no PodGroup; GroupDeleted tells what the request asked.
-func (k *Kernels) ReleaseKernel(_ context.Context, name string, deleteGroup bool) error {
+func (k *Kernels) TerminateKernel(_ context.Context, name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err := k.takeFailure(); err != nil {
 		return err
 	}
 	k.terminates[name]++
-	k.groupDeleted[name] = deleteGroup
 	if cur, ok := k.kernels[name]; ok && cur.state != session.ObservedTerminated {
 		zero := int32(0)
 		cur.state, cur.exitCode = session.ObservedTerminated, &zero
 		k.kernels[name] = cur
 	}
+	return nil
+}
+
+// ReleaseSession records the run. The fake keeps nothing of a run.
+func (k *Kernels) ReleaseSession(_ context.Context, run entity.SessionRun) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.takeFailure(); err != nil {
+		return err
+	}
+	k.released = append(k.released, run)
 	return nil
 }
 
@@ -296,12 +301,11 @@ func (k *Kernels) Terminates(name string) int {
 	return k.terminates[name]
 }
 
-// GroupDeleted reports whether the last terminate or release of the kernel asked to delete the
-// PodGroup of its session.
-func (k *Kernels) GroupDeleted(name string) bool {
+// Released returns the runs released, in the order of the calls.
+func (k *Kernels) Released() []entity.SessionRun {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.groupDeleted[name]
+	return slices.Clone(k.released)
 }
 
 // State returns the state of the kernel, absent when the runtime does not know it.
@@ -328,9 +332,12 @@ func (k TargetedKernels) TerminateKernel(ctx context.Context, t session.KernelTa
 	return k.Kernels.TerminateKernel(ctx, t.Name)
 }
 
-// ReleaseKernel releases the kernel of the target.
-func (k TargetedKernels) ReleaseKernel(ctx context.Context, t session.KernelTarget) error {
-	return k.Kernels.ReleaseKernel(ctx, t.Name, t.DeleteGroup)
+// ReleaseSession releases the run of the target.
+func (k TargetedKernels) ReleaseSession(ctx context.Context, t session.KernelTarget) error {
+	if t.Run == nil {
+		return nil
+	}
+	return k.Kernels.ReleaseSession(ctx, *t.Run)
 }
 
 // Observe returns the report of each kernel of targets.

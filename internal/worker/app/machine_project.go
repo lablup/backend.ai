@@ -24,7 +24,7 @@ func (projectSlot) register(w *reconcile.Worker, d machineDeps) error {
 		return err
 	}
 	projects, err := workerproject.New(workerproject.Deps{
-		Pool: d.pool, Wake: d.wake, Deployments: deployments, Sessions: workersession.NewReplicaSessions()})
+		Pool: d.pool, Wake: d.wake, Deployments: deployments, Sessions: workersession.NewReplicaSessions()}, workerproject.Options{})
 	if err != nil {
 		return err
 	}

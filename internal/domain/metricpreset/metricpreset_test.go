@@ -1,6 +1,7 @@
 package metricpreset_test
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -91,5 +92,17 @@ func TestUpdateInput(t *testing.T) {
 	}
 	if err := (metricpreset.UpdateInput{QueryTemplate: patch.Set("m{${{labels}}}")}).Validate(); err == nil {
 		t.Fatal("an old template was accepted")
+	}
+}
+
+func TestAnAgentPresetTakesNoWorkloadLabel(t *testing.T) {
+	agent := metricpreset.TargetAgent
+	for _, label := range []string{
+		"backendai_workload_id", "backendai_runtime_id", "backendai_replica_group_id", "backendai_revision_id",
+		"backendai_sessionless_deployment_id",
+	} {
+		if err := metricpreset.CheckLabels(errcode.Create, &agent, nil, []string{label}); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("%s: got %v, want InvalidInput", label, err)
+		}
 	}
 }

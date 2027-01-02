@@ -72,21 +72,21 @@ Where documents go:
   - Exception: a `//go:embed` variable in the `migrations` package.
   - `var _ I = ...` is not an exception.
   - Build a regexp, a map or a table in a function or in `main` and pass it down.
-  - `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), and the `bai` analyzers `blankimport` and `packagevar` for the rest.
+  - `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), and the `devflow` analyzers `blankimport` and `packagevar` for the rest.
 - Release a resource only in a `defer`, directly or inside a deferred function literal: `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and a cancel function from `context.WithCancel`, `WithTimeout`, `WithDeadline` or `WithCancelCause`.
   - Follow `Lock` or `RLock` immediately with `defer` of the unlock on the same receiver.
   - Follow a cancel function immediately with `defer cancel()`, unless the function returns it or stores it in a field.
   - Exception: a method named `Close` or `Stop` releases the fields of its own receiver without `defer`.
   - Exception: a function literal passed to `Cleanup` counts as deferred.
   - When only a part of a function holds a resource, move that part into its own method or function.
-  - The `bai` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
+  - The `devflow` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
 - Start a goroutine only through `internal/routine`, never with `go`, `sync.WaitGroup.Go` or `errgroup`.
   - Call `g.Go(r)`, then `g.Wait()`. `r` implements `routine.Routine` (`Name() string`, `Run(ctx context.Context) error`).
   - Only these import it: binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`, `internal/kernelentrypoint/app`),
     the reconcile and runtime base packages, `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease), and `internal/clients`.
-  - The `bai` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
+  - The `devflow` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
 - A tunable value is an `Options` field, not a const.
-- A function returns at most two values, or three only as `(T, bool, error)`. The `bai` analyzer `resultcount` enforces it.
+- A function returns at most two values, or three only as `(T, bool, error)`. The `devflow` analyzer `resultcount` enforces it.
 - A function takes at most four parameters, `ctx` included; group more into a struct. golangci-lint `revive` `argument-limit` enforces it, and the gqlgen resolver packages are excluded by path.
 - Call `errors.Is`, `errors.As`, `errors.AsType` and `errcode.KindOf` only in the boundary packages and in test files; other code wraps and returns.
   - The boundary packages: the store's `TranslateError`, the errcode mapping to a response and `api/middleware`, `internal/routine`, the `app` entry points, `tools/`.
@@ -97,10 +97,10 @@ Where documents go:
   - This covers a field, parameter, result, variable, map, slice, type alias, type argument, type assertion and conversion.
   - Exception: a generic constraint (`[T any]`).
   - Exception: a method `Scan(any) error` (`sql.Scanner`).
-  - Exception: the directories of `anyBoundaries` in `tools/lint/rules/anyuse.go`, which list where an external API requires `any` with the reason.
+  - Exception: the directories of `anyuse.allow` in `.golangci.yml`, which lists where an external API requires `any` with the reason.
     - They are the pgx arguments and scan targets, the gqlgen extensions and recover function, the validator input and the arguments of the oapi-codegen and gqlgen middleware.
-  - `internal/domain/**`, `store/api/<entity>`, `store/worker/<entity>` and the api package of an entity are never listed in `anyBoundaries`.
-  - Generated files are out of scope. The `bai` analyzer `anyuse` enforces it.
+  - `internal/domain/**`, `store/api/<entity>`, `store/worker/<entity>` and the api package of an entity are never listed in `anyuse.allow`.
+  - Generated files are out of scope. The `devflow` analyzer `anyuse` enforces it.
 - A new row's id comes from the database default `uuid_generate_v7()` via `RETURNING`. Go code that must create an id uses `uuid.NewV7()`. golangci-lint `forbidigo` rejects `uuid.New`, `uuid.NewRandom`, `uuid.NewString` and `uuid.NewRandomFromReader`.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - A package depends on `migrations`, directly or through other packages, its test files included, only with an entry and a reason in `tools/migrationdeps/allowed.go`.

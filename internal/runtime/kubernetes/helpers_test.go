@@ -111,7 +111,7 @@ func newKernel(agent entity.AgentID, opts ...kernelOpt) session.KernelRequest {
 		Kernel: entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7())), SessionID: newID[entity.SessionKind](),
 		AgentID: agent, Image: "cr.example/python:3.13", Architecture: "x86_64",
 		Resources: []session.Slot{{SlotName: "cpu", Quantity: "2"}, {SlotName: "mem", Quantity: "1073741824"}},
-		Environ:   map[string]string{"FOO": "bar"}, ClusterSize: 1, ClusterRole: "main", ClusterHostname: "main1",
+		Environ:   map[string]string{"FOO": "bar"}, ClusterSize: 1, ClusterRole: "main", ClusterIdx: 1, ClusterHostname: "main1",
 	}
 	req.Name = req.Kernel.String()
 	for _, o := range opts {

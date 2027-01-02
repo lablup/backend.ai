@@ -147,6 +147,8 @@ An API scenario runs one WebUI scenario against a running server through the API
 
 - `RunScenario(t, <name>, <protocol>, <body>)` takes the name of the WebUI scenario (`deployment.scale`) and `ProtocolGraphQL` or `ProtocolREST`. The body is `func(t, s)`, and one scenario run is one (sub)test.
 - `s.Call(<phase>).GraphQL` and `.REST` make the calls: `PhaseSetup` prepares resources, `PhaseScenario` is what the scenario checks, `PhaseCleanup` removes them.
+- `s.CallAsUser(t, <phase>)` makes the calls as a plain user, and skips the test without `INTEGRATION_USER_TOKEN`.
+- `s.Address(t, AddressSetA)` or `AddressSetB` calls the HTTPS address of a session or a deployment with `Get(ctx, <subdomain>, <path>, <header>)` and gives `Domain()`; it skips the test without a variable of the set. Its requests are not in the scenario line.
 - Name a resource with `s.Name`, remove it with `Cleanup`, and wait with `Wait`. Register the cleanup before the create request, and find the resource by name (`IDsByName`) when no id came back.
 - Register a password with `s.Secret` before it is sent, and a new token of a response right after it is received.
 - A failed call returns a `*CallError` (`Status`, `Codes`). A scenario that expects a rejection, and a cleanup that meets a 404, check it with `errors.AsType[*CallError]`.
@@ -156,10 +158,14 @@ An API scenario runs one WebUI scenario against a running server through the API
 |---|---|
 | `INTEGRATION_ENDPOINT` | Server address without `/api`. Unset skips the test |
 | `INTEGRATION_TOKEN` | Token of a superadmin. Unset with an endpoint fails the test |
+| `INTEGRATION_USER_TOKEN` | Token of a plain user (`BAI_LOCAL_VIEWER_TOKEN` of `env` on the local stack). Unset skips the tests that use it |
+| `INTEGRATION_ADDRESS_CA` | Path of the PEM file of the CA of the public addresses. Unset skips the tests that call an address |
+| `INTEGRATION_ADDRESS_A_DOMAIN`, `INTEGRATION_ADDRESS_A_PORT` | Wildcard domain of a set of public addresses, and the port on `127.0.0.1` that reaches it. Unset skips the tests that use the set |
+| `INTEGRATION_ADDRESS_B_DOMAIN`, `INTEGRATION_ADDRESS_B_PORT` | The same of another set |
 | `INTEGRATION_PROJECT`, `INTEGRATION_RESOURCE_GROUP` | Names, default `default` |
 | `INTEGRATION_IMAGE` | Image name, default `bai-local-kernel-bai-local:1` (`<cluster>` in `bai-local-kernel-<cluster>:1`) |
 
-On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`.
+On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`. Each `BAI_LOCAL_ADDRESS_<name>` of `env` (`CA`, `A_DOMAIN`, `A_PORT`, `B_DOMAIN`, `B_PORT`) is the value of `INTEGRATION_ADDRESS_<name>`.
 
 #### Scenario line
 

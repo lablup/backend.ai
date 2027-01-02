@@ -17,6 +17,9 @@ const (
 	LabelUser          = "backend.ai/user-id"
 	LabelDeployment    = "backend.ai/deployment-id"
 	LabelResourceGroup = "backend.ai/resource-group-id"
+	// LabelUnschedulable is "true" on the Node of an agent that takes no new work (LabelNode). The
+	// Pod template of a replica excludes the nodes that have it.
+	LabelUnschedulable = "backend.ai/unschedulable"
 	LabelRegistry      = "backend.ai/registry-id"
 	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
 	// first also on the Service of its group. LabelReceiving is there only while the replica
@@ -29,10 +32,10 @@ const (
 	LabelReceiving    = "backend.ai/receives-requests"
 	// LabelFrontend is the ingress frontend of an HTTPRoute.
 	LabelFrontend = "backend.ai/ingress-frontend-id"
-	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
-	// each kernel of its session.
-	LabelKernelPrefix = "backend.ai/kernel-"
-	AnnotationHash    = "backend.ai/spec-hash"
+	// LabelMainKernel is on the PodGroup and the NetworkPolicy of a session: the main kernel of the
+	// last run that used the object.
+	LabelMainKernel = "backend.ai/main-kernel-id"
+	AnnotationHash  = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
 	// AnnotationAppPorts is the JSON of the number of the Service port of each backend, on a

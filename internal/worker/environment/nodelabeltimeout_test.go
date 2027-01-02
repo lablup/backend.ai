@@ -35,7 +35,8 @@ type stuckLabels struct {
 	stuck chan entity.AgentID
 }
 
-func (e stuckLabels) LabelNode(ctx context.Context, id entity.AgentID, _ entity.ResourceGroupID) error {
+func (e stuckLabels) LabelNode(ctx context.Context, labels agent.NodeLabels) error {
+	id := labels.AgentID
 	var stuck entity.AgentID
 	select {
 	case stuck = <-e.stuck:

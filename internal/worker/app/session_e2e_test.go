@@ -294,6 +294,13 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	}
 	e.setDesired(id, "terminated", false)
 	e.waitState(id, "terminated")
+	// The release of the run follows the end of its last kernel.
+	released := entity.SessionRun{Session: entity.NewID[entity.SessionKind](id), MainKernel: entity.NewFieldID[entity.KernelKind](kernel)}
+	for deadline := time.Now().Add(30 * time.Second); !slices.Contains(rt.Released(), released); time.Sleep(checkEvery) {
+		if time.Now().After(deadline) {
+			t.Fatalf("released runs = %v, want %v", rt.Released(), released)
+		}
+	}
 	phases := e.phases(id)
 	for _, p := range []string{session.PhasePrepareKernels, session.PhaseTerminateKernels} {
 		if !slices.Contains(phases, p) {
@@ -419,7 +426,7 @@ func (unreachable) TerminateKernel(context.Context, session.KernelTarget) error 
 	return errors.New("unreachable")
 }
 
-func (unreachable) ReleaseKernel(context.Context, session.KernelTarget) error {
+func (unreachable) ReleaseSession(context.Context, session.KernelTarget) error {
 	return errors.New("unreachable")
 }
 

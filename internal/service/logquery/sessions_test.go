@@ -331,6 +331,11 @@ func TestRefusalsQueryNoStore(t *testing.T) {
 		{"too many sessions", func(f *fixture) {
 			f.authorizer.decided.Grant = sessionlog.Grant{Partial: true, Sessions: make([]entity.SessionID, 3)}
 		}, sessionlog.Input{}, errcode.InvalidInput},
+		{"too many sessions and deployments", func(f *fixture) {
+			f.authorizer.decided.Grant = sessionlog.Grant{
+				Partial: true, Sessions: make([]entity.SessionID, 2), PartialDeployments: true, Deployments: make([]entity.DeploymentID, 1),
+			}
+		}, sessionlog.Input{}, errcode.InvalidInput},
 	} {
 		f := newFixture()
 		c.setup(f)
@@ -361,10 +366,26 @@ func TestRefusedAndNoUser(t *testing.T) {
 
 func TestSomeSessionsWithNoneIsEmpty(t *testing.T) {
 	f := newFixture()
-	f.authorizer.decided = datasource.DecidedSources[sessionlog.Grant]{Grant: sessionlog.Grant{Partial: true}}
+	f.authorizer.decided = datasource.DecidedSources[sessionlog.Grant]{Grant: sessionlog.Grant{Partial: true, PartialDeployments: true}}
 	page, err := f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), sessionScope(), sessionlog.Input{})
 	if err != nil || len(page.Lines) != 0 || page.HasNextPage || len(f.logs.queries) != 0 {
 		t.Errorf("got %+v, %v and %d queries, want an empty result and no query", page, err, len(f.logs.queries))
+	}
+}
+
+// With no readable session, the replicas without a session of every or of some deployments are
+// still queried.
+func TestNoReadableSessionQueriesTheReadableDeployments(t *testing.T) {
+	for name, grant := range map[string]sessionlog.Grant{
+		"every deployment": {Partial: true},
+		"some deployments": {Partial: true, PartialDeployments: true, Deployments: make([]entity.DeploymentID, 2)},
+	} {
+		f := newFixture()
+		f.authorizer.decided.Grant = grant
+		s := f.service(t, logqueryservice.Options{MaxSessions: 2})
+		if _, err := s.ScopedQuery(userContext(), sessionScope(), sessionlog.Input{}); err != nil || len(f.logs.queries) == 0 {
+			t.Errorf("%s: got %v and %d queries, want a query", name, err, len(f.logs.queries))
+		}
 	}
 }
 

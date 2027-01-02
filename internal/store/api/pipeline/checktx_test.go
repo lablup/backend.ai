@@ -45,6 +45,14 @@ func TestCheckTx(t *testing.T) {
 			t.Errorf("got %v, %+v, want the body with the whole query allowed", err, got)
 		}
 	})
+	t.Run("an authorized query with a second type", func(t *testing.T) {
+		ctx, _ := checktx.With(ctxOf(rbac.User))
+		var got asked
+		_, err := pipeline.Authorize(ctx, pipeline.Env{}, secondQuery{wholeQuery{req: scopeQueryReq(newID()), got: &got}})
+		if err != nil || got.reads != 1 || !got.readable.All || got.readable.Second == nil || !got.readable.Second.All {
+			t.Errorf("got %v, %+v, want the body with both types allowed", err, got)
+		}
+	})
 	t.Run("a write", func(t *testing.T) {
 		ctx, _ := checktx.With(ctxOf(rbac.User))
 		called := false
@@ -56,4 +64,12 @@ func TestCheckTx(t *testing.T) {
 			t.Errorf("err = %v, body called = %v, want checktx.Err and no body", err, called)
 		}
 	})
+}
+
+// secondQuery is a wholeQuery with a second type, whose Second runs a statement.
+type secondQuery struct{ wholeQuery }
+
+func (secondQuery) Second(ctx context.Context, tx pgx.Tx) (*pipeline.Second, error) {
+	_, err := tx.Exec(ctx, "SELECT 1")
+	return nil, err
 }
