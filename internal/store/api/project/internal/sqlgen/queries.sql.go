@@ -247,6 +247,34 @@ func (q *Queries) ListCurrentRevisionsOfDeployments(ctx context.Context, db DBTX
 	return items, nil
 }
 
+const listLiveUsersOfDomain = `-- name: ListLiveUsersOfDomain :many
+SELECT id
+FROM users
+WHERE domain_id = $1 AND state = 'ready' AND desired_state IS NULL
+ORDER BY id
+`
+
+// The users of the domain that are not deleted.
+func (q *Queries) ListLiveUsersOfDomain(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, listLiveUsersOfDomain, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectResourceGroupAssignmentsOf = `-- name: ListProjectResourceGroupAssignmentsOf :many
 SELECT project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
 FROM project_resource_group_assignments
@@ -400,6 +428,22 @@ func (q *Queries) ListUsersOfDomain(ctx context.Context, db DBTX, arg ListUsersO
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDomainState = `-- name: LockDomainState :one
+SELECT state
+FROM domains
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+// DomainState with the lock that a create of a model-store project holds: it excludes the
+// FOR SHARE of a user create and not the FOR KEY SHARE of a foreign key check.
+func (q *Queries) LockDomainState(ctx context.Context, db DBTX, id entity.DomainID) (string, error) {
+	row := db.QueryRow(ctx, lockDomainState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const lockProject = `-- name: LockProject :one

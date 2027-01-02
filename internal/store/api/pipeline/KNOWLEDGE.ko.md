@@ -76,6 +76,7 @@ type Writer[T any] interface {
 
 - project 에 대한 `Join`, `Leave`, `Roster.Enroll` 은 `graph.DirectMembers` 로 member 를 읽습니다. project 는 자원 그룹을 govern 하고 자원 그룹은 연결된 사용자를 가지므로, `graph.Reached` 는 가입하지 않은 그 사용자도 셉니다.
 - 그 밖의 scope 에 대한 `Roster.Enroll` 은 `graph.Reached` 로 읽습니다. domain 의 project 가 가진 사용자는 domain 의 member 입니다.
+- `Roster.EnrollMembers` 는 member 를 읽지 않습니다. 트랜잭션이 방금 만든 scope 에 쓰며, 그런 scope 에는 남겨 둘 사용자가 없습니다.
 
 ## 쓰기는 audit 항목의 대상을 정한다
 

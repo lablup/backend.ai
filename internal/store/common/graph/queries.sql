@@ -189,3 +189,19 @@ RETURNING id;
 INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 SELECT m, @scope_node_id::uuid, NULL FROM unnest(@member_node_ids::uuid[]) AS m
 ON CONFLICT DO NOTHING;
+
+-- name: DeleteMemberMemberships :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = @scope_node_id::uuid AND member_entity_id = ANY(@member_node_ids::uuid[]);
+
+-- name: InsertMemberShares :many
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT @scope_node_id::uuid, m, true FROM unnest(@member_node_ids::uuid[]) AS m
+ORDER BY m
+RETURNING id;
+
+-- name: InsertMemberShareCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT m, b, true
+FROM unnest(@membership_ids::uuid[]) AS m
+CROSS JOIN unnest(@bits::smallint[]) AS b;

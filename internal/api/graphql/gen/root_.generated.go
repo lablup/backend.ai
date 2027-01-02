@@ -56946,7 +56946,7 @@ input ProjectRelationFilter {
 }
 
 """
-Added in 27.01.0. Input for creating a project. The project is a ` + "`" + `GENERAL` + "`" + ` project.
+Added in 27.01.0. Input for creating a project.
 """
 input CreateProjectInput {
   """
@@ -56957,6 +56957,10 @@ input CreateProjectInput {
   Project name, unique within the domain.
   """
   name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Type of the project. Left out or ` + "`" + `null` + "`" + `, ` + "`" + `GENERAL` + "`" + `. ` + "`" + `PERSONAL` + "`" + ` is rejected. A ` + "`" + `MODEL_STORE` + "`" + ` project takes the users of the domain that are not deleted as its members.
+  """
+  type: ProjectType = GENERAL
   """
   Description, at most 512 characters.
   """
@@ -57288,7 +57292,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a ` + "`" + `GENERAL` + "`" + ` project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+  Added in 27.01.0. Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
   """
   createProject(input: CreateProjectInput!): Project!
   """

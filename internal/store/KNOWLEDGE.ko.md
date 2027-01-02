@@ -103,6 +103,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - worker 의 작업은 `leases` 를 직접 읽지 않는다. 되돌릴 수 없는 쓰기 직전의 lease 확인은 `store/worker/lease` 의 `Held` 로 한다. term 은 보지 않는다.
 - 검색의 기본 순서는 `created_at DESC` 입니다. 사람이 `rank` 칼럼으로 순서를 정하는 엔티티(metric chart, deployment revision preset, runtime variant preset)와 category 아래의 metric preset 목록은 정한 순서가 목적이므로 `rank ASC` 가 기본입니다.
 - 다른 row 의 변경과 경쟁하면 안 되는 쓰기는 그 row 를 `FOR KEY SHARE`(label 대상의 `virtual_entities` node) 나 `FOR UPDATE`(target type 과 label 을 검사하기 전의 metric preset row) 로 읽는다.
+- 모델 스토어 프로젝트 생성은 domain row 를 `FOR NO KEY UPDATE` 로 읽고, 사용자 생성은 모델 스토어 프로젝트를 읽기 전에 `FOR SHARE` 로 읽으므로 서로를 빠뜨리지 않습니다. 이 잠금은 외래 키 검사의 `FOR KEY SHARE` 를 차단하지 않습니다.
 - 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 order map 전체에 호출하고 뺀 정렬이 없다. 이 검사는 Seq Scan 만 보며, `0057_order_indexes.sql` 이 index 가 없던 정렬 field 에 `(column, id)` index 를 두고, 양방향에서 NULL 을 뒤로 보내는 nullable column 에는 `(column DESC NULLS LAST, id DESC)` 도 둔다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).
 - worker 가 외부 runtime 에 보내는 요청은 `notification_deliveries`, `agent_image_purges` 처럼 `status`(`pending`, `succeeded`, `failed`) 하나를 가진 요청 row 로 저장한다. API 서버가 pending row 를 넣고 worker 가 한 번만 끝낸다(`WHERE status = 'pending'`). `agent_image_purges` 는 외부 runtime 이 없는 worker 도 요청을 failed 로 끝낸다.

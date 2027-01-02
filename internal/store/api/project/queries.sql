@@ -73,6 +73,21 @@ FROM domains
 WHERE id = @id
 FOR SHARE;
 
+-- name: LockDomainState :one
+-- DomainState with the lock that a create of a model-store project holds: it excludes the
+-- FOR SHARE of a user create and not the FOR KEY SHARE of a foreign key check.
+SELECT state
+FROM domains
+WHERE id = @id
+FOR NO KEY UPDATE;
+
+-- name: ListLiveUsersOfDomain :many
+-- The users of the domain that are not deleted.
+SELECT id
+FROM users
+WHERE domain_id = @domain_id AND state = 'ready' AND desired_state IS NULL
+ORDER BY id;
+
 -- name: ListUsersOfDomain :many
 SELECT u.id
 FROM users u
