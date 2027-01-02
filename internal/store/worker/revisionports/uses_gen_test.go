@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
 		"model_revision_preset_values 0cc8a17aec87b705a5bd3490f7b99a50adc8d39d9c31afdbaa9af0ca08fa7bb1",
 		"model_revisions cffa0800432c03e7a197995481fdf46b6de662bf3f7a106db482a57b00be4ace",
+		"replicas 5fa860de4a64eb9dbd2c0e58fdec5a7415885a0b77615d0483a049d12c6ac8f6",
 		"runtime_variants 915bca87367c3e7bff743ff4ff87e88ec0ab4eecd0da4825061262ff71528fd7",
 		"storage_volumes 25d82392a305cdd4cea48c239fba494c7b4d6afdf72cde25e82f75a87bfa3630",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",

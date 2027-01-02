@@ -1942,3 +1942,54 @@ SELECT EXISTS (
         AND (SELECT k.state FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
             WHERE k.session_id = s.id AND k.is_current ORDER BY k.local_rank LIMIT 1) = 'running'
 );
+
+-- name: GetReplicaImageSource :one
+-- The registry of the image and its runtime path: the label an administrator set, or else the
+-- scanned one.
+SELECT COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
+    COALESCE(CASE WHEN i.label_overrides ? 'ai.backend.runtime-path' THEN i.label_overrides->>'ai.backend.runtime-path'
+        ELSE i.labels->>'ai.backend.runtime-path' END, '')::text AS runtime_path
+FROM images i
+LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+WHERE i.id = @id;
+
+-- name: ListReplicaMountPlaces :many
+-- Where the vfolders are. user_directory is as in KernelGroupMounts.
+SELECT v.id, v.storage_volume_id, v.relative_path,
+    (v.name = '.local' AND COALESCE(p.type, 'personal') <> 'personal')::bool AS user_directory
+FROM vfolders v
+LEFT JOIN projects p ON p.id = v.project_id
+WHERE v.id = ANY(@ids::uuid[]);
+
+-- name: GetReplicaRevisionServing :one
+SELECT r.termination_grace_period,
+    ARRAY(SELECT p.port FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.id
+        ORDER BY p.position)::integer[] AS ports,
+    r.health_check_port, r.health_check_path, r.health_check_interval, r.health_check_max_retries,
+    r.health_check_initial_delay, r.health_check_max_wait_time, r.health_check_expected_status_code
+FROM deployment_revisions r
+WHERE r.id = @id;
+
+-- name: ListReplicaDeviceModelNames :many
+SELECT driver, model_name
+FROM device_model_names
+WHERE device_model_id = @device_model_id
+ORDER BY driver, model_name;
+
+-- name: HasReplicaDependencies :one
+-- Whether the deployment is a component that depends on another one.
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_group_components c
+    JOIN deployment_group_dependencies d ON d.component_id = c.id
+    WHERE c.deployment_id = @deployment_id
+) AS found;
+
+-- name: GetReplicaDeviceMemory :one
+-- The memory of the smallest GPU of the agents of the resource group, of the device model when
+-- one is asked for; 0 when there is none.
+SELECT COALESCE(min(d.memory), 0)::bigint AS memory
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = @resource_group_id AND d.gone_at IS NULL
+    AND (sqlc.narg(device_model_id)::uuid IS NULL OR d.device_model_id = sqlc.narg(device_model_id)::uuid);

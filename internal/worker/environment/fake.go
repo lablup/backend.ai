@@ -35,6 +35,8 @@ type FakeEnvironment struct {
 	GatewayAuth *fake.GatewayAuths
 
 	mu       sync.Mutex
+	groups   ReplicaGroupRuntime
+	places   executionenvironment.Capabilities
 	name     string
 	unsynced bool
 	nodes    []agent.Report
@@ -61,12 +63,29 @@ func NewFakeEnvironment(name string) *FakeEnvironment {
 // Kernels returns the fake runtime of the kernels.
 func (e *FakeEnvironment) Kernels() KernelRuntime { return e.Kernel }
 
-// ReplicaGroups returns the fake runtime of the replica groups.
-func (e *FakeEnvironment) ReplicaGroups() ReplicaGroupRuntime { return fake.NewReplicaGroups() }
+// ReplicaGroups returns the runtime of SetReplicaGroups, the fake one without it.
+func (e *FakeEnvironment) ReplicaGroups() ReplicaGroupRuntime {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.groups != nil {
+		return e.groups
+	}
+	return fake.NewReplicaGroups()
+}
 
-// Capabilities reports that the fake environment supports none of them.
+// Capabilities are those of SetReplicaGroups; without it the fake environment supports none.
 func (e *FakeEnvironment) Capabilities() executionenvironment.Capabilities {
-	return executionenvironment.Capabilities{}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.places
+}
+
+// SetReplicaGroups makes the environment run replica groups with groups and report
+// capabilities.
+func (e *FakeEnvironment) SetReplicaGroups(groups ReplicaGroupRuntime, capabilities executionenvironment.Capabilities) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.groups, e.places = groups, capabilities
 }
 
 // Networks returns the fake runtime of the networks.

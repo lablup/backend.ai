@@ -48,6 +48,7 @@ func (p deploymentPurger) Conflicts() []row.Conflict {
 		inDeploymentGroup{s: p.s, id: p.id, op: errcode.Purge},
 		hasUnreleasedIngresses(p),
 		hasIngresses(p),
+		hasEnvironmentGroups(p),
 	}
 }
 
@@ -141,6 +142,26 @@ func (c hasIngresses) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 func (hasIngresses) Err() error {
 	return deployment.Conflict(errcode.Purge,
 		"the addresses of the deployment are not closed yet; purge it after the worker has removed its ingresses")
+}
+
+// hasEnvironmentGroups is the conflict of the purge of a deployment whose replica groups an
+// execution environment may still hold: the worker deletes them once the deployment ended.
+type hasEnvironmentGroups struct {
+	s  *Store
+	id entity.DeploymentID
+}
+
+func (c hasEnvironmentGroups) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	found, err := c.s.q.DeploymentHasEnvironmentGroups(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, deployment.Type(), errcode.Purge)
+	}
+	return found, nil
+}
+
+func (hasEnvironmentGroups) Err() error {
+	return deployment.Conflict(errcode.Purge,
+		"the replica groups of the deployment are not deleted from the execution environment yet; purge it later")
 }
 
 func (s *Store) hasIngress(ctx context.Context, tx pgx.Tx, p sqlgen.DeploymentHasIngressesParams) (bool, error) {

@@ -25,8 +25,11 @@ import (
 // to end now. A group that waits for the new replicas of a replacement is left out, and the scan
 // goes on past it, so that it does not take the place of a later group.
 func (s *Store) ScaleCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
-	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
 	var out []uuid.UUID
+	if _, loaded := s.placing(); !loaded {
+		return nil, nil
+	}
+	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
 	for {
 		page, err := s.scalePage(ctx, from, sc)
 		if err != nil {
@@ -69,7 +72,9 @@ func (s *Store) scalePage(ctx context.Context, from deployment.GroupState, sc sc
 }
 
 func (s *Store) scaleScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]uuid.UUID, error) {
+	environments, _ := s.placing()
 	return s.q.GroupScaleTargets(ctx, db, sqlgen.GroupScaleTargetsParams{
+		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
 		FromState: string(from), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 

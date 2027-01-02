@@ -76,3 +76,12 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 
 - `replicas.ports_declared` 는 `worker/deployment` 가 replica 를 생성할 때 그 revision 에 포트가 있었는지이고, `worker/session` 은 참일 때만 main 커널의 요청에 revision 포트를 넣습니다. column 이 생기기 전의 replica 는 거짓이고 revision 에 포트가 있으면 교체합니다. revision 이 완성되지 않은 동안은 교체하지 않습니다.
 - deployment revision 의 모델 값은 `model_revisions` 에 있다. 모델을 지정하지 않은 배포의 revision 은 model revision 이 없다.
+
+## 환경이 실행하는 replica group
+
+- replica 를 스스로 배치하는 환경의 group 은 `runtime_objects`(`replica_group_runtime`)로 표시합니다. 표시가 있으면 환경을 지금 아는지와 관계없이 세션을 만들지 않습니다.
+- 표시가 남은 group 의 deployment 는 purge 하지 않습니다. 환경이 아직 group 을 가지고 있을 수 있습니다.
+- 종료한 group 은 삭제를 호출하고 호출 제한의 두 배가 지난 후 다시 호출한 뒤 없음을 확인해야 표시를 삭제합니다. 늦게 도착한 apply 까지 삭제하기 위해서입니다.
+- apply 는 한 group 씩 계획, 호출, 기록합니다. 표시의 `applying_at` 이 그 호출 직전의 시각이어야 삭제 확인의 대기(호출 제한의 두 배)가 성립합니다.
+- 표시와 환경을 맞추는 쿼리는 `id` 를 text 로 변환하지 않고 text 쪽을 uuid 로 변환합니다. primary key 를 사용하기 위해서입니다.
+- 한 환경의 호출이 시간 초과되면 그 묶음의 같은 환경 group 은 호출하지 않고 표시와 실패 행 없이 남깁니다. worker 는 실행 환경을 처음 읽은 후 replica group 의 scan 을 깨웁니다.

@@ -8,4 +8,8 @@
 // Actions: step (deploying) sets the next counts of the rolling deployment, align (ready) sets
 // the counts of the primary group to the replica count, scale (deploying and ready) makes and
 // ends the replicas to match the counts.
+//
+// With RunEnvironments, apply (deploying and ready) applies a group to the execution
+// environment that places its replicas: its content, then its number. Such a group is marked
+// with a runtime object, gets no session and is deleted by `periodic/releasedreplicagroup`.
 package replicagroupmachine

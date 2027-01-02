@@ -419,6 +419,16 @@ func TestThePodTemplateOfAReplicaGroup(t *testing.T) {
 	if !equality.Semantic.DeepEqual(d.Spec.Selector.MatchLabels, wantSelector) {
 		t.Errorf("selector = %v, want %v", d.Spec.Selector.MatchLabels, wantSelector)
 	}
+	// The selector of the app Service of the group (appaddress.go).
+	for _, key := range []string{kubernetes.LabelManaged, kubernetes.LabelReplicaGroup, kubernetes.LabelReceiving} {
+		want := "true"
+		if key == kubernetes.LabelReplicaGroup {
+			want = spec.Group.String()
+		}
+		if got := d.Spec.Template.Labels[key]; got != want {
+			t.Errorf("label %s of the Service selector = %q, want %q", key, got, want)
+		}
+	}
 	pod := d.Spec.Template.Spec
 	main := pod.Containers[0]
 	if pod.RestartPolicy != corev1.RestartPolicyAlways {

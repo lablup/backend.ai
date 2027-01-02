@@ -40,6 +40,18 @@ type Sessions interface {
 	Terminate(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, force bool) error
 }
 
+// ReplicaContents makes the content of the container of a replica an environment runs, in the
+// transaction of the caller.
+type ReplicaContents interface {
+	Container(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, in deployment.ReplicaSession) (deployment.ContainerResult, error)
+}
+
+// Environments tells which execution environments place their replicas, false while the
+// registered ones are not read yet; `environment.Registry` implements it.
+type Environments interface {
+	PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
+}
+
 // Metrics reads the value of a metric preset for a deployment.
 type Metrics interface {
 	// Value returns the first value of the preset for the deployment. A reading with no value
@@ -53,7 +65,14 @@ type Metrics interface {
 type Collaborators struct {
 	Sessions Sessions
 	Metrics  Metrics
+	// Contents and Environments run replica groups on the environments that place their
+	// replicas. Without them every group gets a session for each replica.
+	Contents     ReplicaContents
+	Environments Environments
 }
+
+// defaultApplyRecheck is the default of Options.ApplyRecheck.
+const defaultApplyRecheck = time.Minute
 
 // defaultLabelGiveUp is the default of Options.LabelGiveUp.
 const defaultLabelGiveUp = 10 * time.Minute
@@ -88,6 +107,9 @@ type Options struct {
 	// AddressRecheck is how long a written address the cluster has not answered for, or one that
 	// is held, is not read again unless it is pended. Zero means the default.
 	AddressRecheck time.Duration
+	// ApplyRecheck is how long an applied replica group is not applied again unless something
+	// changed. Zero means 1m.
+	ApplyRecheck time.Duration
 }
 
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
@@ -109,6 +131,8 @@ type Store struct {
 	addressTimeout time.Duration
 	// addressRecheck is Options.AddressRecheck.
 	addressRecheck time.Duration
+	// applyRecheck is Options.ApplyRecheck.
+	applyRecheck time.Duration
 	// addresses reads the frontends the URL of a deployment is picked from.
 	addresses *ingressaddress.Reader
 }
@@ -128,8 +152,13 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		return nil, errors.New("worker deployment store: the label timeout is negative")
 	case opts.AddressTimeout < 0:
 		return nil, errors.New("worker deployment store: the address timeout is negative")
+	case opts.ApplyRecheck < 0:
+		return nil, errors.New("worker deployment store: the apply recheck time is negative")
 	case opts.AddressRecheck < 0:
 		return nil, errors.New("worker deployment store: the address recheck time is negative")
+	}
+	if opts.ApplyRecheck == 0 {
+		opts.ApplyRecheck = defaultApplyRecheck
 	}
 	if opts.AddressRecheck == 0 {
 		opts.AddressRecheck = defaultAddressRecheck
@@ -150,7 +179,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	return &Store{
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
-		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(),
+		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck,
 	}, nil
 }
 

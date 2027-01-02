@@ -7,9 +7,11 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	replicagroupmachine "github.com/lablup/backend.ai/internal/worker/machines/replicagroup"
+	releasedreplicagroupjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedreplicagroup"
 )
 
 // deploymentSlot is the slot of the Machine of `deployments`. It registers the Machines of its
@@ -31,7 +33,11 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	// The metric collaborator is always set: with no default metric data source the auto scaling reads fail as
 	// not configured.
-	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions()}
+	sessions := workersession.NewReplicaSessions()
+	collab := workerdeployment.Collaborators{Sessions: sessions}
+	if d.environments != nil {
+		collab.Contents, collab.Environments = sessions, d.environments
+	}
 	metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
 	if err != nil {
 		return err
@@ -49,6 +55,9 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
+	if err := runEnvironmentGroups(w, groups, environmentGroupDeps{store: store, runtimes: d.environments}); err != nil {
+		return err
+	}
 	replicas, err := replicamachine.New(store, d.health, d.labels)
 	if err != nil {
 		return err
@@ -60,4 +69,33 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		return err
 	}
 	return reconcile.Register(w, replicas, d.opts)
+}
+
+// environmentGroupDeps is what runs the replica groups on the environments that place their
+// replicas; runtimes is nil for a worker with no execution environment.
+type environmentGroupDeps struct {
+	store    *workerdeployment.Store
+	runtimes *environment.Registry
+}
+
+// runEnvironmentGroups adds the apply Actions to groups and registers the routine that deletes
+// the ended groups.
+func runEnvironmentGroups(w *reconcile.Worker, groups *replicagroupmachine.Machine, d environmentGroupDeps) error {
+	if d.runtimes == nil {
+		return nil
+	}
+	router := environment.NewReplicaGroupRouter(d.runtimes)
+	// The deletion confirms a group once twice the time an apply may take has passed, so both take
+	// the same limit.
+	timeout := replicagroupmachine.DefaultCallTimeout
+	if err := groups.RunEnvironments(d.store, router, replicagroupmachine.Options{CallTimeout: timeout}); err != nil {
+		return err
+	}
+	job, err := releasedreplicagroupjob.New(releasedreplicagroupjob.Deps{
+		Store: d.store, Groups: router, Runtimes: d.runtimes, Clock: reconcile.SystemClock{},
+	}, releasedreplicagroupjob.Options{CallTimeout: timeout})
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(releasedreplicagroupjob.Name, job)
 }

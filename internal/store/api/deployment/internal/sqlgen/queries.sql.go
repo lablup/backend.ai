@@ -436,6 +436,21 @@ func (q *Queries) DeploymentGroupComponentHasDependents(ctx context.Context, db 
 	return found, err
 }
 
+const deploymentHasEnvironmentGroups = `-- name: DeploymentHasEnvironmentGroups :one
+SELECT EXISTS (
+    SELECT 1 FROM replica_groups r
+    JOIN runtime_objects m ON m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
+    WHERE r.deployment_id = $1
+) AS found
+`
+
+func (q *Queries) DeploymentHasEnvironmentGroups(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, deploymentHasEnvironmentGroups, deploymentID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const deploymentHasIngresses = `-- name: DeploymentHasIngresses :one
 SELECT EXISTS (
     SELECT 1 FROM ingresses

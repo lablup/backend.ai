@@ -142,6 +142,8 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t template
 	c := rev.Container
 	labels := replicaLabels(spec, c.Owner, KindReplica)
 	labels[LabelRevision] = rev.Revision.String()
+	// The Service of the group selects this label; whether a Pod takes requests is its Ready.
+	labels[LabelReceiving] = "true"
 	o := r.opts
 	f := false
 	// Drain is rounded up to whole seconds.
