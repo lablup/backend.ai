@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/watch"
 	k8sclient "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -105,5 +107,40 @@ func TestConfirmAbsentReplicasReadsThePodsOfTheGroupAlone(t *testing.T) {
 	e.client.PrependReactor("list", "pods", failWith(errors.New("the cluster does not answer")))
 	if got, err := e.rt.ReplicaGroups().ConfirmAbsentReplicas(t.Context(), group, []string{"not-there"}); err == nil {
 		t.Fatalf("ConfirmAbsentReplicas = %v with the read failing, want an error", got)
+	}
+}
+
+// A Deployment, a ReplicaSet or a replica Pod that is left keeps a group, and so does a read that
+// fails.
+func TestConfirmAbsentGroupReadsEveryObjectOfTheGroup(t *testing.T) {
+	group := newID[replicagroup.ReplicaGroupKind]()
+	meta := func(name, kind string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{Name: name, Namespace: testNamespace, Labels: map[string]string{
+			kubernetes.LabelManaged: "true", kubernetes.LabelKind: kind, kubernetes.LabelReplicaGroup: group.String(),
+		}}
+	}
+	for name, left := range map[string]k8sruntime.Object{
+		"deployments": &appsv1.Deployment{ObjectMeta: meta("rg-"+group.String(), kubernetes.KindDeployment)},
+		"replicasets": &appsv1.ReplicaSet{ObjectMeta: meta("set", kubernetes.KindReplica)},
+		"pods":        &corev1.Pod{ObjectMeta: meta("replica", kubernetes.KindReplica)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil, left)
+			if got, err := e.rt.ReplicaGroups().ConfirmAbsentGroup(t.Context(), group); err != nil || got {
+				t.Errorf("ConfirmAbsentGroup = %v, %v, want still there", got, err)
+			}
+			other := newID[replicagroup.ReplicaGroupKind]()
+			if got, err := e.rt.ReplicaGroups().ConfirmAbsentGroup(t.Context(), other); err != nil || !got {
+				t.Errorf("ConfirmAbsentGroup of another group = %v, %v, want absent", got, err)
+			}
+			verb := "list"
+			if name == "deployments" {
+				verb = "get"
+			}
+			e.client.PrependReactor(verb, name, failWith(errors.New("the cluster does not answer")))
+			if got, err := e.rt.ReplicaGroups().ConfirmAbsentGroup(t.Context(), other); err == nil || got {
+				t.Errorf("ConfirmAbsentGroup = %v, %v with the read failing, want an error", got, err)
+			}
+		})
 	}
 }

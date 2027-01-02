@@ -39,6 +39,8 @@ func (s *store) RecordGroupDeletion(_ context.Context, _ deployment.DueGroupDele
 type groups struct {
 	err    error
 	absent bool
+	// left is a group the cluster still has; unread fails the read of the cluster.
+	left, unread bool
 }
 
 func (g groups) Delete(context.Context, entity.ExecutionEnvironmentID, replicagroup.ReplicaGroupID) error {
@@ -47,6 +49,13 @@ func (g groups) Delete(context.Context, entity.ExecutionEnvironmentID, replicagr
 
 func (g groups) Observe(_ context.Context, _ entity.ExecutionEnvironmentID, ids []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
 	return []replicagroup.ReplicaGroupReport{{Group: ids[0], Absent: g.absent}}, nil
+}
+
+func (g groups) ConfirmAbsentGroup(context.Context, entity.ExecutionEnvironmentID, replicagroup.ReplicaGroupID) (bool, error) {
+	if g.unread {
+		return false, errors.New("the cluster does not answer")
+	}
+	return !g.left, nil
 }
 
 type loaded bool
@@ -63,6 +72,8 @@ func TestResultsOfADeletion(t *testing.T) {
 	}{
 		{name: "first deletion, absent at once", groups: groups{absent: true}, want: deployment.GroupDeletionAsked},
 		{name: "confirmed absent", confirm: true, groups: groups{absent: true}, want: deployment.GroupDeletionGone},
+		{name: "absent from the cache alone", confirm: true, groups: groups{absent: true, left: true}, want: deployment.GroupDeletionAsked},
+		{name: "the cluster is not read", confirm: true, groups: groups{absent: true, unread: true}, want: deployment.GroupDeletionFailed},
 		{name: "still there", confirm: true, want: deployment.GroupDeletionAsked},
 		{name: "error", confirm: true, groups: groups{err: errors.New("unreachable")}, want: deployment.GroupDeletionFailed},
 	}

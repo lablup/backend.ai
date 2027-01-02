@@ -126,6 +126,9 @@ type ReplicaGroupRuntime interface {
 	// ConfirmAbsentReplicas returns the ids of the replicas of ids the group does not have, read
 	// from the environment itself and not from a cache.
 	ConfirmAbsentReplicas(ctx context.Context, group replicagroup.ReplicaGroupID, ids []string) ([]string, error)
+	// ConfirmAbsentGroup reports whether the environment has nothing of the group, neither the
+	// group nor a replica, read from the environment itself and not from a cache.
+	ConfirmAbsentGroup(ctx context.Context, group replicagroup.ReplicaGroupID) (bool, error)
 }
 
 // Environment is the runtime of one execution environment: the runtimes of its kernels, of its

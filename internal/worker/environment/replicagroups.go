@@ -100,3 +100,16 @@ func (g *ReplicaGroupRouter) ConfirmAbsentReplicas(ctx context.Context, env enti
 	})
 	return absent, err
 }
+
+// ConfirmAbsentGroup reports whether the environment env has nothing of the group.
+func (g *ReplicaGroupRouter) ConfirmAbsentGroup(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID) (bool, error) {
+	ctx, cancel := g.reg.confirming(ctx)
+	defer cancel()
+	var absent bool
+	err := g.on(ctx, env, func(r ReplicaGroupRuntime) error {
+		var callErr error
+		absent, callErr = r.ConfirmAbsentGroup(ctx, group)
+		return callErr
+	})
+	return absent, err
+}

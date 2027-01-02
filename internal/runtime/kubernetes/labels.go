@@ -23,7 +23,8 @@ const (
 	LabelRegistry      = "backend.ai/registry-id"
 	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
 	// first also on the Service of its group. LabelReceiving is there only while the replica
-	// receives requests.
+	// receives requests. The Pod template of a replica group has both, so whether a replica Pod
+	// takes requests is its Ready alone.
 	// LabelReplicaGroup is also on the Deployment of a replica group, which selects its Pods by it,
 	// and on those Pods, on the Secret and the ResourceClaimTemplate of a revision and on the
 	// claims that template makes. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).

@@ -101,6 +101,26 @@ func (g *ReplicaGroups) ConfirmAbsentReplicas(ctx context.Context, group replica
 	return out, nil
 }
 
+// ConfirmAbsentGroup reports whether the group has no Deployment of the runtime, no ReplicaSet
+// and no replica Pod, read from the kube API.
+func (g *ReplicaGroups) ConfirmAbsentGroup(ctx context.Context, group replicagroup.ReplicaGroupID) (bool, error) {
+	r := g.rt
+	d, ok, err := find[*appsv1.Deployment](ctx, r.limit, r.client.AppsV1().Deployments(r.opts.Namespace), deploymentName(group.String()))
+	if err != nil || ok && ownDeployment(d, group) {
+		return false, err
+	}
+	selector := replicaSelector(group).String()
+	sets, err := list[*appsv1.ReplicaSetList](ctx, r.limit, r.client.AppsV1().ReplicaSets(r.opts.Namespace), selector)
+	if err != nil || len(sets.Items) > 0 {
+		return false, err
+	}
+	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(r.opts.Namespace), selector)
+	if err != nil {
+		return false, err
+	}
+	return len(pods.Items) == 0, nil
+}
+
 // replicaGroupReply splits err into the reply of a replica group request and the error to retry.
 func replicaGroupReply(err error) (replicagroup.Reply, error) {
 	if err == nil {

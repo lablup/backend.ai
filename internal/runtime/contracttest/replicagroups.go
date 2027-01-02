@@ -302,12 +302,22 @@ func scaleFixed(c *replicaGroupCheck) {
 
 func deleteApplied(c *replicaGroupCheck) {
 	c.running(1)
+	c.confirmAbsentGroup(false)
 	if err := c.env.Runtime.Delete(c.t.Context(), c.group); err != nil {
 		c.t.Fatalf("Delete = %v", err)
 	}
 	c.env.Settle()
 	if report := c.observe(); !report.Absent {
 		c.t.Errorf("report = %+v, want absent", report)
+	}
+	c.confirmAbsentGroup(true)
+}
+
+// confirmAbsentGroup checks what a read of the environment itself says of the group.
+func (c *replicaGroupCheck) confirmAbsentGroup(want bool) {
+	c.t.Helper()
+	if got, err := c.env.Runtime.ConfirmAbsentGroup(c.t.Context(), c.group); err != nil || got != want {
+		c.t.Errorf("ConfirmAbsentGroup = %v, %v, want %v", got, err, want)
 	}
 }
 

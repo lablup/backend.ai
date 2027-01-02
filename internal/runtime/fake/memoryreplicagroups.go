@@ -218,6 +218,14 @@ func (m *MemoryReplicaGroups) ConfirmAbsentReplicas(_ context.Context, group rep
 	return out, nil
 }
 
+// ConfirmAbsentGroup reports whether the group was not applied or is deleted.
+func (m *MemoryReplicaGroups) ConfirmAbsentGroup(_ context.Context, group replicagroup.ReplicaGroupID) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.groups[group]
+	return !ok, nil
+}
+
 // SetSynced sets whether the runtime is synced; false is the phase before the environment has
 // received its state.
 func (m *MemoryReplicaGroups) SetSynced(synced bool) {

@@ -1,6 +1,7 @@
 package kubernetes_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -134,9 +136,98 @@ func TestANetworkOfTheScopeProjectAlsoAcceptsTheKernelsOfItsProject(t *testing.T
 	if len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 2 {
 		t.Fatalf("ingress = %+v, want two peers", p.Spec.Ingress)
 	}
-	peer := p.Spec.Ingress[0].From[1].PodSelector.MatchLabels
-	if peer[kubernetes.LabelProject] != project.String() || peer[kubernetes.LabelKind] != kubernetes.KindPod || peer[kubernetes.LabelNetwork] != "" {
-		t.Errorf("project peer = %v, want the kernel Pods of the project whatever their network", peer)
+	peer := p.Spec.Ingress[0].From[1].PodSelector
+	kinds := []metav1.LabelSelectorRequirement{{
+		Key: kubernetes.LabelKind, Operator: metav1.LabelSelectorOpIn, Values: []string{kubernetes.KindPod, kubernetes.KindReplica},
+	}}
+	if peer.MatchLabels[kubernetes.LabelProject] != project.String() || peer.MatchLabels[kubernetes.LabelNetwork] != "" ||
+		!reflect.DeepEqual(peer.MatchExpressions, kinds) {
+		t.Errorf("project peer = %+v, want the kernel and replica Pods of the project whatever their network", peer)
+	}
+}
+
+// admits reports whether a policy of the namespace lets a Pod of the labels from connect to a Pod
+// of the labels to. Peers of another namespace are left out.
+func admits(t *testing.T, all map[string]networkingv1.NetworkPolicy, from, to map[string]string) bool {
+	t.Helper()
+	matches := func(s *metav1.LabelSelector, l map[string]string) bool {
+		selector, err := metav1.LabelSelectorAsSelector(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return selector.Matches(labels.Set(l))
+	}
+	for _, p := range all {
+		if !matches(&p.Spec.PodSelector, to) {
+			continue
+		}
+		for _, rule := range p.Spec.Ingress {
+			for _, peer := range rule.From {
+				if peer.NamespaceSelector == nil && matches(peer.PodSelector, from) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// A replica connects to the session of a network of the scope project of its project, also
+// through a policy installed before replicas were allowed. A replica Pod is in no network, so no
+// session connects to it.
+func TestTheScopeProjectAcceptsTheReplicasOfItsProject(t *testing.T) {
+	e := groupEnv(t, nil)
+	project, other := newID[entity.ProjectKind](), newID[entity.ProjectKind]()
+	sessionOf := func(scope network.AllowedScope) map[string]string {
+		id := newID[entity.NetworkKind]()
+		req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.NetworkID, r.ProjectID = &id, project })
+		prepareAndCreate(t, e, req)
+		if reply, err := e.rt.Networks().Apply(t.Context(), request(id, project, scope)); err != nil || reply.Rejected {
+			t.Fatalf("Apply = %+v, %v", reply, err)
+		}
+		if scope == network.AllowedProject {
+			c := e.client.NetworkingV1().NetworkPolicies(testNamespace)
+			old := policies(t, e)["np-"+id.String()]
+			old.Spec.Ingress[0].From[1].PodSelector = &metav1.LabelSelector{MatchLabels: map[string]string{
+				kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPod, kubernetes.LabelProject: project.String(),
+			}}
+			old.Annotations[kubernetes.AnnotationHash] = "before"
+			if _, err := c.Update(t.Context(), &old, metav1.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if reply, err := e.rt.Networks().Apply(t.Context(), request(id, project, scope)); err != nil || reply.Rejected {
+				t.Fatalf("Apply = %+v, %v", reply, err)
+			}
+		}
+		pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pod.Labels
+	}
+	replicaOf := func(owner entity.ProjectID) map[string]string {
+		spec := newReplicaSpec()
+		spec.Revisions[0].Container.Owner.Project = owner
+		applyGroup(t, e, spec)
+		return deploymentOf(t, e, spec.Group).Spec.Template.Labels
+	}
+	open, isolated := sessionOf(network.AllowedProject), sessionOf(network.AllowedIsolated)
+	mine, theirs := replicaOf(project), replicaOf(other)
+	all := policies(t, e)
+	for _, c := range []struct {
+		name     string
+		from, to map[string]string
+		want     bool
+	}{
+		{"a replica of the project to an open session", mine, open, true},
+		{"a replica of another project to an open session", theirs, open, false},
+		{"a replica of the project to an isolated session", mine, isolated, false},
+		{"an open session to a replica of the project", open, mine, false},
+		{"an open session to a replica of another project", open, theirs, false},
+	} {
+		if got := admits(t, all, c.from, c.to); got != c.want {
+			t.Errorf("%s: admitted = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

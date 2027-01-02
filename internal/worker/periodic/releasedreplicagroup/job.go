@@ -57,6 +57,9 @@ type Store interface {
 type Groups interface {
 	Delete(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID) error
 	Observe(ctx context.Context, env entity.ExecutionEnvironmentID, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
+	// ConfirmAbsentGroup reports whether the environment has nothing of the group, read from the
+	// environment itself: the report of Observe may come from a cache that is behind.
+	ConfirmAbsentGroup(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID) (bool, error)
 }
 
 // Runtimes says whether the execution environments are read; `environment.Registry` implements it.
@@ -149,11 +152,15 @@ func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (result
 	if err == nil && d.Confirm {
 		reports, err = j.deps.Groups.Observe(call, d.EnvironmentID, []replicagroup.ReplicaGroupID{d.ID})
 	}
+	gone := false
+	if err == nil && slices.ContainsFunc(reports, func(r replicagroup.ReplicaGroupReport) bool { return r.Group == d.ID && r.Absent }) {
+		gone, err = j.deps.Groups.ConfirmAbsentGroup(call, d.EnvironmentID, d.ID)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "delete the replica group failed", "replica_group", d.ID, "error", err)
 		return deployment.GroupDeletionFailed, call.Err() != nil
 	}
-	if slices.ContainsFunc(reports, func(r replicagroup.ReplicaGroupReport) bool { return r.Group == d.ID && r.Absent }) {
+	if gone {
 		return deployment.GroupDeletionGone, false
 	}
 	return deployment.GroupDeletionAsked, false
