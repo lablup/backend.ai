@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -100,6 +101,7 @@ func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGrou
 	number := deployment.GroupCounts{
 		Primary: r.IsPrimary, Replacing: r.HasTargetGroup, Strategy: r.Strategy, Replicas: r.Replicas,
 		DesiredCurrent: r.DesiredCurrentReplicaCount, DesiredTarget: r.DesiredTargetReplicaCount,
+		Filling: !r.IsPrimary && !r.CurrentRevisionID.Valid,
 	}.Number()
 	steps, err := deployment.StepsOf(r.Strategy, r.StrategySettings, number)
 	if err != nil {
@@ -109,15 +111,16 @@ func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGrou
 	if !target.Valid {
 		target = r.CurrentRevisionID
 	}
+	revision := entity.NewFieldID[deploymententity.RevisionKind](target.UUID)
 	approved := number
-	// The surge runs only while a revision replaces another one.
-	if r.TargetRevisionID.Valid && r.CurrentRevisionID.Valid && r.TargetRevisionID.UUID != r.CurrentRevisionID.UUID && number > 0 {
+	// The surge runs only while replicas are replaced.
+	if number > 0 && record.Replaces(deployment.Replacing{Target: revision, Current: currentOf(r), Others: r.Others}) {
 		approved += steps.MaxSurge
 	}
 	return wantedGroup{record: record, apply: deployment.AppliedGroup{
-		Target: entity.NewFieldID[deploymententity.RevisionKind](target.UUID), Replicas: number, Approved: approved,
+		Target: revision, Replicas: number, Approved: approved,
 		MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable, Dependencies: r.Dependencies, At: now,
-	}}, nil
+	}.WithinApproval()}, nil
 }
 
 // environmentOf is the environment that runs the group: the one of its mark, or else the one of
@@ -355,16 +358,17 @@ func (s *Store) planNumber(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentG
 	return planned{apply: apply, refusal: refusal}, nil
 }
 
-// lowerApproval lowers what the group holds to a held number below the approved one.
+// lowerApproval lowers what the group holds to a held number below the approved one, and keeps
+// the surge of what stays (deployment.KeptApproval).
 func (s *Store) lowerApproval(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, in heldJudge) error {
 	next := in.next.Apply
-	if next.Approved >= r.ApprovedReplicaCount {
-		return nil
+	approved, surge := deployment.KeptApproval(r.ApprovedReplicaCount, next)
+	if approved < r.ApprovedReplicaCount {
+		if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: approved, ID: r.ID}); err != nil {
+			return fmt.Errorf("lower the approved number of the replica group %s: %w", r.ID, err)
+		}
 	}
-	if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: next.Approved, ID: r.ID}); err != nil {
-		return fmt.Errorf("lower the approved number of the replica group %s: %w", r.ID, err)
-	}
-	in.record.ApprovedSurge = max(next.Approved-next.Replicas, 0)
+	in.record.ApprovedSurge = surge
 	in.record.Previous = deployment.LowerPrevious(in.record.Previous, next.Replicas)
 	return nil
 }
@@ -384,8 +388,11 @@ func (s *Store) markApplying(ctx context.Context, tx pgx.Tx, r sqlgen.Environmen
 		return none, err
 	}
 	record := in.record
-	record.EnvironmentID, record.ApplyingAt = env, in.next.At
-	state, err := s.applyState(ctx, tx, id, record.Applied.Same(in.next))
+	same := record.Holds(in.next)
+	// A group applied again after its deletion was asked is not being deleted any more.
+	record.EnvironmentID, record.ApplyingAt, record.DeleteRequestedAt = env, in.next.At, nil
+	record.ApplyingTarget = &in.next.Target
+	state, err := s.applyState(ctx, tx, id, same)
 	if err != nil {
 		return none, err
 	}
@@ -663,9 +670,9 @@ func (s *Store) markHeldFailure(ctx context.Context, tx pgx.Tx, id deployment.Re
 	return s.keepMark(ctx, tx, id, groupMark{record: record, at: failed.At})
 }
 
-// DueGroupDeletions returns at most limit marked groups that ended and whose environment has a
-// deletion to do: the first one, or the confirmation once wait passed since it and since the last
-// apply. It removes the marks of deleted execution environments.
+// DueGroupDeletions returns at most limit marked groups that ended, or have no revision to run,
+// and whose environment has a deletion to do: the first one, or the confirmation once wait passed
+// since it and since the last apply. It removes the marks of deleted execution environments.
 func (s *Store) DueGroupDeletions(ctx context.Context, wait time.Duration, limit int) ([]deployment.DueGroupDeletion, error) {
 	if err := s.removeLostGroups(ctx); err != nil {
 		return nil, err
@@ -693,9 +700,29 @@ func (s *Store) DueGroupDeletions(ctx context.Context, wait time.Duration, limit
 	return out, nil
 }
 
+// GroupDeletionDue reports whether the deletion of due is still to ask: its group still ended or
+// has no revision to run, and its mark did not change since due was read.
+func (s *Store) GroupDeletionDue(ctx context.Context, due deployment.DueGroupDeletion) (bool, error) {
+	observed, found, err := db.Optional(s.q.EndedEnvironmentGroupMark(ctx, s.pool, sqlgen.EndedEnvironmentGroupMarkParams{
+		GroupKind: deployment.EnvironmentGroupObjectKind, ExternalID: due.ID.String()}))
+	if err != nil {
+		return false, fmt.Errorf("read the mark of the replica group %s: %w", due.ID, err)
+	}
+	if !found {
+		return false, nil
+	}
+	var record deployment.EnvironmentGroupRecord
+	if err := json.Unmarshal(observed, &record); err != nil {
+		return false, fmt.Errorf("read the mark of the replica group %s: %w", due.ID, err)
+	}
+	return due.Unchanged(record), nil
+}
+
 // RecordGroupDeletion records one pass over an ended group, under the lock of the group.
 // GroupDeletionGone removes the mark when it did not change since due was read. Otherwise the
-// time of the first accepted deletion is kept and the group is taken again after the others.
+// time of the first accepted deletion is kept and the group is taken again after the others. An
+// accepted deletion of a group an apply began for since due was read may have taken it away, so
+// that apply counts as unrecorded and the group is applied again.
 func (s *Store) RecordGroupDeletion(ctx context.Context, due deployment.DueGroupDeletion, result deployment.GroupDeletionResult) error {
 	id := due.ID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -706,33 +733,35 @@ func (s *Store) RecordGroupDeletion(ctx context.Context, due deployment.DueGroup
 		if err != nil || !marked {
 			return err
 		}
-		unchanged := record.ApplyingAt.Equal(due.ApplyingAt) && sameTime(record.DeleteRequestedAt, due.DeleteRequestedAt)
-		if result == deployment.GroupDeletionGone && unchanged {
+		if result == deployment.GroupDeletionGone && due.Unchanged(record) {
 			// No one asks about the group without its mark, so its replicas end with it.
 			if err := s.endRuntimeReplicas(ctx, tx, id); err != nil {
 				return err
 			}
+			// A group with no revision left holds nothing once its environment has none of it.
+			if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: 0, ID: id.UUID()}); err != nil {
+				return fmt.Errorf("drop the approved number of the replica group %s: %w", id, err)
+			}
 			return s.objects.Delete(ctx, tx, groupKey(id))
+		}
+		if result == deployment.GroupDeletionSkipped {
+			// The mark only goes behind the others.
+			now, err := s.q.DatabaseClock(ctx, tx)
+			if err != nil {
+				return fmt.Errorf("read the database clock: %w", err)
+			}
+			return s.keepMark(ctx, tx, id, groupMark{record: record, at: now.Time})
 		}
 		now, err := s.q.DatabaseClock(ctx, tx)
 		if err != nil {
 			return fmt.Errorf("read the database clock: %w", err)
 		}
-		if result != deployment.GroupDeletionFailed && record.DeleteRequestedAt == nil {
-			record.DeleteRequestedAt = &now.Time
-		}
-		return s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupDeleting, record: record, at: now.Time})
+		kept, state := due.Kept(record, result, now.Time)
+		return s.mark(ctx, tx, id, groupMark{state: state, record: kept, at: now.Time})
 	})
 	if err != nil {
 		return fmt.Errorf("record the deletion of the replica group %s: %w", id, err)
 	}
 	s.notify(groupType())
 	return nil
-}
-
-func sameTime(a, b *time.Time) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Equal(*b)
 }

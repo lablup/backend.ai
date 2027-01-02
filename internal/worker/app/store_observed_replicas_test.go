@@ -33,7 +33,8 @@ func newObservedEnv(t *testing.T, replicas int) observedEnv {
 }
 
 // onEnvironment puts the replica group of the deployment on a new environment with one agent of
-// the resource group of the harness.
+// the resource group of the harness. The environment accepted the apply of the revision with the
+// replica number of the deployment.
 func onEnvironment(h *harness, d deployed) observedEnv {
 	h.t.Helper()
 	e := observedEnv{harness: h, d: d}
@@ -41,8 +42,11 @@ func onEnvironment(h *harness, d deployed) observedEnv {
 	e.agent = h.scan(`INSERT INTO agents (name, resource_group_id, version, architecture, execution_environment_id) VALUES ($1, $2, '1', 'x86_64', $3) RETURNING id`,
 		"agent-"+tail(), h.rg, e.environment)
 	h.exec(`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-		VALUES ('replica_group_runtime', $1::text, 'replica_group', $1::uuid, 'applied', now(),
-			jsonb_build_object('execution_environment_id', $2::text, 'applying_at', now() - interval '1 hour'))`, d.group, e.environment.String())
+		SELECT 'replica_group_runtime', $1::text, 'replica_group', $1::uuid, 'applied', now(),
+			jsonb_build_object('execution_environment_id', $2::text, 'applying_at', now() - interval '1 hour',
+				'applied', jsonb_build_object('target', $3::text, 'replicas', replica_count, 'approved', replica_count,
+					'max_surge', 0, 'max_unavailable', 1, 'at', now() - interval '1 hour'))
+		FROM deployments WHERE id = $4`, d.group, e.environment.String(), d.current.String(), d.id)
 	return e
 }
 

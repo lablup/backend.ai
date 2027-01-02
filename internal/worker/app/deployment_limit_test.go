@@ -383,6 +383,10 @@ func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
 	if e.number(d.group) != 3 || e.approved(d.group) != 3 {
 		t.Errorf("number = %d, approved = %d, want 3", e.number(d.group), e.approved(d.group))
 	}
+	// The way back the limits refuse with its surge runs none.
+	if last := e.groups.applied[len(e.groups.applied)-1]; last.MaxSurge != 0 || last.MaxUnavailable < 1 {
+		t.Errorf("steps of the way back = %d, %d, want no surge", last.MaxSurge, last.MaxUnavailable)
+	}
 }
 
 func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {

@@ -3,6 +3,7 @@ package releasedreplicagroupjob_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,6 +19,12 @@ import (
 type store struct {
 	due     []deployment.DueGroupDeletion
 	results []deployment.GroupDeletionResult
+	// used is set for a group that is in use again since it was listed.
+	used bool
+}
+
+func (s *store) GroupDeletionDue(context.Context, deployment.DueGroupDeletion) (bool, error) {
+	return !s.used, nil
 }
 
 func (s *store) DueGroupDeletions(context.Context, time.Duration, int) ([]deployment.DueGroupDeletion, error) {
@@ -76,5 +83,63 @@ func TestResultsOfADeletion(t *testing.T) {
 				t.Errorf("results = %v, want %v", s.results, tc.want)
 			}
 		})
+	}
+}
+
+type deletions struct {
+	groups
+	asked *int
+}
+
+func (d deletions) Delete(context.Context, entity.ExecutionEnvironmentID, replicagroup.ReplicaGroupID) error {
+	*d.asked++
+	return nil
+}
+
+func TestAGroupInUseAgainIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	s := &store{used: true, due: []deployment.DueGroupDeletion{{ID: entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{1})}}}
+	asked := 0
+	job, err := releasedreplicagroupjob.New(releasedreplicagroupjob.Deps{
+		Store: s, Groups: deletions{asked: &asked}, Runtimes: loaded(true), Clock: reconcile.SystemClock{},
+	}, releasedreplicagroupjob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 0 || len(s.results) != 0 {
+		t.Errorf("deletions = %d, results = %v, want none", asked, s.results)
+	}
+}
+
+type silent struct{ groups }
+
+func (silent) Delete(ctx context.Context, _ entity.ExecutionEnvironmentID, _ replicagroup.ReplicaGroupID) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// The deletions after one that got no answer in time are not asked and are told apart.
+func TestADeletionNotAskedIsSkipped(t *testing.T) {
+	t.Parallel()
+	due := []deployment.DueGroupDeletion{
+		{ID: entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{1})},
+		{ID: entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{2})},
+	}
+	s := &store{due: due}
+	job, err := releasedreplicagroupjob.New(releasedreplicagroupjob.Deps{
+		Store: s, Groups: silent{}, Runtimes: loaded(true), Clock: reconcile.SystemClock{},
+	}, releasedreplicagroupjob.Options{CallTimeout: time.Nanosecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []deployment.GroupDeletionResult{deployment.GroupDeletionFailed, deployment.GroupDeletionSkipped}
+	if !slices.Equal(s.results, want) {
+		t.Errorf("results = %v, want %v", s.results, want)
 	}
 }

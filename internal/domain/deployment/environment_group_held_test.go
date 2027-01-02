@@ -2,6 +2,7 @@ package deployment_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -97,9 +98,10 @@ func TestARefusedIncreaseNeverLowersTheAppliedNumber(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				stored := n
+				// A surge is approved, and so applied, only while a revision replaces another one.
+				stored, surge := n, int32(0)
 				if replacing {
-					stored += running.MaxSurge
+					stored, surge = n+running.MaxSurge, running.MaxSurge
 				}
 				for _, asked := range []int32{n + 1, n + 2, 4 * n, 40} {
 					steps, err := deployment.StepsOf(deployment.StrategyRolling, setting, asked)
@@ -109,16 +111,16 @@ func TestARefusedIncreaseNeverLowersTheAppliedNumber(t *testing.T) {
 					in := rolling(deployment.AppliedGroup{Target: revision, Replicas: asked, MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable}, current)
 					in.Settings, in.Approved, in.ApprovedRevision = setting, stored, &revision
 					in.Applied = &deployment.AppliedGroup{
-						Target: revision, Replicas: n, Approved: stored, MaxSurge: running.MaxSurge, MaxUnavailable: running.MaxUnavailable,
+						Target: revision, Replicas: n, Approved: stored, MaxSurge: surge, MaxUnavailable: running.MaxUnavailable,
 					}
 					got, ok, err := deployment.PlanHeld(in)
 					if err != nil || !ok {
 						t.Fatalf("held = %v, %v", ok, err)
 					}
 					a := got.Apply
-					if a.Replicas != n || a.MaxSurge != running.MaxSurge || a.Approved != stored {
+					if a.Replicas != n || a.MaxSurge != surge || a.Approved != stored {
 						t.Errorf("%s surge, replacing %v, %d running, %d asked: apply = %d+%d approved %d, want %d+%d approved %d",
-							name, replacing, n, asked, a.Replicas, a.MaxSurge, a.Approved, n, running.MaxSurge, stored)
+							name, replacing, n, asked, a.Replicas, a.MaxSurge, a.Approved, n, surge, stored)
 					}
 				}
 			}
@@ -268,6 +270,14 @@ func TestPlanNumber(t *testing.T) {
 			want: plan{replicas: 3, approved: 3, call: true}},
 		{name: "no increase while another revision is asked", number: number{applied: 3, approved: 3, asked: 5}, wanted: &other, waiting: true,
 			want: plan{replicas: 3, approved: 3}},
+		{name: "a second decrease whose sum stays", number: number{applied: 5, approved: 5, surge: 1, asked: 3}, current: &other,
+			want: plan{replicas: 3, approved: 5, call: true}},
+		{name: "a revert approved with its surge and not answered", number: number{applied: 5, approved: 4, surge: 2, asked: 4}, failed: true,
+			wanted: &other, current: &other, judged: &other, want: plan{replicas: 2, approved: 4, call: true}},
+		{name: "an increase not answered and then another target", number: number{applied: 3, approved: 5, asked: 3}, wanted: &other,
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "an approved increase while another revision is asked", number: number{applied: 3, approved: 5, asked: 5}, wanted: &other,
+			want: plan{replicas: 5, approved: 5, call: true}},
 		{name: "the approval of another revision raises nothing", number: number{applied: 3, approved: 10, asked: 12}, judged: &other,
 			want: plan{replicas: 3, approved: 3}},
 	} {
@@ -285,7 +295,8 @@ func TestPlanNumber(t *testing.T) {
 				Approved: tc.number.approved, ApprovedSurge: tc.number.surge, Failed: tc.failed,
 			}, tc.waiting)
 			a := got.Apply
-			if (plan{a.Replicas, a.Approved, got.Call, got.Raise, got.Lower}) != tc.want || a.Target != target || a.Dependencies != "applied" {
+			if (plan{a.Replicas, a.Approved, got.Call, got.Raise, got.Lower}) != tc.want || a.Target != target || a.Dependencies != "applied" ||
+				a.MaxSurge != min(2, max(a.Approved-a.Replicas, 0)) {
 				t.Errorf("plan = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -319,5 +330,157 @@ func TestApprovedMemory(t *testing.T) {
 		if memory, ok := tc.record.ApprovedMemory(tc.target); memory != tc.memory || ok != tc.ok {
 			t.Errorf("%s: %d, %v, want %d, %v", tc.name, memory, ok, tc.memory, tc.ok)
 		}
+	}
+}
+
+// No apply sends a surge that its approved number does not hold.
+func TestASurgeStaysWithinTheApprovedNumber(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		in, want deployment.AppliedGroup
+	}{
+		"approved with the number": {
+			in:   deployment.AppliedGroup{Replicas: 3, Approved: 5, MaxSurge: 2, MaxUnavailable: 1},
+			want: deployment.AppliedGroup{Replicas: 3, Approved: 5, MaxSurge: 2, MaxUnavailable: 1},
+		},
+		"partly approved": {
+			in:   deployment.AppliedGroup{Replicas: 3, Approved: 4, MaxSurge: 2},
+			want: deployment.AppliedGroup{Replicas: 3, Approved: 4, MaxSurge: 1},
+		},
+		"nothing replaced": {
+			in:   deployment.AppliedGroup{Replicas: 3, Approved: 3, MaxSurge: 2},
+			want: deployment.AppliedGroup{Replicas: 3, Approved: 3, MaxUnavailable: 1},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.in.WithinApproval(); got != tc.want {
+				t.Errorf("apply = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A way back whose surge the usage limits refused keeps the number alone and sends none.
+func TestARefusedRevertSendsNoSurge(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	held := deployment.HeldApply{Apply: deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5, MaxSurge: 2}, Held: true}
+	got, ok := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: a, Replicas: 4}, a), held)
+	if !ok || got.Apply.MaxSurge != 0 || got.Apply.MaxUnavailable != 1 {
+		t.Errorf("revert = %+v, %v, want no surge", got.Apply, ok)
+	}
+	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 10, Approved: 10, MaxSurge: 3}, a)
+	in.Approved, in.ApprovedRevision = 3, &a
+	in.Applied = &deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5, MaxSurge: 2}
+	resumed, ok, err := deployment.PlanResumedRevert(in)
+	if err != nil || !ok || resumed.Apply.MaxSurge != 0 || resumed.Apply.MaxUnavailable < 1 {
+		t.Errorf("resumed = %+v, %v, %v, want no surge", resumed.Apply, ok, err)
+	}
+}
+
+// The way back replaces replicas from the moment the other revision was sent until no replica of
+// it is reported.
+func TestAGroupReplacesWhileAnotherRevisionMayRun(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	applied := func(v deploymententity.RevisionID) *deployment.AppliedGroup {
+		return &deployment.AppliedGroup{Target: v}
+	}
+	for name, tc := range map[string]struct {
+		record deployment.EnvironmentGroupRecord
+		in     deployment.Replacing
+		want   bool
+	}{
+		"nothing else":       {record: deployment.EnvironmentGroupRecord{Applied: applied(a), ApplyingTarget: &a}, in: deployment.Replacing{Target: a, Current: &a}},
+		"first apply":        {in: deployment.Replacing{Target: a}},
+		"another current":    {in: deployment.Replacing{Target: b, Current: &a}, want: true},
+		"the other accepted": {record: deployment.EnvironmentGroupRecord{Applied: applied(b)}, in: deployment.Replacing{Target: a, Current: &a}, want: true},
+		"the other sent":     {record: deployment.EnvironmentGroupRecord{Applied: applied(a), ApplyingTarget: &b}, in: deployment.Replacing{Target: a, Current: &a}, want: true},
+		"the other reported": {record: deployment.EnvironmentGroupRecord{Applied: applied(a)}, in: deployment.Replacing{Target: a, Current: &a, Others: true}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.record.Replaces(tc.in); got != tc.want {
+				t.Errorf("replaces = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A revert approved with its surge is sent again with it.
+func TestAResumedRevertKeepsItsApprovedSurge(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 4, Approved: 5, MaxSurge: 1}, a)
+	in.Settings, in.Approved, in.ApprovedRevision = []byte(`{"max_surge": {"count": 1}}`), 5, &a
+	in.Applied = &deployment.AppliedGroup{Target: b, Replicas: 4, Approved: 5}
+	got, ok, err := deployment.PlanResumedRevert(in)
+	if err != nil || !ok || got.Apply.Replicas != 4 || got.Apply.Approved != 5 || got.Apply.MaxSurge != 1 {
+		t.Errorf("resumed = %+v, %v, %v, want 4 with a surge of 1", got.Apply, ok, err)
+	}
+}
+
+func TestADeletionPassKeepsTheMarkAsItFoundIt(t *testing.T) {
+	t.Parallel()
+	read, later := time.Unix(100, 0), time.Unix(200, 0)
+	due := deployment.DueGroupDeletion{ApplyingAt: read}
+	for name, tc := range map[string]struct {
+		record    deployment.EnvironmentGroupRecord
+		result    deployment.GroupDeletionResult
+		unchanged bool
+		state     string
+		asked     bool
+	}{
+		"failed":                   {record: deployment.EnvironmentGroupRecord{ApplyingAt: read}, unchanged: true, state: deployment.EnvironmentGroupDeleting},
+		"asked":                    {record: deployment.EnvironmentGroupRecord{ApplyingAt: read}, result: deployment.GroupDeletionAsked, unchanged: true, state: deployment.EnvironmentGroupDeleting, asked: true},
+		"an apply began meanwhile": {record: deployment.EnvironmentGroupRecord{ApplyingAt: later}, result: deployment.GroupDeletionAsked, state: deployment.EnvironmentGroupApplying},
+		"failed after an apply":    {record: deployment.EnvironmentGroupRecord{ApplyingAt: later}, result: deployment.GroupDeletionFailed, state: deployment.EnvironmentGroupApplying},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := due.Unchanged(tc.record); got != tc.unchanged {
+				t.Errorf("unchanged = %v, want %v", got, tc.unchanged)
+			}
+			kept, state := due.Kept(tc.record, tc.result, later)
+			if state != tc.state || (kept.DeleteRequestedAt != nil) != tc.asked {
+				t.Errorf("kept = %+v, %s, want %s, asked %v", kept, state, tc.state, tc.asked)
+			}
+		})
+	}
+}
+
+// A decrease that keeps the approved sum leaves the surge the sum holds, so that the next
+// judgement sends nothing.
+func TestAHeldDecreaseKeepsTheSurgeOfItsSum(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	approved, surge := deployment.KeptApproval(5, deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5})
+	if approved != 5 || surge != 2 {
+		t.Fatalf("kept = %d with a surge of %d, want 5 with 2", approved, surge)
+	}
+	again := deployment.PlanNumber(deployment.HeldGroup{
+		Wanted:  deployment.AppliedGroup{Target: b, Replicas: 3},
+		Applied: &deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5, MaxSurge: 2},
+		Current: &a, ApprovedRevision: &b, Approved: approved, ApprovedSurge: surge,
+	}, false)
+	if again.Call || again.Lower {
+		t.Errorf("second judgement = %+v, want nothing to send", again)
+	}
+}
+
+// An increase refused during a way back keeps the approved surge while replicas of the other
+// revision are reported.
+func TestARefusedIncreaseDuringARevertKeepsItsSurge(t *testing.T) {
+	t.Parallel()
+	a := newRevision()
+	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 3}, a)
+	in.Settings, in.Approved, in.ApprovedRevision, in.ApprovedSurge = []byte(`{"max_surge": {"count": 1}}`), 2, &a, 1
+	in.Applied = &deployment.AppliedGroup{Target: a, Replicas: 1, Approved: 2, MaxSurge: 1}
+	in.Others = true
+	got, ok, err := deployment.PlanHeld(in)
+	if err != nil || !ok || got.Apply.Replicas != 1 || got.Apply.Approved != 2 || got.Apply.MaxSurge != 1 {
+		t.Errorf("held = %+v, %v, %v, want 1 replica with a surge of 1 and 2 approved", got.Apply, ok, err)
 	}
 }

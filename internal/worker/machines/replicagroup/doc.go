@@ -18,5 +18,10 @@
 // project and the domain and stored in replica_groups.approved_replica_count, the surge of a
 // replacement included; the environment is scaled to the number without the surge. A number past
 // a limit fails the apply with replica_group_limit; a revision applied already runs on, never with
-// fewer replicas because an increase was refused.
+// fewer replicas because an increase was refused. No apply sends a surge that the approved number
+// does not hold.
+//
+// A marked group has no rolling step: its environment replaces the replicas. finish_deploying
+// waits until the environment accepted the target, the replica count of its replicas serve and
+// no replica of another revision runs.
 package replicagroupmachine
