@@ -16,8 +16,8 @@ import (
 )
 
 // Create makes a domain with its permission graph node and the preset roles of its entity
-// type, and lets it use the default authenticated ingress gateway group. The gate is the superadmin
-// decision.
+// type, lets it use the default authenticated ingress gateway group and makes its model-store
+// project, all in one transaction. The gate is the superadmin decision.
 func (s *Store) Create(ctx context.Context, in domain.CreateInput) (domain.Domain, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
@@ -56,6 +56,9 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 		if _, err := row.LinkCreated(ctx, s.graph, tx, link); err != nil {
 			return domain.Domain{}, err
 		}
+	}
+	if err := s.createModelStore(ctx, tx, d.ID); err != nil {
+		return domain.Domain{}, err
 	}
 	return d, nil
 }
