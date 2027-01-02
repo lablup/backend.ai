@@ -6,7 +6,8 @@
 //
 //   - Get, BulkGet, Update, PartialBulkUpdate, Purge and PartialBulkPurge are one line each that
 //     calls internal/store/api/standard with agentRows. An update writes `schedulable` only.
-//     A purge needs the status LOST or TERMINATED and no kernel that refers to the agent; it
+//     A purge needs the status LOST or TERMINATED and no kernel and no replica that refers to
+//     the agent, ended ones included; it
 //     deletes the runtime object and its observations with the row, and the resources, the
 //     image relations and the session and deployment designations go with the row.
 //   - Move changes the resource group and the owner scope in one transaction. It refuses an
@@ -14,7 +15,8 @@
 //     group designates, unless force is set; then those sessions are set to be terminated and
 //     the designations are deleted in the same transaction. An agent with a node label value,
 //     and a group whose execution environment is not the one of the agent (none counts as a
-//     value), are refused as a conflict, forced or not. The group is locked FOR SHARE before the
+//     value), are refused as a conflict, forced or not, and so is an agent that runs a replica
+//     without a session that has not ended. The group is locked FOR SHARE before the
 //     agent, the order of a node report, so its cluster does not change until the commit.
 //   - GlobalSearch is a standard.GlobalSearch with agentRows, a standard.Filler that reads the
 //     status and the resources of the page. ScopedSearch reads the agents of the resource groups

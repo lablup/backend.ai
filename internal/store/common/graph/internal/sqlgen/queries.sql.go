@@ -161,6 +161,21 @@ func (q *Queries) DeleteGraphShare(ctx context.Context, db DBTX, arg DeleteGraph
 	return err
 }
 
+const deleteMemberMemberships = `-- name: DeleteMemberMemberships :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = $1::uuid AND member_entity_id = ANY($2::uuid[])
+`
+
+type DeleteMemberMembershipsParams struct {
+	ScopeNodeID   uuid.UUID
+	MemberNodeIds []uuid.UUID
+}
+
+func (q *Queries) DeleteMemberMemberships(ctx context.Context, db DBTX, arg DeleteMemberMembershipsParams) error {
+	_, err := db.Exec(ctx, deleteMemberMemberships, arg.ScopeNodeID, arg.MemberNodeIds)
+	return err
+}
+
 const deleteMembershipCaps = `-- name: DeleteMembershipCaps :exec
 DELETE FROM entity_membership_caps
 WHERE membership_id = ANY($1::uuid[])
@@ -309,6 +324,55 @@ type InsertMemberBindingsParams struct {
 func (q *Queries) InsertMemberBindings(ctx context.Context, db DBTX, arg InsertMemberBindingsParams) error {
 	_, err := db.Exec(ctx, insertMemberBindings, arg.ScopeNodeID, arg.MemberNodeIds)
 	return err
+}
+
+const insertMemberShareCaps = `-- name: InsertMemberShareCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT m, b, true
+FROM unnest($1::uuid[]) AS m
+CROSS JOIN unnest($2::smallint[]) AS b
+`
+
+type InsertMemberShareCapsParams struct {
+	MembershipIds []uuid.UUID
+	Bits          []int16
+}
+
+func (q *Queries) InsertMemberShareCaps(ctx context.Context, db DBTX, arg InsertMemberShareCapsParams) error {
+	_, err := db.Exec(ctx, insertMemberShareCaps, arg.MembershipIds, arg.Bits)
+	return err
+}
+
+const insertMemberShares = `-- name: InsertMemberShares :many
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT $1::uuid, m, true FROM unnest($2::uuid[]) AS m
+ORDER BY m
+RETURNING id
+`
+
+type InsertMemberSharesParams struct {
+	ScopeNodeID   uuid.UUID
+	MemberNodeIds []uuid.UUID
+}
+
+func (q *Queries) InsertMemberShares(ctx context.Context, db DBTX, arg InsertMemberSharesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, insertMemberShares, arg.ScopeNodeID, arg.MemberNodeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertPresetRole = `-- name: InsertPresetRole :one

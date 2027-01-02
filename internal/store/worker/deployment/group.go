@@ -151,7 +151,9 @@ func (s *Store) finishGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 	sessionGroups := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		moved = append(moved, r.ID)
-		sessionGroups = append(sessionGroups, r.SessionGroupID.UUID())
+		if r.SessionGroupID != nil {
+			sessionGroups = append(sessionGroups, r.SessionGroupID.UUID())
+		}
 	}
 	if err := s.q.SoftDeleteSessionGroups(ctx, tx, sessionGroups); err != nil {
 		return nil, fmt.Errorf("delete the session groups: %w", err)

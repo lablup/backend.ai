@@ -23,14 +23,14 @@ import (
 // replicas, and Scale writes it through the `scale` subresource. The Pod template is replaced
 // only when the Target differs from its revision.
 //
-// A replica with a GPU, secrets, a bootstrap script or a registry credential, a cluster of
-// several containers and auto scaling are rejected. Observe does not read the Deployments yet.
+// A cluster of several containers and auto scaling are rejected.
 type ReplicaGroups struct{ rt *Runtime }
 
 // ReplicaGroups is the runtime of the replica groups.
 func (r *Runtime) ReplicaGroups() *ReplicaGroups { return &ReplicaGroups{rt: r} }
 
-// Apply creates the Deployment of the group with no replica, or patches the one that exists.
+// Apply creates the Deployment of the group with no replica, or patches the one that exists, and
+// makes the objects its replicas need.
 func (g *ReplicaGroups) Apply(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
 	return replicaGroupReply(g.rt.applyGroup(ctx, spec))
 }
@@ -40,8 +40,11 @@ func (g *ReplicaGroups) Scale(ctx context.Context, group replicagroup.ReplicaGro
 	return replicaGroupReply(g.rt.scaleGroup(ctx, group, scale))
 }
 
-// Delete deletes the Deployment of the group with its ReplicaSets and Pods. An absent group is
-// success, and a Deployment of another maker is left.
+// Delete deletes the Deployment of the group. An absent group is success, and a Deployment of
+// another maker is left. By their ownerReference the cluster deletes with it the ReplicaSets, the
+// Pods (and with them their ResourceClaims), the Secrets and the ResourceClaimTemplates. No
+// object is deleted directly. The pull Secret of a registry stays, as sessions share it, and so
+// does the NetworkPolicy of the replicas of the namespace.
 func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGroupID) error {
 	r := g.rt
 	c := r.client.AppsV1().Deployments(r.opts.Namespace)
@@ -54,15 +57,25 @@ func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGr
 	return remove(ctx, r.limit, drop(c, cur.Name).with(opts))
 }
 
-// Observe reports each group as absent. It fails with ErrNotSynced until the cache is
-// synchronized.
-func (g *ReplicaGroups) Observe(_ context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
-	if _, err := g.rt.cache.view(); err != nil {
+// Observe reports each group of groups from the cache. It fails with an error to retry until the
+// cache is synchronized.
+//
+// An empty Revision of a group that is there means that the controller has not seen the latest
+// spec yet; Ready then is 0 and says nothing of the replicas. A nil Allocation of a replica means
+// that it has no device or that its devices are not known yet. A nil EndedAt of a terminated
+// replica means that the Pod does not tell when it ended.
+func (g *ReplicaGroups) Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+	l, err := g.rt.cache.view()
+	if err != nil {
 		return nil, err
 	}
 	out := make([]replicagroup.ReplicaGroupReport, 0, len(groups))
-	for _, id := range groups {
-		out = append(out, replicagroup.ReplicaGroupReport{Group: id, Absent: true})
+	for _, group := range groups {
+		rep, err := g.rt.groupReport(ctx, l, group)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rep)
 	}
 	return out, nil
 }
@@ -86,7 +99,7 @@ func ownDeployment(d *appsv1.Deployment, group replicagroup.ReplicaGroupID) bool
 }
 
 // targetOf is the revision of Target, checked for what the runtime applies.
-func (r *Runtime) targetOf(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.RevisionSpec, error) {
+func targetOf(spec replicagroup.ReplicaGroupSpec) (replicagroup.RevisionSpec, error) {
 	var none replicagroup.RevisionSpec
 	i := slices.IndexFunc(spec.Revisions, func(s replicagroup.RevisionSpec) bool { return s.Revision == spec.Target })
 	if i < 0 {
@@ -101,7 +114,7 @@ func (r *Runtime) targetOf(ctx context.Context, spec replicagroup.ReplicaGroupSp
 	case rev.Cluster.Size > 1:
 		return none, rejected(CodeNoMultiContainer, "a replica of several containers is not supported")
 	}
-	return rev, r.unsupportedContent(ctx, rev.Container)
+	return rev, nil
 }
 
 func rollingUpdate(spec replicagroup.ReplicaGroupSpec) appsv1.DeploymentStrategy {
@@ -119,7 +132,7 @@ func sameStrategy(cur, want appsv1.DeploymentStrategy) bool {
 }
 
 func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroupSpec) error {
-	rev, err := r.targetOf(ctx, spec)
+	rev, err := targetOf(spec)
 	if err != nil {
 		return err
 	}
@@ -129,47 +142,73 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return r.createGroup(ctx, spec, rev)
-	}
-	if !ownDeployment(cur, spec.Group) {
+	if ok && !ownDeployment(cur, spec.Group) {
 		return foreignObject(name)
 	}
-	if cur.DeletionTimestamp != nil {
+	if ok && cur.DeletionTimestamp != nil {
 		return fmt.Errorf("the Deployment %s is being deleted", name)
+	}
+	applied := ok && cur.Spec.Template.Labels[LabelRevision] == spec.Target.String()
+	if applied {
+		if err := checkSecretNames(cur.Spec.Template.Spec, rev.Container.SecretEnv); err != nil {
+			return err
+		}
+	}
+	// Every rejection comes before the first write.
+	objects, err := r.groupObjects(ctx, spec, rev)
+	if err != nil {
+		return err
+	}
+	// A replica Pod never runs before its policy holds.
+	if !r.opts.DisableNetworkIsolation {
+		if err := r.ensureBasePolicies(ctx); err != nil {
+			return err
+		}
+	}
+	if !ok {
+		// With no replica, no Pod runs before the objects are there.
+		d, err := r.createGroup(ctx, spec, objects.template)
+		if err != nil {
+			return err
+		}
+		return r.ensureGroupObjects(ctx, d, objects)
+	}
+	// The objects of a new revision are there before the template refers to them.
+	if err := r.ensureGroupObjects(ctx, cur, objects); err != nil {
+		return err
 	}
 	patch := groupPatch{resourceVersion: cur.ResourceVersion, labels: map[string]string{}}
 	if strategy := rollingUpdate(spec); !sameStrategy(cur.Spec.Strategy, strategy) {
 		patch.strategy = &strategy
 	}
-	if cur.Spec.Template.Labels[LabelRevision] != spec.Target.String() {
-		template, err := r.replicaTemplate(spec, rev)
-		if err != nil {
-			return err
-		}
-		patch.template = &template
+	if !applied {
+		patch.template = &objects.template
 		for k, v := range replicaLabels(spec, rev.Container.Owner, KindDeployment) {
 			if cur.Labels[k] != v {
 				patch.labels[k] = v
 			}
 		}
 	}
-	if patch.strategy == nil && patch.template == nil {
+	if patch.strategy != nil || patch.template != nil {
+		if err := r.patchGroup(ctx, name, patch); err != nil {
+			return err
+		}
+	}
+	// Until the controller has seen the template, it may still make the ReplicaSet of the one
+	// before, so nothing is deleted.
+	if patch.template != nil || cur.Status.ObservedGeneration < cur.Generation {
 		return nil
 	}
-	return r.patchGroup(ctx, name, patch)
+	return r.dropUnusedRevisions(ctx, spec)
 }
 
-func (r *Runtime) createGroup(ctx context.Context, spec replicagroup.ReplicaGroupSpec, rev replicagroup.RevisionSpec) error {
-	template, err := r.replicaTemplate(spec, rev)
-	if err != nil {
-		return err
-	}
+// createGroup creates the Deployment with no replica and returns it.
+func (r *Runtime) createGroup(ctx context.Context, spec replicagroup.ReplicaGroupSpec, template corev1.PodTemplateSpec) (*appsv1.Deployment, error) {
 	var none int32
 	d := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: deploymentName(spec.Group.String()), Namespace: r.opts.Namespace,
-			Labels: replicaLabels(spec, rev.Container.Owner, KindDeployment),
+			Labels: maps.Clone(template.Labels),
 		},
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &none,
@@ -179,7 +218,18 @@ func (r *Runtime) createGroup(ctx context.Context, spec replicagroup.ReplicaGrou
 			Strategy: rollingUpdate(spec),
 		},
 	}
-	return add(ctx, r.limit, r.client.AppsV1().Deployments(r.opts.Namespace), d)
+	d.Labels[LabelKind] = KindDeployment
+	delete(d.Labels, LabelRevision)
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	out, err := r.client.AppsV1().Deployments(r.opts.Namespace).Create(ctx, d, metav1.CreateOptions{})
+	if err != nil {
+		return nil, classifyCreate(err)
+	}
+	return out, nil
 }
 
 // groupPatch is what an apply changes of a Deployment; a nil field is left.

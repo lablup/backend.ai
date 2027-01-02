@@ -120,6 +120,7 @@
 | `Roster` method | Use |
 |---|---|
 | `Enroll` | A user joins a scope |
+| `EnrollMembers` | Many users join a scope the transaction just created, in a fixed number of statements |
 | `Withdraw` | A user leaves one: the scope stops holding the user and every role of the scope is taken back |
 | `GrantScopeRoles` | A user gets the auto_assign roles of an owning scope with no share |
 | `MoveUser` | A user changes its domain: it moves what the scopes hold of the user |

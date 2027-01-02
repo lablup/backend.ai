@@ -72,24 +72,12 @@ func (w *Writer) AddMembers(ctx context.Context, tx pgx.Tx, scope entity.Runtime
 	}
 	markChanged(ctx)
 	id := ids[0]
-	of := make([]uuid.UUID, len(ids))
-	for i, e := range ids {
-		of[i] = e.UUID
-	}
-	scopes, err := w.nodeIDs(ctx, tx, []entity.RuntimeID{scope})
+	nodes, err := w.memberNodes(ctx, tx, scope, ids)
 	if err != nil {
 		return err
 	}
-	nodes, err := w.q.SelectGraphNodes(ctx, tx, sqlgen.SelectGraphNodesParams{EntityType: string(id.Type), EntityIds: of})
-	if err != nil {
-		return translate(err, id, errcode.Create, "resolve the nodes")
-	}
-	if len(nodes) != len(ids) {
-		return errcode.NewSystem(errDomain, errcode.Create, errcode.NotFound).
-			WithMsg(fmt.Sprintf("no node for %d of the %s entities", len(ids)-len(nodes), id.Type))
-	}
 	memberships, err := w.q.UpsertMemberMemberships(ctx, tx, sqlgen.UpsertMemberMembershipsParams{
-		ScopeNodeID: scopes[scope], MemberNodeIds: nodes,
+		ScopeNodeID: nodes.scope, MemberNodeIds: nodes.members,
 	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "own")
@@ -97,8 +85,37 @@ func (w *Writer) AddMembers(ctx context.Context, tx pgx.Tx, scope entity.Runtime
 	if err := w.q.DeleteMembershipCaps(ctx, tx, memberships); err != nil {
 		return translate(err, id, errcode.Create, "clear the caps")
 	}
-	err = w.q.InsertMemberBindings(ctx, tx, sqlgen.InsertMemberBindingsParams{ScopeNodeID: scopes[scope], MemberNodeIds: nodes})
+	err = w.q.InsertMemberBindings(ctx, tx, sqlgen.InsertMemberBindingsParams{ScopeNodeID: nodes.scope, MemberNodeIds: nodes.members})
 	return translate(err, id, errcode.Create, "govern")
+}
+
+// memberNodeIDs are the node of a scope and the nodes of its members.
+type memberNodeIDs struct {
+	scope   uuid.UUID
+	members []uuid.UUID
+}
+
+// memberNodes returns the nodes of the scope and of ids, which are all of one type. ids has at
+// least one entity and each once.
+func (w *Writer) memberNodes(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, ids []entity.RuntimeID) (memberNodeIDs, error) {
+	of := make([]uuid.UUID, len(ids))
+	for i, e := range ids {
+		of[i] = e.UUID
+	}
+	scopes, err := w.nodeIDs(ctx, tx, []entity.RuntimeID{scope})
+	if err != nil {
+		return memberNodeIDs{}, err
+	}
+	id := ids[0]
+	nodes, err := w.q.SelectGraphNodes(ctx, tx, sqlgen.SelectGraphNodesParams{EntityType: string(id.Type), EntityIds: of})
+	if err != nil {
+		return memberNodeIDs{}, translate(err, id, errcode.Create, "resolve the nodes")
+	}
+	if len(nodes) != len(ids) {
+		return memberNodeIDs{}, errcode.NewSystem(errDomain, errcode.Create, errcode.NotFound).
+			WithMsg(fmt.Sprintf("no node for %d of the %s entities", len(ids)-len(nodes), id.Type))
+	}
+	return memberNodeIDs{scope: scopes[scope], members: nodes}, nil
 }
 
 // RemoveMembership makes each scope stop owning and governing every entity named.

@@ -55,6 +55,14 @@ func (r *replicaResolver) Session(ctx context.Context, obj *gen.Replica) (*gen.S
 	return linkedNode[*gen.Session](ctx, r.Resolver, sessionTypeName, *obj.SessionID)
 }
 
+// Agent is the resolver for the agent field.
+func (r *replicaResolver) Agent(ctx context.Context, obj *gen.Replica) (*gen.Agent, error) {
+	if obj.AgentID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.Agent](ctx, r.Resolver, agentTypeName, *obj.AgentID)
+}
+
 // Replica returns gen.ReplicaResolver implementation.
 func (r *Resolver) Replica() gen.ReplicaResolver { return &replicaResolver{r} }
 

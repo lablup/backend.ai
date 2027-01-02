@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
@@ -15,16 +17,25 @@ import (
 // Addresses writes the addresses of apps in the clusters; `environment.AppAddressRouter`
 // implements it. A nil environment is the default one.
 type Addresses interface {
-	ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error)
-	ObserveAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
-	DeleteAppPreviousRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error
+	ApplyEndpoint(ctx context.Context, env *entity.ExecutionEnvironmentID, e appaddress.Endpoint) (appaddress.Reply, error)
+	ApplyRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, r appaddress.Route) (appaddress.Reply, error)
+	ObserveRoutes(ctx context.Context, env *entity.ExecutionEnvironmentID, routes []appaddress.RouteKey) ([]appaddress.RouteReport, error)
+	DeleteRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, route appaddress.RouteKey) error
+	// Synced reports whether the routes of the environment can be observed; true for one that
+	// cannot be asked at all, whose requests give the error.
+	Synced(env *entity.ExecutionEnvironmentID) bool
 }
 
 // The reasons of a write of an address. An error of a cluster may hold its address, so its text
 // goes to the log alone.
 const (
 	reasonRefused = "the cluster refused the address: "
+	// reasonRouteAbsent is the reason of a written route the cluster does not have.
+	reasonRouteAbsent = "HTTPRoute is absent"
 )
+
+// codeInvalid is the code of an address that is not written, as the runtimes give it.
+const codeInvalid = "invalid"
 
 // defaultRereadAfter is the default of Options.RereadAfter. A cluster answers for a written route
 // within seconds.
@@ -156,7 +167,12 @@ func (a Writer) write(ctx context.Context, plan appaddress.Plan, b batch) appadd
 		}
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + reply.Code}
 	}
-	status, err := a.addresses.ObserveAppAddress(call, plan.EnvironmentID, address.Frontend)
+	// The objects are written, so an environment that does not answer has failed above. What one
+	// that is not synced says of them is not known, and what is recorded stays.
+	if !a.addresses.Synced(plan.EnvironmentID) {
+		return appaddress.Write{Plan: plan, State: plan.State, Reason: plan.Reason, Deferred: true}
+	}
+	status, err := a.observe(call, plan.EnvironmentID, address.Frontend)
 	if err == nil && status.State == appaddress.StatePending && !b.unsettled[env] {
 		status = a.settle(call, plan.EnvironmentID, address.Frontend, status)
 		b.unsettled[env] = status.State == appaddress.StatePending
@@ -165,7 +181,7 @@ func (a Writer) write(ctx context.Context, plan appaddress.Plan, b batch) appadd
 	case err != nil:
 		return failed(err)
 	case status.State == appaddress.StateApplied:
-		if err := a.addresses.DeleteAppPreviousRoute(call, plan.EnvironmentID, address.Frontend); err != nil {
+		if err := a.addresses.DeleteRoute(call, plan.EnvironmentID, appaddress.RouteKey{Frontend: address.Frontend, Previous: true}); err != nil {
 			return failed(err)
 		}
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendApplied}
@@ -185,7 +201,7 @@ func (a Writer) settle(ctx context.Context, env *entity.ExecutionEnvironmentID, 
 		case <-time.After(wait):
 		}
 		waited += wait
-		status, err := a.addresses.ObserveAppAddress(ctx, env, frontend)
+		status, err := a.observe(ctx, env, frontend)
 		if err != nil {
 			return last
 		}
@@ -196,6 +212,20 @@ func (a Writer) settle(ctx context.Context, env *entity.ExecutionEnvironmentID, 
 	return last
 }
 
+// observe reads how far the route of the frontend is applied. An absent one is pending.
+func (a Writer) observe(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
+	reports, err := a.addresses.ObserveRoutes(ctx, env, []appaddress.RouteKey{{Frontend: frontend}})
+	switch {
+	case err != nil:
+		return appaddress.Status{}, err
+	case len(reports) != 1:
+		return appaddress.Status{}, fmt.Errorf("%d reports of one route", len(reports))
+	case reports[0].State == appaddress.RouteAbsent:
+		return appaddress.Status{State: appaddress.StatePending, Reason: reasonRouteAbsent}, nil
+	}
+	return appaddress.Status{State: appaddress.State(reports[0].State), Reason: reports[0].Reason}, nil
+}
+
 // withOrigins adds the origins of the WebUI to an address of authenticated use.
 func (a Writer) withOrigins(address appaddress.Address, authenticated bool) appaddress.Address {
 	if authenticated {
@@ -204,12 +234,44 @@ func (a Writer) withOrigins(address appaddress.Address, authenticated bool) appa
 	return address
 }
 
-// apply writes the address and logs a rejection.
+// apply writes the endpoints of the address and then its route, and logs a rejection.
 func (a Writer) apply(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
-	reply, err := a.addresses.ApplyAppAddress(ctx, env, address)
+	reply, err := a.applyObjects(ctx, env, address)
 	if err == nil && reply.Rejected {
 		slog.WarnContext(ctx, "the cluster refused the address of the app", "ingress_frontend", address.Frontend,
 			"previous", address.Previous, "code", reply.Code, "message", reply.Message)
 	}
 	return reply, err
+}
+
+// applyObjects checks the whole address first, so that a refused one leaves no endpoint.
+func (a Writer) applyObjects(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+	if message := invalid(address); message != "" {
+		return appaddress.Reply{Rejected: true, Code: codeInvalid, Message: message}, nil
+	}
+	for _, e := range address.Endpoints() {
+		if reply, err := a.addresses.ApplyEndpoint(ctx, env, e); err != nil || reply.Rejected {
+			return reply, err
+		}
+	}
+	return a.addresses.ApplyRoute(ctx, env, address.Route())
+}
+
+// invalid says why the address cannot be written, empty when it can.
+func invalid(address appaddress.Address) string {
+	if len(address.Groups) > 0 && address.Session != nil {
+		return "the address has both replica groups and a session"
+	}
+	if message := address.Route().Invalid(); message != "" {
+		return message
+	}
+	for _, e := range address.Endpoints() {
+		if message := e.Invalid(); message != "" {
+			return message
+		}
+	}
+	if !slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.ID == address.Backend }) {
+		return "the backend of the frontend is not one of the address"
+	}
+	return ""
 }

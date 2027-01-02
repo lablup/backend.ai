@@ -113,7 +113,10 @@ func TestAddressRuntimesKeepTheSameRules(t *testing.T) {
 		},
 	}
 	for name, build := range clusters {
-		t.Run(name, func(t *testing.T) { testEndpointRouteRules(t, build(t).env.Addresses()) })
+		t.Run(name, func(t *testing.T) {
+			t.Run("endpoint and route", func(t *testing.T) { testEndpointRouteRules(t, build(t).env.Addresses()) })
+			t.Run("one number", func(t *testing.T) { testCollidingBackends(t, build(t).env.Addresses()) })
+		})
 	}
 }
 
@@ -169,6 +172,21 @@ func testEndpointRouteRules(t *testing.T, addresses environment.AddressRuntime) 
 	if err != nil || !reply.Rejected {
 		t.Fatalf("a session with no main kernel = %+v, %v, want a rejection", reply, err)
 	}
+}
+
+// Backends whose ids give one number of a Service port are applied each to its own, and one that
+// is not of the endpoint is an error to retry even when its number is that of another.
+func testCollidingBackends(t *testing.T, addresses environment.AddressRuntime) {
+	first, second, outside := backendID(1), backendID(1), backendID(1)
+	target := groupTarget()
+	applyEndpoint(t, addresses, target, map[ingressfrontend.BackendID]*int32{first: new(int32(8000)), second: new(int32(9000))})
+	for _, backend := range []ingressfrontend.BackendID{first, second} {
+		applyRoute(t, addresses, routeTo(backend, target))
+	}
+	applyEndpoint(t, addresses, target, map[ingressfrontend.BackendID]*int32{second: new(int32(9000))})
+	applyRoute(t, addresses, routeTo(second, target))
+	retried(t, addresses, routeTo(first, target))
+	retried(t, addresses, routeTo(outside, target))
 }
 
 func TestObserveRoutesFailsBeforeTheEnvironmentIsSynced(t *testing.T) {

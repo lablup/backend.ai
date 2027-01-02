@@ -280,7 +280,7 @@ overrides:
       - {column: recipes.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID, pointer: true}}
       - {column: recipes.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
       - {column: replica_groups.deployment_id, go_type: *deployment_id}
-      - {column: replica_groups.session_group_id, go_type: &session_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID}}
+      - {column: replica_groups.session_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID, pointer: true}}
       - {column: replicas.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID, pointer: true}}
       - {column: replicas.deployment_id, go_type: *deployment_id}
       - {column: resource_allocations.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
@@ -323,7 +323,7 @@ overrides:
       - {column: session_apps.session_id, go_type: *session_id}
       - {column: session_dependencies.depends_on, go_type: *session_id}
       - {column: session_dependencies.session_id, go_type: *session_id}
-      - {column: session_groups.id, go_type: *session_group_id}
+      - {column: session_groups.id, go_type: &session_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionGroupID}}
       - {column: session_groups.owner_user_id, go_type: *user_id}
       - {column: session_groups.project_id, go_type: *project_id}
       - {column: session_idle_checks.idle_checker_id, go_type: *idle_checker_id}
@@ -697,6 +697,13 @@ sql:
       go:
         <<: *go
         out: internal/store/common/devicecount/internal/sqlgen
+
+  - <<: *store
+    queries: internal/store/common/replicaallocation/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/replicaallocation/internal/sqlgen
 
   - <<: *store
     queries: internal/store/common/ingressaddress/queries.sql

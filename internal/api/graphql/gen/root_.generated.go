@@ -4133,18 +4133,23 @@ type ComplexityRoot struct {
 	}
 
 	Replica struct {
+		Agent          func(childComplexity int) int
+		AgentID        func(childComplexity int) int
 		CreatedAt      func(childComplexity int) int
 		DeploymentID   func(childComplexity int) int
 		FieldID        func(childComplexity int) int
 		HealthState    func(childComplexity int) int
 		ID             func(childComplexity int) int
+		Reason         func(childComplexity int) int
 		ReplicaGroup   func(childComplexity int) int
 		ReplicaGroupID func(childComplexity int) int
 		Revision       func(childComplexity int) int
 		RevisionID     func(childComplexity int) int
 		Session        func(childComplexity int) int
 		SessionID      func(childComplexity int) int
+		StartedAt      func(childComplexity int) int
 		State          func(childComplexity int) int
+		TerminatedAt   func(childComplexity int) int
 		Traffic        func(childComplexity int) int
 		UpdatedAt      func(childComplexity int) int
 	}
@@ -27031,6 +27036,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RemovedImageAlias.PurgedID(childComplexity), true
 
+	case "Replica.agent":
+		if e.ComplexityRoot.Replica.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.Agent(childComplexity), true
+	case "Replica.agentId":
+		if e.ComplexityRoot.Replica.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.AgentID(childComplexity), true
 	case "Replica.createdAt":
 		if e.ComplexityRoot.Replica.CreatedAt == nil {
 			break
@@ -27061,6 +27078,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Replica.ID(childComplexity), true
+	case "Replica.reason":
+		if e.ComplexityRoot.Replica.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.Reason(childComplexity), true
 	case "Replica.replicaGroup":
 		if e.ComplexityRoot.Replica.ReplicaGroup == nil {
 			break
@@ -27097,12 +27120,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Replica.SessionID(childComplexity), true
+	case "Replica.startedAt":
+		if e.ComplexityRoot.Replica.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.StartedAt(childComplexity), true
 	case "Replica.state":
 		if e.ComplexityRoot.Replica.State == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Replica.State(childComplexity), true
+	case "Replica.terminatedAt":
+		if e.ComplexityRoot.Replica.TerminatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Replica.TerminatedAt(childComplexity), true
 	case "Replica.traffic":
 		if e.ComplexityRoot.Replica.Traffic == nil {
 			break
@@ -35669,7 +35704,7 @@ input UpdateAgentResourceGroupInput {
   """
   policy: AgentResourceGroupMovePolicy = null
   """
-  When ` + "`" + `false` + "`" + ` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When ` + "`" + `true` + "`" + `, those sessions are handled per ` + "`" + `policy` + "`" + ` and the designations are removed.
+  When ` + "`" + `false` + "`" + ` or left out, the move is rejected with a conflict if the agent has an active kernel or an unfinished session or deployment of another resource group designates it. When ` + "`" + `true` + "`" + `, those sessions are handled per ` + "`" + `policy` + "`" + ` and the designations are removed. An agent that runs a replica without a session that has not ended is rejected with a conflict, also when ` + "`" + `true` + "`" + `.
   """
   force: Boolean = null
 }
@@ -35831,11 +35866,11 @@ extend type Mutation {
   """
   updateAgent(id: UUID!, input: UpdateAgentInput!): Agent!
   """
-  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with ` + "`" + `force` + "`" + `, as its group follows the label of its node. A resource group whose execution environment differs from that of the agent answers a conflict, also with ` + "`" + `force` + "`" + `; one of the two having no execution environment is a difference. With ` + "`" + `force` + "`" + ` left out or ` + "`" + `false` + "`" + `, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With ` + "`" + `force` + "`" + ` ` + "`" + `true` + "`" + ` and the policy ` + "`" + `TERMINATE` + "`" + `, the ` + "`" + `desiredState` + "`" + ` of those sessions becomes ` + "`" + `TERMINATED` + "`" + ` and the designations are removed in the same transaction. The policy ` + "`" + `RESCHEDULE` + "`" + ` is rejected as invalid input.
+  Added in 27.01.0. Move an agent to another resource group, and the ownership scope with it. Needs the update permission of the agent and the create permission of the agent in the new group. An agent with a node label value answers a conflict, also with ` + "`" + `force` + "`" + `, as its group follows the label of its node. A resource group whose execution environment differs from that of the agent answers a conflict, also with ` + "`" + `force` + "`" + `; one of the two having no execution environment is a difference. With ` + "`" + `force` + "`" + ` left out or ` + "`" + `false` + "`" + `, an agent with an active kernel, or one that an unfinished session or deployment of another resource group designates, answers a conflict with the UUIDs of those sessions. With ` + "`" + `force` + "`" + ` ` + "`" + `true` + "`" + ` and the policy ` + "`" + `TERMINATE` + "`" + `, the ` + "`" + `desiredState` + "`" + ` of those sessions becomes ` + "`" + `TERMINATED` + "`" + ` and the designations are removed in the same transaction. An agent that runs a replica without a session that has not ended answers a conflict with the UUIDs of the deployments, also with ` + "`" + `force` + "`" + `. The policy ` + "`" + `RESCHEDULE` + "`" + ` is rejected as invalid input.
   """
   updateAgentResourceGroup(id: UUID!, input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload!
   """
-  Added in 27.01.0. Delete an agent that is ` + "`" + `LOST` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels still refer to.
+  Added in 27.01.0. Delete an agent that is ` + "`" + `LOST` + "`" + ` or ` + "`" + `TERMINATED` + "`" + `, with its resources, installed image relations, observations and designations. Needs the hard delete permission of the agent. An agent in another status answers a conflict, and so does an agent that kernels or replicas still refer to.
   """
   purgeAgent(id: UUID!): Agent!
   """
@@ -45271,7 +45306,7 @@ extend type Mutation {
   """
   partialBulkPurgeDeviceModel(input: PartialBulkPurgeDeviceModelInput!): PartialBulkDeviceModelPayload!
   """
-  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel that waits for the allocation of a GPU of either answers a conflict.
+  Added in 27.01.0. Merge two device models of the same memory (superadmin only). The model names, the node devices, the kernels, the kernel group requests, the recipe device supports, the revisions of deployments and model deployments and the waiting deployment group components of the source move to the target, the source is purged and the answer is the target. Where the supports of one recipe configuration, or the unsupported marks of one recipe revision, meet, that of the target stays; where one of the two is assigned to a configuration and the other is marked as unsupported, the assignment stays. Different memory and the same device model twice are bad requests. A kernel, or a replica that runs without a session, that waits for the allocation of a GPU of either answers a conflict.
   """
   mergeDeviceModels(input: MergeDeviceModelsInput!): DeviceModel!
 }
@@ -56911,7 +56946,7 @@ input ProjectRelationFilter {
 }
 
 """
-Added in 27.01.0. Input for creating a project. The project is a ` + "`" + `GENERAL` + "`" + ` project.
+Added in 27.01.0. Input for creating a project.
 """
 input CreateProjectInput {
   """
@@ -56922,6 +56957,10 @@ input CreateProjectInput {
   Project name, unique within the domain.
   """
   name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Type of the project. Left out or ` + "`" + `null` + "`" + `, ` + "`" + `GENERAL` + "`" + `. ` + "`" + `PERSONAL` + "`" + ` is rejected. A ` + "`" + `MODEL_STORE` + "`" + ` project takes the users of the domain that are not deleted as its members.
+  """
+  type: ProjectType = GENERAL
   """
   Description, at most 512 characters.
   """
@@ -57253,7 +57292,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a ` + "`" + `GENERAL` + "`" + ` project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+  Added in 27.01.0. Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
   """
   createProject(input: CreateProjectInput!): Project!
   """
@@ -58724,7 +58763,7 @@ input ReplicaTrafficEnumFilter {
 }
 
 """
-Added in 27.01.0. One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+Added in 27.01.0. One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
 """
 type Replica implements Node {
   """
@@ -58748,13 +58787,21 @@ type Replica implements Node {
   """
   revisionId: UUID
   """
-  UUID of the session.
+  UUID of the session. ` + "`" + `null` + "`" + ` for a replica that runs without a session.
   """
   sessionId: UUID
+  """
+  UUID of the agent the replica runs on. ` + "`" + `null` + "`" + ` before it is placed and for a replica that runs as a session.
+  """
+  agentId: UUID
   """
   State of the replica. Read only.
   """
   state: ReplicaState!
+  """
+  Why the replica is in its state. ` + "`" + `null` + "`" + ` when there is no reason to report and for a replica that runs as a session.
+  """
+  reason: String
   """
   Whether the replica gets traffic. Read only.
   """
@@ -58763,6 +58810,14 @@ type Replica implements Node {
   The observed health state of the replica. ` + "`" + `null` + "`" + ` before the first check or when no check runs.
   """
   healthState: String
+  """
+  Time the replica started running. ` + "`" + `null` + "`" + ` before that and for a replica that runs as a session.
+  """
+  startedAt: DateTime
+  """
+  Time the replica ended. ` + "`" + `null` + "`" + ` before that and for a replica that runs as a session.
+  """
+  terminatedAt: DateTime
   """
   Time the replica was created.
   """
@@ -58783,6 +58838,10 @@ type Replica implements Node {
   The session.
   """
   session: Session
+  """
+  The agent the replica runs on. ` + "`" + `null` + "`" + ` when the replica has no agent and when the caller may not read the agent.
+  """
+  agent: Agent
 }
 
 """
@@ -58925,9 +58984,9 @@ type ReplicaGroup implements Node {
   """
   trafficWeight: Int!
   """
-  UUID of the session group the replicas' sessions belong to.
+  UUID of the session group the replicas' sessions belong to. ` + "`" + `null` + "`" + ` for a replica group whose replicas do not run as sessions.
   """
-  sessionGroupId: UUID!
+  sessionGroupId: UUID
   """
   State of the replica group. Read only.
   """
@@ -59226,7 +59285,7 @@ Added in 27.01.0. The values of the resource allocations of the whole result.
 """
 type ResourceAllocationAggregateValues {
   """
-  Number of resource allocations. It equals the ` + "`" + `totalCount` + "`" + ` of the search with the same filter.
+  Number of resource allocations. The aggregate includes the allocations of replicas that run without a session and the search does not, so it can be larger than the ` + "`" + `totalCount` + "`" + ` of the search with the same filter.
   """
   count: Int!
   requested: AggregateDecimal!
@@ -59470,7 +59529,7 @@ extend type Query {
   """
   scopedResourceAllocations(scope: ResourceAllocationScope!, filter: ScopedResourceAllocationFilter = null, orderBy: [ResourceAllocationOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceAllocationPage!
   """
-  Added in 27.01.0. Aggregate resource allocations in total and by group (as ` + "`" + `adminResourceAllocations` + "`" + `). A resource group is read by a condition of the filter. The filter is that of ` + "`" + `adminResourceAllocations` + "`" + `, so ` + "`" + `total.count` + "`" + ` equals its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
+  Added in 27.01.0. Aggregate resource allocations in total and by group (as ` + "`" + `adminResourceAllocations` + "`" + `). A resource group is read by a condition of the filter. The filter is that of ` + "`" + `adminResourceAllocations` + "`" + `. The aggregate includes the allocations of replicas that run without a session and ` + "`" + `adminResourceAllocations` + "`" + ` does not, so ` + "`" + `total.count` + "`" + ` can be larger than its ` + "`" + `totalCount` + "`" + `. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
   adminResourceAllocationAggregate(filter: AdminResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ResourceAllocationAggregate!
   """
@@ -80435,12 +80494,20 @@ func (ec *executionContext) childFields_Replica(ctx context.Context, field graph
 		return ec.fieldContext_Replica_revisionId(ctx, field)
 	case "sessionId":
 		return ec.fieldContext_Replica_sessionId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_Replica_agentId(ctx, field)
 	case "state":
 		return ec.fieldContext_Replica_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_Replica_reason(ctx, field)
 	case "traffic":
 		return ec.fieldContext_Replica_traffic(ctx, field)
 	case "healthState":
 		return ec.fieldContext_Replica_healthState(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_Replica_startedAt(ctx, field)
+	case "terminatedAt":
+		return ec.fieldContext_Replica_terminatedAt(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Replica_createdAt(ctx, field)
 	case "updatedAt":
@@ -80451,6 +80518,8 @@ func (ec *executionContext) childFields_Replica(ctx context.Context, field graph
 		return ec.fieldContext_Replica_revision(ctx, field)
 	case "session":
 		return ec.fieldContext_Replica_session(ctx, field)
+	case "agent":
+		return ec.fieldContext_Replica_agent(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Replica", field.Name)
 }

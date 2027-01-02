@@ -2,8 +2,15 @@
 // the kube API alone (BEP-1099). New builds a Runtime; its Kernels implement the Runtime of
 // the session Machine, and its Networks the Runtime of the network Machine.
 //
-// Runtime.ReplicaGroups does not run replica groups yet: it rejects an apply and a scale with
-// `replica_group_unsupported` and makes no object, and observes every group as absent.
+// Runtime.ReplicaGroups runs a replica group as the Deployment `rg-<replica group id>`: Apply
+// writes its Pod template, Scale its number of replicas through the `scale` subresource and Delete
+// deletes it. Observe reports the group from the cached Deployment, ReplicaSets, replica Pods and
+// their ResourceClaims. A cluster of several containers and auto scaling are rejected.
+//
+// A revision has a Secret when it has secret environ or a bootstrap script, and a
+// ResourceClaimTemplate when it has a GPU; the Deployment owns both. The namespace has one
+// NetworkPolicy `bai-replica-gateway` for the replica Pods, unless the network isolation is off.
+// The pull Secret of a registry is the one the kernels use and is not deleted with a group.
 //
 // Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
 // request that finds its object with the same spec succeeds. An object that exists with another
@@ -156,32 +163,29 @@
 // HTTPRoutes of the kernel namespace alone: the Role does not read the other namespaces, so a route there or of another
 // route kind on the Gateway is not seen and takes requests without the check after the deletion.
 //
-// App addresses (BEP-1092, package domain/appaddress): ApplyAppAddress writes one Service
-// `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the
-// ingress frontend with the ratio of the groups. An address of a session writes one Service
-// `sn-<session id>` instead, which selects the Pod of its main kernel by the kernel id, and the
-// HTTPRoute sends to it alone; every backend of a session names its port, and
-// DeleteSessionAppService deletes that Service. An address with Previous is written as the HTTPRoute
-// `app-<frontend id>-previous`, so that both addresses take requests until DeleteAppPreviousRoute.
-// Each Service has one port for each ingress backend of the deployment or the session, whose
-// number comes from the id of the backend and stays when the port of the backend changes. The
-// Service of a replica group selects the Pods LabelReplica labelled as receiving. Every rule of the
-// HTTPRoute has no request timeout and removes the header of the component token, and the CORS of
-// the origins of the WebUI is
-// a rule of its own with an `Origin` header match. An object with the name that Backend.AI did not
-// make is a rejection and is not deleted. The spec of an object is compared with the wanted one, so
-// a change made in the cluster is reverted. ObserveAppAddress answers applied once Envoy Gateway
-// accepted the HTTPRoute and resolved its backends at its generation; a backend it has not found
-// is pending, as it may read the route before the new Service. DeleteAppRoute, both routes,
-// DeleteAppServices and DeleteSessionAppService delete the objects.
-//
-// Addresses writes the same objects apart (BEP-1110): ApplyEndpoint the Service and ApplyRoute the
-// HTTPRoute, which writes no Service and is an error to retry until each Service has the port of the
-// backend. A route finds that port by the number the id of the backend gives, so ApplyEndpoint
-// rejects two backends that would take one number, which ApplyAppAddress takes. A GatewayRef is
-// `<namespace>/<name>`, an empty namespace the kernel namespace. Only HTTP routes are taken.
-// ObserveRoutes fails until the cache is synchronized and answers absent for a route that is not
-// there.
+// App addresses (BEP-1092, BEP-1110, package domain/appaddress) are written through Addresses.
+// ApplyEndpoint writes one Service: `rg-<replica group id>` for a replica group, or
+// `sn-<session id>` for a session, which selects the Pod of its main kernel by the kernel id.
+// ApplyRoute writes one HTTPRoute `app-<frontend id>` for the ingress frontend, which sends to
+// the Services in their ratio and writes none of them; every backend of a session names its port.
+// The previous address of a frontend is the HTTPRoute `app-<frontend id>-previous`, so that both
+// addresses take requests until it is deleted.
+// Each Service has one port for each ingress backend of the deployment or the session. The number
+// comes from the id of the backend, stays when the port of the backend changes, and is recorded in
+// the annotation `backend.ai/app-ports`: a backend whose number is taken gets the next free one,
+// and a number given stays when other backends are added or left out. A Service with no record is
+// numbered as one made anew. A route finds the port of its backend in the record, and is an error
+// to retry until each Service has it. The Service of a replica group selects the Pods LabelReplica
+// labelled as receiving. Every rule of the HTTPRoute has no request timeout and removes the header
+// of the component token, and the CORS of the origins of the WebUI is a rule of its own with an
+// `Origin` header match. An object with the name that Backend.AI did not make is a rejection and is
+// not deleted. The spec of an object is compared with the wanted one, so a change made in the
+// cluster is reverted. A GatewayRef is `<namespace>/<name>`, an empty namespace the kernel
+// namespace. Only HTTP routes are taken. ObserveRoutes answers applied once Envoy Gateway accepted
+// the HTTPRoute and resolved its backends at its generation; a backend it has not found is
+// pending, as it may read the route before the new Service. It fails until the cache is
+// synchronized and answers absent for a route that is not there. DeleteRoute and DeleteEndpoint
+// delete the objects.
 //
 // The container receives the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID and
 // BACKENDAI_CLUSTER_*, the variables of the kernel entrypoint (domain/kernelentrypoint), and the
@@ -205,6 +209,9 @@
 // generation of the attributes of the Options and every attribute as published. Only the newest
 // generation of a pool is listed, and a pool with fewer or more slices of that generation than its
 // resourceSliceCount is reported as unknown instead.
+//
+// ApplyCollectorFile writes one key of a Secret of a Collector, and its hash with the
+// resourceVersion of the Secret on the Pod template of its DaemonSet, each only when it differs. It needs get and patch on those two names.
 //
 // LabelNode writes LabelAgent and LabelResourceGroup on the Node of an agent with a merge patch of
 // those two labels, and only when the cached Node differs. It needs the patch verb on nodes.

@@ -11,10 +11,11 @@
 //   - `Environment.ReplicaGroups` runs the replica groups of deployments and
 //     `Environment.Capabilities` says what the environment can do. No router or Machine calls
 //     them yet, and no environment runs a replica group.
-//   - An app address (BEP-1092) is written through `Environment.AppAddresses` of the environment
-//     of the deployment. `AppAddressRouter` takes that environment with each call.
-//   - `Environment.Addresses` writes the endpoint and the route of an app address apart
-//     (BEP-1110). No router or Machine calls it yet.
+//   - An app address (BEP-1092) is written through `Environment.Addresses` of the environment of
+//     the deployment, the endpoint and then the route (BEP-1110), and the replicas are labelled
+//     through `Environment.AppAddresses`. `AppAddressRouter` takes that environment with each
+//     call. A written route is read with `ObserveRoutes`, which fails while the environment is
+//     not synced: the writer then records nothing of the write, asking `Synced` first.
 //   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`
 //     of the environment of the Gateway. No router dispatches it.
 //   - The start and stop of an app go through `AppRouter` to `KernelRuntime.StartApp` and `StopApp`

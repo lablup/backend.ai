@@ -107,3 +107,34 @@ subjects:
   - kind: ServiceAccount
     name: bai-manager-worker
     namespace: bai-kernel
+---
+# The routes of the node metrics (BEP-1097): the Secret the Collector reads them from and the
+# annotation of its DaemonSet, these two objects alone. Create the Secret with the Collector.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bai-manager-worker
+  namespace: bai-logs
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [otel-collector-metrics-routes]
+    verbs: [get, patch]
+  - apiGroups: ["apps"]
+    resources: [daemonsets]
+    resourceNames: [otel-collector]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bai-manager-worker
+  namespace: bai-logs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bai-manager-worker
+subjects:
+  - kind: ServiceAccount
+    name: bai-manager-worker
+    namespace: bai-kernel

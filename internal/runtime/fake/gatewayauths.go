@@ -180,9 +180,9 @@ func (a *AppAddresses) frontendsOf(gateway string) []ingressfrontend.FrontendID 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []ingressfrontend.FrontendID
-	for id, route := range a.routes {
-		if route.address.Gateway.Name == gateway && inKernelNamespace(route.address.Gateway.Namespace) {
-			out = append(out, id)
+	for key, route := range a.routes {
+		if !key.Previous && route.address.Gateway.Name == gateway && inKernelNamespace(route.address.Gateway.Namespace) {
+			out = append(out, key.Frontend)
 		}
 	}
 	return out
@@ -193,9 +193,9 @@ func (a *AppAddresses) previousOf(gateway string) []ingressfrontend.FrontendID {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []ingressfrontend.FrontendID
-	for id, address := range a.previous {
-		if address.Gateway.Name == gateway && inKernelNamespace(address.Gateway.Namespace) {
-			out = append(out, id)
+	for key, route := range a.routes {
+		if key.Previous && route.address.Gateway.Name == gateway && inKernelNamespace(route.address.Gateway.Namespace) {
+			out = append(out, key.Frontend)
 		}
 	}
 	return out

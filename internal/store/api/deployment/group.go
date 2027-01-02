@@ -45,6 +45,7 @@ func replicaColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ReplicasID, schema.ReplicasDeploymentID, schema.ReplicasReplicaGroupID, schema.ReplicasRevisionID,
 		schema.ReplicasState, schema.ReplicasTraffic, schema.ReplicasCreatedAt, schema.ReplicasUpdatedAt,
+		schema.ReplicasAgentID, schema.ReplicasReason, schema.ReplicasStartedAt, schema.ReplicasTerminatedAt,
 	}
 }
 
@@ -54,7 +55,8 @@ func (replicaScanner) Scan(r search.Row) (deployment.Replica, error) {
 	var v deployment.Replica
 	var id, group uuid.UUID
 	var state, traffic string
-	if err := r.Scan(&id, &v.DeploymentID, &group, &v.RevisionID, &state, &traffic, &v.CreatedAt, &v.UpdatedAt); err != nil {
+	if err := r.Scan(&id, &v.DeploymentID, &group, &v.RevisionID, &state, &traffic, &v.CreatedAt, &v.UpdatedAt,
+		&v.AgentID, &v.Reason, &v.StartedAt, &v.TerminatedAt); err != nil {
 		return deployment.Replica{}, err
 	}
 	v.ID, v.ReplicaGroupID = entity.NewID[deployment.ReplicaKind](id), entity.NewID[deployment.ReplicaGroupKind](group)
@@ -325,6 +327,16 @@ func (r replicaRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 	}
 	if got.RevisionID.Valid {
 		v.RevisionID = &got.RevisionID.UUID
+	}
+	v.AgentID = got.AgentID
+	if got.Reason.Valid {
+		v.Reason = &got.Reason.String
+	}
+	if got.StartedAt.Valid {
+		v.StartedAt = &got.StartedAt.Time
+	}
+	if got.TerminatedAt.Valid {
+		v.TerminatedAt = &got.TerminatedAt.Time
 	}
 	items := []deployment.Replica{v}
 	if err := r.s.fillReplicas(ctx, tx, items); err != nil {

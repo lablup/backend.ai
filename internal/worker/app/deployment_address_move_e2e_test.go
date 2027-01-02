@@ -176,7 +176,7 @@ func TestTheStepsOfAMoveThatFailAreDoneAgain(t *testing.T) {
 	a.wantPrevious(frontend, true)
 
 	// The worker stops after the delete and before the record.
-	if err := a.router.DeleteAppPreviousRoute(a.ctx, nil, entity.NewFieldID[ingressfrontend.Kind](frontend)); err != nil {
+	if err := a.router.DeleteRoute(a.ctx, nil, appaddress.RouteKey{Frontend: entity.NewFieldID[ingressfrontend.Kind](frontend), Previous: true}); err != nil {
 		t.Fatal(err)
 	}
 	backoff()

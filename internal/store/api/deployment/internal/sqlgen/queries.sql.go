@@ -880,7 +880,8 @@ func (q *Queries) GetModelRevisionTarget(ctx context.Context, db DBTX, arg GetMo
 }
 
 const getReplica = `-- name: GetReplica :one
-SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
+SELECT r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at,
+    r.agent_id, r.reason, r.started_at, r.terminated_at
 FROM replicas r
 WHERE r.id = $1
 `
@@ -894,6 +895,10 @@ type GetReplicaRow struct {
 	Traffic        string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	AgentID        *entity.AgentID
+	Reason         pgtype.Text
+	StartedAt      pgtype.Timestamptz
+	TerminatedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) GetReplica(ctx context.Context, db DBTX, id uuid.UUID) (GetReplicaRow, error) {
@@ -908,6 +913,10 @@ func (q *Queries) GetReplica(ctx context.Context, db DBTX, id uuid.UUID) (GetRep
 		&i.Traffic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgentID,
+		&i.Reason,
+		&i.StartedAt,
+		&i.TerminatedAt,
 	)
 	return i, err
 }
@@ -927,7 +936,7 @@ type GetReplicaGroupRow struct {
 	DesiredCurrentReplicaCount int32
 	DesiredTargetReplicaCount  int32
 	TrafficWeight              int32
-	SessionGroupID             entity.SessionGroupID
+	SessionGroupID             *entity.SessionGroupID
 	State                      string
 	CreatedAt                  pgtype.Timestamptz
 	UpdatedAt                  pgtype.Timestamptz
@@ -1411,7 +1420,7 @@ RETURNING id
 
 type InsertPrimaryReplicaGroupParams struct {
 	DeploymentID   entity.DeploymentID
-	SessionGroupID entity.SessionGroupID
+	SessionGroupID *entity.SessionGroupID
 }
 
 // The primary group of a new deployment holds the whole traffic and no revision: the worker fills it.
@@ -1896,15 +1905,15 @@ FROM replica_groups g
 WHERE g.deployment_id = $1
 `
 
-func (q *Queries) ListReplicaGroupSessionGroups(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]entity.SessionGroupID, error) {
+func (q *Queries) ListReplicaGroupSessionGroups(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]*entity.SessionGroupID, error) {
 	rows, err := db.Query(ctx, listReplicaGroupSessionGroups, deploymentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.SessionGroupID{}
+	items := []*entity.SessionGroupID{}
 	for rows.Next() {
-		var session_group_id entity.SessionGroupID
+		var session_group_id *entity.SessionGroupID
 		if err := rows.Scan(&session_group_id); err != nil {
 			return nil, err
 		}

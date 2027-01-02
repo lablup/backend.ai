@@ -222,7 +222,8 @@ install_envoy_gateway() {
 }
 
 # install_metrics installs the store of the metrics and adds the metrics config to the Collector:
-# its ConfigMap as a second --config, and the address of the node, whose kubelet it reads.
+# its ConfigMap as a second --config, the Secret of the routes, which the Manager worker writes, as a
+# third, and the address of the node, whose kubelet it reads.
 install_metrics() {
 	kc apply -f "$manifests/local/victoriametrics.yaml"
 	kc apply -f "$manifests/local/otel-collector-metrics.yaml"
@@ -230,12 +231,15 @@ install_metrics() {
 		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--config=/etc/otelcol-metrics/config.yaml"},
 		{"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "KUBE_NODE_IP", "valueFrom": {"fieldRef": {"fieldPath": "status.hostIP"}}}},
 		{"op": "add", "path": "/spec/template/spec/containers/0/volumeMounts/-", "value": {"name": "metrics-config", "mountPath": "/etc/otelcol-metrics"}},
-		{"op": "add", "path": "/spec/template/spec/volumes/-", "value": {"name": "metrics-config", "configMap": {"name": "otel-collector-metrics"}}}
+		{"op": "add", "path": "/spec/template/spec/volumes/-", "value": {"name": "metrics-config", "configMap": {"name": "otel-collector-metrics"}}},
+		{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--config=/etc/otelcol-metrics-routes/config.yaml"},
+		{"op": "add", "path": "/spec/template/spec/containers/0/volumeMounts/-", "value": {"name": "metrics-routes", "mountPath": "/etc/otelcol-metrics-routes"}},
+		{"op": "add", "path": "/spec/template/spec/volumes/-", "value": {"name": "metrics-routes", "secret": {"secretName": "otel-collector-metrics-routes"}}}
 	]'
 }
 
 # install_node_metrics installs node-exporter and adds the config of the metrics of nodes to the
-# Collector as a third --config, after that of install_metrics.
+# Collector as a fourth --config, after those of install_metrics.
 install_node_metrics() {
 	kc apply -f "$manifests/local/node-exporter.yaml"
 	kc apply -f "$manifests/local/otel-collector-node-metrics.yaml"

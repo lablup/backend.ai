@@ -67,6 +67,12 @@ type MetricSource interface {
 	LabelValues(ctx context.Context, q metric.ValuesQuery) ([]string, error)
 }
 
+// RemoteWriter is implemented by the Source of a data source a Collector can send metrics to.
+type RemoteWriter interface {
+	// RemoteWrite returns where to send, and false when the data source names no address.
+	RemoteWrite() (datasource.RemoteWrite, bool)
+}
+
 // Spec is what core reads of an entity extension: the Provider.
 type Spec struct {
 	Provider Provider

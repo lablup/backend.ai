@@ -23,6 +23,8 @@ import (
 type dataSources struct {
 	store   *workerdatasource.Store
 	metrics *datasourceplugin.DefaultMetrics
+	// plugins are the registered kinds.
+	plugins *datasourceplugin.Registry
 	// bootstrap is the data source of -metric-store-url, nil with none.
 	bootstrap *datasource.Bootstrap
 	// retry is the gap between two attempts of the routine.
@@ -54,7 +56,7 @@ func newDataSources(d dataSourceDeps) (dataSources, error) {
 	if err != nil {
 		return dataSources{}, err
 	}
-	return dataSources{store: store, metrics: metrics, bootstrap: d.bootstrap, retry: d.retry}, nil
+	return dataSources{store: store, metrics: metrics, plugins: registry, bootstrap: d.bootstrap, retry: d.retry}, nil
 }
 
 // Name implements routine.Routine.

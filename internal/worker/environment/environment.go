@@ -13,8 +13,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/network"
@@ -58,30 +58,9 @@ type NetworkRuntime interface {
 	Observe(ctx context.Context, names []string) ([]network.Report, error)
 }
 
-// AppAddressRuntime is the runtime of the addresses of the apps of one execution environment
-// (BEP-1092). Every request is idempotent. A component token never passes through it.
+// AppAddressRuntime is the runtime of the labels the app addresses select replicas by (BEP-1092).
+// Every request is idempotent. The addresses are written through AddressRuntime.
 type AppAddressRuntime interface {
-	// ApplyAppAddress writes the Services of the replica groups, or the one of the session, and the
-	// route of the frontend. Address.Backends are all backends of the deployment or session. To
-	// leave a backend out, delete the routes of its frontends first, then write the address of
-	// every other frontend of the deployment or session. AllowedOrigins of a frontend of a public
-	// group is empty. With Address.Session, every backend of the session is given on each write and
-	// names its port; DeleteSessionAppService deletes the Service of the session.
-	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
-	// DeleteAppRoute deletes the routes of the frontend, the one of its previous address too. An
-	// absent one is success.
-	DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
-	// DeleteAppPreviousRoute deletes the route of the previous address of the frontend. An absent
-	// one is success.
-	DeleteAppPreviousRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
-	// DeleteAppServices deletes the Services of the replica groups. Call it only for a group no
-	// route sends to. An absent one is success.
-	DeleteAppServices(ctx context.Context, groups []appaddress.Group) error
-	// DeleteSessionAppService deletes the Service of the apps of the session. Call it only for a
-	// finished session with no route left. An absent one is success.
-	DeleteSessionAppService(ctx context.Context, session entity.SessionID) error
-	// ObserveAppAddress returns how far the route of the frontend is applied and why it is not.
-	ObserveAppAddress(ctx context.Context, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
 	// LabelReplica sets the replica group of a replica and whether it receives requests. An
 	// absent kernel is success for a replica that does not receive, and an error to retry for
 	// one that does.
@@ -154,7 +133,7 @@ type Environment interface {
 	ReplicaGroups() ReplicaGroupRuntime
 	// Networks is the runtime of the networks.
 	Networks() NetworkRuntime
-	// AppAddresses is the runtime of the app addresses.
+	// AppAddresses is the runtime of the labels of the replicas.
 	AppAddresses() AppAddressRuntime
 	// Addresses is the runtime of the app addresses with the endpoint and the route apart.
 	Addresses() AddressRuntime
@@ -172,6 +151,16 @@ type Environment interface {
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.
 	Close() error
+}
+
+// CollectorRuntime is implemented by an Environment whose cluster has a Collector that reads its
+// config files from Secrets, such as the Kubernetes runtime.
+type CollectorRuntime interface {
+	// ApplyCollectorFile writes the content to the key of the Secret when it differs, and the hash
+	// of the content to an annotation of the Pod template of the DaemonSet, which restarts its
+	// Pods. It creates neither: a cluster without them, or one the worker may not write, is
+	// CollectorWrite.Unavailable.
+	ApplyCollectorFile(ctx context.Context, file datasource.CollectorFile) (datasource.CollectorWrite, error)
 }
 
 // Watcher is implemented by an Environment that keeps a cache a routine fills, such as the

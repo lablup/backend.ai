@@ -9,4 +9,8 @@
 // (Options.RereadAfter and RereadFor). An environment whose request timed out is not asked again in
 // the same batch, and one that did not answer for a route in the time of the rereads has its next
 // routes read once.
+//
+// An address the checks refuse leaves no endpoint. In an environment that is not synced the objects
+// are written and the write is Deferred: the recorded state, reason and times stay, and it is
+// written again at the next wake-up or poll.
 package appwrite

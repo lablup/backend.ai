@@ -60,6 +60,8 @@ type Options struct {
 // Settings is the `config` of a data source.
 type Settings struct {
 	QueryURL string `json:"query_url" description:"The address of the Prometheus query API"`
+	// RemoteWriteURL is where the Collectors send the metrics.
+	RemoteWriteURL string `json:"remote_write_url,omitempty" description:"The address of the Prometheus remote write API the Collectors send to"`
 }
 
 // Secret is the `secret` of a data source.
@@ -123,7 +125,12 @@ func (p *Provider) Configure(cfg datasourceplugin.Config) (datasourceplugin.Sour
 			return nil, errors.New("prometheus: the secret does not decode")
 		}
 	}
-	return &source{base: base, secret: secret, client: p.client, max: p.max}, nil
+	if settings.RemoteWriteURL != "" {
+		if u, err := parseAddress(settings.RemoteWriteURL); err != nil || u.User != nil {
+			return nil, errors.New("prometheus: remote_write_url is not an address with no user information")
+		}
+	}
+	return &source{base: base, remoteWrite: settings.RemoteWriteURL, secret: secret, client: p.client, max: p.max}, nil
 }
 
 // Bootstrap returns the default metric data source of the address of a query API. The user
@@ -162,19 +169,35 @@ func parseAddress(address string) (*url.URL, error) {
 }
 
 func checkSettings(s Settings) entityext.FieldErrors {
-	u, err := parseAddress(s.QueryURL)
-	if err != nil || u.User != nil {
-		return entityext.FieldErrors{{Path: "query_url", Rule: "invalid", Msg: "must be an http or https address with no user information and a query string that parses"}}
+	var out entityext.FieldErrors
+	check := func(path, address string) {
+		if u, err := parseAddress(address); err != nil || u.User != nil {
+			out = append(out, entityext.FieldError{Path: path, Rule: "invalid", Msg: "must be an http or https address with no user information and a query string that parses"})
+		}
 	}
-	return nil
+	check("query_url", s.QueryURL)
+	if s.RemoteWriteURL != "" {
+		check("remote_write_url", s.RemoteWriteURL)
+	}
+	return out
 }
 
 // source is a configured data source.
 type source struct {
-	base   *url.URL
-	secret Secret
-	client *http.Client
-	max    int64
+	base *url.URL
+	// remoteWrite is remote_write_url, empty for none.
+	remoteWrite string
+	secret      Secret
+	client      *http.Client
+	max         int64
+}
+
+// RemoteWrite returns remote_write_url with the basic authentication of the secret.
+func (p *source) RemoteWrite() (datasource.RemoteWrite, bool) {
+	if p.remoteWrite == "" {
+		return datasource.RemoteWrite{}, false
+	}
+	return datasource.RemoteWrite{URL: p.remoteWrite, Username: p.secret.Username, Password: p.secret.Password}, true
 }
 
 // Check runs a constant query.

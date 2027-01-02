@@ -54,6 +54,70 @@ spec:
       port: 4318
       targetPort: 4318
 ---
+# Where the Collector of each node sends the metrics. The Manager worker replaces it with the routes
+# of the data sources of the nodes (internal/worker/periodic/metricroutes) and restarts the
+# DaemonSet; until then every node sends to the exporter of the install. It holds the passwords of
+# the data sources.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: otel-collector-metrics-routes
+  namespace: bai-logs
+stringData:
+  config.yaml: |
+    {
+      "connectors": {
+        "routing/metrics": {
+          "default_pipelines": [
+            "metrics/default"
+          ],
+          "table": [
+            {
+              "context": "resource",
+              "condition": "\"${env:KUBE_NODE_NAME}\" == \"\"",
+              "pipelines": [
+                "metrics/default"
+              ]
+            }
+          ]
+        },
+        "routing/otlp": {
+          "default_pipelines": [
+            "metrics/otlp-default"
+          ],
+          "table": [
+            {
+              "context": "resource",
+              "condition": "\"${env:KUBE_NODE_NAME}\" == \"\"",
+              "pipelines": [
+                "metrics/otlp-default"
+              ]
+            }
+          ]
+        }
+      },
+      "service": {
+        "pipelines": {
+          "metrics/default": {
+            "receivers": [
+              "routing/metrics"
+            ],
+            "exporters": [
+              "prometheus_remote_write"
+            ]
+          },
+          "metrics/otlp-default": {
+            "receivers": [
+              "routing/otlp"
+            ],
+            "exporters": [
+              "prometheus_remote_write/otlp"
+            ]
+          }
+        }
+      }
+    }
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -301,6 +365,8 @@ data:
           num_consumers: 1
       # A queue of its own: what one kernel sends never fills that of the session and node metrics.
       prometheus_remote_write/otlp: *remote_write
+    # The pipelines send to the connectors routing/metrics and routing/otlp, which the Secret
+    # otel-collector-metrics-routes defines.
     service:
       pipelines:
         metrics:
@@ -318,7 +384,7 @@ data:
             - transform/cpu
             - metricsgeneration
             - transform/utilization
-          exporters: [prometheus_remote_write]
+          exporters: [routing/metrics]
         metrics/otlp:
           receivers: [otlp/kernel]
           processors:
@@ -328,4 +394,4 @@ data:
             - k8s_attributes/otlp
             - filter/unmanaged
             - transform/otlp_ids
-          exporters: [prometheus_remote_write/otlp]
+          exporters: [routing/otlp]

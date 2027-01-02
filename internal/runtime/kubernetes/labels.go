@@ -21,6 +21,8 @@ const (
 	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
 	// first also on the Service of its group. LabelReceiving is there only while the replica
 	// receives requests.
+	// LabelReplicaGroup is also on the Deployment of a replica group, which selects its Pods by it,
+	// and on those Pods. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).
 	// The Service of the apps of a session has LabelSession and selects by LabelKernel.
 	LabelReplicaGroup = "backend.ai/replica-group-id"
 	LabelReceiving    = "backend.ai/receives-requests"
@@ -32,6 +34,9 @@ const (
 	AnnotationHash    = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
+	// AnnotationAppPorts is the JSON of the number of the Service port of each backend, on a
+	// Service of apps.
+	AnnotationAppPorts = "backend.ai/app-ports"
 	// AnnotationAgent is the agent the last PrepareKernel of the kernel named. It is not part of
 	// the hash of the environ Secret.
 	AnnotationAgent = "backend.ai/agent"

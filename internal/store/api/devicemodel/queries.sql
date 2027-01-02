@@ -51,14 +51,20 @@ ORDER BY c.id;
 -- name: SetComponentSpec :exec
 UPDATE deployment_group_components SET spec = @spec::jsonb WHERE id = @id;
 
--- name: KernelWaitsForDevice :one
+-- name: SubjectWaitsForDevice :one
 -- A kernel waits for its allocation when its device model is set, it has not ended and no device
--- of it is recorded.
-SELECT EXISTS (
+-- of it is recorded. A replica without a session waits the same way for the device model of its
+-- revision.
+SELECT (EXISTS (
     SELECT 1 FROM kernels k
     WHERE k.device_model_id IN (@target_id, @source_id) AND k.state NOT IN ('terminated', 'cancelled')
         AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.kernel_id = k.id)
-);
+) OR EXISTS (
+    SELECT 1 FROM deployment_revisions v
+    JOIN replicas r ON r.revision_id = v.id
+    WHERE v.device_model_id IN (@target_id, @source_id) AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+        AND NOT EXISTS (SELECT 1 FROM kernel_devices d WHERE d.replica_id = r.id)
+))::boolean AS waits;
 
 -- name: MoveDeviceModelNames :exec
 UPDATE device_model_names SET device_model_id = @target_id WHERE device_model_id = @source_id;

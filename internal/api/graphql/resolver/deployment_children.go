@@ -119,7 +119,7 @@ func groupNode(g deployment.Group) *gen.ReplicaGroup {
 		ID: compat.EncodeRelayID(replicaGroupTypeName, g.ID.UUID()), FieldID: g.ID.UUID(), DeploymentID: g.DeploymentID.UUID(),
 		CurrentRevisionID: g.CurrentRevisionID, TargetRevisionID: g.TargetRevisionID,
 		DesiredCurrentReplicaCount: int(g.DesiredCurrentReplicaCount), DesiredTargetReplicaCount: int(g.DesiredTargetReplicaCount),
-		TrafficWeight: int(g.TrafficWeight), SessionGroupID: g.SessionGroupID.UUID(), State: gen.ReplicaGroupState(upper(string(g.State))),
+		TrafficWeight: int(g.TrafficWeight), SessionGroupID: uuidOf(g.SessionGroupID), State: gen.ReplicaGroupState(upper(string(g.State))),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 	}
 }
@@ -129,6 +129,7 @@ func replicaNode(r deployment.Replica) *gen.Replica {
 		ID: compat.EncodeRelayID(replicaTypeName, r.ID.UUID()), FieldID: r.ID.UUID(), DeploymentID: r.DeploymentID.UUID(),
 		ReplicaGroupID: r.ReplicaGroupID.UUID(), RevisionID: r.RevisionID, State: gen.ReplicaState(upper(string(r.State))),
 		Traffic: gen.ReplicaTraffic(upper(string(r.Traffic))), HealthState: r.HealthState, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		AgentID: agentUUID(r.AgentID), Reason: r.Reason, StartedAt: r.StartedAt, TerminatedAt: r.TerminatedAt,
 	}
 	if r.SessionID != nil {
 		id := r.SessionID.UUID()

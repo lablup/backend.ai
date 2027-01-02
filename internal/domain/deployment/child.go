@@ -349,24 +349,30 @@ type Group struct {
 	DesiredCurrentReplicaCount int32
 	DesiredTargetReplicaCount  int32
 	TrafficWeight              int32
-	SessionGroupID             entity.SessionGroupID
-	State                      GroupState
-	CreatedAt                  time.Time
-	UpdatedAt                  time.Time
+	// SessionGroupID is nil for a group whose replicas do not run as sessions.
+	SessionGroupID *entity.SessionGroupID
+	State          GroupState
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Replica is a replica as the layers exchange it. SessionID is the session whose replica_id
 // names the replica, and HealthState the observed state of its health check, nil before the
-// first one.
+// first one. AgentID, Reason, StartedAt and TerminatedAt are nil for a replica that runs as a
+// session.
 type Replica struct {
 	ID             ReplicaID
 	DeploymentID   entity.DeploymentID
 	ReplicaGroupID ReplicaGroupID
 	RevisionID     *uuid.UUID
 	SessionID      *entity.SessionID
+	AgentID        *entity.AgentID
 	State          ReplicaState
+	Reason         *string
 	Traffic        Traffic
 	HealthState    *string
+	StartedAt      *time.Time
+	TerminatedAt   *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

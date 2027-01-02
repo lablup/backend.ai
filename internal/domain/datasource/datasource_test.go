@@ -19,13 +19,17 @@ func TestAConnectionIsWrittenWithoutItsSecretAndConfig(t *testing.T) {
 	conn := datasource.Connection{Name: "default", Kind: "prometheus", Config: config, Secret: json.RawMessage(`{"password":"pa55word"}`)}
 	source := datasource.Source{Connection: conn}
 	decided := datasource.Decided[int]{Source: source}
+	write := datasource.RemoteWrite{URL: "http://c0nfigvalue", Username: "c0nfigvalue", Password: "pa55word"}
+	file := datasource.CollectorFile{Content: []byte("pa55word")}
 	values := map[string]any{
+		"remote write": write, "remote write pointer": &write,
+		"collector file": file, "collector file pointer": &file,
 		"connection": conn, "connection pointer": &conn,
 		"source": source, "source pointer": &source,
 		"decided": decided, "decided pointer": &decided,
 	}
 	// A byte slice prints as numbers under %v: 112 97 is "pa".
-	leaks := []string{"pa55word", "c0nfigvalue", "112 97", "0x70, 0x61"}
+	leaks := []string{"pa55word", "cGE1NXdvcmQ", "c0nfigvalue", "112 97", "0x70, 0x61"}
 	for name, value := range values {
 		written := map[string]string{}
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {

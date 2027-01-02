@@ -24,7 +24,8 @@ import (
 // deployment group components of SourceID to TargetID, purges SourceID and returns TargetID. The
 // audit records name both. It needs
 // the UPDATE of the target and the HARD_DELETE of the source. Device models of different memory
-// are InvalidInput, and a kernel that waits for the allocation of a GPU of either is a Conflict.
+// are InvalidInput, and a kernel or a replica that waits for the allocation of a GPU of either is a
+// Conflict.
 func (s *Store) Merge(ctx context.Context, in devicemodel.MergeInput) (devicemodel.DeviceModel, error) {
 	if err := in.Validate(); err != nil {
 		return devicemodel.DeviceModel{}, err
@@ -62,7 +63,7 @@ func (w mergeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (d
 		return none, err
 	}
 	// The locks stop a new reference to either device model, so the statements below see all.
-	waits, err := w.s.q.KernelWaitsForDevice(ctx, tx, sqlgen.KernelWaitsForDeviceParams{TargetID: &w.in.TargetID, SourceID: &w.in.SourceID})
+	waits, err := w.s.q.SubjectWaitsForDevice(ctx, tx, sqlgen.SubjectWaitsForDeviceParams{TargetID: &w.in.TargetID, SourceID: &w.in.SourceID})
 	if err != nil {
 		return none, db.TranslateError(err, devicemodel.Type(), errcode.Update)
 	}

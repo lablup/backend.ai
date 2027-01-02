@@ -379,3 +379,37 @@ func TestWritesNeedASuperadmin(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+// A replica without a session that has not ended and has no recorded device waits as a kernel
+// does.
+func TestMergeWaitsForAReplicaWithNoDevice(t *testing.T) {
+	e := newEnv(t)
+	r := newRefs(t, e)
+	target := e.add(t, deviceModelRow{name: "target", memory: 100})
+	source := e.add(t, deviceModelRow{name: "source", memory: 100})
+	dep := r.deployment(t)
+	revision, replica := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	r.exec(t, `INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period, device_model_id)
+		VALUES ($1, $2, 1, 0, $3)`, revision, dep, source.UUID())
+	// The replica group is not a row of the database.
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES ($1, $2, uuid_generate_v7(), $3, 'running', now(), 'active', 'pod')`, replica, dep, revision)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := devicemodel.MergeInput{TargetID: target, SourceID: source}
+	if _, err := e.store.Merge(e.admin, in); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("Merge with a waiting replica = %v, want Conflict", err)
+	}
+	r.exec(t, `INSERT INTO kernel_devices (replica_id, agent_device_id, memory) SELECT $1, id, memory FROM agent_devices WHERE id = $2`,
+		replica, r.device(t, source))
+	if _, err := e.store.Merge(e.admin, in); err != nil {
+		t.Fatalf("Merge with a recorded replica = %v", err)
+	}
+}
