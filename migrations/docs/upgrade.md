@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`, `0150`, `0151`, `0152`, `0157`, `0158`, `0162`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`, `0150`, `0151`, `0152`, `0157`, `0158`, `0162`, `0163`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -113,6 +113,8 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0158` locks `kernel_usage_records`, the largest table, until it commits: it adds a column, validates a check over every row and builds an index. It also locks `replicas`.
 - `0162` locks `deployment_revisions` until it commits: it changes the type of a column and adds two checks.
 - `0162`: stop the manager and the worker. A statement an old one prepared fails once after the type of `bootstrap_script` changes. Start only the new ones after the run.
+- `0163` locks `deployment_revision_mounts` until it commits: it changes the type of two columns.
+- `0163`: stop the manager and the worker. A statement an old one prepared fails once after the type of `mount_destination` and `subpath` changes. Start only the new ones after the run.
 
 ## After the run
 
@@ -128,6 +130,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
   - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
   - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept, no activation gives it an ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, add an ingress frontend in a public ingress gateway group with `createIngressFrontend`, or with `createDeploymentIngress` when the deployment has no ingress of the port.
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
+- The worker completes each revision made before a revision held its values from the session profiles, on a period (1 minute by default). A revision gets no new replica until it is complete; the running replicas stay. A profile mount the owner of the deployment may not use is left out. The history of the deployment, phase `complete_content:<revision id>`, names the mounts left out, and a failure row of that phase says why a revision cannot be completed.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
 - `0069`: a `users.totp_key` stored as plain text stays readable until the re-encryption pass encrypts it. No registration is reset.

@@ -172,7 +172,7 @@ func (s *Store) gateProfileFolders(ctx context.Context, tx pgx.Tx, op rbac.BulkO
 		return nil
 	}
 	return errcode.NewEntity(vfolder.Type(), op.CodeOperation, errcode.Forbidden).WithMsg(fmt.Sprintf(
-		"vfolder %s of a session profile: the user may not %s it", decision.Denied[0], permissionVerb(op.Permission)))
+		"vfolder %s of a session profile: the user may not %s it", decision.Denied[0].UUID, permissionVerb(op.Permission)))
 }
 
 func permissionVerb(p rbac.Permission) string {

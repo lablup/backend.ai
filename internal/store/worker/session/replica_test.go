@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -322,31 +321,6 @@ func TestReplicaSessionAsksForTheDevicesOfTheRevision(t *testing.T) {
 	}
 	if got := w.slotsOf(t, res.SessionID)["cuda.mem"]; got != "0" && got != "0.000000" {
 		t.Errorf("cuda.mem = %q, want 0", got)
-	}
-}
-
-// A revision whose request is GPU 0 alone takes no slot of a session profile.
-func TestReplicaSessionOfARevisionOfNoGPUTakesNoProfileSlot(t *testing.T) {
-	w := newReplicaWorld(t)
-	profile := w.e.GroupA
-	w.exec(t, `INSERT INTO session_profiles (id, name) VALUES ($1, 'gpu-'||gen_random_uuid()::text)`, profile)
-	w.exec(t, `INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity) VALUES ($1, $2, 5)`, profile, w.cudaMem)
-	w.exec(t, `UPDATE resource_groups SET session_profile_id = $2 WHERE id = $1`, w.group, profile)
-	stored, err := deployment.ConvertRevisionSlots(errcode.Create, deployment.SlotLayers{Request: []deployment.SlotInput{{SlotName: "cuda.device", Quantity: "0"}}}, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := w.replica()
-	in.Resources = nil
-	for _, s := range stored.Slots {
-		in.Resources = append(in.Resources, slotOf(w.cudaMem, s.Quantity))
-	}
-	res := w.create(t, in)
-	if res.Rejected != "" {
-		t.Fatalf("the session was refused: %s", res.Rejected)
-	}
-	if got := w.slotsOf(t, res.SessionID); len(got) != 0 {
-		t.Errorf("slots = %v, want none of the profile", got)
 	}
 }
 

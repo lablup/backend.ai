@@ -55,6 +55,20 @@ func TestACreatedRevisionHoldsTheValuesOfTheProfiles(t *testing.T) {
 	}
 }
 
+// The paths of a profile mount have no length limit, so the revision holds longer ones than a
+// request gives.
+func TestACreatedRevisionHoldsTheLongMountPathsOfAProfile(t *testing.T) {
+	e := newEnv(t)
+	folder := e.world().ModelFolder(t)
+	e.projectProfile(t, folder)
+	e.exec(t, `UPDATE session_profile_mounts SET mount_destination = '/' || repeat('d', 1500), subpath = repeat('s', 1500)`)
+	id := e.created(t, "web", e.image(t))
+	if n := e.count(t, `SELECT count(*) FROM deployment_revision_mounts m JOIN deployment_revisions r ON r.id = m.deployment_revision_id
+		WHERE r.deployment_id = $1 AND length(m.mount_destination) = 1501 AND length(m.subpath) = 1500`, id.UUID()); n != 1 {
+		t.Errorf("%d mounts with the long paths, want 1", n)
+	}
+}
+
 // An image with neither an ENTRYPOINT nor a CMD is not one whose command is unknown.
 func TestACreatedRevisionHoldsTheEmptyCommandOfItsImage(t *testing.T) {
 	e := newEnv(t)
@@ -97,8 +111,9 @@ func TestAddRevisionDecidesTheMountsOfTheProfiles(t *testing.T) {
 		return err
 	}
 
-	if err := add(); !errors.Is(err, errcode.Forbidden) || !strings.Contains(err.Error(), shared.String()) {
-		t.Fatalf("add = %v, want forbidden that names %s", err, shared)
+	refusal := "vfolder " + shared.UUID().String() + " of a session profile: the user may not read it"
+	if err := add(); !errors.Is(err, errcode.Forbidden) || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("add = %v, want forbidden with %q", err, refusal)
 	}
 	destination := "/data"
 	if err := add(deployment.MountInput{VFolderID: own, Destination: &destination}); err != nil {

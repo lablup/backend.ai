@@ -120,44 +120,6 @@ func TestReplicaSessionTakesTheSharedMemoryOfTheResourceOptions(t *testing.T) {
 	}
 }
 
-// A value the owner leaves open comes from the profiles in the order of the session create of the
-// API: the personal values of the owner first, then the profile of the user, of the domain and of
-// the resource group.
-func TestReplicaSessionMergesTheProfilesInTheOrderOfTheAPI(t *testing.T) {
-	w := newReplicaWorld(t)
-	profile := func(uid, gid int) uuid.UUID {
-		var id uuid.UUID
-		if err := w.e.Pool.QueryRow(t.Context(), `INSERT INTO session_profiles (name, container_uid, container_main_gid) VALUES ('sp-'||gen_random_uuid()::text, $1, $2) RETURNING id`, uid, gid).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	w.exec(t, `UPDATE domains SET session_profile_id = $2 WHERE id = $1`, w.e.Domain, profile(3000, 3001))
-	w.exec(t, `UPDATE resource_groups SET session_profile_id = $2 WHERE id = $1`, w.group, profile(4000, 4001))
-	uid := func() (int, int) {
-		res := w.create(t, w.replica())
-		if res.Rejected != "" {
-			t.Fatalf("the session was refused: %s", res.Rejected)
-		}
-		var u, g int
-		if err := w.e.Pool.QueryRow(t.Context(), `SELECT uid, main_gid FROM kernels WHERE session_id = $1`, res.SessionID.UUID()).Scan(&u, &g); err != nil {
-			t.Fatal(err)
-		}
-		return u, g
-	}
-	if u, g := uid(); u != 3000 || g != 3001 {
-		t.Errorf("uid, gid = %d, %d, want those of the profile of the domain before the resource group", u, g)
-	}
-	w.exec(t, `UPDATE users SET container_uid = 2000, container_main_gid = 2001 WHERE id = $1`, w.e.User)
-	if u, g := uid(); u != 2000 || g != 2001 {
-		t.Errorf("uid, gid = %d, %d, want the personal values of the owner before the profiles", u, g)
-	}
-	w.exec(t, `UPDATE projects SET session_profile_id = $2 WHERE id = $1`, w.e.Project, profile(1000, 1001))
-	if u, g := uid(); u != 1000 || g != 1001 {
-		t.Errorf("uid, gid = %d, %d, want the profile of the project before the owner", u, g)
-	}
-}
-
 // The pending sessions of an owner count against its resource policy: the second session of a
 // policy of one pending session is refused.
 func TestReplicaSessionIsRefusedByThePendingLimitOfAPolicy(t *testing.T) {

@@ -185,11 +185,17 @@ func plansOf(facts []sqlgen.GroupScaleFactsRow) ([]deployment.ScalePlan, error) 
 	return out, nil
 }
 
+// replacesUndeclared reports whether the replicas without ports are replaced now. A replacement
+// creates replicas, so it waits while the current revision is unfilled.
+func replacesUndeclared(f sqlgen.GroupScaleFactsRow) bool {
+	return f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid && !f.CurrentUnfilled
+}
+
 // planOf is the scale plan of a replica group. Without a target revision, the replicas of the
 // current one that did not declare its ports are replaced in the steps of the rolling settings,
 // the default ones for another strategy.
 func planOf(f sqlgen.GroupScaleFactsRow) (deployment.ScalePlan, error) {
-	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+	if replacesUndeclared(f) {
 		var settings []byte
 		if f.Strategy == deployment.StrategyRolling {
 			settings = f.StrategySettings
@@ -284,7 +290,7 @@ func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow
 	var out stops
 	// A replacement ends the declared replicas and the undeclared ones apart.
 	var declared, undeclared pgtype.Bool
-	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+	if replacesUndeclared(f) {
 		declared, undeclared = pgtype.Bool{Bool: true, Valid: true}, pgtype.Bool{Valid: true}
 	}
 	for _, side := range []struct {
@@ -428,10 +434,8 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy), DeviceModelID: rev.DeviceModelID,
 		CudaDevices: rev.CudaDevices,
 	}
-	if rev.ContentComplete {
-		if in.Content, err = revisionContent(rev); err != nil {
-			return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
-		}
+	if in.Content, err = revisionContent(rev); err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
 	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})
@@ -443,9 +447,9 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 	return in, nil
 }
 
-// revisionContent is the content of a complete revision.
-func revisionContent(rev sqlgen.RevisionForSessionRow) (*deployment.RevisionContent, error) {
-	c := &deployment.RevisionContent{
+// revisionContent is the content of a revision. A replica is made of a complete one alone.
+func revisionContent(rev sqlgen.RevisionForSessionRow) (deployment.RevisionContent, error) {
+	c := deployment.RevisionContent{
 		SupplementaryGIDs: rev.SupplementaryGids, UseSudo: rev.UseSudo,
 		ImageCommand: rev.ImageCommand, ServicePorts: rev.ImageServicePorts,
 	}
@@ -458,7 +462,7 @@ func revisionContent(rev sqlgen.RevisionForSessionRow) (*deployment.RevisionCont
 	if rev.InterpolationDelimiters != nil {
 		var delimiters []sessionvalues.Delimiter
 		if err := json.Unmarshal(rev.InterpolationDelimiters, &delimiters); err != nil {
-			return nil, fmt.Errorf("read the delimiters: %w", err)
+			return c, fmt.Errorf("read the delimiters: %w", err)
 		}
 		c.Interpolation = &sessionvalues.Interpolation{Delimiters: delimiters}
 	}

@@ -7,7 +7,8 @@
 //   - A kernel call is routed by environment; nothing is broadcast. The session Machine Runtime
 //     takes `session.KernelTarget` (the kernel name and its environment), which the store fills
 //     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
-//     name-based.
+//     name-based, except `KernelRuntime.ReleaseSession`, which takes one run of a session
+//     (`entity.SessionRun`).
 //   - `Environment.ReplicaGroups` runs the replica groups of deployments and
 //     `Environment.Capabilities` says what the environment can do. No router or Machine calls
 //     them yet, and no environment runs a replica group.

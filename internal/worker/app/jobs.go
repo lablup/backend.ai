@@ -18,11 +18,13 @@ import (
 	workeridentityrecheck "github.com/lablup/backend.ai/internal/store/worker/identityrecheck"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
+	workerrevisioncontent "github.com/lablup/backend.ai/internal/store/worker/revisioncontent"
 	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
 	workervolumeusage "github.com/lablup/backend.ai/internal/store/worker/volumeusage"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/periodic/revisioncontent"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
 	volumeusagejob "github.com/lablup/backend.ai/internal/worker/volumeusage"
@@ -36,6 +38,8 @@ type jobDeps struct {
 	notification notificationjob.Options
 	// revisionPorts tunes the fill of the ports of the revisions.
 	revisionPorts revisionportsjob.Options
+	// revisionContent tunes the completion of the revisions.
+	revisionContent revisioncontentjob.Options
 	// modelFiles reads the model definition files; nil when no Storage Proxy is configured.
 	modelFiles revisionportsjob.Files
 	// volumeUsage tunes the computation of the usage of the volumes.
@@ -83,6 +87,9 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err := registerRevisionPorts(w, d, clock); err != nil {
 		return err
 	}
+	if err := registerRevisionContent(w, d, clock); err != nil {
+		return err
+	}
 	if err := registerVolumeUsage(w, d, clock); err != nil {
 		return err
 	}
@@ -103,6 +110,19 @@ func registerRevisionPorts(w *reconcile.Worker, d jobDeps, clock reconcile.Clock
 		return err
 	}
 	return w.RegisterRoutine(revisionportsjob.Name, job)
+}
+
+// registerRevisionContent registers the completion of the content of the revisions.
+func registerRevisionContent(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	store, err := workerrevisioncontent.New(d.pool)
+	if err != nil {
+		return err
+	}
+	job, err := revisioncontentjob.New(store, d.revisionContent, clock)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(revisioncontentjob.Name, job)
 }
 
 // registerVolumeUsage registers the computation of the usage of the volumes under the lease of the

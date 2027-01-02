@@ -158,9 +158,9 @@ func (w *sessionWorld) sessionValues(t *testing.T, id entity.DeploymentID) strin
 	return out
 }
 
-// The replica of a complete revision takes the values that of an incomplete revision of the
-// same request takes from the session profiles at its creation.
-func TestReplicaOfACompleteRevisionEqualsThatOfAnIncompleteOne(t *testing.T) {
+// The replica of a revision the api completes at its creation and that of a revision the job
+// completes later take the same values of the session profiles.
+func TestReplicaOfARevisionCompletedLaterEqualsThatOfACompleteOne(t *testing.T) {
 	const want = `sudo true
 interpolation {"delimiters": [{"end": "]]", "start": "[["}]}
 account 1500 1501 {1502,1601,1701,1801}
@@ -175,12 +175,15 @@ slots cpu=1.000000 cuda.mem=0.000000 mem=1073741824.000000
 environ FROM=project OTHER=1
 mounts first:/data/one:sub:rw second:/home/work/second::ro`
 	for name, c := range map[string]struct {
-		// stored rewrites the revision the api wrote.
+		// stored rewrites the revision the api wrote, and later runs the completion job.
 		stored []string
+		later  bool
 	}{
 		"complete": {},
-		// The revision the api wrote before it completed revisions.
-		"incomplete": {stored: []string{
+		// The revision the api wrote before it completed revisions, then the job.
+		"completed later": {later: true, stored: []string{
+			// The acting user of the create is a superadmin; the job reads the role of the row.
+			`UPDATE users SET role = 'superadmin' WHERE id = (SELECT owner_id FROM deployments WHERE id = $1)`,
 			`UPDATE deployment_revisions SET content_complete = false, container_uid = NULL, container_main_gid = NULL,
 				supplementary_gids = '{}', use_sudo = false, interpolation_delimiters = NULL, image_command = NULL, image_service_ports = '',
 				environ = '{}', resource_opts = '{}', bootstrap_script = NULL, cuda_devices = 0 WHERE deployment_id = $1`,
@@ -198,10 +201,16 @@ mounts first:/data/one:sub:rw second:/home/work/second::ro`
 			for _, statement := range c.stored {
 				w.exec(t, statement, d.ID.UUID())
 			}
+			if c.later {
+				harnessOn(t, w.Pool, workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions()}).complete()
+			}
 			w.replicas(t, d.ID)
 			if got := w.sessionValues(t, d.ID); got != want {
 				t.Errorf("session:\n%s\nwant:\n%s", got, want)
 			}
+			image := `SELECT id FROM deployments d WHERE d.id = $1 AND EXISTS (SELECT 1 FROM sessions s JOIN replicas r ON r.id = s.replica_id
+				JOIN kernel_groups g ON g.session_id = s.id WHERE r.deployment_id = d.id AND g.image_id = $2)`
+			w.scan(t, image, d.ID.UUID(), w.image.UUID())
 		})
 	}
 }

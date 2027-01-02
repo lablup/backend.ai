@@ -156,9 +156,9 @@ type ReplicaSession struct {
 	AgentIDs             []entity.AgentID
 	AgentSelectionPolicy AgentSelectionPolicy
 	DeviceModelID        *devicemodelentity.DeviceModelID
-	// Content is set for a revision whose content is complete: the session takes no value of a
-	// session profile. It is nil for the others, whose profiles are merged at the creation.
-	Content *RevisionContent
+	// Content is what the complete revision holds besides the values above; the session takes no
+	// value of a session profile.
+	Content RevisionContent
 }
 
 // RevisionContent is what a complete revision holds besides the values of ReplicaSession. The

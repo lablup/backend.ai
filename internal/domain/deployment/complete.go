@@ -80,7 +80,24 @@ func CompleteRevision(d RevisionDraft, profiles []sessionvalues.Profile) (Comple
 	if out.ResourceOpts, err = completeResourceOpts(d.ResourceOpts, merged.Shmem); err != nil {
 		return Completion{}, err
 	}
+	if err := checkReplicaReads(out.Environ, out.ResourceOpts); err != nil {
+		return Completion{}, err
+	}
 	return out, nil
+}
+
+// checkReplicaReads refuses an environment or resource options a replica cannot read, also when
+// no profile changes them.
+func checkReplicaReads(environ, opts []byte) error {
+	kept, _ := resourceopts.SplitEnviron(environ)
+	var values map[string]string
+	if len(kept) > 0 {
+		if err := json.Unmarshal(kept, &values); err != nil {
+			return fmt.Errorf("the environment of the revision is not an object of text values: %w", err)
+		}
+	}
+	_, err := resourceopts.StoredShmem(opts)
+	return err
 }
 
 // completeEnviron gives the environment of the profiles to a revision with no name a kernel

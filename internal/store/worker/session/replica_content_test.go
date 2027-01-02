@@ -86,7 +86,7 @@ func TestReplicaSessionOfACompleteRevisionTakesNoProfileValue(t *testing.T) {
 	check := func(step string) {
 		t.Helper()
 		in := w.replica()
-		in.Content = completeContent()
+		in.Content = *completeContent()
 		res := w.create(t, in)
 		got := w.made(t, res)
 		if got.UID == nil || *got.UID != 5000 || got.MainGID == nil || *got.MainGID != 5001 || !slices.Equal(got.GIDs, []int32{5002}) {
@@ -116,7 +116,7 @@ func TestReplicaSessionOfACompleteRevisionWithNothingSetTakesTheDefaults(t *test
 	w.exec(t, `UPDATE images SET entrypoint = '{/image}', cmd = '{}', labels = '{"ai.backend.service-ports":"image:http:8000"}' WHERE id = $1`, w.image)
 	w.profileOfEverything(t)
 	in := w.replica()
-	in.Content = &deployment.RevisionContent{ImageCommand: []string{}}
+	in.Content = deployment.RevisionContent{ImageCommand: []string{}}
 	got := w.made(t, w.create(t, in))
 	if got.UID != nil || got.MainGID != nil || len(got.GIDs) != 0 || got.Sudo || got.Interpolation != "${{}}" {
 		t.Errorf("account %v %v %v, sudo %v, delimiters %q, want the defaults", got.UID, got.MainGID, got.GIDs, got.Sudo, got.Interpolation)
@@ -131,7 +131,7 @@ func TestReplicaSessionOfACompleteRevisionWithNoImageCommandReadsTheImage(t *tes
 	w := newReplicaWorld(t)
 	w.exec(t, `UPDATE images SET entrypoint = '{/image}', cmd = '{serve}' WHERE id = $1`, w.image)
 	in := w.replica()
-	in.Content = completeContent()
+	in.Content = *completeContent()
 	in.Content.ImageCommand = nil
 	if got := w.made(t, w.create(t, in)); !slices.Equal(got.Command, []string{"/image", "serve"}) {
 		t.Errorf("command = %v, want that of the image", got.Command)
@@ -153,7 +153,7 @@ func TestReplicaSessionOfACompleteRevisionIsRefusedByAPolicy(t *testing.T) {
 	w.exec(t, `INSERT INTO project_resource_group_assignments (project_id, resource_group_id, resource_policy_id) VALUES ($1, $2, $3)`,
 		w.e.Project, entity.NewID[entity.ResourceGroupKind](w.group).UUID(), policy("allow_sudo"))
 	in := w.replica()
-	in.Content = completeContent()
+	in.Content = *completeContent()
 	if res := w.create(t, in); res.Rejected == "" {
 		t.Fatal("a session with sudo was made over the policy of the assignment")
 	}

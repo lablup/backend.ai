@@ -62,6 +62,18 @@ LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
     AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id
     AND d.state_changed_at + make_interval(secs => d.deploying_timeout_seconds) <= now()
+    -- The time a target revision waits for its content is not counted; the completion restarts
+    -- the timeout. A revision that cannot be completed times out, as a model without ports does.
+    AND NOT EXISTS (
+        SELECT 1
+        FROM deployment_revisions v
+        WHERE v.id = d.target_revision_id AND NOT v.content_complete
+            AND NOT EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+            AND NOT EXISTS (SELECT 1 FROM transition_history f
+                WHERE f.target_id = d.id AND f.target_type = 'deployment' AND f.result = 'failure'
+                AND f.phase = 'complete_content:' || v.id::text)
+    )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -735,15 +747,15 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
         ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
-            CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.current_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
+            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
                 THEN LEAST(g.desired_current_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)) ELSE g.desired_current_replica_count END)
         -- While the target revision is unfilled the replicas of the current one stay.
         OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) >
             GREATEST(g.desired_current_replica_count,
-                CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
+                CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
                     THEN LEAST((SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id), COALESCE(d.desired_replica_count, d.replica_count)) ELSE 0 END))
         OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
-            CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
+            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
                 THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
         -- A replica that did not declare the ports of its revision is replaced.
         OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
@@ -778,9 +790,9 @@ SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
         AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_serving_current,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
-    -- A model revision main made gets no replica until the worker fills its ports and its command.
-    EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.current_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id)) AS current_unfilled,
-    EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id)) AS target_unfilled,
+    -- A revision gets no replica until its content is complete, and a model revision also has its ports.
+    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))) AS current_unfilled,
+    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))) AS target_unfilled,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
@@ -836,7 +848,7 @@ ORDER BY a.agent_id;
 
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.device_model_id, v.cuda_devices, v.content_complete, v.container_uid, v.container_main_gid,
+    v.callback_url, v.device_model_id, v.cuda_devices, v.container_uid, v.container_main_gid,
     v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
 FROM deployment_revisions v
 WHERE v.id = @id;
