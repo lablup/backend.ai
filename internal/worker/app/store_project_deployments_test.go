@@ -289,6 +289,7 @@ func TestTheActionsOfAProjectCompleteAPhaseThatFailed(t *testing.T) {
 	}{
 		{"delete_deployments", s.DeleteDeployments},
 		{"request_children", s.RequestChildren},
+		{"delete_sessions", s.DeleteSessions},
 	} {
 		failed, clean := e.project(t, true), e.project(t, true)
 		for _, p := range []uuid.UUID{failed, clean} {

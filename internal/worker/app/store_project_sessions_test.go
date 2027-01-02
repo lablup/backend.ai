@@ -253,6 +253,53 @@ func TestDeleteSessionsGoesOnAfterAFailure(t *testing.T) {
 	}
 }
 
+func TestDeleteSessionsSkipsASessionAnotherTransactionHolds(t *testing.T) {
+	e := newStoreProjectEnv(t)
+	s := e.batchOfTwo(t)
+	project := e.project(t, true)
+	// The held session is the first in the order of the ids.
+	held, heldIDs := e.endedSession(t, project, 1)
+	var others []uuid.UUID
+	for range 3 {
+		_, ids := e.endedSession(t, project, 1)
+		others = append(others, ids...)
+	}
+	only := projectIDsOf(project)
+	// A call that waits for the held row ends with the deadline.
+	ctx, cancel := context.WithTimeout(e.ctx, time.Minute)
+	defer cancel()
+	bounded := e
+	bounded.ctx = ctx
+	before := e.sessionLeft(t, heldIDs)
+
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		// The lock the delete of a deployment takes on the session of its replica.
+		if _, err := tx.Exec(ctx, `SELECT id FROM sessions WHERE id = $1 FOR NO KEY UPDATE`, held); err != nil {
+			return err
+		}
+		bounded.deleteSessions(t, s, only, only)
+		if got := e.sessionLeft(t, others); len(got) != 0 {
+			t.Errorf("rows left: %v", got)
+		}
+		bounded.deleteSessions(t, s, only, nil)
+		if got := e.sessionLeft(t, heldIDs); !slices.Equal(got, before) {
+			t.Errorf("rows = %v, want %v", got, before)
+		}
+		if got := e.sessionCandidates(t, s); !slices.Equal(got, only) {
+			t.Errorf("candidates = %v, want %v", got, only)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.deleteSessions(t, s, only, only)
+	if got := e.sessionLeft(t, heldIDs); len(got) != 0 {
+		t.Fatalf("rows left: %v", got)
+	}
+}
+
 func TestDeleteSessionsKeepsWhatIsNotDone(t *testing.T) {
 	e := newStoreProjectEnv(t)
 	project, other := e.project(t, true), e.project(t, false)
