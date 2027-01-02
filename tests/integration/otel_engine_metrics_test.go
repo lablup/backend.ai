@@ -39,9 +39,7 @@ func newEngine(t *testing.T, handler http.HandlerFunc) *engineServer {
 	t.Helper()
 	e := &engineServer{}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		e.mu.Lock()
-		e.paths = append(e.paths, r.URL.Path)
-		e.mu.Unlock()
+		e.record(r.URL.Path)
 		handler(w, r)
 	}))
 	listener := replaceListener(t, server)
@@ -53,6 +51,12 @@ func newEngine(t *testing.T, handler http.HandlerFunc) *engineServer {
 	}
 	e.port = port
 	return e
+}
+
+func (e *engineServer) record(path string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.paths = append(e.paths, path)
 }
 
 func (e *engineServer) requests() []string {
@@ -132,17 +136,7 @@ backendai_count 1
 	}
 	huge := newEngine(t, exposition(big.String()))
 	// A port nothing listens on: an engine that does not answer.
-	closed, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, closedPort, err := net.SplitHostPort(closed.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := closed.Close(); err != nil {
-		t.Fatal(err)
-	}
+	closedPort := freedPort(t)
 
 	pod := func(name, deployment, port, path string) corev1.Pod {
 		p := kernelPod(name, deployment)
@@ -296,6 +290,25 @@ backendai_count 1
 		}
 	}
 	t.Log(output)
+}
+
+// freedPort returns a port that is closed once the function has returned.
+func freedPort(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return port
 }
 
 func port32(t *testing.T, port string) int32 {
