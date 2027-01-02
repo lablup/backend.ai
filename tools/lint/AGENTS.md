@@ -22,6 +22,12 @@
 
 golangci-lint's cache does not see the code of `rules/`: after you change an analyzer, run `go tool lint cache clean`, or point `GOLANGCI_LINT_CACHE` at an empty directory. CI separates its cache by a file hash (`.github/AGENTS.md`).
 
+## Shared rules
+
+- CI (`lint`) compares `.golangci.yml` with `docs/lint-rules.md` of devflow (`go tool devflow lint-config`).
+- A rule not followed goes in `lint.exceptions` of `.devflow.yaml` with its reason. An unneeded exception fails.
+- When you move the devflow commit in `go.mod`, check its new rules: follow each one or add an exception.
+
 ## Add a code rule
 
 1. Express it as a setting of an existing linter in `.golangci.yml`: `forbidigo` for a function or a type, `depguard` for an import, `gochecknoinits` for `init`.

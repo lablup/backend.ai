@@ -41,6 +41,8 @@ jobs:
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: lint
+      - name: Compare the lint config with the shared rules
+        run: go tool devflow lint-config
       # golangci-lint saves the issues before it applies linters.exclusions: the hash leaves them out.
       - name: Hash the lint config
         id: lint-config

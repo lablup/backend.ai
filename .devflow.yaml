@@ -24,3 +24,7 @@ checks:
     scope: tests
     # The database tests run in the test-db job of CI.
     args: [-short]
+lint:
+  exceptions:
+    globalstate: Tests of several packages change process-wide state with slog.SetDefault, t.Setenv and t.Chdir.
+    concretetype: The repository has not chosen the packages of the implementation types that concretetype checks.

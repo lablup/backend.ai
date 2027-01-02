@@ -5,6 +5,7 @@ go 1.27.5
 tool (
 	github.com/99designs/gqlgen
 	github.com/lablup/backend.ai/tools/lint
+	github.com/lablup/devflow/cmd/devflow
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 	github.com/sqlc-dev/sqlc/cmd/sqlc
 	golang.org/x/vuln/cmd/govulncheck
@@ -24,7 +25,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/lablup/devflow v0.0.0-20270102001906-c446b2409132
+	github.com/lablup/devflow v0.0.0-20270102150555-e81712f3a9f7
 	github.com/oapi-codegen/oapi-codegen/v2 v2.9.0
 	github.com/oapi-codegen/runtime v1.9.1
 	github.com/pelletier/go-toml/v2 v2.4.3

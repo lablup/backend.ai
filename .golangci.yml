@@ -127,7 +127,7 @@ linters:
         type: module
         description: The shared code rules of github.com/lablup/devflow.
         settings:
-          # globalstate and concretetype are not rules of this repository.
+          # The reasons are in `lint.exceptions` of .devflow.yaml.
           disable: [globalstate, concretetype]
           packagevar:
             # The directory whose `//go:embed` variables are allowed.
