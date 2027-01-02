@@ -109,8 +109,8 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
     - `<hash>` is two hashes: `.golangci.yml` without `linters.exclusions` (`go run ./tools/lintcachekey`), then the files
       `tools/lint/**`, `tools/internal/codemap/**`, `docs/architecture/code/**`, `go.mod` and `go.sum`.
     - golangci-lint (v2.16.0) saves a package's issues before `linters.exclusions`: a change to them reuses the cache.
-    - golangci-lint's own key (v2.16.0) has these, and does not see the code of the analyzers:
-      - its version with the hash of the code structure data;
+    - golangci-lint's own key (v2.16.0) has these:
+      - its version with the hash of the lint executable and of the code structure data;
       - `linters.settings`, the build tags, `GOOS`, `GOARCH`, `CGO_ENABLED` and `go.mod`;
       - the files of the package and its imports.
     - A repository package that `tools/lint` newly imports goes in the hash.

@@ -1,138 +1,117 @@
 package codemap
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/lablup/devflow/lint/layers"
 )
 
-// docPackage is internal itself. It only documents the tree, so it is in no box.
-const docPackage = "."
-
-// packages are the directories under dir that have a Go file.
-func packages(t *testing.T, dir string) []string {
-	t.Helper()
-	found := make(map[string]bool)
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && d.Name() == "testdata" {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, filepath.Dir(path))
-		found[filepath.ToSlash(rel)] = true
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for p := range found {
-		out = append(out, p)
-	}
-	slices.Sort(out)
-	return out
-}
+func moduleRoot() string { return filepath.Join("..", "..", "..") }
 
 func TestEveryPackageIsInOneBox(t *testing.T) {
-	root := filepath.Join("..", "..", "..")
-	m, err := Load(filepath.Join(root, "docs", "architecture", "code"))
+	if _, err := Load(moduleRoot(), Config); err != nil {
+		t.Fatal(err)
+	}
+	problems, err := layers.CheckModule(moduleRoot(), Config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob(filepath.Join(root, "internal", "*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if filepath.Base(f) != "doc.go" {
-			t.Errorf("internal/%s: package internal is in no box and holds doc.go only", filepath.Base(f))
-		}
-	}
-	used := make(map[string]bool)
-	for _, pkg := range packages(t, filepath.Join(root, "internal")) {
-		if pkg == docPackage {
-			continue
-		}
-		boxes := m.Of(pkg)
-		if len(boxes) != 1 {
-			t.Errorf("internal/%s is in %d boxes %v, want 1", pkg, len(boxes), boxes)
-		}
-		for _, id := range boxes {
-			used[id] = true
-		}
-	}
-	for _, b := range m.Boxes {
-		if planned := b.State == Planned; planned == used[b.ID] {
-			t.Errorf("box %s: planned is %t and has packages is %t: update its state or packages", b.ID, planned, used[b.ID])
-		}
+	for _, p := range problems {
+		t.Error(p)
 	}
 }
 
-func TestOfTakesTheHighestRank(t *testing.T) {
-	m := &Map{Boxes: []Box{
-		{ID: "stores", Layer: "implementation", Packages: []string{"store/**"}},
-		{ID: "shared", Layer: "implementation", Packages: []string{"store/pipeline/**"}},
-		{ID: "exact", Layer: "shared", Packages: []string{"store/pipeline/check"}},
-		{ID: "helpers", Layer: TestTool, Packages: []string{"**/*test"}},
-		{ID: "operations", Layer: "operation", Packages: []string{"api/*api"}},
-		{ID: "twin", Layer: "operation", Packages: []string{"api/*api"}},
-	}}
+// The imports the real data allows a test file and refuses, paths under internal/.
+func TestImportsOfATestFile(t *testing.T) {
+	m, err := Load(moduleRoot(), Config)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
-		name string
-		pkg  string
-		want []string
+		from, to string
+		test     bool
+		want     layers.Verdict
 	}{
-		{"wildcard", "store/user", []string{"stores"}},
-		{"longer path", "store/pipeline/internal/gen", []string{"shared"}},
-		{"path itself", "store/pipeline", []string{"shared"}},
-		{"exact path", "store/pipeline/check", []string{"exact"}},
-		{"test helper", "store/pipeline/pipelinetest", []string{"helpers"}},
-		{"two boxes of one rank", "api/userapi", []string{"operations", "twin"}},
-		{"part of one element", "api/a/userapi", nil},
-		{"no box", "routine", nil},
+		{"store/api/user", "store/worker/user", true, layers.Refused},
+		{"store/worker/user", "store/api/user", true, layers.Refused},
+		{"store/api/pipeline", "store/worker/user", true, layers.Refused},
+		{"store/api/user", "store/worker/lease", true, layers.Refused},
+		{"store/worker/user", "store/api/pipeline", true, layers.Refused},
+		{"store/api/user", "store/api/pipeline", true, layers.Allowed},
+		{"store/worker/user", "store/worker/lease", true, layers.Allowed},
+		{"store/worker/user", "store/worker/lease", false, layers.Refused},
+		{"store/api/user", "dbtest", true, layers.Allowed},
+		{"store/api/user", "dbtest", false, layers.Refused},
+
+		{"manager/app", "store/api/user", true, layers.Allowed},
+		{"manager/app", "store/worker/user", true, layers.Allowed},
+		{"manager/app", "store/worker/user", false, layers.Refused},
+		{"manager/app", "storageproxy/app", true, layers.Allowed},
+		{"manager/app", "storageproxy/app", false, layers.Refused},
+		{"manager/app", "clients/kubernetes", true, layers.Refused},
+		{"manager/app", "providers/runtime", true, layers.Refused},
+		{"manager/app", "providers/runtime/docker", true, layers.Refused},
+		{"manager/app", "runtime/kubernetes", true, layers.Refused},
+		{"manager/app", "runtime/fake", true, layers.Refused},
+		{"manager/app", "runtime/fake", false, layers.Refused},
+		{"manager/roleseed", "store/api/user", true, layers.Allowed},
+		{"manager/roleseed", "store/api/user", false, layers.Refused},
+		{"manager/roleseed", "manager/app", true, layers.Allowed},
+		{"manager/roleseed", "clients/kubernetes", true, layers.Refused},
+		{"manager/roleseed", "providers/runtime", true, layers.Refused},
+		{"manager/roleseed", "providers/runtime/docker", true, layers.Refused},
+		{"manager/roleseed", "runtime/kubernetes", true, layers.Refused},
+		{"manager/roleseed", "runtime/fake", true, layers.Refused},
+
+		{"worker/app", "store/api/user", true, layers.Allowed},
+		{"worker/app", "store/api/user", false, layers.Refused},
+		{"worker/app", "api/rest/user", true, layers.Allowed},
+		{"worker/app", "api/rest/user", false, layers.Refused},
+		{"worker/app", "runtime/fake", true, layers.Allowed},
+		{"worker/app", "providers/runtime", true, layers.Allowed},
+
+		{"kernelentrypoint/shell", "store/api/user", true, layers.Refused},
+
+		{"worker/historyimport", "store/api/user", true, layers.Allowed},
+		{"worker/historyimport", "store/api/user", false, layers.Refused},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := m.Of(tt.pkg); !slices.Equal(got, tt.want) {
-				t.Errorf("Of(%q) = %v, want %v", tt.pkg, got, tt.want)
+		// Import allows a package that is in no box, so the paths must have one.
+		for _, pkg := range []string{tt.from, tt.to} {
+			if boxes := m.Of(pkg); len(boxes) != 1 {
+				t.Fatalf("%s is in the boxes %v, want 1", pkg, boxes)
 			}
-		})
+		}
+		if got := m.Import(tt.from, tt.to, tt.test); got != tt.want {
+			t.Errorf("Import(%q, %q, %t) = %v, want %v", tt.from, tt.to, tt.test, got, tt.want)
+		}
 	}
 }
 
-func TestLoadReportsWrongData(t *testing.T) {
-	const layer = "title: {en: a, ko: b}\nlayer: shared\nboxes:\n"
-	const box = "  - {id: a, label: {en: a, ko: b}, packages: [a], servers: [api]"
+func TestLoadReportsATextInOneLanguage(t *testing.T) {
 	tests := []struct {
-		name string
-		data string
-		want string
+		name, title, label, want string
 	}{
-		{"right data", layer + box + "}\n", ""},
-		{"unknown field", layer + box + ", gone: 1}\n", "field gone not found"},
-		{"unknown state", layer + box + ", state: gone}\n", `unknown state "gone"`},
-		{"unknown target", layer + box + ", imports: [b]}\n", `points to "b"`},
-		{"one id twice", layer + box + "}\n" + box + "}\n", "used twice"},
-		{"label in one language", layer + "  - {id: a, label: {en: a}}\n", "lacks a language"},
-		{"unknown server of a box", layer + strings.Replace(box, "[api]", "[apis]", 1) + "}\n", `a: box a: unknown server "apis"`},
-		{"unknown server of a file", "title: {en: a, ko: b}\nserver: workr\n", `a: unknown server "workr"`},
-		{"neither server nor layer", "title: {en: a, ko: b}\n", "either a server or a layer"},
+		{"both languages", "{en: a, ko: b}", "{en: a, ko: b}", ""},
+		{"title", "{en: a}", "{en: a, ko: b}", "the title lacks a language"},
+		{"label", "{en: a, ko: b}", "{ko: b}", "box a: the label lacks a language"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(tt.data), 0o600); err != nil {
-				t.Fatal(err)
+			for name, data := range map[string]string{
+				"config.yaml": "layers: [shared]\n",
+				"a.yaml": "title: " + tt.title + "\nlayer: shared\nboxes:\n" +
+					"  - {id: a, label: " + tt.label + ", packages: [a]}\n",
+			} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			_, err := Load(dir)
+			_, err := Load(dir, "config.yaml")
 			switch {
 			case tt.want == "" && err != nil:
 				t.Errorf("Load() = %v", err)

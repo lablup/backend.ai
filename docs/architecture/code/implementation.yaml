@@ -17,6 +17,7 @@ boxes:
     packages: ["store/worker/**"]
     servers: [worker]
     imports: [store-common, domain, domain-common]
+    test_imports: [store-worker-shared]
   - id: store-worker-shared
     label: {en: "Shared stores of the worker", ko: "worker 의 공유 store"}
     packages: ["store/worker/lease/**", "store/worker/listen/**", "store/worker/history/**"]

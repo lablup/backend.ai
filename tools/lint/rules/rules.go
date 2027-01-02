@@ -7,7 +7,6 @@ package rules
 
 import (
 	"go/ast"
-	"go/token"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -21,14 +20,8 @@ func All() []*analysis.Analyzer {
 	return []*analysis.Analyzer{
 		NameConversion(),
 		StandardOperation(),
-		LayerImport(),
 		UngatedEntry(),
 	}
-}
-
-type finding struct {
-	pos token.Pos
-	msg string
 }
 
 // pkgDir returns the slash-separated directory of the package relative to the module root,
@@ -57,10 +50,4 @@ func files(pass *analysis.Pass, skipTests bool) []*ast.File {
 		out = append(out, file)
 	}
 	return out
-}
-
-func report(pass *analysis.Pass, found []finding) {
-	for _, f := range found {
-		pass.Reportf(f.pos, "%s", f.msg)
-	}
 }

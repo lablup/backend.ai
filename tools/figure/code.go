@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lablup/devflow/lint/layers"
+
 	"github.com/lablup/backend.ai/tools/internal/codemap"
 )
 
@@ -26,10 +28,11 @@ const deprecatedStyle = `<style>
 </style>
 `
 
-// drawCode returns the SVG files of the data files of dir by path: the figure of a server shows
-// its layers and the lines between them, the figure of a layer the lines of each of its boxes.
-func drawCode(dir string) (map[string]string, error) {
-	m, err := codemap.Load(dir)
+// drawCode returns the SVG files of the data files of the configuration file config, relative to
+// root, by path: the figure of a server shows its layers and the lines between them, the figure
+// of a layer the lines of each of its boxes.
+func drawCode(root, config string) (map[string]string, error) {
+	m, err := codemap.Load(root, config)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +47,7 @@ func drawCode(dir string) (map[string]string, error) {
 				height = c.layer(f.Layer)
 			}
 			height = c.key(height)
-			out[filepath.Join(dir, f.Name+end)] = fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %[1]d %[2]d" width="%[1]d" height="%[2]d" role="img" aria-label="%[3]s">%[4]s<rect class="bg" width="%[1]d" height="%[2]d"/>
+			out[filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(f.Path, ".yaml"))+end)] = fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %[1]d %[2]d" width="%[1]d" height="%[2]d" role="img" aria-label="%[3]s">%[4]s<rect class="bg" width="%[1]d" height="%[2]d"/>
 %[5]s</svg>
 `, width, height, escape(c.in(f.Title)), style+deprecatedStyle, c.String())
 		}
@@ -54,24 +57,26 @@ func drawCode(dir string) (map[string]string, error) {
 
 type codeCanvas struct {
 	canvas
-	data *codemap.Map
+	data *layers.Map
 }
 
-func (c *codeCanvas) in(t codemap.Text) string { return text{EN: t.EN, KO: t.KO}.in(c.lang) }
+func (c *codeCanvas) in(t map[string]string) string {
+	return text{EN: t["en"], KO: t["ko"]}.in(c.lang)
+}
 
 // name is the label of a box with its state.
-func (c *codeCanvas) name(b codemap.Box) string {
+func (c *codeCanvas) name(b layers.Box) string {
 	switch b.State {
-	case codemap.Planned:
+	case layers.Planned:
 		return c.in(b.Label) + c.mark(statePlanned)
-	case codemap.Deprecated:
+	case layers.Deprecated:
 		return c.in(b.Label) + text{EN: " (deprecated)", KO: " (폐기 예정)"}.in(c.lang)
 	default:
 		return c.in(b.Label)
 	}
 }
 
-func (c *codeCanvas) box(b codemap.Box, s shape) {
+func (c *codeCanvas) box(b layers.Box, s shape) {
 	s.id, s.state = b.ID, b.State
 	if s.state == "" {
 		s.state = stateExists
@@ -88,7 +93,9 @@ type link struct {
 // server draws one band for each layer the server has, with its boxes, and the lines between the
 // layers on rails at the right.
 func (c *codeCanvas) server(server string) int {
-	uses := func(b codemap.Box) bool { return slices.Contains(b.Servers, server) && b.Layer != codemap.TestTool }
+	uses := func(b layers.Box) bool {
+		return slices.Contains(b.Servers, server) && b.Layer != c.data.Config.TestLayer
+	}
 	var links []link
 	targets := make(map[link][]string)
 	for _, b := range c.data.Boxes {
@@ -120,8 +127,8 @@ func (c *codeCanvas) server(server string) int {
 	boxWidth := (bandWidth - 2*pad - (codeAcross-1)*gap) / codeAcross
 	top := make(map[string]int)
 	y := gap
-	for _, layer := range codemap.Layers() {
-		var boxes []codemap.Box
+	for _, layer := range c.data.Config.Layers {
+		var boxes []layers.Box
 		for _, b := range c.data.Boxes {
 			if b.Layer == layer && uses(b) {
 				boxes = append(boxes, b)
@@ -237,8 +244,8 @@ func (c *codeCanvas) key(y int) int {
 		text  text
 	}{
 		{stateExists, text{EN: "Exists", KO: "있음"}},
-		{codemap.Planned, text{EN: "Planned", KO: "예정"}},
-		{codemap.Deprecated, text{EN: "Deprecated", KO: "폐기 예정"}},
+		{layers.Planned, text{EN: "Planned", KO: "예정"}},
+		{layers.Deprecated, text{EN: "Deprecated", KO: "폐기 예정"}},
 	} {
 		fmt.Fprintf(&c.Builder, `<rect class="box %s" x="%d" y="%d" width="22" height="14" rx="3"/><text x="%d" y="%d">%s</text>`+"\n", s.class, x, y+4, x+30, y+15, escape(s.text.in(c.lang)))
 		x += 120

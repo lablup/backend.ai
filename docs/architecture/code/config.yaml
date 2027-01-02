@@ -1,0 +1,4 @@
+root: internal
+layers: [assembly, entry, operation, implementation, shared, storageproxy, testtool]
+servers: [api, worker, storageproxy]
+test_layer: testtool
