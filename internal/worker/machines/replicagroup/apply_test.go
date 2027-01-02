@@ -3,6 +3,7 @@ package replicagroupmachine_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ type applyStore struct {
 	replicagroupmachine.ApplyStore
 	plans    deployment.GroupApplies
 	recorded []deployment.GroupApplyResult
+	applied  []deployment.ReplicaGroupID
 }
 
 func (s *applyStore) PlanApplies(context.Context, deployment.GroupState, []deployment.ReplicaGroupID) (deployment.GroupApplies, error) {
@@ -101,5 +103,61 @@ func TestApplyResults(t *testing.T) {
 				t.Errorf("scaled %v, want %d calls", tc.runtime.scaled, tc.scaled)
 			}
 		})
+	}
+}
+
+// batchStore fails the plan of one group and refuses another.
+type batchStore struct {
+	applyStore
+	broken, refused deployment.ReplicaGroupID
+}
+
+func (s *batchStore) PlanApplies(_ context.Context, _ deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.GroupApplies, error) {
+	switch ids[0] {
+	case s.broken:
+		return deployment.GroupApplies{}, errors.New("the database failed")
+	case s.refused:
+		return deployment.GroupApplies{Refused: ids}, nil
+	}
+	return deployment.GroupApplies{Applies: []deployment.GroupApply{{Spec: replicagroup.ReplicaGroupSpec{Group: ids[0]}}}}, nil
+}
+
+func (s *batchStore) RecordApplies(ctx context.Context, from deployment.GroupState, results []deployment.GroupApplyResult) ([]deployment.ReplicaGroupID, error) {
+	s.applied = append(s.applied, results[0].Apply.Spec.Group)
+	return s.applyStore.RecordApplies(ctx, from, results)
+}
+
+func TestAFailureOfOneGroupDoesNotStopTheBatch(t *testing.T) {
+	t.Parallel()
+	id := func(n byte) deployment.ReplicaGroupID {
+		return entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{n})
+	}
+	broken, refused, good := id(1), id(2), id(3)
+	store := &batchStore{broken: broken, refused: refused}
+	m, err := replicagroupmachine.New(struct{ replicagroupmachine.Store }{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RunEnvironments(store, &applyRuntime{}, replicagroupmachine.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.Actions() {
+		if a.Phase() != deployment.PhaseApply || a.State() != deployment.GroupDeploying {
+			continue
+		}
+		rows := []replicagroupmachine.Row{{ID: broken.Runtime()}, {ID: refused.Runtime()}, {ID: good.Runtime()}}
+		if _, err := a.Apply(t.Context(), rows); err == nil {
+			t.Error("the error of the broken group is lost")
+		}
+		if !slices.Equal(store.applied, []deployment.ReplicaGroupID{good}) {
+			t.Errorf("applied = %v, want %v", store.applied, good)
+		}
+		got, err := a.Apply(t.Context(), rows[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0].Kind != reconcile.Retry || got[1].Kind != reconcile.Applied {
+			t.Errorf("results = %v, %v, want retry and applied", got[0].Kind, got[1].Kind)
+		}
 	}
 }

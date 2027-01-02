@@ -78,20 +78,25 @@ func (a apply) Candidates(ctx context.Context, b reconcile.Backoff, skip []entit
 // Apply returns Applied for a group its environment accepted, Retry for one that was refused or
 // whose call failed (the store wrote its failure row) and Stale for any other. It plans, calls
 // and records one group at a time, so that the time a mark keeps for a call is the time right
-// before it. An error ends the batch; the loop applies its halves again, and a group recorded
-// already is not due.
+// before it. An error of one group does not stop the others; it fails the batch after them, and
+// the loop applies its halves again, where a group recorded already is not due.
 func (a apply) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
 		return nil, err
 	}
 	out := results(rows, nil, reconcile.Applied)
+	var failed error
 	for i, id := range ids {
 		kind, err := a.one(ctx, id)
 		if err != nil {
-			return nil, err
+			failed = errors.Join(failed, fmt.Errorf("apply the replica group %s: %w", id, err))
+			continue
 		}
 		out[i] = reconcile.Result{Kind: kind}
+	}
+	if failed != nil {
+		return nil, failed
 	}
 	return out, nil
 }

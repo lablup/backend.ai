@@ -9,16 +9,20 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
+	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	replicagroupmachine "github.com/lablup/backend.ai/internal/worker/machines/replicagroup"
+	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 	releasedreplicagroupjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedreplicagroup"
 )
 
@@ -44,6 +48,10 @@ type envHarness struct {
 	reg    *environment.Registry
 	groups *envGroups
 	job    *releasedreplicagroupjob.Job
+	// addresses closes the addresses of the ended groups.
+	addresses *releasedfrontendjob.Job
+	env       entity.ExecutionEnvironmentID
+	services  *fake.AppAddresses
 }
 
 func newEnvHarness(t *testing.T, places bool) *envHarness {
@@ -70,7 +78,9 @@ func newEnvHarness(t *testing.T, places bool) *envHarness {
 	}
 	capabilities := executionenvironment.Capabilities{PlacesReplicas: places}
 	e := &envHarness{harness: h, reg: reg, groups: &envGroups{MemoryReplicaGroups: fake.NewMemoryReplicaGroups(capabilities)}}
-	registered.Env.(*environment.FakeEnvironment).SetReplicaGroups(e.groups, capabilities)
+	fakeEnv := registered.Env.(*environment.FakeEnvironment)
+	fakeEnv.SetReplicaGroups(e.groups, capabilities)
+	e.env, e.services = envID, fakeEnv.AppAddress
 	router := environment.NewReplicaGroupRouter(reg)
 	machine, err := replicagroupmachine.New(h.store)
 	if err != nil {
@@ -86,7 +96,41 @@ func newEnvHarness(t *testing.T, places bool) *envHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	released, err := workerreleasedfrontend.New(h.pool, h.wake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.addresses, err = releasedfrontendjob.New(releasedfrontendjob.Deps{
+		Store: released, Routes: environment.NewAppAddressRouter(reg), Runtimes: reg, Clock: reconcile.SystemClock{},
+	}, releasedfrontendjob.Options{Grace: time.Nanosecond})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return e
+}
+
+// open gives the group the endpoint its address sends to.
+func (e *envHarness) open(group uuid.UUID) {
+	e.t.Helper()
+	backend := entity.NewFieldID[ingressid.BackendKind](uuid.Must(uuid.NewV7()))
+	reply, err := environment.NewAppAddressRouter(e.reg).ApplyEndpoint(e.ctx, &e.env, appaddress.Endpoint{
+		Target: appaddress.EndpointTarget{Group: entity.NewID[replicagroup.ReplicaGroupKind](group)},
+		Ports:  map[ingressid.BackendID]*int32{backend: nil},
+	})
+	if err != nil || reply.Rejected {
+		e.t.Fatalf("apply the endpoint: %+v, %v", reply, err)
+	}
+}
+
+// wantClosed runs the job that closes the addresses and checks that the group has no endpoint.
+func (e *envHarness) wantClosed(group uuid.UUID) {
+	e.t.Helper()
+	if err := e.addresses.Once(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, ok := e.services.Service(appaddress.Group{ID: entity.NewID[replicagroup.ReplicaGroupKind](group)}); ok {
+		e.t.Error("the endpoint of the group remains")
+	}
 }
 
 // complete makes the revision one the worker can make a session or a replica group from.
@@ -239,6 +283,7 @@ func TestTheTerminationOfADeploymentDeletesItsReplicaGroup(t *testing.T) {
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.open(d.group)
 	e.terminate(d)
 	group := func() string { return e.text(`SELECT state FROM replica_groups WHERE id = $1`, d.group) }
 	e.settle(false, func() bool { return group() == "terminating" })
@@ -248,16 +293,19 @@ func TestTheTerminationOfADeploymentDeletesItsReplicaGroup(t *testing.T) {
 	}
 	e.wantDeleted(d.group)
 	e.settle(false, func() bool { return group() == "terminated" })
+	e.wantClosed(d.group)
 }
 
 func TestAForcedTerminationDeletesTheReplicaGroup(t *testing.T) {
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.open(d.group)
 	// A force ends the groups in the transaction of the deployment.
 	e.exec(`UPDATE deployments SET desired_state = 'terminated', state = 'terminated', terminated_at = now() WHERE id = $1`, d.id)
 	e.exec(`UPDATE replica_groups SET state = 'terminated' WHERE id = $1`, d.group)
 	e.wantDeleted(d.group)
+	e.wantClosed(d.group)
 }
 
 func TestAMarkedGroupMakesNoSessionWhileItsEnvironmentIsNotRegistered(t *testing.T) {
@@ -409,5 +457,20 @@ func TestAFailedDeletionDoesNotHoldBackTheNextGroup(t *testing.T) {
 	}
 	if got := next(); got.ID == failed.ID {
 		t.Errorf("the batch holds the failed group %s again", got.ID)
+	}
+}
+
+func TestAReplicaGroupThatNeedsTheDirectoryOfTheOwnerWaits(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	// The .local folder of a project that is not personal is the directory of each user.
+	folder := e.scan(`INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
+		VALUES ('.local', $1, '/local', 'project:x', 'general', false, 'rw', 'ready') RETURNING id`, e.proj)
+	e.exec(`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+		VALUES ($1, $2, '/home/work/.local', 'rw')`, d.current, folder)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupWaiting) > 0 })
+	if len(e.groups.applied) != 0 {
+		t.Error("the group was applied")
 	}
 }
