@@ -15,6 +15,7 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
@@ -244,6 +245,9 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 	if in.ClusterSize != nil {
 		v.size = *in.ClusterSize
 	}
+	if err := s.checkReplicaContainers(ctx, tx, req.op, groupReplica{group: req.group, size: v.size}); err != nil {
+		return v, err
+	}
 	var err error
 	if v.opts, err = mergeObjects(v.opts, in.ResourceOpts); err != nil {
 		return v, invalid("resourceOpts is a JSON object")
@@ -311,6 +315,31 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, req revisionRequ
 		}
 	}
 	return v, nil
+}
+
+// groupReplica is a replica of size containers in the resource group group.
+type groupReplica struct {
+	group entity.ResourceGroupID
+	size  int32
+}
+
+// checkReplicaContainers checks the containers of a replica against what the execution
+// environment of the resource group is recorded to do.
+func (s *Store) checkReplicaContainers(ctx context.Context, tx pgx.Tx, op errcode.Operation, r groupReplica) error {
+	rows, err := s.q.ResourceGroupCapabilities(ctx, tx, r.group)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), op)
+	}
+	for _, raw := range rows {
+		var c executionenvironment.Capabilities
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return fmt.Errorf("read the capabilities of the execution environment: %w", err)
+		}
+		if err := deployment.CheckReplicaContainers(op, r.size, c.OneContainerReplicas()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkDeviceModel checks the device model of a revision against its slots and locks its row,

@@ -9,11 +9,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -51,10 +53,12 @@ type ReplicaContents interface {
 	CheckReplicas(ctx context.Context, tx pgx.Tx, in deployment.ReplicaCheck) (string, error)
 }
 
-// Environments tells which execution environments place their replicas, false while the
-// registered ones are not read yet; `environment.Registry` implements it.
+// Environments says which execution environments are built and which of them place their
+// replicas; `environment.Registry` implements it.
 type Environments interface {
-	PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
+	// ReplicaEnvironments returns them from one view, and false before the registered
+	// environments were read once.
+	ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool)
 }
 
 // Metrics reads the value of a metric preset for a deployment.
@@ -249,6 +253,8 @@ type scan struct {
 	lim  int32
 	// after starts a scan past this id, for a query that is read in pages.
 	after uuid.NullUUID
+	// environment keeps the groups of one execution environment.
+	environment pgtype.Text
 }
 
 func candidates(ids []uuid.UUID, skip []uuid.UUID, b deployment.Backoff, limit int) scan {

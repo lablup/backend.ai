@@ -106,14 +106,20 @@ func (e *envHarness) served() deployed {
 func (e *envHarness) next(d deployed, from uuid.UUID, strategy, settings string) uuid.UUID {
 	e.t.Helper()
 	revision := e.activate(d.id, 2, strategy, settings)
+	e.copyContent(from, revision)
+	return revision
+}
+
+// copyContent gives the revision to the content and the resource slots of the revision from.
+func (e *envHarness) copyContent(from, to uuid.UUID) {
+	e.t.Helper()
 	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
 			container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports) =
 		(SELECT image_id, cluster_mode, cluster_size, content_complete, container_uid, container_main_gid, supplementary_gids,
 			use_sudo, interpolation_delimiters, image_command, image_service_ports FROM deployment_revisions WHERE id = $2)
-		WHERE r.id = $1`, revision, from)
+		WHERE r.id = $1`, to, from)
 	e.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
-		SELECT $1, resource_slot_type_id, quantity FROM deployment_revision_resource_slots WHERE deployment_revision_id = $2`, revision, from)
-	return revision
+		SELECT $1, resource_slot_type_id, quantity FROM deployment_revision_resource_slots WHERE deployment_revision_id = $2`, to, from)
 }
 
 // timeOut moves the start of the deployment past its timeout.

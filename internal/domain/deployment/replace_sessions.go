@@ -130,8 +130,8 @@ type SessionReplacement struct {
 }
 
 // Stop is the number of replicas of sessions to end now, those that do not serve first. It keeps
-// Replicas-Ready sessions, less the unavailable number with no surge, and never leaves less than
-// Replicas-MaxUnavailable replicas serving.
+// Replicas-Ready sessions, less the unavailable number with no surge and no replacement in the
+// environment, and never leaves less than Replicas-MaxUnavailable replicas serving.
 func (r SessionReplacement) Stop() int32 {
 	keep := r.Replicas - r.Ready
 	if r.Steps.MaxSurge == 0 && !r.Rolling {
@@ -207,7 +207,10 @@ func (d DueSessionReplacement) Stop() int32 {
 	in := SessionReplacement{
 		Replicas: n,
 		Steps:    GroupSteps{MaxSurge: asked.MaxSurge, MaxUnavailable: asked.MaxUnavailable},
-		Ready:    ready, Rolling: d.rolling(), Live: d.Live, Serving: d.Serving,
+		Ready:    ready, Live: d.Live, Serving: d.Serving,
+		// With no ready replica counted the sessions alone keep the floor, and the environment
+		// may wait for their places: they do not wait for it in turn.
+		Rolling: ready > 0 && d.rolling(),
 	}
 	applies := in.Stop()
 	in.Steps = now

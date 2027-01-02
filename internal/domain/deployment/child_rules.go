@@ -81,6 +81,15 @@ func (in CreateInput) Validate() error {
 	return in.Revision.Validate(errcode.Create)
 }
 
+// CheckReplicaContainers refuses a replica of several containers on an execution environment
+// that runs each replica it places as one container.
+func CheckReplicaContainers(op errcode.Operation, size int32, oneContainer bool) error {
+	if size > 1 && oneContainer {
+		return invalid(op, "the execution environment of the resource group runs a replica of one container: clusterSize is 1")
+	}
+	return nil
+}
+
 // Validate checks the lengths, the counts and the numbers of a revision request.
 func (in RevisionInput) Validate(op errcode.Operation) error {
 	if in.ClusterMode != nil && *in.ClusterMode != ClusterSingleNode && *in.ClusterMode != ClusterMultiNode {

@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	workerexecutionenvironment "github.com/lablup/backend.ai/internal/store/worker/executionenvironment"
@@ -105,3 +106,54 @@ func TestListReadsTheSettings(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// The capabilities are written when they differ, without a change of updated_at, by which the
+// registry builds an environment again.
+func TestRecordCapabilitiesWritesWhatDiffers(t *testing.T) {
+	pool := dbtest.New(t)
+	p, err := secret.NewConfigProvider(secret.ConfigProviderOptions{ActiveKeyID: "k", Keys: map[string]string{"k": kek}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, err := secret.NewPool([]secret.KeyProvider{p}, secret.ProviderConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := workerexecutionenvironment.New(pool, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, updated_at) VALUES ('env', 'fake', '2000-01-01') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	type written struct {
+		version           uint32
+		places, unchanged bool
+	}
+	row := func() (w written) {
+		t.Helper()
+		err := pool.QueryRow(t.Context(), `SELECT xmin, (capabilities->>'places_replicas')::boolean, updated_at = '2000-01-01'
+			FROM execution_environments WHERE id = $1`, id).Scan(&w.version, &w.places, &w.unchanged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	record := func() {
+		t.Helper()
+		err := store.RecordCapabilities(t.Context(), entity.NewID[entity.ExecutionEnvironmentKind](id), executionenvironment.Capabilities{PlacesReplicas: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	record()
+	first := row()
+	if !first.places || !first.unchanged {
+		t.Errorf("places = %t, updated_at unchanged = %t, want both", first.places, first.unchanged)
+	}
+	record()
+	if row().version != first.version {
+		t.Error("the same capabilities wrote the row again")
+	}
+}

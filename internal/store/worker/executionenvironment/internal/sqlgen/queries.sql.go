@@ -111,3 +111,20 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 	}
 	return items, nil
 }
+
+const recordCapabilities = `-- name: RecordCapabilities :exec
+UPDATE execution_environments
+SET capabilities = $1::jsonb
+WHERE id = $2 AND capabilities IS DISTINCT FROM $1::jsonb
+`
+
+type RecordCapabilitiesParams struct {
+	Capabilities []byte
+	ID           entity.ExecutionEnvironmentID
+}
+
+// What the environment can do, written when it differs.
+func (q *Queries) RecordCapabilities(ctx context.Context, db DBTX, arg RecordCapabilitiesParams) error {
+	_, err := db.Exec(ctx, recordCapabilities, arg.Capabilities, arg.ID)
+	return err
+}

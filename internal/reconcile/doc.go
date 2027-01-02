@@ -87,7 +87,8 @@
 //     logged, not recorded.
 //   - The lease of a type decides which server runs its Machine; it does not fence the writes of
 //     a Machine (the report of an execution environment checks the term of its lease,
-//     store/worker/agent). The Machines of a server that lost the lease can run until they stop
+//     store/worker/agent, and the ready replicas of a replica group report check that of the
+//     observation, store/worker/deployment). The Machines of a server that lost the lease can run until they stop
 //     after the expiry. A store operation applies a transition once by the lock of the row in
 //     the From state.
 //     A late failure row does not delay a target, since the Backoff uses only a last

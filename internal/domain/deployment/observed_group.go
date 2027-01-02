@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
 // ObservedGroup is a marked group whose environment is asked about its replicas.
@@ -20,6 +21,9 @@ type ObservedGroup struct {
 	// Gone are the replicas missing from the reports long enough to end, with when each was
 	// first seen missing.
 	Gone map[string]time.Time
+	// Lease is the lease the job observed under. The ready replicas of a report are written
+	// only while it is held; a zero Lease is not read.
+	Lease worker.Lease
 }
 
 // ObservationResult is what recording a report found.

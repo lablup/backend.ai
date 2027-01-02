@@ -160,10 +160,11 @@ func (e *env) Networks() environment.NetworkRuntime { return e.rt.Networks() }
 
 func (e *env) ReplicaGroups() environment.ReplicaGroupRuntime { return e.rt.ReplicaGroups() }
 
-// Capabilities reports that the runtime supports none of them: it runs no replica group, puts no
-// Pod on the host network and purges no image.
+// Capabilities reports that the runtime places the replicas of a replica group, and supports none
+// of the others: it runs no replica of several containers and no auto scaling, puts no Pod on the
+// host network and purges no image.
 func (e *env) Capabilities() executionenvironment.Capabilities {
-	return executionenvironment.Capabilities{}
+	return executionenvironment.Capabilities{PlacesReplicas: true}
 }
 
 func (e *env) AppAddresses() environment.AppAddressRuntime { return e.rt }

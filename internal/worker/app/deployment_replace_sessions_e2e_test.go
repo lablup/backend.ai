@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
@@ -503,4 +504,75 @@ func TestARevertWhileTheSessionsAreReplaced(t *testing.T) {
 	r.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, r.d.id, r.d.current)
 	r.untilReplaced(3, 3)
 	r.settle(false, func() bool { return r.targets(r.d.group, r.d.current) })
+}
+
+// A replica the environment made after an apply with no answer is not one of the sessions the
+// step of the rolling deployment counts.
+func TestTheStepOfSessionsDoesNotCountTheReplicasOfTheEnvironment(t *testing.T) {
+	r := newReplacing(t, 3, unavailableOne)
+	next := r.next(r.d, r.d.current, deployment.StrategyRolling, unavailableOne)
+	r.exec(`UPDATE deployments SET state = 'deploying' WHERE id = $1`, r.d.id)
+	r.exec(`UPDATE replica_groups SET state = 'deploying', target_revision_id = $2, desired_current_replica_count = 3, desired_target_replica_count = 0
+		WHERE id = $1`, r.d.group, next)
+	r.exec(`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+		VALUES ('replica_group_runtime', $1::text, 'replica_group', $2, 'applying', now(), '{}')`, r.d.group.String(), r.d.group)
+	r.exec(`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+		VALUES (uuid_generate_v7(), $1, $2, $3, 'running', now(), 'active', 'made-before-the-answer')`, r.d.id, r.d.group, r.d.current)
+	got, err := r.store.StepCandidates(r.ctx, deployment.Scan[replicagroup.ReplicaGroupKind]{
+		Backoff: deployment.Backoff{Base: time.Second, Max: time.Minute}, Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != entity.NewID[replicagroup.ReplicaGroupKind](r.d.group) {
+		t.Errorf("step candidates = %v, want the group", got)
+	}
+}
+
+// A report of a job that no longer holds the lease of the observation, by its holder or its
+// term, is not kept.
+func TestAReportPastTheLeaseOfTheObservationIsNotKept(t *testing.T) {
+	r := newReplacing(t, 3, surgeOne)
+	r.pass(true)
+	r.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'holder', 2, now() + interval '1 hour')`, observedreplicagroupjob.Name)
+	observeUnder := func(holder string, term int64) {
+		t.Helper()
+		lease := worker.Lease{Name: observedreplicagroupjob.Name, Holder: holder, Term: term}
+		// A job of its own is a new observer, whose first report is written.
+		job, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
+			Store: r.observationStore(), Groups: environment.NewReplicaGroupRouter(r.reg), Runtimes: r.reg, Clock: reconcile.SystemClock{},
+		}, observedreplicagroupjob.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := job.Under(lease).Once(r.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	by := func() string {
+		return r.text(`SELECT COALESCE(observed->>'reported_by', '') FROM runtime_objects
+			WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, r.d.group.String())
+	}
+	before := by()
+	observeUnder("earlier", 2)
+	observeUnder("holder", 1)
+	if got := by(); got != before {
+		t.Errorf("reported_by = %q after a report past the lease, want %q", got, before)
+	}
+	observeUnder("holder", 2)
+	if got := by(); got == before {
+		t.Error("the report of the holder is not kept")
+	}
+}
+
+// observationStore is a store of another server process.
+func (r *replacing) observationStore() *workerdeployment.Store {
+	r.t.Helper()
+	store, err := workerdeployment.New(r.pool, r.wake, workerdeployment.Collaborators{
+		Sessions: workersession.NewReplicaSessions(), Contents: testContents(r.t), Environments: r.reg,
+	}, workerdeployment.Options{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return store
 }

@@ -698,17 +698,19 @@ WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'terminating'
 RETURNING g.id, g.session_group_id;
 
 -- name: GroupStepTargets :many
+-- It counts the replicas of sessions alone: those an environment made after an apply with no
+-- answer are not steps of the sessions.
 SELECT g.id, (g.current_revision_id IS NOT NULL)::bool AS has_current, g.desired_current_replica_count, g.desired_target_replica_count,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas, d.strategy, d.strategy_settings,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT (g.desired_current_replica_count = 0 AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count))
     -- A lost replica of the current revision is not made again: the step counts it as gone.
-    AND g.desired_current_replica_count >= (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)
-    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
-    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
+    AND g.desired_current_replica_count >= (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
     -- A group an environment runs makes no session: a marked one, unless it ran as sessions
     -- and its environment has not accepted it yet, and one with no replica of a session left in
@@ -717,6 +719,10 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
@@ -789,6 +795,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
@@ -905,7 +915,8 @@ ORDER BY a.agent_id;
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
     v.callback_url, v.device_model_id, v.cuda_devices, v.container_uid, v.container_main_gid,
-    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
+    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports,
+    v.metrics_port, v.metrics_path
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -1453,7 +1464,8 @@ SELECT EXISTS (
 
 -- name: EnvironmentGroups :many
 -- The replica groups of a state that an environment runs or takes over: the marked ones, and
--- those of an environment that places its replicas with no replica of a session left or ready. A revision of the group whose
+-- those of an environment that places its replicas with no replica of a session left or ready, and
+-- those of an environment with no runtime with no replica of a session recorded. A revision of the group whose
 -- content is not complete, or whose ports are not filled, waits. A failure within its backoff
 -- delays the group. deferred is set when what the group asks is not judged again yet.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
@@ -1479,6 +1491,7 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
+    COALESCE(rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]), false)::boolean AS environment_unbuilt,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
         AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
@@ -1512,7 +1525,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (o.id IS NOT NULL OR (
         rg.execution_environment_id = ANY(@environments::uuid[])
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
-            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL))))
+            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL)))
+        -- One of an environment with no runtime is taken to write why it does not start.
+        OR (rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM deployment_revisions v
@@ -1521,6 +1537,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
+    -- The environment of the mark, or else of the resource group.
+    AND (sqlc.narg(environment)::text IS NULL
+        OR COALESCE(o.observed->>'execution_environment_id', rg.execution_environment_id::text) = sqlc.narg(environment)::text)
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
@@ -1528,6 +1547,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY(@judged_codes::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
 LIMIT @lim;
+
+-- name: EnvironmentIDs :many
+-- The execution environments, to read the groups to apply of each.
+SELECT id FROM execution_environments ORDER BY id;
 
 -- name: EndedEnvironmentGroups :many
 -- The marked replica groups that ended or end, or that have no revision to run (a first
@@ -1741,6 +1764,14 @@ WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(
         OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
             AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)));
+
+-- name: LockObservationLease :one
+-- The row of the lease of the observation while this holder holds it with this term and it has
+-- not expired. The shared lock keeps it from being acquired by another holder until the write
+-- commits.
+SELECT term FROM leases
+WHERE name = @name AND holder = @holder AND term = @term AND expires_at > now()
+FOR SHARE;
 
 -- name: TurnPending :many
 -- The mark of the group when a report asked at asked_at is the first past its change of

@@ -477,8 +477,8 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 		if err != nil {
 			return nil, err
 		}
-		// The session takes a place its own replica group holds for it.
-		filter.Except = own
+		// The session takes one place its own replica group holds for it.
+		filter.Placing = own
 		replicas, err := p.usage.Total(ctx, p.tx, filter)
 		if err != nil {
 			return nil, err

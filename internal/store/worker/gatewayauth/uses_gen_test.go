@@ -11,7 +11,7 @@ import (
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
+		"execution_environments 191dcee9824b555edc37e19306a900da1a421211cb9d9e009db847894d1c2954",
 		"ingress_component_tokens ed76728ca6d55b558af5cf59cb9c984fa28046df5c9a56b416c7a75c5c8e2040",
 		"ingress_frontends 7d01b74ef8361559cc538c0ea46e4e8c86b0964d0a1d0972625017a24581cb10",
 		"ingress_gateway_auths 83cd34ad95274f70abfc7d7828155f5e33fcbd27a2a687d4353ac07b4dfc273a",

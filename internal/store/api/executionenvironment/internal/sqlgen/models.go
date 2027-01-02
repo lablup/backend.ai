@@ -35,4 +35,5 @@ type ExecutionEnvironment struct {
 	GpuModelAttribute      pgtype.Text
 	GpuGenerationAttribute pgtype.Text
 	GpuUuidAttribute       pgtype.Text
+	Capabilities           []byte
 }

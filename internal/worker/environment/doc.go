@@ -91,6 +91,8 @@
 //     from where it stopped.
 //   - The Syncer deletes the expired lease rows of the environments that no longer exist
 //     (`SyncOptions.Leases`, the lease store); the api store does not touch `leases`.
+//   - The Syncer records the capabilities of a runtime once after its build, and again after a
+//     write that failed (`SyncOptions.Capabilities`); the api store reads them.
 //
 // The Registry compares the `updated_at` of the row and of the credential, and the resource group of
 // an environment without a node label key, to see a change and

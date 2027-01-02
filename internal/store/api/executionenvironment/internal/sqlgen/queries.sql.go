@@ -16,7 +16,7 @@ import (
 const createExecutionEnvironment = `-- name: CreateExecutionEnvironment :one
 INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute, capabilities
 `
 
 type CreateExecutionEnvironmentParams struct {
@@ -96,6 +96,7 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		&i.GpuModelAttribute,
 		&i.GpuGenerationAttribute,
 		&i.GpuUuidAttribute,
+		&i.Capabilities,
 	)
 	return i, err
 }
@@ -148,7 +149,7 @@ func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.Cred
 }
 
 const getExecutionEnvironment = `-- name: GetExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute, capabilities
 FROM execution_environments
 WHERE id = $1
 `
@@ -182,12 +183,13 @@ func (q *Queries) GetExecutionEnvironment(ctx context.Context, db DBTX, id entit
 		&i.GpuModelAttribute,
 		&i.GpuGenerationAttribute,
 		&i.GpuUuidAttribute,
+		&i.Capabilities,
 	)
 	return i, err
 }
 
 const lockExecutionEnvironment = `-- name: LockExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute, capabilities
 FROM execution_environments
 WHERE id = $1
 FOR UPDATE
@@ -222,6 +224,7 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 		&i.GpuModelAttribute,
 		&i.GpuGenerationAttribute,
 		&i.GpuUuidAttribute,
+		&i.Capabilities,
 	)
 	return i, err
 }
@@ -329,7 +332,7 @@ SET api_address = COALESCE($1::text, api_address),
     network_isolation = COALESCE($35::boolean, network_isolation),
     updated_at = now()
 WHERE id = $36
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, data_gid, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace, node_label_key, gpu_model_attribute, gpu_generation_attribute, gpu_uuid_attribute, capabilities
 `
 
 type UpdateExecutionEnvironmentParams struct {
@@ -437,6 +440,7 @@ func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg U
 		&i.GpuModelAttribute,
 		&i.GpuGenerationAttribute,
 		&i.GpuUuidAttribute,
+		&i.Capabilities,
 	)
 	return i, err
 }

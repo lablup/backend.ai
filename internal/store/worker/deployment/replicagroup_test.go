@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
-	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 )
@@ -17,7 +17,9 @@ type unread struct {
 	workerdeployment.ReplicaContents
 }
 
-func (unread) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) { return nil, false }
+func (unread) ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool) {
+	return executionenvironment.ReplicaEnvironments{}, false
+}
 
 func TestNoReplicaGroupIsACandidateBeforeTheEnvironmentsAreRead(t *testing.T) {
 	t.Parallel()

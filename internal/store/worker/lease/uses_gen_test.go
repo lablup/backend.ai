@@ -11,7 +11,7 @@ import (
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
+		"execution_environments 191dcee9824b555edc37e19306a900da1a421211cb9d9e009db847894d1c2954",
 		"leases c815fab4a00f554bb86b74ccd3fbf3e5f2e958658659e0ceb028a805fae6dc61",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",

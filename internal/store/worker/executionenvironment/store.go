@@ -2,6 +2,7 @@ package workerexecutionenvironment
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -111,4 +112,17 @@ func textPtr(t pgtype.Text) *string {
 	}
 	s := t.String
 	return &s
+}
+
+// RecordCapabilities writes what the environment can do when it differs from the row. It leaves
+// updated_at, by which the registry sees a change of the registration.
+func (s *Store) RecordCapabilities(ctx context.Context, id entity.ExecutionEnvironmentID, c executionenvironment.Capabilities) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return fmt.Errorf("write the capabilities: %w", err)
+	}
+	if err := s.q.RecordCapabilities(ctx, s.pool, sqlgen.RecordCapabilitiesParams{ID: id, Capabilities: raw}); err != nil {
+		return fmt.Errorf("record the capabilities: %w", err)
+	}
+	return nil
 }

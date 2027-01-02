@@ -60,6 +60,39 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `main` may already have deleted some or all of the files.
 - When you find one after `migrate up`, do not start the worker. Restore the backup, do steps 4 and 5, run the `UPDATE` and go on from step 6.
 
+## Deployments of a Kubernetes environment
+
+The worker runs the deployments of a resource group on a `kubernetes` execution environment as Kubernetes Deployments: one for each replica group, with no session.
+
+Before you start a worker that does this:
+
+1. Apply `deploy/k8s/rbac.yaml` to each cluster.
+2. Apply the metrics and log Collector configuration of this version (`deploy/k8s/local/otel-collector-metrics.yaml` and `otel-collector.yaml`). With an earlier one, the series and lines of a replica without a session have no session id and no deployment label, so a query cannot reject them for a user who reads only some deployments.
+3. Update the WebUI to a version that shows replicas without a session.
+4. Upgrade every worker together.
+
+A deployment that runs as sessions is moved by itself. The Deployment gets the replicas that the surge of the strategy leaves free, and a session ends as a replica gets ready, so the sessions of the deployment leave the session list.
+A deployment that designates agents or asks a cluster of two or more containers is not moved: its sessions keep running, and a new one does not start and shows why.
+A deployment of any other environment runs as sessions as before.
+
+A new revision that asks a cluster of two or more containers is rejected once a worker recorded what the environment does. To find the deployments that are not moved:
+
+```sql
+SELECT d.id, d.name, max(r.cluster_size) AS cluster_size,
+    ARRAY(SELECT a.agent_id FROM agent_deployment_relations a WHERE a.deployment_id = d.id) AS designated_agents
+FROM deployments d
+JOIN resource_groups g ON g.id = d.resource_group_id
+JOIN execution_environments e ON e.id = g.execution_environment_id AND e.kind = 'kubernetes'
+JOIN replica_groups p ON p.deployment_id = d.id AND p.state <> 'terminated'
+JOIN deployment_revisions r ON r.id IN (p.current_revision_id, p.target_revision_id, d.target_revision_id)
+WHERE d.desired_state = 'ready'
+GROUP BY d.id, d.name
+HAVING max(r.cluster_size) > 1
+    OR EXISTS (SELECT 1 FROM agent_deployment_relations a WHERE a.deployment_id = d.id);
+```
+
+Once a worker moved a deployment, do not go back to a worker earlier than `9ab61a6927` (#18884): it does not read the mark of a moved replica group, so it makes sessions beside the Deployment that keeps running.
+
 ## Terminated deployments with an ingress
 
 The purge of a terminated deployment is a conflict while it has an ingress. One that ended on v2 after `0124` and before terminations released them keeps it until its termination is requested again.

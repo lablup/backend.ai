@@ -2373,32 +2373,39 @@ smoke_cluster() {
 	echo "cluster session $session: terminated, network $network purged"
 }
 
-# deployment_sessions prints the ids of the sessions of the replicas of a deployment, with the state
-# when the second argument is a state (all of them when it is empty).
+# deployment_sessions prints the ids of the sessions of the replicas of a deployment.
 deployment_sessions() {
-	sql -c "SELECT s.id FROM sessions s JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = '$1' AND ('$2' = '' OR s.state = '$2') ORDER BY s.created_at"
+	sql -c "SELECT s.id FROM sessions s JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = '$1'"
 }
 
-# deployment_live prints the ids of the sessions of a deployment that are not ended.
-deployment_live() {
-	sql -c "SELECT s.id FROM sessions s JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = '$1' AND s.state NOT IN ('terminated', 'cancelled') ORDER BY s.created_at"
-}
-
-# deployment_pods prints the names of the Pods of the sessions of a deployment, the ended sessions
-# too.
+# deployment_pods prints the names of the replica Pods of a deployment.
 deployment_pods() {
-	local session
-	for session in $(deployment_sessions "$1" ""); do
-		pod_names "$session"
-	done
+	kc get pods -n "$namespace" -l "backend.ai/deployment-id=$1,backend.ai/object-kind=replica" -o name
 }
 
-# deployment_running_pods prints the names of the Pods of the sessions of a deployment that run.
-deployment_running_pods() {
-	local session
-	for session in $(deployment_sessions "$1" ""); do
-		kc get pods -n "$namespace" -l "backend.ai/session-id=$session" -o json | jq -r '.items[] | select(.status.phase == "Running") | .metadata.name'
-	done
+# deployment_ready_pods prints the names of the replica Pods of a deployment that are ready.
+deployment_ready_pods() {
+	kc get pods -n "$namespace" -l "backend.ai/deployment-id=$1,backend.ai/object-kind=replica" -o json |
+		jq -r '.items[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True")) | .metadata.name'
+}
+
+# deployment_model_pods prints the names of the replica Pods of a deployment with the service port
+# ($2) and the model folder mounted at $mount_path.
+deployment_model_pods() {
+	kc get pods -n "$namespace" -l "backend.ai/deployment-id=$1,backend.ai/object-kind=replica" -o json |
+		jq -r --argjson port "$2" --arg m "$mount_path" '.items[]
+			| select(any(.spec.containers[]; any(.ports[]?; .containerPort == $port) and any(.volumeMounts[]?; .mountPath == $m)))
+			| .metadata.name'
+}
+
+# deployment_objects prints the names of the Deployments, ReplicaSets and Pods of a deployment.
+deployment_objects() {
+	kc get deployments,replicasets,pods -n "$namespace" -l "backend.ai/deployment-id=$1" -o name
+}
+
+# deployment_serving_replicas prints the ids of the replicas recorded as running with requests.
+deployment_serving_replicas() {
+	sql -c "SELECT id FROM replicas WHERE deployment_id = '$1' AND state = 'running' AND traffic = 'active'"
 }
 
 # count_is succeeds when the command prints the number of lines.
@@ -2409,9 +2416,9 @@ count_is() {
 	[ "$got" = "$want" ]
 }
 
-# deployment_ended succeeds when the deployment has no session that is not ended and no Pod.
+# deployment_ended succeeds when the deployment has no Deployment, ReplicaSet or Pod.
 deployment_ended() {
-	count_is 0 deployment_live "$1" && count_is 0 deployment_pods "$1"
+	count_is 0 deployment_objects "$1"
 }
 
 # deployment_replica_count prints the replica count of the deployment.
@@ -2420,12 +2427,14 @@ deployment_replica_count() {
 	jq -r .replica_count "$stack_dir/last.json"
 }
 
-# smoke_deployment runs a deployment of two replicas on a runtime variant and a model folder: two
-# replica sessions run in two Pods; with the replica count 1 one session ends and its Pod is gone;
-# the termination of the deployment ends the session that is left, and no Pod remains. The model
-# definition of the request gives the service port: a runtime variant made here has none.
+# smoke_deployment runs a deployment of two replicas on a runtime variant and a model folder: one
+# Deployment runs two Pods and no session; with the replica count 1 one Pod is left; the
+# termination of the deployment removes the Deployment and its Pods. It is a model deployment,
+# whose id is that of its deployment. The model definition of the
+# request gives the service port: a runtime variant made here has none. It asks for no address:
+# the stack has no default ingress gateway group.
 smoke_deployment() {
-	local name=$1 variant folder deployment body sessions session kernels=
+	local name=$1 variant folder deployment body
 	variant=$(call_api "$token" POST /runtime-variants 201 "$(jq -n --arg n "$name" '{name: $n}')" | id_of) || smoke_fail "create the runtime variant"
 	folder=$(call_api "$token" POST /vfolders 201 "$(jq -n --arg n "model-$name" --arg p "$BAI_LOCAL_PROJECT_ID" --arg v "$BAI_STORAGE_VOLUME_ID" \
 		'{name: $n, project_id: $p, storage_volume_id: $v, default_mount_permission: "read_write"}')" | id_of) || smoke_fail "create the model folder"
@@ -2433,40 +2442,31 @@ smoke_deployment() {
 	poll_until "the model folder to be ready" 40 state_is "/vfolders/$folder" ready
 	body=$(jq -n --arg n "$name" --arg p "$BAI_LOCAL_PROJECT_ID" --arg g "$BAI_LOCAL_RESOURCE_GROUP_ID" --arg i "$BAI_LOCAL_IMAGE_ID" \
 		--arg v "$variant" --arg f "$folder" --arg m "$mount_path" '
-		{project_id: $p, resource_group_id: $g, name: $n, replica_count: 2,
+		{project_id: $p, resource_group_id: $g, name: $n, replica_count: 2, ingress_frontends: [],
 		 initial_revision: {image_id: $i, runtime_variant_id: $v,
 		   model_definition: {models: [{name: "smoke", service: {port: 8000}}]},
 		   resource_slots: [{slot_name: "cpu", quantity: "0.1"}, {slot_name: "mem", quantity: "67108864"}],
 		   model_mount_config: {vfolder_id: $f, mount_destination: $m, permission: "read_write"}}}')
-	deployment=$(call_api "$token" POST /deployments 201 "$body" | id_of) || smoke_fail "create the deployment"
+	deployment=$(call_api "$token" POST /model-deployments 201 "$body" | id_of) || smoke_fail "create the deployment"
 	smoke_deployments="$smoke_deployments $deployment"
 	echo "deployment $deployment: created with 2 replicas"
 
-	poll_until "the 2 replica sessions of the deployment to run" 180 count_is 2 deployment_sessions "$deployment" running
-	poll_until "2 Pods of the deployment to run" 60 count_is 2 deployment_running_pods "$deployment"
-	[ "$(sql -c "SELECT count(DISTINCT s.id) FROM sessions s JOIN replicas r ON r.id = s.replica_id WHERE r.deployment_id = '$deployment'")" = 2 ] || smoke_fail "the deployment $deployment has other sessions than its 2 replicas"
-	echo "deployment $deployment: 2 replica sessions running, 2 Pods running"
+	poll_until "2 replica Pods of the deployment to be ready" 180 count_is 2 deployment_ready_pods "$deployment"
+	poll_until "2 replicas of the deployment to serve" 60 count_is 2 deployment_serving_replicas "$deployment"
+	count_is 0 deployment_sessions "$deployment" || smoke_fail "the deployment $deployment has sessions"
+	count_is 2 deployment_model_pods "$deployment" 8000 || smoke_fail "the Pods of the deployment $deployment lack the service port or the model folder"
+	echo "deployment $deployment: 2 replica Pods ready with port 8000 and the model folder, no session"
 
 	call_api "$token" PATCH "/deployments/$deployment" 200 '{"replica_count": 1}' >/dev/null || smoke_fail "change the replica count"
-	poll_until "1 replica session of the deployment to be left" 180 count_is 1 deployment_live "$deployment"
-	poll_until "1 Pod of the deployment to be left" 120 count_is 1 deployment_pods "$deployment"
-	poll_until "the left replica session to run" 60 count_is 1 deployment_sessions "$deployment" running
-	echo "deployment $deployment: replica count 1, 1 session and 1 Pod left"
+	poll_until "1 replica Pod of the deployment to be left" 120 count_is 1 deployment_pods "$deployment"
+	poll_until "1 replica of the deployment to serve" 60 count_is 1 deployment_serving_replicas "$deployment"
+	echo "deployment $deployment: replica count 1, 1 Pod left"
 
-	sessions=$(deployment_sessions "$deployment" "")
-	for session in $sessions; do
-		kernels="$kernels $(kernel_ids "$session")"
-	done
 	call_api "$token" POST "/deployments/$deployment/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the deployment"
-	poll_until "the replica sessions and the Pods of the deployment to be gone" 240 deployment_ended "$deployment"
-	for session in $sessions; do
-		[ "$(sql -c "SELECT state FROM sessions WHERE id = '$session'")" = terminated ] || smoke_fail "the session $session of the deployment is not terminated"
-		# shellcheck disable=SC2086
-		poll_until "the Pods, the PodGroup and the Secrets of $session to be gone" 60 nothing_left_of "$session" $kernels
-	done
+	poll_until "the Deployment and the Pods of the deployment to be gone" 240 deployment_ended "$deployment"
 	poll_until "the deployment to be terminated" 120 state_is "/deployments/$deployment" terminated
 	smoke_deployments=${smoke_deployments/ $deployment/}
-	echo "deployment $deployment: terminated, replica sessions ended, no Pod left"
+	echo "deployment $deployment: terminated, no Pod left"
 	call_api "$token" POST "/vfolders/$folder/delete" 200 >/dev/null || smoke_fail "delete the model folder"
 	call_api "$token" POST "/vfolders/$folder/purge" 202 >/dev/null || smoke_fail "purge the model folder"
 	poll_until "the model folder to be gone" 40 status_is "/vfolders/$folder" 404

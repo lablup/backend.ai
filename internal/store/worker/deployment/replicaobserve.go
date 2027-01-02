@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/replicaallocation"
@@ -109,6 +110,9 @@ func (s *Store) recordReported(ctx context.Context, group deployment.ObservedGro
 		if _, err := s.q.LockGroup(ctx, tx, group.ID.UUID()); err != nil {
 			return fmt.Errorf("lock the replica group: %w", err)
 		}
+		if held, err := s.holdObservation(ctx, tx, group.Lease); err != nil || !held {
+			return err
+		}
 		if err := s.q.RecordReportedReplicas(ctx, tx, sqlgen.RecordReportedReplicasParams{
 			RuntimeIds: deployment.ReportedReady(report), AskedAt: pgtype.Timestamptz{Time: group.At, Valid: true},
 			CallSeconds: s.applyCallTimeout.Seconds(), Observer: s.observer,
@@ -124,6 +128,20 @@ func (s *Store) recordReported(ctx context.Context, group deployment.ObservedGro
 		return err
 	})
 	return turned, err
+}
+
+// holdObservation locks the lease of the observation until the commit, false when it is not
+// held with its term any more. The holder after it may have read the same list later and had
+// nothing to write, so an older report is not kept.
+func (s *Store) holdObservation(ctx context.Context, tx pgx.Tx, l worker.Lease) (bool, error) {
+	if l.Name == "" {
+		return true, nil
+	}
+	_, held, err := db.Optional(s.q.LockObservationLease(ctx, tx, sqlgen.LockObservationLeaseParams{Name: l.Name, Holder: l.Holder, Term: l.Term}))
+	if err != nil {
+		return false, fmt.Errorf("read the lease of the observation: %w", err)
+	}
+	return held, nil
 }
 
 // recordTurnSeen keeps in the mark that the replicas of a report past a change of revision are

@@ -12,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
@@ -26,8 +27,9 @@ func (limitContents) Container(context.Context, pgx.Tx, entity.DeploymentID, dep
 
 type placingFake struct{ id entity.ExecutionEnvironmentID }
 
-func (p placingFake) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) {
-	return []entity.ExecutionEnvironmentID{p.id}, true
+func (p placingFake) ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool) {
+	ids := []entity.ExecutionEnvironmentID{p.id}
+	return executionenvironment.ReplicaEnvironments{Placing: ids, Built: ids}, true
 }
 
 func TestAReplicaGroupPastTheLimitsKeepsItsApprovedNumberAndRecordsWhy(t *testing.T) {
