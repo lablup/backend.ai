@@ -83,6 +83,7 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
   - A push saves the Go build cache after a difference too.
 - `release.yml` runs on a release tag push (the pattern is a placeholder until the transition).
 - A release build puts the version and the commit into the binaries with `go build -overlay` (`.github/scripts/build-release.sh`). A package variable set by `-ldflags -X` is not allowed.
+- The `lint` job runs `go tool devflow lint-config` on `.golangci.yml` and the golangci-lint version of `go.mod`.
 - `go tool lint run` checks the code rules: it is golangci-lint with the analyzers of the code rules built in as the module plugins `bai` and `devflow` (`tools/lint/AGENTS.md`).
   - `go tool golangci-lint` is not a tool of this module; plain `golangci-lint` cannot load `.golangci.yml`.
 - `go tool lint fmt` is the only check of the files the package loader skips, such as `//go:build ignore` or an OS tag.
