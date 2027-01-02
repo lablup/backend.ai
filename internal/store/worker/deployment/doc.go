@@ -118,4 +118,21 @@
 // nothing is recorded for a group with no mark.
 // A replica missing from the reports ends only once the job says it stayed missing, and one with
 // no record that ended long ago is not added.
+//
+//   - A marked group takes no rolling step. It is applied with the count of the deployment while
+//     it is the primary group (not a blue_green or canary one that has a target group) or a target
+//     group that has no current revision yet, so a change of the count reaches it.
+//   - Its deploying state ends once the mark holds the target the environment accepted, the count
+//     of running, active replicas of that revision is reached and no replica of another revision is
+//     creating or running. Without the accepted target, replicas of an earlier apply would end it.
+//     A terminating replica is not waited for. It does not end while an apply has no recorded
+//     result or a deletion is asked.
+//   - No apply sends a surge that the approved number does not hold: a group that replaces
+//     nothing, and an apply that goes back to the earlier revision, send none.
+//   - A mark is due, outside the backoff of the apply, when what is wanted changed, when its
+//     deletion was asked or when an apply began whose result is not recorded.
+//   - A rolling rollback drops the target, so the ready group applies the current revision again.
+//     A ready group with no revision (a first deployment that rolled back) is deleted from its
+//     environment like an ended one, and loses its mark.
+//   - A group receives requests when it has a running, active replica, whoever runs it.
 package workerdeployment

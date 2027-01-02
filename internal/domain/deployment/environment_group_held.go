@@ -26,6 +26,8 @@ type HeldGroup struct {
 	ApprovedSurge int32
 	// Failed is set when the last call of a held apply failed.
 	Failed bool
+	// Others is set while a replica of another revision than the wanted target is reported.
+	Others bool
 	// Current is the current revision of the group; nil for none.
 	Current  *deploymententity.RevisionID
 	Strategy string
@@ -68,7 +70,7 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 		want.Approved += steps.MaxSurge
 	}
 	want.MaxSurge, want.MaxUnavailable = steps.MaxSurge, steps.MaxUnavailable
-	out.Apply = want
+	out.Apply = want.WithinApproval()
 	return out, true, nil
 }
 
@@ -81,6 +83,7 @@ func PlanRevert(in HeldGroup, held HeldApply) (HeldApply, bool) {
 	}
 	out := held
 	out.Apply.Target, out.Apply.Approved, out.Rejudge = in.Wanted.Target, held.Apply.Replicas, true
+	out.Apply = out.Apply.WithinApproval()
 	return out, true
 }
 
@@ -99,9 +102,10 @@ func PlanResumedRevert(in HeldGroup) (HeldApply, bool, error) {
 		return HeldApply{}, false, err
 	}
 	want := in.Wanted
-	want.Replicas, want.Approved = number, number
+	// The surge approved with the revert stays; one approved without a surge runs none.
+	want.Replicas, want.Approved = number, min(in.Approved, number+steps.MaxSurge)
 	want.MaxSurge, want.MaxUnavailable = steps.MaxSurge, steps.MaxUnavailable
-	return HeldApply{Apply: want, Held: true}, true, nil
+	return HeldApply{Apply: want.WithinApproval(), Held: true}, true, nil
 }
 
 // NumberPlan is what is done with the number of a group whose content cannot be made.
@@ -120,7 +124,8 @@ type NumberPlan struct {
 // already; the zero plan for a group never applied. waiting is set while the content only waits
 // and no rule refuses it: a number above the approved one is then asked for. Otherwise the number
 // does not pass the approved one. While the target is another revision, it only goes down. The
-// number of the applied revision is sent again when more was approved or the last call failed.
+// number of the applied revision is sent again when more was approved or the last call failed, also
+// while the target is another revision when that approval is of the applied one.
 func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	applied := in.Applied
 	if applied == nil {
@@ -134,7 +139,7 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	case own:
 		approved = max(in.Approved-in.ApprovedSurge, 0)
 	case in.ApprovedRevision != nil:
-		approved = min(in.Approved, applied.Replicas)
+		approved = min(max(in.Approved-in.ApprovedSurge, 0), applied.Replicas)
 	}
 	same := in.Wanted.Target == applied.Target
 	raise := same && waiting && in.Wanted.Replicas > approved
@@ -147,12 +152,12 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	}
 	out := *applied
 	out.Replicas, out.Approved, out.At = number, number, in.Wanted.At
-	replacing := in.Current != nil && *in.Current != applied.Target
+	replacing := in.Current != nil && *in.Current != applied.Target || same && in.Others
 	if replacing && number > 0 {
 		out.Approved += out.MaxSurge
 	}
-	plan := NumberPlan{Apply: out, Raise: raise}
-	plan.Call = raise || number != applied.Replicas || same && (approved > number || in.Failed)
+	plan := NumberPlan{Apply: out.WithinApproval(), Raise: raise}
+	plan.Call = raise || number != applied.Replicas || (same || own) && (approved > number || in.Failed)
 	// The surge of a replacement that ended is not held any more.
 	plan.Lower = !plan.Call && same && own && !replacing && out.Approved < in.Approved
 	return plan
@@ -241,4 +246,12 @@ func LowerPrevious(previous *PreviousApproval, replicas int32) *PreviousApproval
 	out := *previous
 	out.Replicas = replicas
 	return &out
+}
+
+// KeptApproval returns the approved number and its surge that stay when next is held with no
+// new judgement, from the stored approved number. It does not go up, and the surge is what it
+// holds beside the replicas, also when the sum stays and the replicas went down.
+func KeptApproval(stored int32, next AppliedGroup) (approved, surge int32) {
+	approved = min(next.Approved, stored)
+	return approved, max(approved-next.Replicas, 0)
 }

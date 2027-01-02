@@ -120,11 +120,7 @@ func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCan
 
 const addressGroups = `-- name: AddressGroups :many
 SELECT g.id, g.traffic_weight,
-    -- A marked group has no replica row until its replicas are observed, so the number applied
-    -- to it counts as well.
-    (EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')
-        OR EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text
-            AND (m.observed->'applied'->>'replicas')::int > 0))::boolean AS receiving
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')::boolean AS receiving
 FROM replica_groups g
 WHERE g.deployment_id = $1::uuid AND g.state IN ('deploying', 'ready')
 ORDER BY g.id
@@ -622,11 +618,33 @@ func (q *Queries) EndRuntimeReplicas(ctx context.Context, db DBTX, groupID uuid.
 	return items, nil
 }
 
+const endedEnvironmentGroupMark = `-- name: EndedEnvironmentGroupMark :one
+SELECT o.observed
+FROM runtime_objects o
+JOIN replica_groups g ON o.target_type = 'replica_group' AND g.id = o.target_id
+WHERE o.external_kind = $1::text AND o.external_id = $2::text AND (g.state IN ('terminating', 'terminated')
+        OR (g.state = 'ready' AND g.current_revision_id IS NULL AND g.target_revision_id IS NULL))
+`
+
+type EndedEnvironmentGroupMarkParams struct {
+	GroupKind  string
+	ExternalID string
+}
+
+// The mark of one group, while the group is still one EndedEnvironmentGroups lists.
+func (q *Queries) EndedEnvironmentGroupMark(ctx context.Context, db DBTX, arg EndedEnvironmentGroupMarkParams) ([]byte, error) {
+	row := db.QueryRow(ctx, endedEnvironmentGroupMark, arg.GroupKind, arg.ExternalID)
+	var observed []byte
+	err := row.Scan(&observed)
+	return observed, err
+}
+
 const endedEnvironmentGroups = `-- name: EndedEnvironmentGroups :many
 SELECT g.id, o.observed
 FROM runtime_objects o
 JOIN replica_groups g ON o.target_type = 'replica_group' AND g.id = o.target_id
-WHERE o.external_kind = $1::text AND g.state IN ('terminating', 'terminated')
+WHERE o.external_kind = $1::text AND (g.state IN ('terminating', 'terminated')
+        OR (g.state = 'ready' AND g.current_revision_id IS NULL AND g.target_revision_id IS NULL))
     AND COALESCE(GREATEST(CAST(o.observed->>'delete_requested_at' AS timestamptz), CAST(o.observed->>'applying_at' AS timestamptz))
         <= $2::timestamptz OR o.observed->>'delete_requested_at' IS NULL, TRUE)
 ORDER BY o.observed_at, g.id
@@ -644,8 +662,9 @@ type EndedEnvironmentGroupsRow struct {
 	Observed []byte
 }
 
-// The marked replica groups that ended or end, whose environment may still hold them. Only those
-// with a deletion to ask now: none asked yet, or the confirmation is due.
+// The marked replica groups that ended or end, or that have no revision to run (a first
+// deployment that rolled back), whose environment may still hold them. Only those with a
+// deletion to ask now: none asked yet, or the confirmation is due.
 func (q *Queries) EndedEnvironmentGroups(ctx context.Context, db DBTX, arg EndedEnvironmentGroupsParams) ([]EndedEnvironmentGroupsRow, error) {
 	rows, err := db.Query(ctx, endedEnvironmentGroups, arg.GroupKind, arg.DueBefore, arg.Lim)
 	if err != nil {
@@ -674,6 +693,8 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
     o.observed, g.approved_replica_count,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state IN ('creating', 'running')
+        AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id))::boolean AS others,
     -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
     COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
         FROM deployment_group_components c
@@ -765,6 +786,7 @@ type EnvironmentGroupsRow struct {
 	EnvironmentID              uuid.UUID
 	Observed                   []byte
 	ApprovedReplicaCount       int32
+	Others                     bool
 	Dependencies               string
 	FailureCode                string
 	Deferred                   bool
@@ -816,6 +838,7 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.EnvironmentID,
 			&i.Observed,
 			&i.ApprovedReplicaCount,
+			&i.Others,
 			&i.Dependencies,
 			&i.FailureCode,
 			&i.Deferred,
@@ -1361,15 +1384,24 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state = 'deploying' AND d.state NOT IN ('rolling_back', 'terminating', 'terminated')
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id) AND (
+        -- A marked group takes only the condition that reads what its environment runs.
         (g.target_revision_id IS NOT NULL AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count) AND g.desired_current_replica_count = 0
+            AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text)
             AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = 0)
-        -- The environment makes the replicas of a marked group, so the counts of the steps do not
-        -- gate its first deployment.
-        OR (g.current_revision_id IS NULL AND g.target_revision_id IS NOT NULL
-            AND EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text)
-            AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id) >= COALESCE(d.desired_replica_count, d.replica_count))
         OR (g.target_revision_id IS NULL AND g.desired_current_replica_count = COALESCE(d.desired_replica_count, d.replica_count)
+            AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text)
             AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count))
+        -- The environment makes and replaces the replicas of a marked group. Its first deployment
+        -- and a replacement end once the environment accepted the last target, the wanted number
+        -- of its replicas serve and none of another revision runs. Without the first, replicas of
+        -- an earlier apply would end it. An apply whose result is not recorded, or a deletion
+        -- asked, leaves the first unknown.
+        OR (EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text
+                AND m.observed->'applied'->>'target' = COALESCE(g.target_revision_id, g.current_revision_id)::text
+                AND CAST(m.observed->>'applying_at' AS timestamptz) <= CAST(m.observed->'applied'->>'at' AS timestamptz)
+                AND m.observed->>'delete_requested_at' IS NULL)
+            AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = COALESCE(g.target_revision_id, g.current_revision_id)) >= COALESCE(d.desired_replica_count, d.replica_count)
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id)))
     )
     AND ($1::uuid[] IS NULL OR g.id = ANY($1::uuid[]))
     AND NOT EXISTS (

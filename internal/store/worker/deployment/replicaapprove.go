@@ -79,7 +79,7 @@ func heldGroup(r sqlgen.EnvironmentGroupsRow, w wantedGroup) deployment.HeldGrou
 	return deployment.HeldGroup{
 		Wanted: w.apply, Applied: w.record.Applied, ApprovedRevision: w.record.ApprovedRevision, Approved: r.ApprovedReplicaCount,
 		ApprovedSurge: w.record.ApprovedSurge, Failed: w.record.HeldFailure != nil,
-		Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
+		Others: r.Others, Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
 	}
 }
 
@@ -146,5 +146,5 @@ func (s *Store) due(record deployment.EnvironmentGroupRecord, next deployment.He
 	if next.Held && s.failedRecently(record, now) {
 		return false
 	}
-	return record.Applied.Due(next.Apply, s.applyRecheck)
+	return record.Due(next.Apply, s.applyRecheck)
 }

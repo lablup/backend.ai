@@ -3,7 +3,9 @@
 -- slot (a group with no slot has one row with no slot). only_group reads one group, even with
 -- neither; except_group leaves one out. approved, revision, device_memory, surge and previous_*
 -- replace the approval of only_group. While the group still has the revision it is replacing,
--- it holds at least what it held of that one, and the surge of the new one beside it.
+-- it holds the surge of the new one beside the old one of the approved number without that surge,
+-- and of what it held of the old one at least: a scale during a replacement grows the replicas of
+-- both revisions.
 WITH held AS (
     SELECT id FROM replica_groups WHERE state <> 'terminated' AND approved_replica_count > 0
     UNION
@@ -76,7 +78,7 @@ SELECT s.id, s.owner_id, s.project_id, s.domain_id,
     ), (
         SELECT GREATEST(s.previous_replicas, (
             SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.revision_id = o.revision_id
-        )) + s.surge
+        ), s.approved - s.surge) + s.surge
         FROM replacing o WHERE o.group_id = s.id
     ))::int AS replicas,
     COALESCE(x.slot_id, '00000000-0000-0000-0000-000000000000')::uuid AS slot_id,
@@ -92,11 +94,12 @@ LEFT JOIN LATERAL (
     ) AS quantity
     FROM (
         SELECT k.slot_id, k.quantity * s.approved AS approved, 0::numeric AS observed,
-            0::numeric AS previous_approved, 0::numeric AS previous_observed, k.quantity * s.surge AS surge
+            0::numeric AS previous_approved, 0::numeric AS previous_observed,
+            k.quantity * s.surge AS surge
         FROM asks k
         WHERE k.group_id = s.id AND k.revision_id = s.revision_id
         UNION ALL
-        SELECT k.slot_id, 0, 0, k.quantity * s.previous_replicas, 0, 0
+        SELECT k.slot_id, 0, 0, k.quantity * GREATEST(s.previous_replicas, s.approved - s.surge), 0, 0
         FROM replacing o
         JOIN asks k ON k.group_id = o.group_id AND k.revision_id = o.revision_id
         WHERE o.group_id = s.id

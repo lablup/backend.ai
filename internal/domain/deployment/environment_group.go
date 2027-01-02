@@ -45,6 +45,8 @@ type EnvironmentGroupRecord struct {
 	EnvironmentID entity.ExecutionEnvironmentID `json:"execution_environment_id"`
 	// ApplyingAt is when the last call to apply was about to start.
 	ApplyingAt time.Time `json:"applying_at"`
+	// ApplyingTarget is the revision that call was made with.
+	ApplyingTarget *deploymententity.RevisionID `json:"applying_target,omitempty"`
 	// Applied is what the environment accepted last; nil before.
 	Applied *AppliedGroup `json:"applied,omitempty"`
 	// ApprovedRevision is the revision the approved number of the group was last approved with.
@@ -89,11 +91,14 @@ type GroupCounts struct {
 	// Replicas is the number of replicas of the deployment.
 	Replicas                      int32
 	DesiredCurrent, DesiredTarget int32
+	// Filling is set for a target group with no current revision yet. No rolling step sets the
+	// counts of a group an environment runs, so it follows the count of the deployment.
+	Filling bool
 }
 
 // Number is the number of replicas the environment runs.
 func (c GroupCounts) Number() int32 {
-	if c.Primary && (!c.Replacing || c.Strategy == StrategyRolling) {
+	if c.Filling || (c.Primary && (!c.Replacing || c.Strategy == StrategyRolling)) {
 		return c.Replicas
 	}
 	return c.DesiredCurrent + c.DesiredTarget
@@ -123,6 +128,23 @@ func StepsOf(strategy string, settings []byte, n int32) (GroupSteps, error) {
 // passed since.
 func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
 	return !a.Same(want) || a.Approved != want.Approved || want.At.Sub(a.At) >= recheck
+}
+
+// WithinApproval returns a with a surge of at most what its approved number holds beside the
+// replicas, so that the environment is sent no surge that was not approved. With no surge and no
+// unavailable replica, one replica may be unavailable.
+func (a AppliedGroup) WithinApproval() AppliedGroup {
+	a.MaxSurge = min(a.MaxSurge, max(a.Approved-a.Replicas, 0))
+	if a.MaxSurge == 0 && a.MaxUnavailable == 0 {
+		a.MaxUnavailable = 1
+	}
+	return a
+}
+
+// Holds reports whether applying want changes nothing the environment was asked for: it holds
+// want already and no deletion was asked since.
+func (r EnvironmentGroupRecord) Holds(want AppliedGroup) bool {
+	return r.DeleteRequestedAt == nil && r.Applied.Same(want)
 }
 
 // Same reports whether a group applied with a holds what want asks for, whenever that was. The
@@ -181,6 +203,29 @@ type HeldFailure struct {
 	Message string    `json:"message"`
 }
 
+// Replacing is what tells whether a group replaces replicas while it is applied.
+type Replacing struct {
+	Target deploymententity.RevisionID
+	// Current is the current revision of the group; nil for none.
+	Current *deploymententity.RevisionID
+	// Others is set while a replica of another revision than Target is reported.
+	Others bool
+}
+
+// Replaces reports whether applying in replaces replicas: a way back to the current revision
+// does too, from the moment the other one was sent until no replica of it is reported.
+func (r EnvironmentGroupRecord) Replaces(in Replacing) bool {
+	return in.Current != nil && *in.Current != in.Target || in.Others ||
+		r.Applied != nil && r.Applied.Target != in.Target ||
+		r.ApplyingTarget != nil && *r.ApplyingTarget != in.Target
+}
+
+// Due reports whether the group of the mark is applied with want: what it was applied with is
+// due, its deletion was asked, or an apply began whose result is not recorded.
+func (r EnvironmentGroupRecord) Due(want AppliedGroup, recheck time.Duration) bool {
+	return r.Applied.Due(want, recheck) || r.DeleteRequestedAt != nil || r.ApplyingAt.After(r.Applied.At)
+}
+
 // ContainerResult is the content of the container of a revision, or why there is none.
 type ContainerResult struct {
 	Spec container.ContainerSpec
@@ -225,7 +270,8 @@ type GroupApplyResult struct {
 	Code, Message string
 }
 
-// DueGroupDeletion is a marked group that ended and whose environment has work.
+// DueGroupDeletion is a marked group that ended, or has no revision to run, and whose
+// environment has work.
 type DueGroupDeletion struct {
 	ID            ReplicaGroupID
 	EnvironmentID entity.ExecutionEnvironmentID
@@ -242,10 +288,34 @@ type DueGroupDeletion struct {
 type GroupDeletionResult int
 
 const (
-	// GroupDeletionFailed asked nothing the environment accepted.
+	// GroupDeletionFailed made a call that did not succeed, so what it did is not known.
 	GroupDeletionFailed GroupDeletionResult = iota
 	// GroupDeletionAsked had the deletion accepted and the group not yet confirmed absent.
 	GroupDeletionAsked
 	// GroupDeletionGone confirmed the group absent.
 	GroupDeletionGone
+	// GroupDeletionSkipped made no call, as the environment did not answer in time before.
+	GroupDeletionSkipped
 )
+
+// Unchanged reports whether the mark r is the one d was read from: no apply began and no deletion
+// was recorded since.
+func (d DueGroupDeletion) Unchanged(r EnvironmentGroupRecord) bool {
+	sameDeletion := d.DeleteRequestedAt == nil && r.DeleteRequestedAt == nil ||
+		d.DeleteRequestedAt != nil && r.DeleteRequestedAt != nil && d.DeleteRequestedAt.Equal(*r.DeleteRequestedAt)
+	return sameDeletion && d.ApplyingAt.Equal(r.ApplyingAt)
+}
+
+// Kept returns the mark that stays after a call of a pass over d at now, and its state. A
+// deletion of a group an apply began for since d was read may have taken it away, its result
+// known or not, so that apply counts as unrecorded and the group is applied again.
+func (d DueGroupDeletion) Kept(r EnvironmentGroupRecord, result GroupDeletionResult, now time.Time) (EnvironmentGroupRecord, string) {
+	switch {
+	case !r.ApplyingAt.Equal(d.ApplyingAt):
+		r.ApplyingAt = now
+		return r, EnvironmentGroupApplying
+	case result != GroupDeletionFailed && r.DeleteRequestedAt == nil:
+		r.DeleteRequestedAt = &now
+	}
+	return r, EnvironmentGroupDeleting
+}

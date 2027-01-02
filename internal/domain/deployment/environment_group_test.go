@@ -25,6 +25,10 @@ func TestGroupNumberAndSteps(t *testing.T) {
 	if got := other.Number(); got != 2 {
 		t.Errorf("number of another group = %d, want 2", got)
 	}
+	filling := deployment.GroupCounts{Strategy: "blue_green", Replicas: 4, DesiredTarget: 3, Filling: true}
+	if got := filling.Number(); got != 4 {
+		t.Errorf("number of a target group that fills = %d, want the count of the deployment", got)
+	}
 	steps, err := deployment.StepsOf(deployment.StrategyRolling, []byte(`{"max_surge":{"count":0},"max_unavailable":{"count":0}}`), 3)
 	if err != nil {
 		t.Fatal(err)
@@ -70,5 +74,43 @@ func TestMissingComponents(t *testing.T) {
 	got := deployment.MissingComponents([]string{"main-db", "cache"}, map[string]string{url: "https://db.example"})
 	if len(got) != 1 || got[0] != "cache" {
 		t.Errorf("missing = %v, want cache", got)
+	}
+}
+
+func TestRollingStepsFollowTheCount(t *testing.T) {
+	t.Parallel()
+	settings := []byte(`{"max_surge":{"percent":0.5},"max_unavailable":{"percent":0.5}}`)
+	for n, want := range map[int32]deployment.GroupSteps{3: {MaxSurge: 2, MaxUnavailable: 1}, 5: {MaxSurge: 3, MaxUnavailable: 2}} {
+		got, err := deployment.StepsOf(deployment.StrategyRolling, settings, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("steps of %d = %+v, want %+v", n, got, want)
+		}
+	}
+}
+
+func TestAMarkIsDueAfterAnUnrecordedApplyOrADeletion(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	want := deployment.AppliedGroup{Replicas: 2, At: at.Add(time.Second)}
+	recorded := deployment.EnvironmentGroupRecord{ApplyingAt: at, Applied: &deployment.AppliedGroup{Replicas: 2, At: at}}
+	if recorded.Due(want, time.Minute) {
+		t.Error("a recorded apply is due before the recheck")
+	}
+	unrecorded := recorded
+	unrecorded.ApplyingAt = at.Add(time.Millisecond)
+	if !unrecorded.Due(want, time.Minute) {
+		t.Error("an apply with no recorded result is not due")
+	}
+	deleting := recorded
+	deleting.DeleteRequestedAt = &at
+	if !deleting.Due(want, time.Minute) {
+		t.Error("a group whose deletion was asked is not due")
+	}
+	never := deployment.EnvironmentGroupRecord{}
+	if !never.Due(want, time.Minute) {
+		t.Error("a group never applied is not due")
 	}
 }

@@ -49,6 +49,7 @@ func (o Options) Complete() (Options, error) {
 // Store is what the job reads and writes; `store/worker/deployment` implements it.
 type Store interface {
 	DueGroupDeletions(ctx context.Context, wait time.Duration, limit int) ([]deployment.DueGroupDeletion, error)
+	GroupDeletionDue(ctx context.Context, d deployment.DueGroupDeletion) (bool, error)
 	RecordGroupDeletion(ctx context.Context, d deployment.DueGroupDeletion, result deployment.GroupDeletionResult) error
 }
 
@@ -120,8 +121,16 @@ func (j *Job) Once(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		result := deployment.GroupDeletionFailed
+		result := deployment.GroupDeletionSkipped
 		if !stalled[d.EnvironmentID] {
+			// The calls before this one took time: the group may be in use again.
+			still, err := j.deps.Store.GroupDeletionDue(ctx, d)
+			if err != nil {
+				return err
+			}
+			if !still {
+				continue
+			}
 			result, stalled[d.EnvironmentID] = j.delete(ctx, d)
 		}
 		if err := j.deps.Store.RecordGroupDeletion(ctx, d, result); err != nil {
