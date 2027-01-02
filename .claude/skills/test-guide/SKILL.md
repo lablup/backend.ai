@@ -159,7 +159,7 @@ An API scenario runs one WebUI scenario against a running server through the API
 | `INTEGRATION_PROJECT`, `INTEGRATION_RESOURCE_GROUP` | Names, default `default` |
 | `INTEGRATION_IMAGE` | Image name, default `bai-local-kernel-bai-local:1` (`<cluster>` in `bai-local-kernel-<cluster>:1`) |
 
-On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`.
+On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`. Each `BAI_LOCAL_ADDRESS_<name>` of `env` (`CA`, `A_DOMAIN`, `A_PORT`, `B_DOMAIN`, `B_PORT`) is the value of `INTEGRATION_ADDRESS_<name>`.
 
 #### Scenario line
 
