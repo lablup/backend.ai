@@ -2,8 +2,10 @@
 # Starts and stops the whole local v2 stack on the kind cluster of k8s-local.sh: the cluster and the
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
-# a user token, and two public Gateways with their ingress gateway groups and a port-forward to
-# each. With BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
+# a user token, and two public Gateways and an authenticated one with their ingress gateway groups
+# and a port-forward to each. The Gateway of the authenticated group asks a second Manager, which
+# runs in the cluster on the same database, about every request (ext_authz). With
+# BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
 # metrics of kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
 # the state directory. With BAI_K8S_NODE_METRICS=1 as well, also the
 # collection of the metrics of nodes, known the same way. Sessions and vfolders are then
@@ -13,12 +15,12 @@
 # Subcommands:
 #   up           bring everything up and print the API address and the token of the user
 #   down         stop the processes, remove the container and its volume, the kernel image, the
-#                Jupyter image, the entrypoint image, the Storage Proxy and the cluster, and delete
-#                the state directory
+#                Jupyter image, the entrypoint image, the Manager image, the Storage Proxy and the
+#                cluster, and delete the state directory
 #   status       print what runs
 #   env          print the API address, the user token, the token of the viewer (a plain user) and
-#                the CA, domains and ports of the public addresses as shell variables; a
-#                certificate of the Gateways that is expired or expires within a day is made again
+#                the CA, domains and ports of the addresses as shell variables; a certificate of the
+#                Gateways that is expired or expires within a day is made again
 #                first
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
@@ -41,8 +43,9 @@
 #                the resource group scopes and no connection from a kernel to node-exporter
 #   smoke-terminal  keep a terminal of ttyd open for 5 minutes with no input, then check that an
 #                input gets its response; takes about 6 minutes and is not part of smoke
-#   logs <name>  print a log: manager, worker, logs-forward, metrics-forward, gateway-a-forward,
-#                gateway-b-forward
+#   logs <name>  print a log: manager, manager-api (the Manager Pod), worker, logs-forward,
+#                metrics-forward, gateway-a-forward, gateway-b-forward,
+#                gateway-authenticated-forward
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
@@ -67,12 +70,19 @@
 #      registry and its global namespace; by SQL
 #      the storage volume and the image rows of the kernel and the Jupyter image (no API registers
 #      them)
-#   8. the worker, and `manager token issue` for admin@example.com and viewer@example.com
-#   9. a self-signed certificate of *.a.pub.bai-local.test and *.b.pub.bai-local.test (30 days, the
-#      Secret local-public-tls), and for each of local-public-a and local-public-b: a Gateway, a
-#      `kubectl port-forward` to it (`gateway-a-forward`, `gateway-b-forward`) and, through the API, a
-#      public ingress gateway group of its domain that the domain and the project may use. The smoke
-#      of the addresses uses local-public-a
+#   8. the worker, with the Service of the Manager Pod in its gateway auth file, and `manager token
+#      issue` for admin@example.com and viewer@example.com
+#   9. the Manager Pod: an image of a static `manager` for the architecture of the nodes, loaded into
+#      the cluster, the database container connected to the docker network of kind, and in the kernel
+#      namespace the Secret of the database URL, a Deployment and the Service bai-manager-api on the
+#      port 8081. The Gateways alone call it; the Manager of the host serves the API
+#  10. a self-signed certificate of *.a.pub.bai-local.test, *.b.pub.bai-local.test and
+#      *.auth.bai-local.test (30 days, the Secret local-public-tls), and for each of local-public-a,
+#      local-public-b and local-authenticated: a Gateway, a `kubectl port-forward` to it
+#      (`gateway-a-forward`, `gateway-b-forward`, `gateway-authenticated-forward`) and, through the
+#      API, an ingress gateway group of its purpose and domain that the domain and the project may
+#      use; then the wait until the Gateway of local-authenticated has its ext_authz settings applied.
+#      The smoke of the addresses uses local-public-a. No group becomes a default one
 # A plain user cannot create a session: the image row made by SQL has no node in the permission
 # graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
 # API calls of that user; the permission paths of plain users it checks are those of session logs.
@@ -85,7 +95,8 @@
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, openssl, psql and uuidgen. Two stacks
 # at once need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
 # BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_GATEWAY_PORT,
-# BAI_LOCAL_GATEWAY_B_PORT, BAI_LOCAL_LOGS_PORT and, with metrics, BAI_LOCAL_METRICS_PORT. Run from any
+# BAI_LOCAL_GATEWAY_B_PORT, BAI_LOCAL_GATEWAY_AUTH_PORT, BAI_LOCAL_LOGS_PORT and, with metrics,
+# BAI_LOCAL_METRICS_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -97,6 +108,9 @@
 #                            (default 18443)
 #   BAI_LOCAL_GATEWAY_B_PORT  port on 127.0.0.1 forwarded to the Gateway local-public-b
 #                            (default 18444)
+#   BAI_LOCAL_GATEWAY_AUTH_PORT
+#                            port on 127.0.0.1 forwarded to the Gateway local-authenticated
+#                            (default 18445)
 #   BAI_LOCAL_LOGS_PORT      port on 127.0.0.1 forwarded to VictoriaLogs (default 19428)
 #   BAI_LOCAL_METRICS_PORT   port on 127.0.0.1 forwarded to VictoriaMetrics (default 18428)
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
@@ -124,6 +138,7 @@ db_port=${BAI_LOCAL_DB_PORT:-18432}
 manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 gateway_port=${BAI_LOCAL_GATEWAY_PORT:-18443}
 gateway_b_port=${BAI_LOCAL_GATEWAY_B_PORT:-18444}
+gateway_auth_port=${BAI_LOCAL_GATEWAY_AUTH_PORT:-18445}
 logs_port=${BAI_LOCAL_LOGS_PORT:-19428}
 metrics_port=${BAI_LOCAL_METRICS_PORT:-18428}
 metrics=${BAI_K8S_METRICS:-}
@@ -135,6 +150,12 @@ db_name=bai-local-db-$cluster
 kernel_image=bai-local-kernel-$cluster:1
 entrypoint_image=bai-local-entrypoint-$cluster:1
 jupyter_image=bai-local-jupyter-$cluster:1
+manager_image=bai-local-manager-$cluster:1
+# The Deployment and the Service of the Manager in the cluster, and its port.
+manager_api=bai-manager-api
+manager_api_port=8081
+# The docker network of the nodes of kind.
+kind_network=${KIND_EXPERIMENTAL_DOCKER_NETWORK:-kind}
 # python:3.13-slim, the index of its architectures.
 jupyter_base=python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 jupyterlab_version=4.7.0
@@ -156,7 +177,9 @@ main_hostname=main1
 wildcard_base=pub.bai-local.test
 gateway_domain_a=a.$wildcard_base
 gateway_domain_b=b.$wildcard_base
-# The Secret of the certificate of the public Gateways.
+# The domain of the authenticated ingress gateway group.
+gateway_domain_auth=auth.bai-local.test
+# The Secret of the certificate of the Gateways.
 gateway_secret=local-public-tls
 # The resources of a session of the Jupyter image: the server does not start in the 30 seconds of an
 # app start with those of the other sessions.
@@ -167,7 +190,8 @@ user_email=admin@example.com
 viewer_email=viewer@example.com
 api=http://127.0.0.1:$manager_port/api/v2
 gql_api=http://127.0.0.1:$manager_port/api/admin/gql
-# The database user is the superuser of the container, which listens on 127.0.0.1 only.
+# The database user is the superuser of the container. Its port is published on 127.0.0.1 only; the
+# Manager Pod reaches it on the docker network of kind.
 db_password=bai-local
 db_url="postgres://postgres:$db_password@127.0.0.1:$db_port/backend?sslmode=disable"
 
@@ -179,7 +203,7 @@ export BACKEND_AI_POSTGRES_URL=$db_url
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
-	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-metrics|smoke-terminal|logs <manager|worker|logs-forward|metrics-forward|gateway-a-forward|gateway-b-forward>" >&2
+	echo "usage: $0 up|down|status|env|token|smoke|smoke-address|smoke-logs|smoke-metrics|smoke-terminal|logs <manager|manager-api|worker|logs-forward|metrics-forward|gateway-a-forward|gateway-b-forward|gateway-authenticated-forward>" >&2
 	exit 2
 }
 
@@ -205,7 +229,10 @@ validate() {
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $gateway_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_PORT must be a number: $gateway_port"
 	[[ $gateway_b_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_B_PORT must be a number: $gateway_b_port"
+	[[ $gateway_auth_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_GATEWAY_AUTH_PORT must be a number: $gateway_auth_port"
 	[ "$gateway_port" != "$gateway_b_port" ] || die "BAI_LOCAL_GATEWAY_PORT and BAI_LOCAL_GATEWAY_B_PORT must differ: $gateway_port"
+	[ "$gateway_port" != "$gateway_auth_port" ] || die "BAI_LOCAL_GATEWAY_PORT and BAI_LOCAL_GATEWAY_AUTH_PORT must differ: $gateway_port"
+	[ "$gateway_b_port" != "$gateway_auth_port" ] || die "BAI_LOCAL_GATEWAY_B_PORT and BAI_LOCAL_GATEWAY_AUTH_PORT must differ: $gateway_b_port"
 	[[ $logs_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_LOGS_PORT must be a number: $logs_port"
 	[[ $metrics_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_METRICS_PORT must be a number: $metrics_port"
 	[[ -z $metrics || $metrics = 1 ]] || die "BAI_K8S_METRICS must be 1 or unset: $metrics"
@@ -274,8 +301,8 @@ preflight() {
 	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
 	! cluster_exists || die "the cluster $cluster exists"
 	! db_exists || die "the container $db_name exists"
-	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port" "$gateway_port" "$gateway_b_port"; do
-		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_LOGS_PORT, BAI_LOCAL_GATEWAY_PORT or BAI_LOCAL_GATEWAY_B_PORT"
+	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port" "$logs_port" "$gateway_port" "$gateway_b_port" "$gateway_auth_port"; do
+		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT, BAI_STORAGE_PROXY_CLIENT_PORT, BAI_LOCAL_LOGS_PORT, BAI_LOCAL_GATEWAY_PORT, BAI_LOCAL_GATEWAY_B_PORT or BAI_LOCAL_GATEWAY_AUTH_PORT"
 	done
 	[ -z "$metrics" ] || ! port_in_use "$metrics_port" || die "the port $metrics_port is in use; set BAI_LOCAL_METRICS_PORT"
 }
@@ -415,6 +442,68 @@ build_entrypoint_image() {
 	arch=$(kc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
 	"$script_dir/build-entrypoint-image.sh" "$entrypoint_image" "$arch" >/dev/null
 	kind load docker-image "$entrypoint_image" --name "$cluster" >/dev/null
+}
+
+# build_manager_image builds the image of a static `manager` for the architecture of the nodes and
+# loads it into the cluster.
+build_manager_image() {
+	local arch context=$stack_dir/manager-image
+	arch=$(kc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
+	mkdir -p "$context"
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go -C "$repo_root" build -trimpath -o "$context/manager" ./cmd/manager
+	docker build -q --platform "linux/$arch" --provenance=false -t "$manager_image" -f - "$context" >/dev/null <<'EOF'
+FROM scratch
+COPY --chmod=0755 manager /manager
+USER 65532:65532
+ENTRYPOINT ["/manager"]
+EOF
+	kind load docker-image "$manager_image" --name "$cluster" >/dev/null
+}
+
+# start_manager_api runs the Manager of the ext_authz checks in the kernel namespace and waits until
+# it listens. It reaches the database container at its address on the docker network of kind.
+start_manager_api() {
+	local db_address
+	build_manager_image
+	# The sessions' kernels can also reach the database over this network with its known password.
+	# That is accepted: the stack is local only and holds throwaway data.
+	docker network connect "$kind_network" "$db_name"
+	db_address=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$kind_network\").IPAddress}}" "$db_name")
+	[ -n "$db_address" ] || die "the container $db_name has no address on the network $kind_network"
+	kc create secret generic "$manager_api" -n "$namespace" \
+		--from-literal="postgres-url=postgres://postgres:$db_password@$db_address:5432/backend?sslmode=disable" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc apply -f - >/dev/null <<EOF
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: $manager_api, namespace: $namespace}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: $manager_api}}
+  template:
+    metadata: {labels: {app: $manager_api}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: manager
+          image: $manager_image
+          env:
+            - {name: BACKEND_AI_MANAGER_LISTEN_ADDR, value: "0.0.0.0:$manager_api_port"}
+            - {name: BACKEND_AI_POSTGRES_URL, valueFrom: {secretKeyRef: {name: $manager_api, key: postgres-url}}}
+          ports: [{containerPort: $manager_api_port}]
+          readinessProbe: {tcpSocket: {port: $manager_api_port}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: $manager_api, namespace: $namespace}
+spec:
+  selector: {app: $manager_api}
+  ports: [{port: $manager_api_port, targetPort: $manager_api_port}]
+EOF
+	if ! kc rollout status "deployment/$manager_api" -n "$namespace" --timeout=120s >/dev/null; then
+		kc logs "deployment/$manager_api" -n "$namespace" --tail=20 >&2 || true
+		die "the $manager_api did not start; run $0 down"
+	fi
 }
 
 # bootstrap makes the rows the first superadmin needs: a domain, the policies and the user, all of
@@ -616,19 +705,24 @@ write_worker_files() {
 # start_worker runs the worker and waits until it has started. The intervals are short, so a vfolder
 # or a session does not wait a minute for the next ask.
 start_worker() {
+	# Made here and not with the other files of the worker: a stack of an earlier script has none, and
+	# its smoke starts the worker again.
+	[ -s "$stack_dir/gateway-auth.json" ] ||
+		jq -n --arg s "$manager_api" --argjson p "$manager_api_port" '{api: {service: $s, port: $p}}' >"$stack_dir/gateway-auth.json"
 	start_one worker -acquire-delay 50ms -poll-interval 1s -environments -environments-sync-interval 2s -environments-node-interval 2s \
 		-shutdown-timeout 5s -storage-proxies-file "$stack_dir/storage-proxies.json" \
-		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json"
+		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json" \
+		-gateway-auth-file "$stack_dir/gateway-auth.json"
 	wait_started worker grep -q "worker started" "$stack_dir/worker.log"
 }
 
-# write_gateway_cert makes a self-signed certificate of the domains of the public Gateways and
+# write_gateway_cert makes a self-signed certificate of the domains of the Gateways and
 # applies it to their Secret. The files are replaced after the Secret has the certificate, so a
 # failure leaves the expired one and the next `env` tries again.
 write_gateway_cert() {
 	local key=$stack_dir/gateway.key.new crt=$stack_dir/gateway.crt.new
 	(umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$wildcard_base" \
-		-addext "subjectAltName=DNS:*.$gateway_domain_a,DNS:*.$gateway_domain_b" -keyout "$key" -out "$crt" 2>/dev/null) ||
+		-addext "subjectAltName=DNS:*.$gateway_domain_a,DNS:*.$gateway_domain_b,DNS:*.$gateway_domain_auth" -keyout "$key" -out "$crt" 2>/dev/null) ||
 		die "make the certificate of the Gateways"
 	kc create secret tls "$gateway_secret" -n "$namespace" --cert "$crt" --key "$key" --dry-run=client -o yaml |
 		kc apply -f - >/dev/null || die "apply the Secret $gateway_secret"
@@ -645,13 +739,14 @@ renew_gateway_cert() {
 	write_gateway_cert
 }
 
-# add_public_gateway makes a Gateway of the name with the certificate of write_gateway_cert,
-# forwards the port of the host to it (the process gateway-<last part of the name>-forward), and
-# makes a public ingress gateway group of the same name and the domain that the domain and the
-# project of the stack may use. It sets created_id to the id of the group. Args: token, name, domain,
-# port.
-add_public_gateway() {
-	local token=$1 name=$2 domain_name=$3 port=$4 envoy svc domain environment group forward
+# add_gateway makes a Gateway of the name with the certificate of write_gateway_cert, forwards the
+# port of the host to it (the process gateway-<last part of the name>-forward), and makes an ingress
+# gateway group of the same name, the purpose and the domain that the domain and the project of the
+# stack may use. It sets created_id to the id of the group and created_gateway_id to that of its
+# ingress gateway. Args: token, name, purpose, domain, port.
+add_gateway() {
+	local token=$1 name=$2 purpose=$3 domain_name=$4 port=$5
+	local envoy svc domain environment group forward
 	forward=gateway-${name##*-}-forward
 	kc apply -f - >/dev/null <<EOF
 apiVersion: gateway.networking.k8s.io/v1
@@ -674,9 +769,10 @@ EOF
 	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
 	environment=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
 	group=$(call_api "$token" POST /ingress-gateway-groups 201 "$(jq -n --arg n "$name" --arg d "$domain_name" \
-		'{name: $n, purpose: "public", network: "external", wildcard_domain: $d}')" | id_of) || die "create the ingress gateway group $name"
-	call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" --arg o "$name" \
-		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: $o}}')" >/dev/null ||
+		--arg p "$purpose" '{name: $n, purpose: $p, network: "external", wildcard_domain: $d}')" | id_of) ||
+		die "create the ingress gateway group $name"
+	created_gateway_id=$(call_api "$token" POST /ingress-gateways 201 "$(jq -n --arg g "$group" --arg e "$environment" --arg n "$namespace" --arg o "$name" \
+		'{ingress_gateway_group_id: $g, execution_environment_id: $e, kind: "kubernetes", gateway: {namespace: $n, name: $o}}')" | id_of) ||
 		die "create the ingress gateway $name"
 	call_api "$token" POST /domain-ingress-gateway-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, ingress_gateway_group_id: $g}')" >/dev/null ||
 		die "allow the group $name for the domain"
@@ -685,15 +781,36 @@ EOF
 	created_id=$group
 }
 
-# add_public_gateways makes the two public Gateways of the stack. Args: token.
-add_public_gateways() {
+# wait_gateway_auth waits until the worker has applied the ext_authz settings of the Gateway of the
+# ingress gateway. Args: token, ingress gateway id.
+wait_gateway_auth() {
+	local token=$1 id=$2 body state=
+	for _ in $(seq 1 240); do
+		body=$(call_api "$token" GET "/ingress-gateways/$id" 200) || die "read the ingress gateway $id"
+		state=$(jq -r '.auth_state // ""' <<<"$body")
+		case $state in
+		applied) return 0 ;;
+		failed) die "the ext_authz settings of the Gateway failed: $(jq -r '.auth_failure_reason // ""' <<<"$body")" ;;
+		esac
+		sleep 0.5
+	done
+	die "timed out waiting for the ext_authz settings of the Gateway (auth_state $state): $(jq -r '.auth_failure_reason // ""' <<<"$body")"
+}
+
+# add_gateways makes the two public Gateways and the authenticated one of the stack. The id of a
+# group is written when its Gateway is ready. Args: token.
+add_gateways() {
 	# shellcheck disable=SC1091
 	. "$stack_dir/ids.env"
 	write_gateway_cert
-	add_public_gateway "$1" local-public-a "$gateway_domain_a" "$gateway_port"
+	add_gateway "$1" local-public-a public "$gateway_domain_a" "$gateway_port"
 	printf 'BAI_LOCAL_GATEWAY_GROUP_A_ID=%s\n' "$created_id" >>"$stack_dir/ids.env"
-	add_public_gateway "$1" local-public-b "$gateway_domain_b" "$gateway_b_port"
+	add_gateway "$1" local-public-b public "$gateway_domain_b" "$gateway_b_port"
 	printf 'BAI_LOCAL_GATEWAY_GROUP_B_ID=%s\n' "$created_id" >>"$stack_dir/ids.env"
+	# A Gateway of its own: the public apps of a Gateway with ext_authz settings answer 401.
+	add_gateway "$1" local-authenticated authenticated "$gateway_domain_auth" "$gateway_auth_port"
+	wait_gateway_auth "$1" "$created_gateway_id"
+	printf 'BAI_LOCAL_GATEWAY_GROUP_AUTH_ID=%s\n' "$created_id" >>"$stack_dir/ids.env"
 }
 
 up() {
@@ -750,13 +867,15 @@ up() {
 	(umask 077 && printf '%s\n' "$user_token" >"$stack_dir/user.token")
 	viewer_token=$(issue_token "$viewer_email" viewer)
 	(umask 077 && printf '%s\n' "$viewer_token" >"$stack_dir/viewer.token")
-	add_public_gateways "$user_token"
+	start_manager_api
+	add_gateways "$user_token"
 	echo "the stack is up"
 	echo "  api:   $api"
 	echo "  user:  $user_email"
 	echo "  token: $user_token"
 	echo "  logs:  http://127.0.0.1:$logs_port (VictoriaLogs)"
 	echo "  addresses: https://<name>.$gateway_domain_a on 127.0.0.1:$gateway_port, https://<name>.$gateway_domain_b on 127.0.0.1:$gateway_b_port"
+	echo "  authenticated addresses: https://<name>.$gateway_domain_auth on 127.0.0.1:$gateway_auth_port"
 	if metrics_on; then
 		echo "  metrics: http://127.0.0.1:$metrics_port (VictoriaMetrics)"
 	fi
@@ -773,6 +892,7 @@ down() {
 	stop_one metrics-forward
 	stop_one gateway-a-forward
 	stop_one gateway-b-forward
+	stop_one gateway-authenticated-forward
 	if db_exists; then
 		docker rm -f -v "$db_name" >/dev/null
 	fi
@@ -785,6 +905,9 @@ down() {
 	if docker image inspect "$entrypoint_image" >/dev/null 2>&1; then
 		docker rmi "$entrypoint_image" >/dev/null
 	fi
+	if docker image inspect "$manager_image" >/dev/null 2>&1; then
+		docker rmi "$manager_image" >/dev/null
+	fi
 	"$k8s_local" down
 	rm -rf "$stack_dir"
 	rmdir "$state_dir" 2>/dev/null || true
@@ -793,7 +916,7 @@ down() {
 
 status() {
 	validate
-	local name names="manager worker logs-forward gateway-a-forward gateway-b-forward"
+	local name names="manager worker logs-forward gateway-a-forward gateway-b-forward gateway-authenticated-forward"
 	if metrics_on; then
 		names="$names metrics-forward"
 	fi
@@ -814,6 +937,11 @@ status() {
 	fi
 	if cluster_exists; then
 		echo "cluster: $cluster"
+		if [ "$(kc get deployment "$manager_api" -n "$namespace" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" = 1 ]; then
+			echo "manager-api: running (Deployment $manager_api)"
+		else
+			echo "manager-api: not running"
+		fi
 	else
 		echo "cluster: none"
 	fi
@@ -827,12 +955,13 @@ user_token() {
 print_env() {
 	validate
 	# Fails before anything is made or printed when the stack is not up, or when `up` did not finish
-	# the public Gateways (it failed, or an earlier script made the stack): ids.env has the id of the
-	# group of each finished one.
+	# the Gateways (it failed, or an earlier script made the stack): ids.env has the id of the group
+	# of each finished one.
 	user_token >/dev/null
 	if ! grep -q '^BAI_LOCAL_GATEWAY_GROUP_A_ID=.' "$stack_dir/ids.env" 2>/dev/null ||
-		! grep -q '^BAI_LOCAL_GATEWAY_GROUP_B_ID=.' "$stack_dir/ids.env" 2>/dev/null; then
-		die "the stack has no public Gateways: run $0 down, then $0 up"
+		! grep -q '^BAI_LOCAL_GATEWAY_GROUP_B_ID=.' "$stack_dir/ids.env" 2>/dev/null ||
+		! grep -q '^BAI_LOCAL_GATEWAY_GROUP_AUTH_ID=.' "$stack_dir/ids.env" 2>/dev/null; then
+		die "the stack has not all its Gateways: run $0 down, then $0 up"
 	fi
 	renew_gateway_cert
 	printf 'BAI_LOCAL_API=%s\n' "$api"
@@ -844,6 +973,8 @@ print_env() {
 	printf 'BAI_LOCAL_ADDRESS_A_PORT=%s\n' "$gateway_port"
 	printf 'BAI_LOCAL_ADDRESS_B_DOMAIN=%s\n' "$gateway_domain_b"
 	printf 'BAI_LOCAL_ADDRESS_B_PORT=%s\n' "$gateway_b_port"
+	printf 'BAI_LOCAL_ADDRESS_AUTH_DOMAIN=%s\n' "$gateway_domain_auth"
+	printf 'BAI_LOCAL_ADDRESS_AUTH_PORT=%s\n' "$gateway_auth_port"
 }
 
 new_token() {
@@ -2633,7 +2764,8 @@ smoke-terminal) smoke_terminal ;;
 logs)
 	[ "$#" -eq 2 ] || usage
 	case "$2" in
-	manager | worker | logs-forward | metrics-forward | gateway-a-forward | gateway-b-forward) cat "$stack_dir/$2.log" ;;
+	manager | worker | logs-forward | metrics-forward | gateway-a-forward | gateway-b-forward | gateway-authenticated-forward) cat "$stack_dir/$2.log" ;;
+	manager-api) kc logs "deployment/$manager_api" -n "$namespace" ;;
 	*) usage ;;
 	esac
 	;;

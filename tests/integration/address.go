@@ -21,16 +21,19 @@ const (
 	envAddressPrefix = "INTEGRATION_ADDRESS_"
 )
 
-// AddressSet is a set of public addresses, the middle part of its variables
-// INTEGRATION_ADDRESS_<set>_DOMAIN and INTEGRATION_ADDRESS_<set>_PORT.
+// AddressSet is a set of addresses, public ones or ones that check the access, the middle part of
+// its variables INTEGRATION_ADDRESS_<set>_DOMAIN and INTEGRATION_ADDRESS_<set>_PORT.
 type AddressSet string
 
 const (
 	AddressSetA AddressSet = "A"
 	AddressSetB AddressSet = "B"
+	// AddressSetAuth is the set of an authenticated ingress gateway group: its addresses take a
+	// request with a token or a login alone.
+	AddressSetAuth AddressSet = "AUTH"
 )
 
-// Address calls the public HTTPS addresses of a set. They are not APIs of Backend.AI, so the
+// Address calls the HTTPS addresses of a set. They are not APIs of Backend.AI, so the
 // scenario line does not hold these calls.
 type Address struct {
 	s      *Scenario
