@@ -541,3 +541,63 @@ func TestAReplacementWithMoreReplicasHoldsBothRevisionsGrown(t *testing.T) {
 		t.Errorf("cpu = %s, replicas = %d, want 45 and 15", cpu, total.Replicas)
 	}
 }
+
+// revertFrom is a deployment going back from a second revision whose replicas are still starting:
+// its first revision asks first cpu, the second one second, with a surge of 5.
+func (e *envHarness) revertFrom(first, second int) (deployed, uuid.UUID) {
+	e.t.Helper()
+	const cpu = `UPDATE deployment_revision_resource_slots s SET quantity = $2 FROM resource_slot_types t
+		WHERE t.id = s.resource_slot_type_id AND t.slot_name = 'cpu' AND s.deployment_revision_id = $1`
+	d := e.fresh()
+	e.exec(cpu, d.current, first)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.observe(d.group, ready(d.current, 3))
+	e.settle(false, func() bool { return e.depState(d.id) == "ready" })
+	next := e.next(d, d.current, deployment.StrategyRolling, `{"max_surge":{"count":5}}`)
+	e.exec(cpu, next, second)
+	e.settle(false, func() bool { return e.targets(d.group, next) })
+	e.observe(d.group, reported{revision: next, state: replicagroup.ReplicaPending, n: 3})
+	return d, next
+}
+
+// heldCPU is what the replicas of the owner hold.
+func (e *envHarness) heldCPU() (string, int64) {
+	e.t.Helper()
+	owner := entity.NewID[entity.UserKind](e.owner)
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: &owner})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, slot := range total.Slots {
+		if slot.Name == "cpu" {
+			return slot.Quantity.RatString(), total.Replicas
+		}
+	}
+	return "", total.Replicas
+}
+
+// A scale during a way back grows the replicas of the revision left behind too: 3 replicas of
+// 4 cpu going back to 10 of 1 cpu with a surge of 5 may run 10 of the former and 5 of the latter.
+func TestAWayBackWithMoreReplicasHoldsBothRevisions(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d, _ := e.revertFrom(1, 4)
+	e.exec(`UPDATE deployments SET replica_count = 10 WHERE id = $1`, d.id)
+	e.timeOut(d.id)
+	e.settle(false, func() bool { return e.targets(d.group, d.current) && e.approved(d.group) == 15 })
+	if cpu, replicas := e.heldCPU(); cpu != "45" || replicas != 15 {
+		t.Errorf("cpu = %s, replicas = %d, want 45 and 15", cpu, replicas)
+	}
+}
+
+// A way back whose surge the limits refuse is applied at once with no surge.
+func TestAWayBackPastTheLimitsWithItsSurgeRunsNone(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d, _ := e.revertFrom(4, 1)
+	e.limitCPU(20)
+	e.timeOut(d.id)
+	e.settle(false, func() bool { return e.targets(d.group, d.current) })
+	if spec, _ := e.appliedTo(d.group); spec.MaxSurge != 0 || spec.MaxUnavailable < 1 || e.approved(d.group) != 3 {
+		t.Errorf("approved = %d, steps = %d, %d, want 3 with no surge", e.approved(d.group), spec.MaxSurge, spec.MaxUnavailable)
+	}
+}

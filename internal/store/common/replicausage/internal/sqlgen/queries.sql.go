@@ -41,15 +41,19 @@ scoped AS (
         AND ($12::uuid IS NULL OR d.domain_id = $12::uuid)
         AND ($13::uuid IS NULL OR d.resource_group_id = $13::uuid)
 ),
-replacing AS (
-    SELECT s.id AS group_id, s.previous_id AS revision_id FROM scoped s
-    WHERE s.previous_id = s.current_revision_id AND s.previous_id IS DISTINCT FROM s.revision_id
-),
 running AS (
-    SELECT r.id, r.replica_group_id AS group_id, r.revision_id,
+    SELECT r.id, r.replica_group_id AS group_id, r.revision_id, r.state,
         EXISTS (SELECT 1 FROM resource_allocations al WHERE al.replica_id = r.id AND al.freed_at IS NULL) AS recorded
     FROM scoped s
     JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+),
+replacing AS (
+    SELECT s.id AS group_id, s.previous_id AS revision_id FROM scoped s
+    WHERE s.previous_id = s.current_revision_id AND s.previous_id IS DISTINCT FROM s.revision_id
+    UNION
+    SELECT n.group_id, n.revision_id FROM running n
+    JOIN scoped s ON s.id = n.group_id
+    WHERE n.state IN ('creating', 'running') AND n.revision_id IS DISTINCT FROM s.revision_id
 ),
 counted AS (
     SELECT id AS group_id, revision_id FROM scoped
@@ -80,10 +84,11 @@ SELECT s.id, s.owner_id, s.project_id, s.domain_id,
     GREATEST(s.approved, (
         SELECT count(*) FROM replicas r WHERE r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
     ), (
-        SELECT GREATEST(s.previous_replicas, (
-            SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.revision_id = o.revision_id
+        SELECT GREATEST(max(CASE WHEN o.revision_id = s.previous_id AND s.previous_id = s.current_revision_id THEN s.previous_replicas ELSE 0 END), (
+            SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.revision_id IS DISTINCT FROM s.revision_id
         ), s.approved - s.surge) + s.surge
         FROM replacing o WHERE o.group_id = s.id
+        HAVING count(*) > 0
     ))::int AS replicas,
     COALESCE(x.slot_id, '00000000-0000-0000-0000-000000000000')::uuid AS slot_id,
     COALESCE(t.slot_name, '')::text AS slot_name,
@@ -93,7 +98,7 @@ LEFT JOIN LATERAL (
     SELECT p.slot_id, GREATEST(
         sum(p.approved), sum(p.observed),
         CASE WHEN EXISTS (SELECT 1 FROM replacing o WHERE o.group_id = s.id)
-            THEN GREATEST(sum(p.previous_approved), sum(p.previous_observed)) + sum(p.surge)
+            THEN GREATEST(max(p.previous_approved), sum(p.previous_observed)) + sum(p.surge)
         END
     ) AS quantity
     FROM (
@@ -103,19 +108,21 @@ LEFT JOIN LATERAL (
         FROM asks k
         WHERE k.group_id = s.id AND k.revision_id = s.revision_id
         UNION ALL
-        SELECT k.slot_id, 0, 0, k.quantity * GREATEST(s.previous_replicas, s.approved - s.surge), 0, 0
+        SELECT k.slot_id, 0, 0, k.quantity * GREATEST(
+            CASE WHEN o.revision_id = s.previous_id AND s.previous_id = s.current_revision_id THEN s.previous_replicas ELSE 0 END,
+            s.approved - s.surge), 0, 0
         FROM replacing o
         JOIN asks k ON k.group_id = o.group_id AND k.revision_id = o.revision_id
         WHERE o.group_id = s.id
         -- A replica holds what is recorded for it, else what its revision asks.
         UNION ALL
         SELECT al.resource_slot_type_id, 0, COALESCE(al.used, al.requested), 0,
-            CASE WHEN n.revision_id = s.previous_id THEN COALESCE(al.used, al.requested) ELSE 0 END, 0
+            CASE WHEN n.revision_id IS DISTINCT FROM s.revision_id THEN COALESCE(al.used, al.requested) ELSE 0 END, 0
         FROM running n
         JOIN resource_allocations al ON al.replica_id = n.id AND al.freed_at IS NULL
         WHERE n.group_id = s.id
         UNION ALL
-        SELECT k.slot_id, 0, k.quantity, 0, CASE WHEN n.revision_id = s.previous_id THEN k.quantity ELSE 0 END, 0
+        SELECT k.slot_id, 0, k.quantity, 0, CASE WHEN n.revision_id IS DISTINCT FROM s.revision_id THEN k.quantity ELSE 0 END, 0
         FROM running n
         JOIN asks k ON k.group_id = n.group_id AND k.revision_id = n.revision_id
         WHERE n.group_id = s.id AND NOT n.recorded
@@ -160,7 +167,11 @@ type GroupsRow struct {
 // replace the approval of only_group. While the group still has the revision it is replacing,
 // it holds the surge of the new one beside the old one of the approved number without that surge,
 // and of what it held of the old one at least: a scale during a replacement grows the replicas of
-// both revisions.
+// both revisions. A way back is a replacement too: while a replica of another revision than the
+// approved one is starting or running, that revision counts the same way, the largest one of each
+// slot when there are several.
+// The revisions being replaced: the current one the approved one takes the place of, and any
+// other one with a replica that may still be scaled.
 // The revisions each group counts, listed first so that each is read by its id.
 // What one replica of a revision asks. Whole devices ask their memory, as the group was approved
 // with it, in place of the cuda.mem of the revision.

@@ -276,6 +276,8 @@ func TestPlanNumber(t *testing.T) {
 			wanted: &other, current: &other, judged: &other, want: plan{replicas: 2, approved: 4, call: true}},
 		{name: "an increase not answered and then another target", number: number{applied: 3, approved: 5, asked: 3}, wanted: &other,
 			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "an approved increase while another revision is asked", number: number{applied: 3, approved: 5, asked: 5}, wanted: &other,
+			want: plan{replicas: 5, approved: 5, call: true}},
 		{name: "the approval of another revision raises nothing", number: number{applied: 3, approved: 10, asked: 12}, judged: &other,
 			want: plan{replicas: 3, approved: 3}},
 	} {
@@ -360,9 +362,8 @@ func TestASurgeStaysWithinTheApprovedNumber(t *testing.T) {
 	}
 }
 
-// A replacement and its way back send no surge that was not approved: the way back keeps the
-// number alone.
-func TestARevertSendsNoSurge(t *testing.T) {
+// A way back whose surge the usage limits refused keeps the number alone and sends none.
+func TestARefusedRevertSendsNoSurge(t *testing.T) {
 	t.Parallel()
 	a, b := newRevision(), newRevision()
 	held := deployment.HeldApply{Apply: deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5, MaxSurge: 2}, Held: true}
@@ -466,5 +467,20 @@ func TestAHeldDecreaseKeepsTheSurgeOfItsSum(t *testing.T) {
 	}, false)
 	if again.Call || again.Lower {
 		t.Errorf("second judgement = %+v, want nothing to send", again)
+	}
+}
+
+// An increase refused during a way back keeps the approved surge while replicas of the other
+// revision are reported.
+func TestARefusedIncreaseDuringARevertKeepsItsSurge(t *testing.T) {
+	t.Parallel()
+	a := newRevision()
+	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 3}, a)
+	in.Settings, in.Approved, in.ApprovedRevision, in.ApprovedSurge = []byte(`{"max_surge": {"count": 1}}`), 2, &a, 1
+	in.Applied = &deployment.AppliedGroup{Target: a, Replicas: 1, Approved: 2, MaxSurge: 1}
+	in.Others = true
+	got, ok, err := deployment.PlanHeld(in)
+	if err != nil || !ok || got.Apply.Replicas != 1 || got.Apply.Approved != 2 || got.Apply.MaxSurge != 1 {
+		t.Errorf("held = %+v, %v, %v, want 1 replica with a surge of 1 and 2 approved", got.Apply, ok, err)
 	}
 }

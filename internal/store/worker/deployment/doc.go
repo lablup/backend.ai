@@ -128,7 +128,7 @@
 //     A terminating replica is not waited for. It does not end while an apply has no recorded
 //     result or a deletion is asked.
 //   - No apply sends a surge that the approved number does not hold: a group that replaces
-//     nothing, and an apply that goes back to the earlier revision, send none.
+//     nothing, and a way back whose surge the usage limits refused, send none.
 //   - A mark is due, outside the backoff of the apply, when what is wanted changed, when its
 //     deletion was asked or when an apply began whose result is not recorded.
 //   - A rolling rollback drops the target, so the ready group applies the current revision again.

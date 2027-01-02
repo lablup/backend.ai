@@ -52,7 +52,8 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 	}
 	want := in.Wanted
 	want.Target = applied.Target
-	replacing := in.Current != nil && *in.Current != applied.Target
+	// A way back the environment took replaces replicas while those of the other one are reported.
+	replacing := in.Current != nil && *in.Current != applied.Target || applied.Target == in.Wanted.Target && in.Others
 	kept, err := keptNumber(in, keptBounds{asked: want.Replicas, stored: stored, replacing: replacing})
 	if err != nil {
 		return HeldApply{}, false, err
@@ -123,7 +124,8 @@ type NumberPlan struct {
 // PlanNumber plans the number of a group whose content cannot be made, on the revision applied
 // already; the zero plan for a group never applied. waiting is set while the content only waits
 // and no rule refuses it: a number above the approved one is then asked for. Otherwise the number
-// does not pass the approved one. While the target is another revision, it only goes down. The
+// does not pass the approved one. While the target is another revision, it does not pass the
+// applied one either, unless the approval is of the applied revision. The
 // number of the applied revision is sent again when more was approved or the last call failed, also
 // while the target is another revision when that approval is of the applied one.
 func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
@@ -147,7 +149,7 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	if !raise {
 		number = min(number, approved)
 	}
-	if !same {
+	if !same && !own {
 		number = min(number, applied.Replicas)
 	}
 	out := *applied
