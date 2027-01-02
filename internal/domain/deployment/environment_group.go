@@ -97,8 +97,13 @@ func StepsOf(strategy string, settings []byte, n int32) (GroupSteps, error) {
 // Due reports whether a group applied with a is applied again: something changed or recheck has
 // passed since.
 func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
-	return a == nil || a.Target != want.Target || a.MaxSurge != want.MaxSurge || a.MaxUnavailable != want.MaxUnavailable ||
-		a.Replicas != want.Replicas || want.At.Sub(a.At) >= recheck
+	return !a.Same(want) || want.At.Sub(a.At) >= recheck
+}
+
+// Same reports whether a group applied with a holds what want asks for, whenever that was.
+func (a *AppliedGroup) Same(want AppliedGroup) bool {
+	return a != nil && a.Target == want.Target && a.MaxSurge == want.MaxSurge && a.MaxUnavailable == want.MaxUnavailable &&
+		a.Replicas == want.Replicas
 }
 
 // ContainerResult is the content of the container of a revision, or why there is none.

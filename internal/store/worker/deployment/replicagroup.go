@@ -216,7 +216,11 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 		return none, err
 	}
 	record.EnvironmentID, record.ApplyingAt = env, now
-	if err := s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupApplying, record: record, at: now}); err != nil {
+	state, err := s.applyState(ctx, tx, id, record.Applied.Same(want))
+	if err != nil {
+		return none, err
+	}
+	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: now}); err != nil {
 		return none, err
 	}
 	return planned{apply: deployment.GroupApply{EnvironmentID: env, Spec: spec, Applied: want}}, nil
@@ -273,6 +277,19 @@ type groupMark struct {
 	state  string
 	record deployment.EnvironmentGroupRecord
 	at     time.Time
+}
+
+// applyState is the state of the mark of a group about to be applied. A recheck of the same
+// content keeps the state the mark has, so that it adds no observation to the history.
+func (s *Store) applyState(ctx context.Context, tx pgx.Tx, id deployment.ReplicaGroupID, same bool) (string, error) {
+	if !same {
+		return deployment.EnvironmentGroupApplying, nil
+	}
+	object, err := s.objects.Get(ctx, tx, groupKey(id))
+	if err != nil {
+		return "", fmt.Errorf("read the mark of the replica group %s: %w", id, err)
+	}
+	return object.ObservedState, nil
 }
 
 // mark registers the mark of a group when it has none and writes it.
