@@ -2298,7 +2298,8 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
             AND o.resource_group_id IS DISTINCT FROM s.resource_group_id
         ORDER BY o.name)::text[] AS other_group_agents,
     dr.health_check_port, dr.health_check_path, dr.health_check_interval, dr.health_check_max_retries,
-    dr.health_check_initial_delay, dr.health_check_max_wait_time, dr.health_check_expected_status_code
+    dr.health_check_initial_delay, dr.health_check_max_wait_time, dr.health_check_expected_status_code,
+    dr.metrics_port, dr.metrics_path
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -2380,6 +2381,8 @@ type KernelSpecsRow struct {
 	HealthCheckInitialDelay       pgtype.Float8
 	HealthCheckMaxWaitTime        pgtype.Float8
 	HealthCheckExpectedStatusCode pgtype.Int4
+	MetricsPort                   pgtype.Int4
+	MetricsPath                   pgtype.Text
 }
 
 // The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
@@ -2451,6 +2454,8 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.HealthCheckInitialDelay,
 			&i.HealthCheckMaxWaitTime,
 			&i.HealthCheckExpectedStatusCode,
+			&i.MetricsPort,
+			&i.MetricsPath,
 		); err != nil {
 			return nil, err
 		}

@@ -10,7 +10,8 @@
 //
 // A revision has a Secret when it has secret environ or a bootstrap script, and a
 // ResourceClaimTemplate when it has a GPU; the Deployment owns both. The namespace has one
-// NetworkPolicy `bai-replica-gateway` for the replica Pods, unless the network isolation is off.
+// NetworkPolicy `bai-replica-gateway` for the replica Pods and `bai-collector` for the connections of
+// the Collector, unless the network isolation is off.
 // The pull Secret of a registry is the one the kernels use and is not deleted with a group.
 //
 // Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
@@ -48,6 +49,10 @@
 // The Pod of the main kernel of a replica declares the revision ports of the request
 // (KernelRequest.RevisionPorts), the first one with the name ServicePortName, and each number
 // once when it is also a preopen port. They are not in the hash of the object.
+//
+// That Pod also has the annotations AnnotationMetricsPort and AnnotationMetricsPath when its request
+// has a metrics endpoint (KernelRequest.Metrics), which are not in the hash either. A Pod made
+// before does not get them.
 //
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
@@ -117,10 +122,11 @@
 //
 // Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
 // `bai-kernel-deny` (no ingress to the kernel Pods), `bai-kernel-gateway` (ingress to the kernel
-// Pods from Options.GatewayNamespace) and `bai-replica-gateway` (ingress to the replica Pods from
-// it alone), and each network has `np-<network id>`, which allows the kernel Pods
+// Pods from Options.GatewayNamespace), `bai-replica-gateway` (ingress to the replica Pods from
+// it alone) and `bai-collector` (ingress to both from the Pods of Options.CollectorPodLabels in
+// Options.CollectorNamespace, on every port), and each network has `np-<network id>`, which allows the kernel Pods
 // with the same network label, and for the allowed scope `project` the kernel Pods of the same
-// project. CreateKernel and the Apply of a replica group ensure the three namespace policies
+// project. CreateKernel and the Apply of a replica group ensure the four namespace policies
 // before they make the Pods, the watch routine ensures them again. Networks.Apply creates the Service and the policy of a network and
 // restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
 // than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseSession deletes it with the PodGroup. A policy is compared with the

@@ -152,6 +152,10 @@ type Options struct {
 	// GatewayNamespace is the namespace of the Pods of Envoy Gateway, which may connect to the
 	// kernel Pods. Default "envoy-gateway-system".
 	GatewayNamespace string
+	// CollectorNamespace and CollectorPodLabels select the Pods of the metrics Collector, which may
+	// connect to the kernel and replica Pods. Default "bai-logs" and `app: otel-collector`.
+	CollectorNamespace string
+	CollectorPodLabels map[string]string
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
 	ConcurrencyLimit int
 	// ExecConcurrency is the most execs of app commands at a time, apart from ConcurrencyLimit.
@@ -211,6 +215,10 @@ func (o Options) withDefaults() (Options, error) {
 	o.VolumePVCPrefix = orDefault(o.VolumePVCPrefix, "bai-volume-")
 	o.ClusterDomain = orDefault(o.ClusterDomain, "cluster.local")
 	o.GatewayNamespace = orDefault(o.GatewayNamespace, "envoy-gateway-system")
+	o.CollectorNamespace = orDefault(o.CollectorNamespace, "bai-logs")
+	if len(o.CollectorPodLabels) == 0 {
+		o.CollectorPodLabels = map[string]string{"app": "otel-collector"}
+	}
 	o.NodePoolLabel = orDefault(o.NodePoolLabel, executionenvironment.DefaultNodeLabelKey)
 	o.NodePoolValue = orDefault(o.NodePoolValue, executionenvironment.DefaultNodeLabelValue)
 	o.NodeLabelKey = orDefault(o.NodeLabelKey, o.NodePoolLabel)
@@ -320,7 +328,7 @@ func (o Options) validateDeviceNames() error {
 // DeviceClasses, the ServiceAccount, the cluster domain and a PVC name made of the prefix.
 func (o Options) validateNames() error {
 	type field struct{ name, value string }
-	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"GatewayNamespace", o.GatewayNamespace}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
+	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"GatewayNamespace", o.GatewayNamespace}, {"CollectorNamespace", o.CollectorNamespace}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
 	if o.KernelServiceAccount != "" {
 		fields = append(fields, field{"KernelServiceAccount", o.KernelServiceAccount})
 	}

@@ -30,11 +30,11 @@ func policies(t *testing.T, e *env) map[string]networkingv1.NetworkPolicy {
 }
 
 // awaitBasePolicies waits until the first sync of a started runtime has made the base policies.
-// The replica one is its last, so no request of the sync comes after.
+// The Collector one is its last, so no request of the sync comes after.
 func awaitBasePolicies(t *testing.T, e *env) {
 	t.Helper()
 	eventually(t, "the base policies are made", func() bool {
-		_, ok := policies(t, e)["bai-replica-gateway"]
+		_, ok := policies(t, e)["bai-collector"]
 		return ok
 	})
 }
@@ -67,8 +67,8 @@ func TestAKernelPodNeverRunsBeforeTheBasePolicies(t *testing.T) {
 	if ns := gw.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "envoy-gateway-system" {
 		t.Errorf("gateway namespace = %q, want the default envoy-gateway-system", ns)
 	}
-	if len(got) != 3 {
-		t.Errorf("%d policies, want the three base ones", len(got))
+	if len(got) != 4 {
+		t.Errorf("%d policies, want the four base ones", len(got))
 	}
 }
 
@@ -231,11 +231,11 @@ func TestTheIsolationOffMakesNoPolicyAndDeletesTheOnesItMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	left, err := on.client.NetworkingV1().NetworkPolicies(testNamespace).List(t.Context(), metav1.ListOptions{})
-	if err != nil || len(left.Items) != 4 {
-		t.Fatalf("policies = %d, %v, want the three base ones and the one of the network", len(left.Items), err)
+	if err != nil || len(left.Items) != 5 {
+		t.Fatalf("policies = %d, %v, want the four base ones and the one of the network", len(left.Items), err)
 	}
 	// the same cluster with the isolation turned off
-	off := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation, o.PullSecretSyncPeriod = true, syncPeriod }, &left.Items[0], &left.Items[1], &left.Items[2], &left.Items[3])
+	off := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation, o.PullSecretSyncPeriod = true, syncPeriod }, &left.Items[0], &left.Items[1], &left.Items[2], &left.Items[3], &left.Items[4])
 	off.start(t)
 	eventually(t, "the policies are deleted", func() bool { return len(policies(t, off)) == 0 })
 
@@ -255,7 +255,7 @@ func TestTheIsolationOffMakesNoPolicyAndDeletesTheOnesItMade(t *testing.T) {
 func TestTheSyncRestoresADeletedBasePolicy(t *testing.T) {
 	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod })
 	e.start(t)
-	eventually(t, "the base policies are made", func() bool { return len(policies(t, e)) == 3 })
+	eventually(t, "the base policies are made", func() bool { return len(policies(t, e)) == 4 })
 	if err := e.client.NetworkingV1().NetworkPolicies(testNamespace).Delete(t.Context(), "bai-kernel-deny", metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestTheNetworkPoliciesExistBeforeTheDenyPolicyDoes(t *testing.T) {
 			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
 		}
 	}
-	if len(created) != 4 || created[0] != "np-"+id || created[1] != "bai-kernel-deny" {
+	if len(created) != 5 || created[0] != "np-"+id || created[1] != "bai-kernel-deny" {
 		t.Errorf("policies created in the order %v, want np-%s before bai-kernel-deny", created, id)
 	}
 	if got := policies(t, e)["np-"+id].Spec.Ingress[0].From; len(got) != 1 {
@@ -366,7 +366,7 @@ func TestTheSessionsThatRunGetTheirPolicyBeforeTheDenyPolicyDoes(t *testing.T) {
 			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
 		}
 	}
-	if len(created) != 4 || created[0] != "ss-"+s || created[1] != "bai-kernel-deny" {
+	if len(created) != 5 || created[0] != "ss-"+s || created[1] != "bai-kernel-deny" {
 		t.Errorf("policies created in the order %v, want ss-%s alone before bai-kernel-deny", created, s)
 	}
 }

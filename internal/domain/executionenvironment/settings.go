@@ -62,7 +62,7 @@ type Settings struct {
 	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
 	DisablePodGroups bool
 	// NetworkIsolation isolates the kernel Pods with NetworkPolicy: a kernel Pod accepts the
-	// connections of its network (and of its project) and of Envoy Gateway only. False is for a
+	// connections of its network (and of its project), of Envoy Gateway and of the metrics Collector only. False is for a
 	// cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and
 	// deletes the ones it made.
 	NetworkIsolation bool

@@ -4524,7 +4524,7 @@ type CreateExecutionEnvironmentInput struct {
 	ClusterDomain *string `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
-	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"networkIsolation,omitempty"`
 	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
 	GatewayNamespace *string `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`
@@ -7486,7 +7486,7 @@ type ExecutionEnvironment struct {
 	ClusterDomain *string `json:"clusterDomain,omitempty"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups bool `json:"disablePodGroups"`
-	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation bool `json:"networkIsolation"`
 	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
 	GatewayNamespace *string `json:"gatewayNamespace,omitempty"`
@@ -18996,7 +18996,7 @@ type UpdateExecutionEnvironmentInput struct {
 	ClusterDomain graphql.Omittable[*string] `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
-	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"networkIsolation,omitempty"`
 	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
 	GatewayNamespace graphql.Omittable[*string] `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`

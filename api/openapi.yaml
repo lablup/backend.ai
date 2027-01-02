@@ -9648,7 +9648,7 @@ components:
           minLength: 1
           type: string
         network_isolation:
-          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
         node_label_key:
           description: Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A fake environment ignores it.
@@ -15137,7 +15137,7 @@ components:
           nullable: true
           type: string
         network_isolation:
-          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
         node_label_key:
           description: Key of the node labels whose values the resource groups of the cluster select. Null for a fake environment.
@@ -38850,7 +38850,7 @@ components:
           minLength: 1
           type: string
         network_isolation:
-          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
           type: boolean
         node_label_key:
           description: Node label key of the cluster, a Kubernetes label key without a value. null sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.

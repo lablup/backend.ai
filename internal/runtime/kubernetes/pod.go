@@ -76,6 +76,15 @@ func scopeLabels(req session.KernelRequest) map[string]string {
 	return l
 }
 
+// annotateMetrics writes the metrics endpoint of the request on the Pod. Like declareRevisionPorts
+// it is called after stamp.
+func annotateMetrics(pod *corev1.Pod, req session.KernelRequest) {
+	if m := req.Metrics; m != nil {
+		pod.Annotations[AnnotationMetricsPort] = strconv.Itoa(int(m.Port))
+		pod.Annotations[AnnotationMetricsPath] = m.Path
+	}
+}
+
 // declareRevisionPorts declares the revision ports of the request on the kernel container, the
 // first one with ServicePortName, before the preopen ports; a port of both is declared once. It
 // is called after stamp, so that the ports are not in the hash: a CreateKernel that repeats for a
@@ -129,6 +138,7 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(pod.Labels, scopeLabels(req))
+	annotateMetrics(pod, req)
 	declareRevisionPorts(&pod.Spec, req)
 	if pod.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
 		return nil, err

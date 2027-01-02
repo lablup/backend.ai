@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
@@ -201,6 +202,10 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 				MaxRetries: r.HealthCheckMaxRetries.Int32, InitialDelay: r.HealthCheckInitialDelay.Float64,
 				MaxWaitTime: r.HealthCheckMaxWaitTime.Float64, ExpectedStatusCode: r.HealthCheckExpectedStatusCode.Int32,
 			}
+		}
+		// Both columns are NULL or neither is.
+		if r.MetricsPort.Valid {
+			req.Metrics = &metricsendpoint.Endpoint{Port: r.MetricsPort.Int32, Path: r.MetricsPath.String}
 		}
 		if r.DeploymentID != uuid.Nil {
 			id := entity.NewID[entity.DeploymentKind](r.DeploymentID)
