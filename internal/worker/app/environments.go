@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/routine"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	workerexecutionenvironment "github.com/lablup/backend.ai/internal/store/worker/executionenvironment"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
@@ -23,6 +24,7 @@ import (
 const (
 	defaultEnvironmentSyncInterval     = 30 * time.Second
 	defaultEnvironmentNodeInterval     = 15 * time.Second
+	defaultEnvironmentWatchInterval    = time.Second
 	defaultEnvironmentNodeLabelTimeout = 5 * time.Second
 	defaultEnvironmentConcurrency      = 16
 	defaultUnsyncedWarnAfter           = 5 * time.Minute
@@ -50,6 +52,9 @@ type EnvironmentsOptions struct {
 	SyncInterval time.Duration
 	// NodeInterval is the time between two node reports of an environment. Zero means 15s.
 	NodeInterval time.Duration
+	// WatchInterval is the time between two matches of the running watches to the registered
+	// environments. Zero means 1s.
+	WatchInterval time.Duration
 	// NodeLabelTimeout is the time one node report spends to label the nodes. Zero means 5s.
 	NodeLabelTimeout time.Duration
 	// Concurrency is the number of calls one environment takes at the same time. Zero means 16.
@@ -69,6 +74,8 @@ type environments struct {
 	sync        environment.SyncOptions
 	node        environment.NodeOptions
 	factories   []environment.Factory
+	// watchInterval is EnvironmentsOptions.WatchInterval.
+	watchInterval time.Duration
 }
 
 func (o *EnvironmentsOptions) complete() (*environments, error) {
@@ -80,11 +87,12 @@ func (o *EnvironmentsOptions) complete() (*environments, error) {
 		factories = append(factories[:len(factories):len(factories)], environment.FakeFactory{})
 	}
 	e := &environments{
-		def:         o.Default,
-		concurrency: orDefault(o.Concurrency, defaultEnvironmentConcurrency),
-		unsynced:    orDefault(o.UnsyncedWarnAfter, defaultUnsyncedWarnAfter),
-		factories:   factories,
-		sync:        environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
+		def:           o.Default,
+		concurrency:   orDefault(o.Concurrency, defaultEnvironmentConcurrency),
+		unsynced:      orDefault(o.UnsyncedWarnAfter, defaultUnsyncedWarnAfter),
+		factories:     factories,
+		watchInterval: orDefault(o.WatchInterval, defaultEnvironmentWatchInterval),
+		sync:          environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
 		node: environment.NodeOptions{
 			Interval:     orDefault(o.NodeInterval, defaultEnvironmentNodeInterval),
 			LabelTimeout: orDefault(o.NodeLabelTimeout, defaultEnvironmentNodeLabelTimeout),
@@ -103,9 +111,10 @@ func orDefault[T int | time.Duration](v, def T) T {
 	return v
 }
 
-// register adds the routine that keeps the registry up to date and the leased set that reports
-// the nodes of each environment under its lease.
-func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets *secret.Pool) (*environment.Syncer, error) {
+// register adds the leased set that reports the nodes of each environment under its lease, and
+// returns the routines every server runs: the one that keeps the registry up to date and the
+// watches of the environments.
+func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets *secret.Pool) ([]routine.Routine, error) {
 	source, err := workerexecutionenvironment.New(pool, secrets)
 	if err != nil {
 		return nil, err
@@ -135,16 +144,18 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	if err != nil {
 		return nil, err
 	}
-	node := e.node
-	node.Changes = changeSink{w: w}
-	nodes, err := environment.NewNodeReport(e.registry, agents, reconcile.SystemClock{}, node)
+	watches, err := environment.NewWatches(e.registry, changeSink{w: w}, reconcile.SystemClock{}, e.watchInterval)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := environment.NewNodeReport(e.registry, agents, reconcile.SystemClock{}, e.node)
 	if err != nil {
 		return nil, err
 	}
 	err = w.RegisterLeasedSet(reconcile.LeasedSet{
 		Name: environmentSetName, Interval: e.sync.Interval, Names: nodes.LeaseNames, Job: nodes.Job,
 	})
-	return syncer, err
+	return []routine.Routine{syncer, watches}, err
 }
 
 // changeSink asks the reconciler to check again what an environment says changed.

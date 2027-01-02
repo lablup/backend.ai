@@ -64,7 +64,7 @@
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //
 //   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, not
-//     deleted when a kernel terminates; the watch routine deletes it every
+//     deleted when a kernel terminates; the maintenance routine deletes it every
 //     Options.PullSecretSyncPeriod when the registry has no login any more and updates it when the
 //     login changed; the
 //     runtime assembles its `.dockerconfigjson` from the login: one entry keyed by the host, or
@@ -127,13 +127,13 @@
 // Options.CollectorNamespace, on every port), and each network has `np-<network id>`, which allows the kernel Pods
 // with the same network label, and for the allowed scope `project` the kernel Pods of the same
 // project. CreateKernel and the Apply of a replica group ensure the four namespace policies
-// before they make the Pods, the watch routine ensures them again. Networks.Apply creates the Service and the policy of a network and
+// before they make the Pods, the maintenance routine ensures them again. Networks.Apply creates the Service and the policy of a network and
 // restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
 // than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseSession deletes it with the PodGroup. A policy is compared with the
 // cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
 // policy is absent, the isolated policy of each existing network is made before it. A Forbidden
 // request for a policy names the networkpolicies RBAC and the isolation switch. The sessions that
-// run are seeded the same way, and every sync period the watch routine deletes the policy of a
+// run are seeded the same way, and every sync period the maintenance routine deletes the policy of a
 // session with no kernel and makes the policy of a session of several kernels that has none, from
 // the cache. With the isolation off nothing is made, the policies are deleted and the cache has
 // no NetworkPolicy informer, so the cluster needs no networkpolicies list and watch permission.
@@ -142,6 +142,10 @@
 // (added, deleted, or an update that changes the state, exit code, wait reason or node) and its
 // environ Secret (added or deleted), a network for its Service (added or deleted). The first list
 // of a run is told as one resync.
+//
+// The runtime has two routines. Runtime.Routine watches the cluster and fills the cache; it only
+// reads, so every worker runs it, and each holds its own watch connections and cache.
+// Runtime.Maintenance keeps the pull Secrets and the NetworkPolicies; one worker runs it.
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which

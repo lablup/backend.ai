@@ -59,20 +59,22 @@
 //   - Each environment has a limit of concurrent calls (`Options.Concurrency`); a call waits
 //     for a slot until its context ends.
 //   - An Environment that is a `Watcher` has a routine that fills a cache (the Kubernetes runtime
-//     answers `Observe` from it) and `Synced`, which is false until the cache is filled. The node
-//     report job runs the routine on the server that holds the lease of the environment, keeps it
-//     running while the environment is not synced (the report waits), and runs it again for the
-//     environment that replaces it.
+//     answers `Observe` from it) and `Synced`, which is false until the cache is filled. The
+//     routine only reads. `Watches` runs it on every server, whoever holds the lease of the
+//     environment: every `NewWatches` interval it starts the watch of a new environment, starts
+//     again that of a replaced one and stops that of a removed one.
+//   - The Machines and jobs that observe an environment therefore answer on the server that runs
+//     them. An `Observe` leaves out, or fails for a replica group, while the watch of that server
+//     is not synced, and `Options.UnsyncedWarnAfter` makes it log a warning when that lasts.
 //   - A Watcher that is a `ChangeSource` tells which targets changed and when its cache was just
-//     filled. The node report job passes these to `NodeOptions.Changes` (a `ChangeSink`) as
-//     `executionenvironment.Change` hints, which may be lost or repeated. It sets them before
-//     it runs the routine.
-//   - Until the cache is shared, the worker must run on one server for each environment: the
-//     kernel and network Machines and the observed and released replica group jobs that observe an environment
-//     and the lease of that environment must be on the same server. Another server does not run
-//     the routine, so until it holds the lease its `Observe` leaves the environment out, or fails
-//     for a replica group, and `Options.UnsyncedWarnAfter` makes it log a
-//     warning when that lasts. Sharing the cache is a follow-up.
+//     filled. `Watches` passes these to its `ChangeSink` as `executionenvironment.Change` hints,
+//     which may be lost or repeated. Each server gets the hints of its own watch, for the
+//     Machines it runs. It sets them before it runs the routine.
+//   - An Environment that is a `Maintainer` has a routine that writes objects of its own to the
+//     environment. The node report job runs it on the server that holds the lease, and runs it
+//     again for the environment that replaces it.
+//   - The cost of the watches grows with the servers: each server holds its own watch
+//     connections and cache of every environment.
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
 //     term of the lease it was built for, so a write under an old term is rejected.

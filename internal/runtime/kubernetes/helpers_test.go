@@ -91,6 +91,7 @@ func (e *env) start(t *testing.T) {
 	t.Helper()
 	g, ctx := routine.NewGroup(t.Context())
 	g.Go(e.rt.Routine())
+	g.Go(e.rt.Maintenance())
 	t.Cleanup(func() {
 		g.Stop()
 		if err := g.Wait(); err != nil {

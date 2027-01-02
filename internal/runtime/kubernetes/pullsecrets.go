@@ -28,24 +28,35 @@ func pullSecretObject(ns, registry string, data []byte) (*corev1.Secret, error) 
 	return stamp(secret)
 }
 
+// maintenance is the routine of Runtime.Maintenance.
+type maintenance struct{ r *Runtime }
+
+func (maintenance) Name() string { return "kubernetes-maintenance" }
+
+func (m maintenance) Run(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-m.r.cache.readyChan():
+	}
+	return m.r.syncLoop(ctx)
+}
+
 // syncLoop runs until ctx ends: it reconciles the pull Secrets and the base NetworkPolicies at
 // once and then every Options.PullSecretSyncPeriod. It deletes the Secrets of the registries that
 // have no credential any more (or are deleted) and updates those whose credential changed, and
 // makes the base policies of the namespace, or deletes the policies of the runtime when the network
-// isolation is off. A failure is logged and tried again at the next period.
-func (r *Runtime) syncLoop(ctx context.Context, l *listers) error {
+// isolation is off. A failure is logged and tried again at the next period. A period in which the
+// watch has not listed the cluster does nothing.
+func (r *Runtime) syncLoop(ctx context.Context) error {
 	tick := time.NewTicker(r.opts.PullSecretSyncPeriod)
 	defer tick.Stop()
+	// idle holds the session policies that the last sync found with no kernel. A policy is
+	// deleted when two syncs in a row find it so; no clock is read.
+	var idle map[string]bool
 	for {
-		if r.opts.Registries != nil {
-			if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
-				slog.Warn("sync the pull secrets of the kubernetes runtime", "namespace", r.opts.Namespace,
-					"environment", r.opts.EnvironmentName, "error", err)
-			}
-		}
-		if err := r.syncPolicies(ctx); err != nil && ctx.Err() == nil {
-			slog.Warn("sync the network policies of the kubernetes runtime", "namespace", r.opts.Namespace,
-				"environment", r.opts.EnvironmentName, "error", err)
+		if l, err := r.cache.view(); err == nil {
+			idle = r.sync(ctx, l, idle)
 		}
 		select {
 		case <-ctx.Done():
@@ -53,6 +64,23 @@ func (r *Runtime) syncLoop(ctx context.Context, l *listers) error {
 		case <-tick.C:
 		}
 	}
+}
+
+// sync is one round of syncLoop. It takes the idle session policies of the last round and returns
+// those of this one.
+func (r *Runtime) sync(ctx context.Context, l *listers, idle map[string]bool) map[string]bool {
+	if r.opts.Registries != nil {
+		if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
+			slog.Warn("sync the pull secrets of the kubernetes runtime", "namespace", r.opts.Namespace,
+				"environment", r.opts.EnvironmentName, "error", err)
+		}
+	}
+	idle, err := r.syncPolicies(ctx, idle)
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("sync the network policies of the kubernetes runtime", "namespace", r.opts.Namespace,
+			"environment", r.opts.EnvironmentName, "error", err)
+	}
+	return idle
 }
 
 // syncPullSecrets reconciles each pull Secret of the cache with the credential of its registry.

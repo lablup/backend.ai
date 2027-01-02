@@ -15,7 +15,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/worker"
-	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
@@ -331,17 +330,7 @@ func TestSyncLeavesOutAnEnvironmentThatFailsToBuild(t *testing.T) {
 	}
 }
 
-// watched is a FakeEnvironment that is a Watcher.
-type watched struct {
-	*environment.FakeEnvironment
-	started chan struct{}
-	stopped chan struct{}
-}
-
-func (w watched) Routine() routine.Routine {
-	return watchRoutine{started: w.started, stopped: w.stopped}
-}
-
+// watchRoutine reports that it runs and that it stopped.
 type watchRoutine struct{ started, stopped chan struct{} }
 
 func (watchRoutine) Name() string { return "watch" }
@@ -351,37 +340,6 @@ func (r watchRoutine) Run(ctx context.Context) error {
 	<-ctx.Done()
 	close(r.stopped)
 	return nil
-}
-
-func TestTheRoutineOfAWatcherRunsWithTheNodeReportAndStopsWithIt(t *testing.T) {
-	id := newID()
-	w := watched{FakeEnvironment: environment.NewFakeEnvironment("env-w"), started: make(chan struct{}, 1), stopped: make(chan struct{})}
-	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, environment.NewFakeEnvironment("default"), watchFactory{env: w})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-w", entity.ResourceGroupID{})}); err != nil {
-		t.Fatal(err)
-	}
-	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, nodeOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
-	if err := nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(id), Holder: "w", Term: 1}).Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-w.started:
-	default:
-		t.Fatal("the routine of the environment did not run")
-	}
-	select {
-	case <-w.stopped:
-	default:
-		t.Fatal("the routine of the environment still runs after the job ended")
-	}
 }
 
 type watchFactory struct{ env environment.Environment }
@@ -404,7 +362,7 @@ func (c tickClock) After(d time.Duration) <-chan time.Time {
 	return c.ticks
 }
 
-func TestTheJobWaitsForAnEnvironmentToBeSyncedAndKeepsTheWatchRunning(t *testing.T) {
+func TestTheJobWaitsForAnEnvironmentToBeSynced(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	f.a.SetSynced(false)
 	rep := &termReporter{}
@@ -446,84 +404,4 @@ func reportCount(r *termReporter) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.reports)
-}
-
-// changing is a watched environment whose routine tells one change and a resync.
-type changing struct {
-	watched
-	target  entity.RuntimeID
-	changed *func(entity.RuntimeID)
-	synced  *func()
-}
-
-func (c changing) Notify(changed func(entity.RuntimeID), resynced func()) {
-	*c.changed, *c.synced = changed, resynced
-}
-
-func (c changing) Routine() routine.Routine { return changingRoutine{c} }
-
-type changingRoutine struct{ c changing }
-
-func (changingRoutine) Name() string { return "changing watch" }
-
-func (r changingRoutine) Run(ctx context.Context) error {
-	(*r.c.synced)()
-	(*r.c.changed)(r.c.target)
-	<-ctx.Done()
-	return nil
-}
-
-type sink struct {
-	changes  chan executionenvironment.Change
-	resynced chan entity.ExecutionEnvironmentID
-}
-
-func (s sink) Changed(c executionenvironment.Change)      { s.changes <- c }
-func (s sink) Resynced(env entity.ExecutionEnvironmentID) { s.resynced <- env }
-
-func TestTheChangesOfAWatcherReachTheSinkWithItsEnvironment(t *testing.T) {
-	id := newID()
-	target := entity.RuntimeID{Type: entity.KernelKind{}.FieldType(), UUID: uuid.Must(uuid.NewV7())}
-	env := changing{
-		watched: watched{FakeEnvironment: environment.NewFakeEnvironment("env-c")}, target: target,
-		changed: new(func(entity.RuntimeID)), synced: new(func()),
-	}
-	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil, watchFactory{env: env})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-c", entity.ResourceGroupID{})}); err != nil {
-		t.Fatal(err)
-	}
-	s := sink{changes: make(chan executionenvironment.Change, 1), resynced: make(chan entity.ExecutionEnvironmentID, 1)}
-	opts := nodeOptions()
-	opts.Changes = s
-	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	g, ctx := routine.NewGroup(t.Context())
-	g.Go(nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(id), Holder: "w", Term: 1}))
-	defer func() {
-		g.Stop()
-		if err := g.Wait(); err != nil {
-			t.Error(err)
-		}
-	}()
-	select {
-	case got := <-s.resynced:
-		if got != id {
-			t.Errorf("resynced %v, want %v", got, id)
-		}
-	case <-ctx.Done():
-		t.Fatal("no resync reached the sink")
-	}
-	select {
-	case got := <-s.changes:
-		if want := (executionenvironment.Change{Environment: id, Target: target}); got != want {
-			t.Errorf("changed %v, want %v", got, want)
-		}
-	case <-ctx.Done():
-		t.Fatal("no change reached the sink")
-	}
 }

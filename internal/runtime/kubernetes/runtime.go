@@ -28,9 +28,6 @@ type Runtime struct {
 	// assumes that the deny policy is deleted only by an operator: then only the deny policy is
 	// made again, and the other policies, which nothing deletes but the runtime, are still there.
 	seeded atomic.Bool
-	// idle holds the session policies that the last sync found with no kernel. A policy is deleted
-	// when two syncs in a row find it so; no clock is read.
-	idle map[string]bool
 }
 
 // New returns the runtime of the cluster of the options. It makes no request: the cache fills
@@ -58,7 +55,6 @@ func New(_ context.Context, o Options) (*Runtime, error) {
 	}
 	rt := &Runtime{opts: o, client: client, limit: newLimiter(o.ConcurrencyLimit), cache: newCache(client, o)}
 	rt.exec, rt.execLimit = exec, newLimiter(o.ExecConcurrency)
-	rt.cache.afterSync = rt.syncLoop
 	return rt, nil
 }
 
@@ -68,9 +64,15 @@ func (r *Runtime) Kernels() *Kernels { return &Kernels{rt: r} }
 // Networks is the runtime of the network Machine.
 func (r *Runtime) Networks() *Networks { return &Networks{rt: r} }
 
-// Routine returns the routine that watches the cluster and fills the cache. Run it in a
-// routine.Group for as long as the runtime is used; it returns when its context ends.
+// Routine returns the routine that watches the cluster and fills the cache. It only reads the
+// cluster, so every worker may run it. Run it in a routine.Group for as long as the runtime is
+// used; it returns when its context ends.
 func (r *Runtime) Routine() routine.Routine { return watcher{c: r.cache} }
+
+// Maintenance returns the routine that keeps the objects of the runtime that no call of a
+// Machine does: the pull Secrets and the NetworkPolicies. It writes to the cluster, so one
+// worker runs it. It waits for the cache, which Routine fills, and returns when its context ends.
+func (r *Runtime) Maintenance() routine.Routine { return maintenance{r: r} }
 
 // Notify makes the watch routine call changed with the target, a kernel or a network, of each
 // change of an object that an Observe reads, and resynced each time it has listed the cluster.

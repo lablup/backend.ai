@@ -15,9 +15,10 @@
 //     the worker store, bound to the environment: an agent is named `<environment>_<node>`. A
 //     registry login comes from the worker store (`store/worker/registrycredential`); the runtime
 //     assembles the pull Secret from it.
-//   - The Environment implements `environment.Watcher`: the routine that fills the cache of the
-//     runtime runs on the server that holds the lease of the environment, next to its node
-//     report. It is an `environment.ChangeSource` through `Runtime.Notify`.
+//   - The Environment implements `environment.Watcher`: every server runs the routine that fills
+//     the cache of the runtime. It is an `environment.ChangeSource` through `Runtime.Notify`.
+//   - It implements `environment.Maintainer`: the routine of `Runtime.Maintenance` runs on the
+//     server that holds the lease of the environment, next to its node report.
 //
 // It imports no DB driver: the stores are reached through the two interfaces below.
 package kubernetesenv

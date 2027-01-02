@@ -165,34 +165,36 @@ func (r *Runtime) sessionPolicy(session string) (*networkingv1.NetworkPolicy, er
 }
 
 // syncPolicies makes the base policies of the namespace, or, for a runtime with the network
-// isolation off, deletes every NetworkPolicy the runtime made.
-func (r *Runtime) syncPolicies(ctx context.Context) error {
+// isolation off, deletes every NetworkPolicy the runtime made. It takes and returns the idle
+// session policies, see syncSessionPolicies.
+func (r *Runtime) syncPolicies(ctx context.Context, idle map[string]bool) (map[string]bool, error) {
 	if r.opts.DisableNetworkIsolation {
-		return r.dropPolicies(ctx)
+		return nil, r.dropPolicies(ctx)
 	}
 	if err := r.ensureBasePolicies(ctx); err != nil {
-		return err
+		return idle, err
 	}
-	return r.syncSessionPolicies(ctx)
+	return r.syncSessionPolicies(ctx, idle)
 }
 
 // syncSessionPolicies reads the cache: it deletes the policy of a session that two syncs in a row
 // found with no kernel, unless a kernel of the session has an environ Secret (the preparation of
 // the main kernel makes the policy before any Pod), and makes the policy of a session of several
-// kernels that has none. It makes no request for a session whose kernels the cache holds.
-func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
+// kernels that has none. It makes no request for a session whose kernels the cache holds. last are
+// the policies the sync before found with no kernel, and it returns those of this one.
+func (r *Runtime) syncSessionPolicies(ctx context.Context, last map[string]bool) (map[string]bool, error) {
 	l, err := r.cache.view()
 	if err != nil || l.policies == nil {
-		return nil
+		return last, nil
 	}
 	ns := r.opts.Namespace
 	sessions, err := l.kernelsOfSessions(ns)
 	if err != nil {
-		return err
+		return last, err
 	}
 	have, err := l.policies.NetworkPolicies(ns).List(labels.Everything())
 	if err != nil {
-		return fmt.Errorf("list the NetworkPolicies: %w", err)
+		return last, fmt.Errorf("list the NetworkPolicies: %w", err)
 	}
 	var errs []error
 	held := map[string]bool{}
@@ -206,7 +208,7 @@ func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 		if sessions[s] > 0 {
 			continue
 		}
-		if !r.idle[p.Name] {
+		if !last[p.Name] {
 			idle[p.Name] = true
 			continue
 		}
@@ -223,20 +225,19 @@ func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
-	r.idle = idle
 	for s, n := range sessions {
 		if n < 2 || held[s] {
 			continue
 		}
 		p, err := r.sessionPolicy(s)
 		if err != nil {
-			return err
+			return idle, err
 		}
 		if err := r.ensurePolicy(ctx, p); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return idle, errors.Join(errs...)
 }
 
 // ensureBasePolicies makes the base policies of the namespace. While the deny policy is absent

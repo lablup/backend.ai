@@ -193,10 +193,13 @@ func (e *env) Synced() bool { return e.rt.Synced() }
 
 // Routine is the watch routine that fills the cache the runtime answers Observe from. Close
 // stops it.
-func (e *env) Routine() routine.Routine { return watch{e: e} }
+func (e *env) Routine() routine.Routine { return closable{e: e, r: e.rt.Routine()} }
 
-// Close stops the watch routines that run and waits for them, so the informers of the runtime
-// end before the environment is replaced. A routine that starts after Close returns at once.
+// Maintenance implements environment.Maintainer. Close stops it.
+func (e *env) Maintenance() routine.Routine { return closable{e: e, r: e.rt.Maintenance()} }
+
+// Close stops the routines that run and waits for them, so the informers of the runtime end
+// before the environment is replaced. A routine that starts after Close returns at once.
 func (e *env) Close() error {
 	for g := range e.detach() {
 		g.Stop()
@@ -215,15 +218,15 @@ func (e *env) detach() map[*routine.Group]struct{} {
 	return groups
 }
 
-// begin starts the routine of the runtime in a group, nil when the environment is closed.
-func (e *env) begin(ctx context.Context) *routine.Group {
+// begin starts r in a group, nil when the environment is closed.
+func (e *env) begin(ctx context.Context, r routine.Routine) *routine.Group {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil
 	}
 	g, _ := routine.NewGroup(ctx)
-	g.Go(e.rt.Routine())
+	g.Go(r)
 	e.groups[g] = struct{}{}
 	return g
 }
@@ -234,16 +237,19 @@ func (e *env) end(g *routine.Group) {
 	delete(e.groups, g)
 }
 
-// watch runs the watch routine of the runtime in a group that Close stops.
-type watch struct{ e *env }
+// closable runs a routine of the runtime in a group that Close stops.
+type closable struct {
+	e *env
+	r routine.Routine
+}
 
-func (watch) Name() string { return "kubernetes watch" }
+func (c closable) Name() string { return c.r.Name() }
 
-func (w watch) Run(ctx context.Context) error {
-	g := w.e.begin(ctx)
+func (c closable) Run(ctx context.Context) error {
+	g := c.e.begin(ctx, c.r)
 	if g == nil {
 		return nil
 	}
-	defer w.e.end(g)
+	defer c.e.end(g)
 	return g.Wait()
 }

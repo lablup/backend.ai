@@ -514,7 +514,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	var envRegistry *environment.Registry
 	if c.environments != nil {
 		c.environments.sync.FirstRead = func() { wake.Notify(deployment.ReplicaGroupKind{}.Type()) }
-		syncer, err := c.environments.register(rec, pool, c.secrets)
+		environmentRoutines, err := c.environments.register(rec, pool, c.secrets)
 		if err != nil {
 			return nil, err
 		}
@@ -527,7 +527,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 			return nil, err
 		}
 		deps.labels, deps.addresses = addresses, writer
-		runtimes = append(runtimes, syncer)
+		runtimes = append(runtimes, environmentRoutines...)
 		envRegistry = c.environments.registry
 		deps.environments = envRegistry
 		if err := registerReleasedFrontends(rec, releasedFrontendDeps{pool: pool, runtimes: envRegistry, wake: wake, opts: c.released}); err != nil {

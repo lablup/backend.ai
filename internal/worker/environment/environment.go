@@ -166,16 +166,25 @@ type CollectorRuntime interface {
 }
 
 // Watcher is implemented by an Environment that keeps a cache a routine fills, such as the
-// Kubernetes runtime. The server that holds the lease of the environment runs the routine next to
-// the node report, for as long as it holds the lease and the environment stays registered.
+// Kubernetes runtime. Every server runs the routine (Watches), for as long as the environment
+// stays registered.
 type Watcher interface {
-	// Routine returns the routine that fills the cache. It returns when its context ends and may
-	// run again afterwards.
+	// Routine returns the routine that fills the cache. It only reads the environment. It
+	// returns when its context ends and may run again afterwards.
 	Routine() routine.Routine
 	// Synced reports whether the cache has been filled, so that the environment can answer. Until
 	// then the router leaves the kernels and networks of the environment out of an Observe, and
 	// the node report waits.
 	Synced() bool
+}
+
+// Maintainer is implemented by an Environment that keeps objects of its own there, such as the
+// Kubernetes runtime. The server that holds the lease of the environment runs the routine next to
+// the node report, for as long as it holds the lease and the environment stays registered.
+type Maintainer interface {
+	// Maintenance returns the routine that writes those objects. It returns when its context
+	// ends and may run again afterwards.
+	Maintenance() routine.Routine
 }
 
 // Factory builds the Environment of the registered environments of one kind. The Kubernetes
@@ -194,8 +203,8 @@ type Options struct {
 	// Concurrency is the number of calls one environment takes at the same time.
 	Concurrency int
 	// UnsyncedWarnAfter is how long an environment may stay unsynced before an Observe that
-	// leaves its kernels out logs a warning. A worker on another server than the holder of the
-	// lease of the environment stays unsynced. Zero turns the warning off.
+	// leaves its kernels out logs a warning, as when the cluster does not answer. Zero turns the
+	// warning off.
 	UnsyncedWarnAfter time.Duration
 }
 
@@ -249,6 +258,8 @@ type Registry struct {
 	// loaded is set by the first Sync, which follows the first successful read of the registered
 	// environments. Until then the registry does not know what is built, so it answers nothing.
 	loaded atomic.Bool
+	// read is closed once loaded is set.
+	read chan struct{}
 }
 
 // Loaded reports whether the registered environments were read at least once.
@@ -272,7 +283,7 @@ func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry
 		}
 		byKind[f.Kind()] = f
 	}
-	r := &Registry{opts: opts, factories: byKind, entries: map[entity.ExecutionEnvironmentID]*entry{}}
+	r := &Registry{read: make(chan struct{}), opts: opts, factories: byKind, entries: map[entity.ExecutionEnvironmentID]*entry{}}
 	if def != nil {
 		r.def = newEntry(opts, executionenvironment.Registration{}, def)
 	}
@@ -347,7 +358,9 @@ func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registr
 		next[reg.ID] = newEntry(r.opts, reg, env)
 	}
 	r.replace(next)
-	r.loaded.Store(true)
+	if r.loaded.CompareAndSwap(false, true) {
+		close(r.read)
+	}
 	for id, old := range current {
 		if now, ok := next[id]; !ok || now != old {
 			old.shutdown(ctx)
@@ -457,7 +470,7 @@ func (r *Registry) answers(ctx context.Context, e *entry) bool {
 		last := e.warnedAt.Load()
 		if r.opts.UnsyncedWarnAfter > 0 && since > r.opts.UnsyncedWarnAfter &&
 			time.Duration(now-last) >= r.opts.UnsyncedWarnAfter && e.warnedAt.CompareAndSwap(last, now) {
-			slog.WarnContext(ctx, "the execution environment has stayed unsynced; its kernels and networks are left out of the observation (the worker that runs the kernel and network Machines must hold the lease of the environment)",
+			slog.WarnContext(ctx, "the execution environment has stayed unsynced; its kernels and networks are left out of the observation (check that this worker can list and watch the cluster)",
 				"environment", e.label(), "unsynced_for", since.Round(time.Second))
 		}
 	}

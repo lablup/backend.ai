@@ -64,8 +64,6 @@ type cache struct {
 	opts   Options
 	ns     string
 
-	// afterSync runs in the watch routine once the cache has synchronized, until ctx ends.
-	afterSync func(ctx context.Context, l *listers) error
 	// listener is told what changes, nil when nothing listens.
 	listener atomic.Pointer[listener]
 
@@ -296,11 +294,8 @@ func (w watcher) Run(ctx context.Context) error {
 	if l := c.listener.Load(); l != nil {
 		l.resynced()
 	}
-	if c.afterSync == nil {
-		<-ctx.Done()
-		return nil
-	}
-	return c.afterSync(ctx, r.l)
+	<-ctx.Done()
+	return nil
 }
 
 func byKernel(name string) labels.Selector {
