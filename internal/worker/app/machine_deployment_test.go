@@ -91,7 +91,7 @@ func registerDeployment(t *testing.T, collab workerdeployment.Collaborators) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := reconcile.Options{Workers: 1, Batch: 1, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute}, PollInterval: time.Second, ScanGap: time.Second}
+	opts := reconcile.Options{Workers: 1, Batch: 1, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute}, PollInterval: time.Second, PollSlack: time.Millisecond, ScanGap: time.Second}
 	if err := reconcile.Register(w, deployments, opts); err != nil {
 		t.Fatalf("register the deployment: %v", err)
 	}

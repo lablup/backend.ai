@@ -7,6 +7,7 @@ import (
 
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -70,6 +71,14 @@ func (r *Runtime) Networks() *Networks { return &Networks{rt: r} }
 // Routine returns the routine that watches the cluster and fills the cache. Run it in a
 // routine.Group for as long as the runtime is used; it returns when its context ends.
 func (r *Runtime) Routine() routine.Routine { return watcher{c: r.cache} }
+
+// Notify makes the watch routine call changed with the target, a kernel or a network, of each
+// change of an object that an Observe reads, and resynced each time it has listed the cluster.
+// The changes of that list are not told one by one, and an update that leaves the report as it
+// was is not told. Both functions return at once. Call it before the routine runs.
+func (r *Runtime) Notify(changed func(entity.RuntimeID), resynced func()) {
+	r.cache.listener.Store(&listener{changed: changed, resynced: resynced})
+}
 
 // Synced reports whether the cache has listed the cluster, so that Observe answers.
 func (r *Runtime) Synced() bool { return r.cache.cur.Load() != nil }

@@ -121,6 +121,8 @@
 #                            cluster; the command of the image runs `httpd` and `sleep infinity`,
 #                            so the base needs `sh`, `hostname` and busybox `httpd`
 #                            (default busybox:1.37)
+#   BAI_LOCAL_WORKER_POLL_INTERVAL
+#                            poll interval of the worker (default 1s; the worker itself: 1m)
 set -euo pipefail
 
 # The binaries read BACKEND_AI_* variables of the shell: drop them, so nothing of a shell that
@@ -719,7 +721,7 @@ start_worker() {
 	# its smoke starts the worker again.
 	[ -s "$stack_dir/gateway-auth.json" ] ||
 		jq -n --arg s "$manager_api" --argjson p "$manager_api_port" '{api: {service: $s, port: $p}}' >"$stack_dir/gateway-auth.json"
-	start_one worker -acquire-delay 50ms -poll-interval 1s -environments -environments-sync-interval 2s -environments-node-interval 2s \
+	start_one worker -acquire-delay 50ms -poll-interval "${BAI_LOCAL_WORKER_POLL_INTERVAL:-1s}" -environments -environments-sync-interval 2s -environments-node-interval 2s \
 		-shutdown-timeout 5s -storage-proxies-file "$stack_dir/storage-proxies.json" \
 		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json" \
 		-gateway-auth-file "$stack_dir/gateway-auth.json"

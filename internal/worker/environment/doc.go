@@ -63,6 +63,10 @@
 //     report job runs the routine on the server that holds the lease of the environment, keeps it
 //     running while the environment is not synced (the report waits), and runs it again for the
 //     environment that replaces it.
+//   - A Watcher that is a `ChangeSource` tells which targets changed and when its cache was just
+//     filled. The node report job passes these to `NodeOptions.Changes` (a `ChangeSink`) as
+//     `executionenvironment.Change` hints, which may be lost or repeated. It sets them before
+//     it runs the routine.
 //   - Until the cache is shared, the worker must run on one server for each environment: the
 //     kernel and network Machines and the observed and released replica group jobs that observe an environment
 //     and the lease of that environment must be on the same server. Another server does not run

@@ -183,6 +183,11 @@ func (e *env) ApplyCollectorFile(ctx context.Context, file datasource.CollectorF
 	return e.rt.ApplyCollectorFile(ctx, file)
 }
 
+// Notify implements environment.ChangeSource.
+func (e *env) Notify(changed func(entity.RuntimeID), resynced func()) {
+	e.rt.Notify(changed, resynced)
+}
+
 // Synced reports whether the cache of the runtime has listed the cluster.
 func (e *env) Synced() bool { return e.rt.Synced() }
 

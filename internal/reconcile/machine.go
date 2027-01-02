@@ -329,6 +329,8 @@ func (o Options) Validate() error {
 		return fmt.Errorf("backoff max %s is less than the base %s", o.Backoff.Max, o.Backoff.Base)
 	case o.PollInterval <= 0:
 		return fmt.Errorf("poll interval must be positive: %s", o.PollInterval)
+	case o.PollSlack <= 0 || o.PollSlack >= o.PollInterval:
+		return fmt.Errorf("poll slack must be positive and less than the poll interval %s: %s", o.PollInterval, o.PollSlack)
 	case o.ScanGap <= 0:
 		return fmt.Errorf("scan gap must be positive: %s", o.ScanGap)
 	}

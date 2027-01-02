@@ -31,6 +31,11 @@ type stepSession struct {
 	// requested is when an Action asked for a target (Done or Applied), until which the
 	// Action's Candidates leaves it out. It is memory of the run.
 	requested map[entity.RuntimeID]time.Time
+	// epoch is when the run began, from which the times of requested are aligned.
+	epoch time.Time
+	// touched are the targets that changed while they were being handled, so the handling may
+	// have read them as before the change.
+	touched map[entity.RuntimeID]struct{}
 }
 
 func newStepSession(r runner, peers *typeSessions, deps Deps) *stepSession {
@@ -51,10 +56,12 @@ func newStepSession(r runner, peers *typeSessions, deps Deps) *stepSession {
 func (t *stepSession) begin() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.epoch = t.clock.Now()
 	t.jobs = make(chan []entity.RuntimeID)
 	t.inflight = make(map[entity.RuntimeID]struct{})
 	t.dirty = make(map[entity.RuntimeID]struct{})
 	t.requested = make(map[entity.RuntimeID]time.Time)
+	t.touched = make(map[entity.RuntimeID]struct{})
 }
 
 // name names the Step: its entity type and phase.
@@ -69,8 +76,45 @@ func (t *stepSession) wakeUp() {
 	}
 }
 
-// scanLoop is the scan routine of a stepSession. It scans at once, then after a wake-up or
-// Options.PollInterval and a further Options.ScanGap.
+// touch makes an Action ask for id again at once: id changed outside the database. A target
+// that is being handled is asked for once more after the handling. A Step has nothing to do.
+func (t *stepSession) touch(id entity.RuntimeID) {
+	if !t.run.isAction() {
+		return
+	}
+	t.forget(id)
+	t.wakeUp()
+}
+
+func (t *stepSession) forget(id entity.RuntimeID) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.requested, id)
+	if _, busy := t.inflight[id]; busy {
+		t.touched[id] = struct{}{}
+	}
+}
+
+// touchAll is touch for every target.
+func (t *stepSession) touchAll() {
+	if !t.run.isAction() {
+		return
+	}
+	t.forgetAll()
+	t.wakeUp()
+}
+
+func (t *stepSession) forgetAll() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	clear(t.requested)
+	for id := range t.inflight {
+		t.touched[id] = struct{}{}
+	}
+}
+
+// scanLoop is the scan routine of a stepSession. It scans at once, then after a wake-up,
+// Options.PollInterval or the time a left out target comes back, and a further Options.ScanGap.
 type scanLoop struct {
 	t *stepSession
 }
@@ -92,7 +136,7 @@ func (t *stepSession) waitScan(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	case <-t.wake:
-	case <-t.clock.After(t.opts.PollInterval):
+	case <-t.clock.After(t.pollWait()):
 	}
 	select {
 	case <-ctx.Done():
@@ -105,6 +149,20 @@ func (t *stepSession) waitScan(ctx context.Context) bool {
 	default:
 	}
 	return true
+}
+
+// pollWait is the time to the next scan with no wake-up: Options.PollInterval, or less when a
+// target the Action left out comes back sooner. A wait counted from the last scan would let a
+// wake-up just before that time put the target off for one more interval.
+func (t *stepSession) pollWait() time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.clock.Now()
+	wait := t.opts.PollInterval
+	for _, until := range t.requested {
+		wait = min(wait, until.Sub(now))
+	}
+	return max(wait, 0)
 }
 
 // skipped returns the targets an Action asked for within Options.PollInterval and forgets
@@ -127,13 +185,19 @@ func (t *stepSession) skipped() []entity.RuntimeID {
 	return ids
 }
 
-// remember keeps ids as asked for until Options.PollInterval has passed.
+// remember keeps ids as asked for until Options.PollInterval has passed, less up to
+// Options.PollSlack: the times are rounded down to a multiple of it from the epoch, so the
+// targets of one such time come back in one scan. The scans that follow cannot release more
+// before the next time. A target touched during the handling is not kept.
 func (t *stepSession) remember(ids []entity.RuntimeID) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	until := t.clock.Now().Add(t.opts.PollInterval)
+	after := t.clock.Now().Add(t.opts.PollInterval).Sub(t.epoch)
+	until := t.epoch.Add(after.Truncate(t.opts.PollSlack))
 	for _, id := range ids {
-		t.requested[id] = until
+		if _, ok := t.touched[id]; !ok {
+			t.requested[id] = until
+		}
 	}
 }
 
@@ -206,14 +270,17 @@ func (t *stepSession) claim(id entity.RuntimeID) bool {
 	return true
 }
 
-// finish ends the handling of id and reports whether a scan found it during the handling.
+// finish ends the handling of id and reports whether a scan found it or it was touched during
+// the handling.
 func (t *stepSession) finish(id entity.RuntimeID) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	_, woken := t.dirty[id]
+	_, found := t.dirty[id]
+	_, changed := t.touched[id]
 	delete(t.dirty, id)
+	delete(t.touched, id)
 	delete(t.inflight, id)
-	return woken
+	return found || changed
 }
 
 // workLoop is a work routine of a stepSession.
@@ -235,7 +302,7 @@ func (w workLoop) Run(ctx context.Context) error {
 // handle applies the Step to ids. When a row moved (Done) it wakes every Step of the type,
 // so the next Step runs without waiting for the poll. When an Action asked for targets it
 // wakes its own scan, which finds the targets beyond the limit of the last one. When a scan
-// found one of ids during the handling it wakes this Step.
+// found one of ids or one of them was touched during the handling it wakes this Step.
 func (t *stepSession) handle(ctx context.Context, ids []entity.RuntimeID) {
 	moved, requested := t.once(ctx, ids)
 	woken := false

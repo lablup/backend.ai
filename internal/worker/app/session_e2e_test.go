@@ -126,7 +126,7 @@ func (e *env) startOn(rt sessionmachine.Runtime, su setup) (stop func()) {
 	}
 	opts := reconcile.Options{
 		Workers: su.workers, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
-		PollInterval: 150 * time.Millisecond, ScanGap: 20 * time.Millisecond,
+		PollInterval: 150 * time.Millisecond, PollSlack: 15 * time.Millisecond, ScanGap: 20 * time.Millisecond,
 	}
 	if err := reconcile.Register(w, ses, opts); err != nil {
 		e.t.Fatal(err)

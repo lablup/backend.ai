@@ -157,6 +157,9 @@ type Options struct {
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration
+	// PollSlack is the step the time a target an Action left out comes back is rounded down to,
+	// so targets asked for close together share a scan. It is less than PollInterval.
+	PollSlack time.Duration
 	// ScanGap is the wait after a wake-up or the poll before the next scan.
 	ScanGap time.Duration
 }

@@ -427,7 +427,7 @@ func (a *addressed) run(batch int) chan<- worker.Notification {
 		t.Fatal(err)
 	}
 	opts := reconcile.Options{Workers: 1, Batch: batch, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute},
-		PollInterval: time.Hour, ScanGap: 10 * time.Millisecond}
+		PollInterval: time.Hour, PollSlack: 6 * time.Minute, ScanGap: 10 * time.Millisecond}
 	if err := reconcile.Register(w, m, opts); err != nil {
 		t.Fatal(err)
 	}

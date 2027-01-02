@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
@@ -133,7 +135,9 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := environment.NewNodeReport(e.registry, agents, reconcile.SystemClock{}, e.node)
+	node := e.node
+	node.Changes = changeSink{w: w}
+	nodes, err := environment.NewNodeReport(e.registry, agents, reconcile.SystemClock{}, node)
 	if err != nil {
 		return nil, err
 	}
@@ -141,4 +145,23 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 		Name: environmentSetName, Interval: e.sync.Interval, Names: nodes.LeaseNames, Job: nodes.Job,
 	})
 	return syncer, err
+}
+
+// changeSink asks the reconciler to check again what an environment says changed.
+type changeSink struct{ w toucher }
+
+// toucher is the part of reconcile.Worker changeSink calls.
+type toucher interface {
+	Touch(ids ...entity.RuntimeID)
+	TouchType(t entity.Type)
+}
+
+func (s changeSink) Changed(c executionenvironment.Change) { s.w.Touch(c.Target) }
+
+// Resynced checks every kernel and network again: a check made before the cache of the
+// environment was filled got no answer. Those of the other environments are checked too, as
+// the reconciler does not know the environment of a target.
+func (s changeSink) Resynced(entity.ExecutionEnvironmentID) {
+	s.w.TouchType(entity.KernelKind{}.FieldType())
+	s.w.TouchType(network.Type())
 }

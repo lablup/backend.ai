@@ -30,6 +30,9 @@ type NodeOptions struct {
 	// LabelTimeout is the time one pass spends to label the nodes, so that a slow or refused
 	// label does not delay the next report. The nodes left are labelled at the next passes.
 	LabelTimeout time.Duration
+	// Changes receives the change hints of the environments whose Watcher is a ChangeSource.
+	// Nil passes none.
+	Changes ChangeSink
 }
 
 // Validate checks the options.
@@ -100,7 +103,7 @@ func (j *nodeJob) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	w := &watch{}
+	w := &watch{id: id, changes: j.n.opts.Changes}
 	defer w.stop(ctx)
 	for {
 		if err := j.report(ctx, id, w); err != nil {
@@ -116,8 +119,10 @@ func (j *nodeJob) Run(ctx context.Context) error {
 
 // watch runs the routine of the Watcher the job serves, one at a time.
 type watch struct {
-	env Environment
-	g   *routine.Group
+	id      entity.ExecutionEnvironmentID
+	changes ChangeSink
+	env     Environment
+	g       *routine.Group
 }
 
 // follow runs the routine of env when it is not the one running, and stops the one of the
@@ -136,6 +141,7 @@ func (w *watch) follow(ctx context.Context, env Environment) {
 	if !ok {
 		return
 	}
+	listen(env, w.id, w.changes)
 	g, _ := routine.NewGroup(ctx)
 	g.Go(wr.Routine())
 	w.env, w.g = env, g

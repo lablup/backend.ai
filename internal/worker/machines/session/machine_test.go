@@ -463,7 +463,7 @@ func TestTheMachinesRegisterWithTheirActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
-	opts := reconcile.Options{Workers: 1, Batch: 10, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute}, PollInterval: time.Second, ScanGap: time.Second}
+	opts := reconcile.Options{Workers: 1, Batch: 10, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute}, PollInterval: time.Second, PollSlack: time.Millisecond, ScanGap: time.Second}
 	s := &fakeStore{}
 	set, err := sessionmachine.Actions(s, &fakeRuntime{})
 	if err != nil {

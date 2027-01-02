@@ -17,7 +17,7 @@
 //     assembles the pull Secret from it.
 //   - The Environment implements `environment.Watcher`: the routine that fills the cache of the
 //     runtime runs on the server that holds the lease of the environment, next to its node
-//     report.
+//     report. It is an `environment.ChangeSource` through `Runtime.Notify`.
 //
 // It imports no DB driver: the stores are reached through the two interfaces below.
 package kubernetesenv

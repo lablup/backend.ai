@@ -66,6 +66,8 @@ type cache struct {
 
 	// afterSync runs in the watch routine once the cache has synchronized, until ctx ends.
 	afterSync func(ctx context.Context, l *listers) error
+	// listener is told what changes, nil when nothing listens.
+	listener atomic.Pointer[listener]
 
 	cur   atomic.Pointer[listers]
 	mu    sync.Mutex
@@ -213,6 +215,14 @@ func (c *cache) build() (*run, error) {
 			return nil, fmt.Errorf("set the transform of an informer: %w", err)
 		}
 	}
+	if l := c.listener.Load(); l != nil {
+		if err := l.watch(changeSources{
+			pods: namespaced.Core().V1().Pods().Informer(), jobs: namespaced.Batch().V1().Jobs().Informer(),
+			secrets: secretInformer, services: namespaced.Core().V1().Services().Informer(),
+		}); err != nil {
+			return nil, err
+		}
+	}
 	r.l.pods, r.l.jobs = namespaced.Core().V1().Pods().Lister(), namespaced.Batch().V1().Jobs().Lister()
 	r.l.secrets = metadatalister.New(secretInformer.GetIndexer(), secretsResource())
 	r.l.svcs = namespaced.Core().V1().Services().Lister()
@@ -283,6 +293,9 @@ func (w watcher) Run(ctx context.Context) error {
 	}
 	c.cur.Store(r.l)
 	c.markReady()
+	if l := c.listener.Load(); l != nil {
+		l.resynced()
+	}
 	if c.afterSync == nil {
 		<-ctx.Done()
 		return nil
