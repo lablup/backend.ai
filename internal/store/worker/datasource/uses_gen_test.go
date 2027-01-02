@@ -10,9 +10,14 @@ import (
 
 func TestMain(m *testing.M) {
 	dbtest.Uses(
+		"agent_data_sources 20a168ef0d602eb509f220653401fd12488d6a06690dd9d78f4100a1518e3dae",
+		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"data_sources 77c99ad42b3a689703947b021207c1021a1da238cf0c22c4a21330364c7a841c",
+		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
+		"resource_groups 551680b45acac54184a205e51db9ecfe89a2d9e41218dd992ad4b3830c3fabdb",
+		"scheduling_profiles 3ea857946cdb60fb57a1173c35053bdb1d98675308672272945d784a5a435797",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",

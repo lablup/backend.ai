@@ -1,3 +1,9 @@
+# The namespace of the Collector, where rbac.yaml grants the Manager worker its two objects.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bai-logs
+---
 apiVersion: v1
 kind: Namespace
 metadata:

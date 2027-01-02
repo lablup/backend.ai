@@ -211,6 +211,9 @@
 // generation of a pool is listed, and a pool with fewer or more slices of that generation than its
 // resourceSliceCount is reported as unknown instead.
 //
+// ApplyCollectorFile writes one key of a Secret of a Collector, and its hash with the
+// resourceVersion of the Secret on the Pod template of its DaemonSet, each only when it differs. It needs get and patch on those two names.
+//
 // LabelNode writes LabelAgent and LabelResourceGroup on the Node of an agent with a merge patch of
 // those two labels, and only when the cached Node differs. It needs the patch verb on nodes.
 package kubernetes

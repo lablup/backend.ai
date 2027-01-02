@@ -93,7 +93,7 @@ func newDeploymentFake() *fakeDeployments {
 	}}
 }
 
-func deploymentHandler(t *testing.T, ops *fakeDeployments) http.Handler {
+func deploymentHandler(t *testing.T, ops deploymentapi.Ops) http.Handler {
 	t.Helper()
 	res, err := resolver.New(domainapi.Stores{Domains: nilDomains{}, Registries: nilRegistries{}}, &historyapitest.Fake{})
 	if err != nil {

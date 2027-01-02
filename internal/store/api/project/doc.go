@@ -5,8 +5,12 @@
 //   - Create is an row.CreateWithRoles spec in a domain: the row, the permission graph node,
 //     the preset roles and the domain and global scopes that own and govern the project, and
 //     the first state in the transition history. The gate is the CREATE of the project type in
-//     the domain. A project created here is general and may use the default authenticated
-//     ingress gateway group (internal/store/common/ingressuse).
+//     the domain. A project created here is general or model-store and may use the default
+//     authenticated ingress gateway group (internal/store/common/ingressuse).
+//   - A create of a model-store project reads the domain row FOR NO KEY UPDATE and puts the
+//     users of the domain that are not deleted on the project (pipeline.Roster.EnrollMembers).
+//     A user create reads the row FOR SHARE before it reads the model-store projects, so no
+//     user created at the same time is left out.
 //   - PartialBulkCreate runs Create for each item in its own transaction and returns the items
 //     that failed with their index.
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk

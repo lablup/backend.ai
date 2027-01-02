@@ -78,10 +78,13 @@ func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.Deplo
 	if err != nil || n == 0 {
 		return false, db.TranslateError(err, typ, op)
 	}
-	ids := make([]uuid.UUID, len(groups))
+	ids := make([]uuid.UUID, 0, len(groups))
 	nodes := []entity.RuntimeID{id.Runtime()}
-	for i, g := range groups {
-		ids[i] = g.UUID()
+	for _, g := range groups {
+		if g == nil {
+			continue
+		}
+		ids = append(ids, g.UUID())
 		nodes = append(nodes, g.Runtime())
 	}
 	if err := s.q.DeleteSessionGroups(ctx, tx, ids); err != nil {

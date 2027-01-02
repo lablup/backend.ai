@@ -135,7 +135,7 @@ func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployme
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
-	primary, err := s.q.InsertPrimaryReplicaGroup(ctx, tx, sqlgen.InsertPrimaryReplicaGroupParams{DeploymentID: id, SessionGroupID: group})
+	primary, err := s.q.InsertPrimaryReplicaGroup(ctx, tx, sqlgen.InsertPrimaryReplicaGroupParams{DeploymentID: id, SessionGroupID: &group})
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}

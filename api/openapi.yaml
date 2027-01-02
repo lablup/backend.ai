@@ -10228,7 +10228,7 @@ components:
         - message_template
       type: object
     CreateProjectInput:
-      description: Input for creating a project. The project is a GENERAL project.
+      description: Input for creating a project.
       properties:
         description:
           description: Description, at most 512 characters.
@@ -10263,6 +10263,10 @@ components:
           description: UUID of the storage profile. Only a superadmin gives it.
           format: uuid
           type: string
+        type:
+          $ref: '#/components/schemas/ProjectType'
+          default: general
+          description: Type of the project. Left out or null, general. personal is rejected. A model_store project takes the users of the domain that are not deleted as its members.
       required:
         - domain_id
         - name
@@ -27562,8 +27566,13 @@ components:
         - items
       type: object
     Replica:
-      description: One session that serves a deployment. A replica group creates it, and the worker sets its state and traffic from the state of the session and its health.
+      description: One replica that serves a deployment, as a session or without one. A replica group creates it, and the worker sets its state and traffic from what runs it and its health.
       properties:
+        agent_id:
+          description: UUID of the agent the replica runs on. `null` before it is placed and for a replica that runs as a session.
+          format: uuid
+          nullable: true
+          type: string
         created_at:
           description: Time the replica was created.
           format: date-time
@@ -27580,6 +27589,10 @@ components:
           description: UUID of the replica.
           format: uuid
           type: string
+        reason:
+          description: Why the replica is in its state. `null` when there is no reason to report and for a replica that runs as a session.
+          nullable: true
+          type: string
         replica_group_id:
           description: UUID of the replica group.
           format: uuid
@@ -27590,12 +27603,22 @@ components:
           nullable: true
           type: string
         session_id:
-          description: UUID of the session.
+          description: UUID of the session. `null` for a replica that runs without a session.
           format: uuid
+          nullable: true
+          type: string
+        started_at:
+          description: Time the replica started running. `null` before that and for a replica that runs as a session.
+          format: date-time
           nullable: true
           type: string
         state:
           $ref: '#/components/schemas/ReplicaState'
+        terminated_at:
+          description: Time the replica ended. `null` before that and for a replica that runs as a session.
+          format: date-time
+          nullable: true
+          type: string
         traffic:
           $ref: '#/components/schemas/ReplicaTraffic'
         updated_at:
@@ -27662,8 +27685,9 @@ components:
           format: uuid
           type: string
         session_group_id:
-          description: UUID of the session group the replicas' sessions belong to.
+          description: UUID of the session group the replicas' sessions belong to. `null` for a replica group whose replicas do not run as sessions.
           format: uuid
+          nullable: true
           type: string
         state:
           $ref: '#/components/schemas/ReplicaGroupState'
@@ -27685,7 +27709,6 @@ components:
         - desired_current_replica_count
         - desired_target_replica_count
         - traffic_weight
-        - session_group_id
         - state
         - created_at
         - updated_at
@@ -60120,7 +60143,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Create a GENERAL project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+      summary: Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
       tags:
         - projects
   /v2/projects/{project_id}:

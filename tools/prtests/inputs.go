@@ -101,7 +101,7 @@ func pathInputs() []pathInput {
 		{".golangci.yml", []string{"tools/lint", "tools/migrationdeps"}},
 		{"api/graphql", []string{"tools/apischema"}},
 		{"api/openapi", []string{"tools/apischema"}},
-		{"deploy/k8s", []string{"internal/worker/app"}},
+		{"deploy/k8s", []string{"internal/worker/app", "internal/worker/periodic/metricroutes"}},
 		{"docs/architecture/code", []string{"tools/lint"}},
 		{"doclint.yaml", []string{"tools/doclint", "tools/internal/kdoc"}},
 		{"glossary/registry", []string{"tools/doclint"}},

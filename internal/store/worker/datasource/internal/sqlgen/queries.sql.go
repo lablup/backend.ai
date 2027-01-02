@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
@@ -77,4 +78,59 @@ func (q *Queries) InsertDefaultDataSource(ctx context.Context, db DBTX, arg Inse
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listNodeDataSources = `-- name: ListNodeDataSources :many
+SELECT a.name AS agent_name, e.name AS environment_name, d.id, d.name, d.kind, d.config, d.secret
+FROM agent_data_sources l
+JOIN agents a ON a.id = l.agent_id
+JOIN execution_environments e ON e.id = a.execution_environment_id
+JOIN data_sources d ON d.id = l.data_source_id
+WHERE l.signal = $1 AND e.id = $2
+ORDER BY a.name
+`
+
+type ListNodeDataSourcesParams struct {
+	Signal        string
+	EnvironmentID entity.ExecutionEnvironmentID
+}
+
+type ListNodeDataSourcesRow struct {
+	AgentName       string
+	EnvironmentName string
+	ID              datasource.DataSourceID
+	Name            string
+	Kind            string
+	Config          entityext.Settings
+	Secret          pgtype.Text
+}
+
+// The data source of each node of the environment that has one, by the agent that stands for it,
+// named `<environment>_<node>`.
+func (q *Queries) ListNodeDataSources(ctx context.Context, db DBTX, arg ListNodeDataSourcesParams) ([]ListNodeDataSourcesRow, error) {
+	rows, err := db.Query(ctx, listNodeDataSources, arg.Signal, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNodeDataSourcesRow{}
+	for rows.Next() {
+		var i ListNodeDataSourcesRow
+		if err := rows.Scan(
+			&i.AgentName,
+			&i.EnvironmentName,
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Config,
+			&i.Secret,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -425,3 +425,55 @@ func TestCreateOfAModelDeploymentNeedsTheRuntimeVariantAndTheModelFolder(t *test
 		}
 	}
 }
+
+// A replica that runs without a session reads with what the worker observed of it, in a replica
+// group that has no session group.
+func TestReadsOfAReplicaWithoutASessionGiveItsObservedValues(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	revision := e.revision(t, id, 1)
+	group := e.replicaGroup(t, id, revision)
+	e.exec(t, `UPDATE replica_groups SET session_group_id = NULL WHERE id = $1`, group)
+	agent := e.scan(t, `INSERT INTO agents (name, resource_group_id, version, architecture)
+		VALUES ('node', $1, '1', 'x86_64') RETURNING id`, e.group)
+	replica := e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id, agent_id, reason, started_at, terminated_at)
+		VALUES ($1, $2, $3, 'terminated', now(), 'inactive', 'pod', $4, 'Evicted', now() - interval '1 hour', now()) RETURNING id`, id.UUID(), group, revision, agent)
+	check := func(name string, r deployment.Replica) {
+		t.Helper()
+		if r.SessionID != nil || r.State != deployment.ReplicaTerminated || r.AgentID == nil || r.AgentID.UUID() != agent ||
+			r.Reason == nil || *r.Reason != "Evicted" || r.StartedAt == nil || r.TerminatedAt == nil {
+			t.Fatalf("%s = %+v; want the observed values and no session", name, r)
+		}
+	}
+	replicas, err := e.store.SearchReplicas(e.admin, id, deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]{})
+	if err != nil || len(replicas.Items) != 1 {
+		t.Fatalf("SearchReplicas = %+v, %v; want one replica", replicas, err)
+	}
+	check("SearchReplicas", replicas.Items[0])
+	got, err := e.store.GetReplica(e.admin, entity.NewID[deployment.ReplicaKind](replica))
+	if err != nil {
+		t.Fatalf("GetReplica: %v", err)
+	}
+	check("GetReplica", got)
+	g, err := e.store.GetGroup(e.admin, entity.NewID[deployment.ReplicaGroupKind](group))
+	if err != nil || g.SessionGroupID != nil {
+		t.Fatalf("GetGroup = %+v, %v; want no session group", g, err)
+	}
+	groups, err := e.store.SearchGroups(e.admin, id, deployment.Search[deployment.GroupFilter, deployment.GroupOrder]{})
+	if err != nil {
+		t.Fatalf("SearchGroups: %v", err)
+	}
+	found := false
+	for _, item := range groups.Items {
+		if item.ID.UUID() != group {
+			continue
+		}
+		found = true
+		if item.SessionGroupID != nil {
+			t.Fatalf("SearchGroups = %+v; want no session group", item)
+		}
+	}
+	if !found {
+		t.Fatalf("SearchGroups = %+v; want the group", groups.Items)
+	}
+}

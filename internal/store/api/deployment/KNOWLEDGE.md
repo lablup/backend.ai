@@ -27,7 +27,7 @@ generated:
   at: 2027-01-01
 updated:
   by: claude-code/sonnet-5.6
-  at: 2027-01-01
+  at: 2027-01-02
 status: draft
 ---
 
@@ -61,6 +61,7 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 - A Step of `store/worker/deployment` serves its candidates (`ids` NULL, the backoff of its phase, a limit) and the check in the transaction (the ids of the batch, no backoff) with one query whose state and condition are literals, so the partial indexes of the state serve it.
 - A rollout does not move to the next ratio, and does not end a replica group a switch or a rollback dropped, while an ingress frontend is `pending`. The exception is one with no `url` that, written again after `Options.AddressRecheck`, still has no ext_authz settings or no status of Envoy Gateway: it was never open and cannot open now. A ratio that moved past such a frontend has no `traffic_applied_at`: the step interval counts from the later of its write and the last change of the state of a frontend that is not `pending`.
+- `replica_groups.session_group_id` is NULL for a group whose replicas do not run as sessions. Such a group is not a scale candidate, so it does not take a place in the batch of the groups that run sessions, and the ends of a group and the purge of a deployment delete no session group for it.
 - `ingressclaim.Writer.RecordTrafficApplied` stores in `deployments.traffic_applied_at` when none was pending any more after the write of the ratio: the later of the write and the last change of the state of a frontend. The write of a ratio (`PendRatio`), the record of the addresses (`RecordAddresses`) and the release of a frontend (`ReleaseFrontend`) call it under the same lock of the deployment as the writes of a ratio, which take their time with `clock_timestamp()` after the lock.
 - `traffic_applied_at` is on the deployment, not on the group: a lock of a group after the frontends deadlocks with a write that locks a group and then pends the frontends.
 - `store/worker/revisionports` fills the ports and the health check of the model revisions with no port. In one transaction it locks the deployment and then the revision, writes only when the revision has no port. Workers that run at the same time write a revision once.

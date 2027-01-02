@@ -576,6 +576,8 @@ models:
         resolver: true
       session:
         resolver: true
+      agent:
+        resolver: true
   ReplicaGroup:
     fields:
       currentRevision:

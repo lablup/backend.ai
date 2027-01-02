@@ -491,7 +491,7 @@ type AdminSearchProjectsInput struct {
 // AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 type AggregateInterval string
 
-// CreateProjectInput Input for creating a project. The project is a GENERAL project.
+// CreateProjectInput Input for creating a project.
 type CreateProjectInput struct {
 	// Description Description, at most 512 characters.
 	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
@@ -516,6 +516,9 @@ type CreateProjectInput struct {
 
 	// StorageProfileId UUID of the storage profile. Only a superadmin gives it.
 	StorageProfileId *openapi_types.UUID `json:"storage_profile_id,omitempty"`
+
+	// Type The kind of a project: GENERAL, MODEL_STORE or PERSONAL.
+	Type *ProjectType `json:"type,omitempty"`
 }
 
 // DateTimeFilter Filter for datetime fields supporting range and equality operations.
@@ -2052,7 +2055,7 @@ type LeaveProjectUsersJSONRequestBody = LeaveProjectUsersInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// CreateProject Create a GENERAL project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+	// CreateProject Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
 	// (POST /v2/projects)
 	CreateProject(w http.ResponseWriter, r *http.Request)
 	// AdminAggregateProjects Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of adminProjects, so with no state condition only the ready projects count.
@@ -3971,7 +3974,7 @@ func (response LeaveProjectUsers409ApplicationProblemPlusJSONResponse) VisitLeav
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// CreateProject Create a GENERAL project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
+	// CreateProject Create a project in a domain. The caller needs the create permission on projects of the domain. Only a superadmin gives the policies and the profiles; left out, the policies are the defaults for projects.
 	// (POST /v2/projects)
 	CreateProject(ctx context.Context, request CreateProjectRequestObject) (CreateProjectResponseObject, error)
 	// AdminAggregateProjects Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of adminProjects, so with no state condition only the ready projects count.

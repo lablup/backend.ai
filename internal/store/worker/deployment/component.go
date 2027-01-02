@@ -238,7 +238,7 @@ func (w *componentDeployment) Insert(ctx context.Context, tx pgx.Tx) (entity.Dep
 	if err != nil {
 		return w.id, fmt.Errorf("write the session group: %w", err)
 	}
-	group, err := q.InsertComponentReplicaGroup(ctx, tx, sqlgen.InsertComponentReplicaGroupParams{DeploymentID: w.id, SessionGroupID: sessions})
+	group, err := q.InsertComponentReplicaGroup(ctx, tx, sqlgen.InsertComponentReplicaGroupParams{DeploymentID: w.id, SessionGroupID: &sessions})
 	if err != nil {
 		return w.id, fmt.Errorf("write the replica group: %w", err)
 	}
