@@ -27,7 +27,9 @@
 //     could not be asked, Wait otherwise.
 //   - observe of a kernel (preparing, creating, running, terminating) reads the report of the
 //     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
-//     kernel the runtime does not know is observed as terminated. In preparing and creating, an
+//     kernel the runtime does not know is observed as terminated once `ConfirmAbsent` confirms
+//     it by a read that is not from a cache; a failed read fails the Action and leaves the
+//     kernel as it is. In preparing and creating, an
 //     absent report is recorded only when it carries a wait reason. A kernel observed failed
 //     is observed again only once it is terminating, so a rejected request keeps its reason until
 //     the session ends it. The reason stays in the observations, and in the history row of `fail`

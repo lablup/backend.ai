@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 	"github.com/lablup/backend.ai/internal/worker/app"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 )
 
@@ -82,6 +83,21 @@ func TestWorkerRegistersTheFairShareRoutines(t *testing.T) {
 		if !slices.Contains(got, name) {
 			t.Errorf("Routines() = %v, want %q in it", got, name)
 		}
+	}
+}
+
+// Without the watches a worker answers only for the environments whose lease it holds.
+func TestWorkerRunsTheWatchesOfTheEnvironments(t *testing.T) {
+	c, err := app.Options{Postgres: db.Options{URL: unreachableURL}, Environments: &app.EnvironmentsOptions{AllowFake: true}}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := app.Runtimes(w); !slices.Contains(got, new(environment.Watches).Name()) {
+		t.Errorf("Runtimes() = %v, want the watches of the environments in it", got)
 	}
 }
 

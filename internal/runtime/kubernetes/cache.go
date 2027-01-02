@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	appslisters "k8s.io/client-go/listers/apps/v1"
@@ -240,8 +241,10 @@ func (c *cache) checkAPIs(ctx context.Context) error {
 	}
 	const hint = "enable the PodGroup API and its feature gate, or set DisablePodGroups"
 	for {
-		list, err := c.client.Discovery().ServerResourcesForGroupVersion(podGroupAPI)
+		list, err := discovery.ToDiscoveryInterfaceWithContext(c.client.Discovery()).ServerResourcesForGroupVersionWithContext(ctx, podGroupAPI)
 		switch {
+		case ctx.Err() != nil:
+			return nil
 		case err == nil:
 			for _, r := range list.APIResources {
 				if r.Name == podGroupResource {

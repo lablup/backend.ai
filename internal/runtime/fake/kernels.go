@@ -319,6 +319,30 @@ func (k *Kernels) State(name string) session.ObservedState {
 	return cur.state
 }
 
+// ConfirmAbsent returns the names of the kernels Observe reports absent.
+func (k *Kernels) ConfirmAbsent(ctx context.Context, names []string) ([]string, error) {
+	reports, err := k.Observe(ctx, names)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range reports {
+		if r.State == session.ObservedAbsent {
+			out = append(out, r.Name)
+		}
+	}
+	return out, nil
+}
+
+// ConfirmAbsent returns the names of the kernels of targets that are absent.
+func (k TargetedKernels) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]string, error) {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Name
+	}
+	return k.Kernels.ConfirmAbsent(ctx, names)
+}
+
 // TargetedKernels is Kernels as the Runtime of the session Machine, whose calls name the
 // execution environment of each kernel. The fake has one runtime, so it takes the name of the
 // target and ignores the environment.

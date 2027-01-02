@@ -107,7 +107,7 @@ func (j *nodeJob) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	w := &follower{routine: maintenanceOf}
+	w := &follower{routine: maintenanceOf, clock: j.n.clock}
 	defer w.stop(ctx)
 	for {
 		if err := j.report(ctx, id, w); err != nil {

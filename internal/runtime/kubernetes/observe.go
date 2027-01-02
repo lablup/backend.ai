@@ -27,6 +27,31 @@ func (k *Kernels) Observe(ctx context.Context, names []string) ([]session.Kernel
 	return k.rt.kernelReports(ctx, l, names)
 }
 
+// ConfirmAbsent returns the names of the kernels that have neither a Pod nor a Job, read from the
+// kube API. The cache Observe answers from may be behind, as after the watch lost the cluster.
+func (k *Kernels) ConfirmAbsent(ctx context.Context, names []string) ([]string, error) {
+	r := k.rt
+	ns := r.opts.Namespace
+	var out []string
+	for _, name := range names {
+		pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), LabelKernel+"="+name)
+		if err != nil {
+			return nil, err
+		}
+		if len(pods.Items) > 0 {
+			continue
+		}
+		_, ok, err := find(ctx, r.limit, r.client.BatchV1().Jobs(ns), name)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
 func (r *Runtime) kernelReports(ctx context.Context, l *listers, names []string) ([]session.KernelReport, error) {
 	out := make([]session.KernelReport, 0, len(names))
 	for _, name := range names {

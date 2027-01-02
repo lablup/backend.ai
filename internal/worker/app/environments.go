@@ -25,6 +25,8 @@ const (
 	defaultEnvironmentSyncInterval     = 30 * time.Second
 	defaultEnvironmentNodeInterval     = 15 * time.Second
 	defaultEnvironmentWatchInterval    = time.Second
+	environmentWatchRetryMax           = time.Minute
+	environmentWatchStopTimeout        = 5 * time.Second
 	defaultEnvironmentNodeLabelTimeout = 5 * time.Second
 	defaultEnvironmentConcurrency      = 16
 	defaultUnsyncedWarnAfter           = 5 * time.Minute
@@ -144,7 +146,10 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	if err != nil {
 		return nil, err
 	}
-	watches, err := environment.NewWatches(e.registry, changeSink{w: w}, reconcile.SystemClock{}, e.watchInterval)
+	watches, err := environment.NewWatches(e.registry, changeSink{w: w}, reconcile.SystemClock{}, environment.WatchesOptions{
+		Interval: e.watchInterval, RetryBase: e.watchInterval,
+		RetryMax: max(environmentWatchRetryMax, e.watchInterval), StopTimeout: environmentWatchStopTimeout,
+	})
 	if err != nil {
 		return nil, err
 	}

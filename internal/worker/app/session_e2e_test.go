@@ -430,6 +430,10 @@ func (unreachable) ReleaseSession(context.Context, session.KernelTarget) error {
 	return errors.New("unreachable")
 }
 
+func (unreachable) ConfirmAbsent(context.Context, []session.KernelTarget) ([]string, error) {
+	return nil, errors.New("unreachable")
+}
+
 func (unreachable) Observe(context.Context, []session.KernelTarget) ([]session.KernelReport, error) {
 	return nil, errors.New("unreachable")
 }

@@ -172,8 +172,8 @@ func (a observeAction) Candidates(ctx context.Context, b reconcile.Backoff, skip
 }
 
 // Apply records the report of each kernel. A kernel the runtime does not know is observed as
-// terminated when it is running or terminating, and left alone otherwise: the runtime may not
-// have taken the request yet. In preparing and creating, an absent report with a wait reason is
+// terminated when it is running or terminating and ConfirmAbsent confirms it, and left alone
+// otherwise: the runtime may not have taken the request yet, or its cache may be behind. In preparing and creating, an absent report with a wait reason is
 // recorded as it is, so the reason the kernel waits stays in the observation. It returns Applied
 // for a kernel whose observed state changed and Done for any other.
 func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
@@ -193,6 +193,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	if err != nil {
 		return nil, err
 	}
+	gone, confirmErr := a.confirmGone(ctx, targets, reports)
 	now := time.Now()
 	var record []session.KernelReport
 	for _, r := range reports {
@@ -200,7 +201,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 			waiting := a.state == session.KernelPreparing || a.state == session.KernelCreating
 			switch {
 			case waiting && r.WaitReason != "":
-			case a.state == session.KernelRunning || a.state == session.KernelTerminating:
+			case gone[r.Name]:
 				r.State, r.At, r.WaitReason = session.ObservedTerminated, now, ""
 			default:
 				continue
@@ -224,7 +225,41 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 		}
 		res = append(res, reconcile.Result{Kind: kind})
 	}
-	return res, nil
+	// The other reports are recorded; the kernels not confirmed are asked again after the backoff.
+	return res, confirmErr
+}
+
+// confirmGone returns the names of the running or terminating kernels reported absent that the
+// runtime confirms it does not have. In another state an absent report ends nothing, so the
+// runtime is not asked.
+func (a observeAction) confirmGone(ctx context.Context, targets []session.KernelTarget, reports []session.KernelReport) (map[string]bool, error) {
+	if a.state != session.KernelRunning && a.state != session.KernelTerminating {
+		return nil, nil
+	}
+	absent := map[string]bool{}
+	for _, r := range reports {
+		if r.State == session.ObservedAbsent {
+			absent[r.Name] = true
+		}
+	}
+	if len(absent) == 0 {
+		return nil, nil
+	}
+	ask := make([]session.KernelTarget, 0, len(absent))
+	for _, t := range targets {
+		if absent[t.Name] {
+			ask = append(ask, t)
+		}
+	}
+	names, err := a.rt.ConfirmAbsent(ctx, ask)
+	if err != nil {
+		return nil, err
+	}
+	gone := make(map[string]bool, len(names))
+	for _, name := range names {
+		gone[name] = true
+	}
+	return gone, nil
 }
 
 // releaseAction deletes what the runtime still holds of an ended kernel, and what its run left: a

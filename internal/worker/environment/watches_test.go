@@ -118,7 +118,7 @@ func (s server) register(t *testing.T, regs ...executionenvironment.Registration
 // watch runs the watches of the server until the test ends.
 func (s server) watch(t *testing.T) {
 	t.Helper()
-	w, err := environment.NewWatches(s.reg, s.sink, tickClock{ticks: s.ticks}, time.Second)
+	w, err := environment.NewWatches(s.reg, s.sink, tickClock{ticks: s.ticks}, watchOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,4 +276,95 @@ func TestTheLeaseNamesWaitForTheFirstReadOfTheEnvironments(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0] != executionenvironment.LeaseName(id) {
 		t.Fatalf("names = %v, %v", got, err)
 	}
+}
+
+func watchOptions() environment.WatchesOptions {
+	return environment.WatchesOptions{Interval: time.Second, RetryBase: time.Second, RetryMax: time.Minute, StopTimeout: 100 * time.Millisecond}
+}
+
+// stuck is a watched environment whose routine does not end with its context, as one waiting
+// for a cluster that does not answer.
+type stuck struct {
+	*environment.FakeEnvironment
+	release chan struct{}
+	started chan struct{}
+}
+
+func (s stuck) Routine() routine.Routine { return stuckWatch(s) }
+
+type stuckWatch stuck
+
+func (stuckWatch) Name() string { return "stuck watch" }
+
+func (s stuckWatch) Run(context.Context) error {
+	s.started <- struct{}{}
+	<-s.release
+	return nil
+}
+
+// byName builds the environment of the name of the registration.
+type byName map[string]environment.Environment
+
+func (byName) Kind() executionenvironment.Kind { return executionenvironment.KindFake }
+
+func (b byName) Build(_ context.Context, reg executionenvironment.Registration) (environment.Environment, error) {
+	return b[reg.Name], nil
+}
+
+func TestAnEnvironmentThatDoesNotStopHoldsUpNeitherTheOthersNorTheShutdown(t *testing.T) {
+	hung := stuck{FakeEnvironment: environment.NewFakeEnvironment("hung"), release: make(chan struct{}), started: make(chan struct{}, 1)}
+	t.Cleanup(func() { close(hung.release) })
+	other := watched{FakeEnvironment: environment.NewFakeEnvironment("other"), started: make(chan struct{}, 1)}
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil, byName{"hung": hung, "other": other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := newGroupID()
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(newID(), "hung", group)}); err != nil {
+		t.Fatal(err)
+	}
+	ticks := make(chan time.Time)
+	w, err := environment.NewWatches(reg, sink{}, tickClock{ticks: ticks}, watchOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ := routine.NewGroup(t.Context())
+	g.Go(w)
+	receive(t, hung.started, "the watch of the hung environment")
+
+	// The hung environment is removed and another added.
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(newID(), "other", group)}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ticks <- time.Time{}:
+	case <-time.After(watchLimit):
+		t.Fatal("the watches do not wait for the next match")
+	}
+	receive(t, other.started, "the watch of the other environment")
+
+	g.Stop()
+	ctx, cancel := context.WithTimeout(t.Context(), watchLimit)
+	defer cancel()
+	if err := g.WaitContext(ctx); err != nil {
+		t.Fatalf("the watches did not stop: %v", err)
+	}
+}
+
+// watched is a Watcher that tells when its watch starts.
+type watched struct {
+	*environment.FakeEnvironment
+	started chan struct{}
+}
+
+func (w watched) Routine() routine.Routine { return startedWatch(w) }
+
+type startedWatch watched
+
+func (startedWatch) Name() string { return "started watch" }
+
+func (s startedWatch) Run(ctx context.Context) error {
+	s.started <- struct{}{}
+	<-ctx.Done()
+	return nil
 }

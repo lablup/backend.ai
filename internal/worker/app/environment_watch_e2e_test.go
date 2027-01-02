@@ -121,7 +121,9 @@ func TestASessionRunsWhenAnotherServerHoldsTheLeaseOfTheEnvironment(t *testing.T
 
 	// The second server: the Machines, and the watches it runs with no lease.
 	other := serverRegistry(t, factory, registration)
-	watches, err := environment.NewWatches(other, noChanges{}, reconcile.SystemClock{}, 10*time.Millisecond)
+	watches, err := environment.NewWatches(other, noChanges{}, reconcile.SystemClock{}, environment.WatchesOptions{
+		Interval: 10 * time.Millisecond, RetryBase: time.Second, RetryMax: time.Second, StopTimeout: time.Second,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

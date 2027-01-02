@@ -123,6 +123,20 @@ type fakeRuntime struct {
 	// releases are the targets of the run releases it got, which answer releaseErr.
 	releases   []session.KernelTarget
 	releaseErr error
+	// held are the kernels the runtime has although a report says absent, and confirmErr fails
+	// the read that tells.
+	held       []string
+	confirmErr error
+}
+
+func (r *fakeRuntime) ConfirmAbsent(_ context.Context, targets []session.KernelTarget) ([]string, error) {
+	var out []string
+	for _, t := range targets {
+		if !slices.Contains(r.held, t.Name) {
+			out = append(out, t.Name)
+		}
+	}
+	return out, r.confirmErr
 }
 
 func (r *fakeRuntime) PrepareKernel(context.Context, session.KernelRequest) (session.Reply, error) {
@@ -248,7 +262,7 @@ func TestObserveKeepsAnAbsentReportWithAWaitReasonOnlyWhileWaiting(t *testing.T)
 		{session.KernelTerminating, session.ObservedTerminated},
 	} {
 		k := newKernel()
-		s := &fakeStore{changed: []entity.KernelID{k}}
+		s := &fakeStore{changed: []entity.KernelID{k}, targets: []session.KernelTarget{{Name: k.String()}}}
 		rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, WaitReason: "ImagePullBackOff", At: time.Now()}}}
 		set, err := sessionmachine.Actions(s, rt)
 		if err != nil {
@@ -387,7 +401,7 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 		want  int
 	}{{session.KernelRunning, 1}, {session.KernelTerminating, 1}, {session.KernelCreating, 0}} {
 		k := newKernel()
-		s := &fakeStore{changed: []entity.KernelID{k}}
+		s := &fakeStore{changed: []entity.KernelID{k}, targets: []session.KernelTarget{{Name: k.String()}}}
 		rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, At: time.Now()}}}
 		set, err := sessionmachine.Actions(s, rt)
 		if err != nil {
@@ -410,6 +424,44 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 			}
 			if got[0].Kind != reconcile.Applied {
 				t.Fatalf("%s: result %s, want applied (the store says the state changed)", c.state, got[0].Kind)
+			}
+		}
+	}
+}
+
+// An absent report of a cache that is behind ends nothing: the runtime is read again.
+func TestAnAbsentRunningKernelIsTerminatedOnlyWhenTheRuntimeConfirmsIt(t *testing.T) {
+	for _, state := range []session.KernelState{session.KernelRunning, session.KernelTerminating} {
+		for _, c := range []struct {
+			name      string
+			held, err bool
+			recorded  int
+		}{{name: "gone", recorded: 1}, {name: "still there", held: true}, {name: "read failed", err: true}} {
+			k := newKernel()
+			s := &fakeStore{targets: []session.KernelTarget{{Name: k.String()}}}
+			rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, At: time.Now()}}}
+			if c.held {
+				rt.held = []string{k.String()}
+			}
+			if c.err {
+				rt.confirmErr = errors.New("the cluster does not answer")
+			}
+			set, err := sessionmachine.Actions(s, rt)
+			if err != nil {
+				t.Fatalf("Actions: %v", err)
+			}
+			rows := []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: state}}
+			for _, a := range set.Kernels {
+				if a.State() != state || a.Phase() != session.PhaseObserve {
+					continue
+				}
+				_, err := a.Apply(context.Background(), rows)
+				if (err != nil) != c.err {
+					t.Fatalf("%s %s: Apply error = %v", state, c.name, err)
+				}
+				if len(s.reports) != c.recorded {
+					t.Fatalf("%s %s: recorded %+v, want %d reports", state, c.name, s.reports, c.recorded)
+				}
 			}
 		}
 	}

@@ -307,6 +307,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 커널 Pod 는 label 값이 맞아도 agent 의 자원 그룹이 다른 노드를 이름으로 제외합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
+| 모든 Manager worker 가 모든 클러스터를 watch 하고 watch 는 읽기만 합니다. cache 는 뒤처질 수 있으므로 cache 에 없는 `running`, `terminating` 커널은 kube API 를 직접 읽어 확인한 후에만 끝냅니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes` |
 | Deployment 의 replica 수는 `scale` subresource 로만 쓰고, replica group 의 적용은 수를 변경하지 않음 | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 세션의 실행 하나가 함께 쓰는 것(PodGroup 과 세션 정책)은 커널 종료가 아니라 실행의 마지막 커널이 끝난 후 `ReleaseSession` 이 삭제. 두 객체에는 main 커널의 준비에서 실행을 표시 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 네트워크의 생성과 복구는 실행 환경의 `Apply` 하나이고, 클러스터에서 변경한 것도 되돌립니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/contracttest` |
