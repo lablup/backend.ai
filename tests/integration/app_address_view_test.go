@@ -52,12 +52,10 @@ func TestAppAddressView(t *testing.T) {
 					t.Fatalf("ingress frontends of the deployment = %+v, want 1", views)
 				}
 				got := views[0]
-				if got.GroupName == "" {
-					t.Error("the ingress frontend has no ingress gateway group name")
-				}
+				groupName := findIngressGatewayGroup(t, setup, func(g ingressGatewayGroup) bool { return g.ID == group }).Name
 				want := frontendView{
 					ID: made.frontendID, EntityType: "deployment", EntityID: made.id, TargetPort: addressAppPort,
-					GroupID: group, GroupName: got.GroupName, Purpose: addressPurposePublic,
+					GroupID: group, GroupName: groupName, Purpose: addressPurposePublic,
 					Subdomain: made.subdomain, Port: addressHTTPSPort,
 					URL: "https://" + made.subdomain + "." + address.Domain(), State: frontendApplied,
 				}

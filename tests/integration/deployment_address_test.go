@@ -31,8 +31,9 @@ type servingRevision struct {
 	// healthPath is the path of the health check. The replicas are ready with
 	// servingHealthPath and never with a path httpd does not have.
 	healthPath string
-	// perReplica makes each replica answer its host name in place of body, and answer
-	// breakReplicaPath with it after removing the file of breakableHealthPath.
+	// perReplica makes each replica answer an id it makes at its start in place of body, and
+	// answer breakReplicaPath with it after removing the file of breakableHealthPath. The host
+	// names of the replicas do not tell them apart.
 	perReplica bool
 }
 
@@ -61,9 +62,9 @@ type addressedDeployment struct {
 func (r servingRevision) command() string {
 	page := "echo " + r.body + " >/tmp/www/index.html"
 	if r.perReplica {
-		page = "hostname >/tmp/www/index.html && echo ok >/tmp/www" + breakableHealthPath +
+		page = "cat /proc/sys/kernel/random/uuid >/tmp/www/index.html && echo ok >/tmp/www" + breakableHealthPath +
 			" && printf '%s\\n' '#!/bin/sh' 'rm -f /tmp/www" + breakableHealthPath + "'" +
-			" 'echo Content-Type: text/plain' 'echo' 'hostname' >/tmp/www" + breakReplicaPath +
+			" 'echo Content-Type: text/plain' 'echo' 'cat /tmp/www/index.html' >/tmp/www" + breakReplicaPath +
 			" && chmod +x /tmp/www" + breakReplicaPath
 	}
 	return fmt.Sprintf("mkdir -p /tmp/www/cgi-bin && %s && exec httpd -f -p %d -h /tmp/www", page, addressAppPort)
@@ -82,8 +83,8 @@ func (r servingRevision) input(image string) map[string]any {
 }
 
 // createAddressedDeployment creates a deployment with one public address and waits until it is
-// ready and its address answers 200, with the body of its revision unless perReplica. The cleanup terminates and purges it
-// and waits until its ingress frontend is gone.
+// ready and its address answers 200, with the body of its revision unless perReplica. The
+// cleanup terminates and purges it and waits until its ingress frontend is gone.
 func createAddressedDeployment(t *testing.T, s *Scenario, spec addressedDeploymentSpec) addressedDeployment {
 	t.Helper()
 	ctx, setup := t.Context(), s.Call(PhaseSetup)

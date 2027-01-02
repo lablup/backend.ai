@@ -95,29 +95,39 @@ func TestAppAddressMove(t *testing.T) {
 	})
 }
 
+// ingressGatewayGroup is what the scenarios read of an ingress gateway group.
+type ingressGatewayGroup struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	WildcardDomain string `json:"wildcard_domain"`
+}
+
 // ingressGatewayGroupOfDomain returns the id of the ingress gateway group of the wildcard domain.
 func ingressGatewayGroupOfDomain(t *testing.T, c Caller, domain string) string {
+	t.Helper()
+	return findIngressGatewayGroup(t, c, func(g ingressGatewayGroup) bool { return g.WildcardDomain == domain }).ID
+}
+
+// findIngressGatewayGroup returns the first ingress gateway group that matches.
+func findIngressGatewayGroup(t *testing.T, c Caller, match func(ingressGatewayGroup) bool) ingressGatewayGroup {
 	t.Helper()
 	const pageSize = 100
 	for offset := 0; ; offset += pageSize {
 		var page struct {
-			Items []struct {
-				ID             string `json:"id"`
-				WildcardDomain string `json:"wildcard_domain"`
-			} `json:"items"`
-			TotalCount int `json:"total_count"`
+			Items      []ingressGatewayGroup `json:"items"`
+			TotalCount int                   `json:"total_count"`
 		}
 		route := Route{Method: http.MethodPost, Path: "/v2/ingress-gateway-groups/search"}
 		if err := c.REST(t.Context(), route, map[string]any{"limit": pageSize, "offset": offset}, &page); err != nil {
 			t.Fatal(err)
 		}
 		for _, group := range page.Items {
-			if group.WildcardDomain == domain {
-				return group.ID
+			if match(group) {
+				return group
 			}
 		}
 		if offset+pageSize >= page.TotalCount {
-			t.Fatalf("no ingress gateway group has the wildcard domain %q", domain)
+			t.Fatalf("no ingress gateway group matches among %d", page.TotalCount)
 		}
 	}
 }

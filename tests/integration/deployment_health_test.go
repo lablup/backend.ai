@@ -41,7 +41,7 @@ func TestDeploymentHealth(t *testing.T) {
 					revision: servingRevision{body: s.Name("it-health"), healthPath: breakableHealthPath, perReplica: true},
 				})
 				checked := deploymentTarget{s.Call(PhaseScenario), protocol, made.id}
-				hosts := awaitReplicaHosts(t, address, made.subdomain, healthReplicas)
+				ids := awaitReplicaIDs(t, address, made.subdomain, healthReplicas)
 				healthy := replicaStatus{state: replicaRunning, traffic: trafficActive, health: healthHealthy}
 				awaitReplicaStatuses(t, checked, []replicaStatus{healthy, healthy})
 
@@ -50,12 +50,12 @@ func TestDeploymentHealth(t *testing.T) {
 					t.Fatalf("break a replica: %s", describeAnswer(res, err))
 				}
 				broken := strings.TrimSpace(string(res.Body))
-				if !slices.Contains(hosts, broken) {
-					t.Fatalf("broken replica = %q, want one of %v", broken, hosts)
+				if !slices.Contains(ids, broken) {
+					t.Fatalf("broken replica = %q, want one of %v", broken, ids)
 				}
-				remaining := hosts[0]
+				remaining := ids[0]
 				if remaining == broken {
-					remaining = hosts[1]
+					remaining = ids[1]
 				}
 
 				awaitOnlyAnswers(t, address, made.subdomain, remaining)
@@ -72,25 +72,25 @@ func TestDeploymentHealth(t *testing.T) {
 	}
 }
 
-// awaitReplicaHosts requests the address until n replicas answered with their host names, which
-// it returns. Every request has to answer 200.
-func awaitReplicaHosts(t *testing.T, address *Address, subdomain string, n int) []string {
+// awaitReplicaIDs requests the address until n replicas answered with their ids, which it
+// returns. Every request has to answer 200.
+func awaitReplicaIDs(t *testing.T, address *Address, subdomain string, n int) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), addressReadyTimeout)
 	defer cancel()
-	var hosts []string
+	var ids []string
 	err := Wait(ctx, func(ctx context.Context) (bool, error) {
-		for host := range countAnswers(t, address, subdomain, healthSamplesAfter) {
-			if !slices.Contains(hosts, host) {
-				hosts = append(hosts, host)
+		for id := range countAnswers(t, address, subdomain, healthSamplesAfter) {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
 			}
 		}
-		return len(hosts) >= n, nil
+		return len(ids) >= n, nil
 	})
-	if err != nil || len(hosts) != n {
-		t.Fatalf("hosts that answered %s = %v, want %d: %v", subdomain, hosts, n, err)
+	if err != nil || len(ids) != n {
+		t.Fatalf("replicas that answered %s = %v, want %d: %v", subdomain, ids, n, err)
 	}
-	return hosts
+	return ids
 }
 
 // awaitOnlyAnswers requests the address until healthSettledAnswers requests in a row answered
