@@ -14,6 +14,7 @@
 //     the environments in the same statement. No other row is deleted, so the term of a lease in
 //     use only grows.
 //
-// Only this package writes the table. store/worker/agent reads the row of an environment lease
-// to check its term before it writes the report of the environment.
+// Only this package writes the table. store/worker/agent and RecordObservation of
+// store/worker/deployment read the row of an environment lease to check its term before they
+// write what the environment reports.
 package leasestore

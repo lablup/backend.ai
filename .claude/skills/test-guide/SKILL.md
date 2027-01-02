@@ -251,6 +251,8 @@ Check how the entity is connected to the shared code:
 Test data and database:
 
 - Make domains, users, projects, resource policies and roles with `internal/dbtest/seed` (`seed.NewDomain`, `seed.NewUser`, `seed.NewProject`).
+- Take test data that several entities need from `internal/dbtest/seed`.
+- A test of a shared store takes a domain rule or a read of another layer it checks against from `internal/dbtest/ruletest`.
 - Use `dbtest.ReadOnly` for a test that writes nothing, such as a check of query plans. Its database is shared by all tests.
 - A test that runs `ANALYZE`, `VACUUM` or `REINDEX` uses `dbtest.New`: a read-only transaction does not stop them.
 - A test outside `internal/store` that runs the product on an installed database uses `migrationtest.New`, which applies all the files.
