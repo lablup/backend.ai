@@ -465,6 +465,8 @@ EOF
 start_manager_api() {
 	local db_address
 	build_manager_image
+	# The sessions' kernels can also reach the database over this network with its known password.
+	# That is accepted: the stack is local only and holds throwaway data.
 	docker network connect "$kind_network" "$db_name"
 	db_address=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$kind_network\").IPAddress}}" "$db_name")
 	[ -n "$db_address" ] || die "the container $db_name has no address on the network $kind_network"
@@ -694,7 +696,6 @@ write_worker_files() {
 		jq -n --arg id "$BAI_STORAGE_PROXY_ID" --arg api "$BAI_STORAGE_PROXY_API" --arg t "$BAI_STORAGE_PROXY_TOKEN" \
 			--argjson uid "$BAI_STORAGE_PROXY_UID" --arg v "$BAI_STORAGE_VOLUME_NAME" \
 			'{proxies: {local: {id: $id, api: $api, component_token: $t, requester_uid: $uid, volumes: [$v]}}}' >"$stack_dir/storage-proxies.json"
-		jq -n --arg s "$manager_api" --argjson p "$manager_api_port" '{api: {service: $s, port: $p}}' >"$stack_dir/gateway-auth.json"
 	)
 	proxy_id=$BAI_STORAGE_PROXY_ID
 	"$bin_dir/worker" storage-proxy-key put --proxy "$proxy_id" --version 1 --key-file "$stack_dir/worker-key" \
@@ -704,6 +705,10 @@ write_worker_files() {
 # start_worker runs the worker and waits until it has started. The intervals are short, so a vfolder
 # or a session does not wait a minute for the next ask.
 start_worker() {
+	# Made here and not with the other files of the worker: a stack of an earlier script has none, and
+	# its smoke starts the worker again.
+	[ -s "$stack_dir/gateway-auth.json" ] ||
+		jq -n --arg s "$manager_api" --argjson p "$manager_api_port" '{api: {service: $s, port: $p}}' >"$stack_dir/gateway-auth.json"
 	start_one worker -acquire-delay 50ms -poll-interval 1s -environments -environments-sync-interval 2s -environments-node-interval 2s \
 		-shutdown-timeout 5s -storage-proxies-file "$stack_dir/storage-proxies.json" \
 		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json" \
