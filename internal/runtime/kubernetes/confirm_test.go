@@ -4,7 +4,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,12 +25,28 @@ import (
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
+// failWhile is failWith while down holds, and otherwise leaves the request to the next reactor.
+func failWhile(down *atomic.Bool, err error) clienttesting.ReactionFunc {
+	fail := reflect.ValueOf(failWith(err))
+	reaction := fail.Type()
+	fn := reflect.MakeFunc(reaction, func(args []reflect.Value) []reflect.Value {
+		if down.Load() {
+			return fail.Call(args)
+		}
+		return []reflect.Value{reflect.ValueOf(false), reflect.Zero(reaction.Out(1)), reflect.Zero(reaction.Out(2))}
+	})
+	return fn.Interface().(clienttesting.ReactionFunc)
+}
+
 // A watch that lost the cluster leaves a cache without the Pods made since. Observe reports
 // their kernels absent; ConfirmAbsent reads the cluster and does not.
 func TestConfirmAbsentReadsTheClusterAndNotTheCache(t *testing.T) {
 	e := newEnv(t, nil)
 	// A watch that tells nothing.
 	e.client.PrependWatchReactor("pods", clienttesting.DefaultWatchReactor(watch.NewFake(), nil))
+	// Added before the routines run: they read the reactors, which is not safe to change then.
+	var down atomic.Bool
+	e.client.PrependReactor("list", "pods", failWhile(&down, errors.New("the cluster does not answer")))
 	e.start(t)
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "made-later", Namespace: testNamespace, Labels: map[string]string{kubernetes.LabelKernel: "made-later"}}}
 	if _, err := e.client.CoreV1().Pods(testNamespace).Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
@@ -42,12 +60,19 @@ func TestConfirmAbsentReadsTheClusterAndNotTheCache(t *testing.T) {
 	if want := []session.KernelAbsence{{Name: "made-later"}, {Name: "never-made", Absent: true}}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("ConfirmAbsent = %v, %v, want %v", got, err, want)
 	}
-	e.client.PrependReactor("list", "pods", failWith(errors.New("the cluster does not answer")))
+	down.Store(true)
 	e.client.ClearActions()
 	if got, err := e.rt.Kernels().ConfirmAbsent(t.Context(), []string{"never-made", "made-later"}); err == nil {
 		t.Fatalf("ConfirmAbsent = %v with the read failing, want an error", got)
 	}
-	if n := len(e.client.Actions()); n != 1 {
+	// The requests for what ConfirmAbsent reads; the maintenance sends none of these.
+	n := 0
+	for _, a := range requests(e) {
+		if r := a.GetResource().Resource; r == "pods" || r == "jobs" {
+			n++
+		}
+	}
+	if n != 1 {
 		t.Fatalf("%d requests to a cluster that does not answer, want one", n)
 	}
 }
