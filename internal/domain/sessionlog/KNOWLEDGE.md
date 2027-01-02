@@ -1,9 +1,9 @@
 ---
 name: v2-session-log-decisions
 type: decision-table
-description: "Decisions of the session log query: the cursor, the store position, the session scope defaults"
+description: "Decisions of the session log query: the cursor, the store position, the session scope defaults, the replicas"
 scope: internal/domain/sessionlog
-keywords: [session log, cursor, log data source, LogSource, logquery]
+keywords: [session log, cursor, log data source, LogSource, logquery, replica]
 sources:
   - internal/domain/logquery
   - internal/service/logquery
