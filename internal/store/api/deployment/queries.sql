@@ -268,10 +268,23 @@ SELECT v.id
 FROM vfolders v
 WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
 
+-- name: GetRevisionImage :one
+-- What a replica of the image runs and opens. service_ports is the label an administrator set, or
+-- else the scanned one.
+SELECT i.entrypoint, i.cmd,
+    COALESCE(CASE WHEN i.label_overrides ? @label::text THEN i.label_overrides ->> @label::text ELSE i.labels ->> @label::text END, '')::text AS service_ports
+FROM images i
+WHERE i.id = @id;
+
+-- name: ListReadyFolderNames :many
+SELECT v.id, v.name
+FROM vfolders v
+WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
+
 -- name: LockDeploymentForRevision :one
 -- The deployment row is held, so the revision numbers of one deployment are given one after the other.
 SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
-    d.resource_group_id, rg.current_revision_id
+    d.resource_group_id, rg.current_revision_id, d.domain_id, d.project_id, d.owner_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id
@@ -288,14 +301,17 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
-    recipe_configuration_id, recipe_changed_fields, cuda_devices)
+    recipe_configuration_id, recipe_changed_fields, cuda_devices, content_complete, container_uid,
+    container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url,
     @termination_grace_period, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
     sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
     sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
     sqlc.narg(metrics_path), sqlc.narg(device_model_id), sqlc.narg(recipe_revision_id),
-    sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[], @cuda_devices)
+    sqlc.narg(recipe_configuration_id), @recipe_changed_fields::text[], @cuda_devices, @content_complete,
+    sqlc.narg(container_uid), sqlc.narg(container_main_gid), @supplementary_gids::integer[], @use_sudo,
+    sqlc.narg(interpolation_delimiters), sqlc.narg(image_command)::text[], @image_service_ports)
 RETURNING id;
 
 -- name: InsertRevisionSlots :exec

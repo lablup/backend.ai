@@ -50,6 +50,11 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 The creation of a replica takes no value of a session profile for a revision with `content_complete` true (BEP-1110). With false it reads none of the columns below and merges the profiles. A path that copies a revision copies these columns too.
 
+- The API that creates a revision merges the profiles that apply to the owner of the deployment with `deployment.CompleteRevision`, in `completeRevision`.
+- The mounts of the profiles are used only for a revision with no mount. The model folder is a mount.
+- For the mounts of the profiles the gate is asked whether the acting user holds the READ of the folder, and the UPDATE for a rw mount, and the refusal names the folder id. `checkFolders` decides the permission level and the storage policy, as for the mounts of the request.
+- A component of a deployment group is completed when it is stored, in `Revision.content` of its `spec`. A `spec` with no `content` is not complete, and the worker stores `content_complete` false for it.
+
 | Column | Meaning | NULL or empty |
 |---|---|---|
 | `content_complete` | The content is complete | false: not complete |

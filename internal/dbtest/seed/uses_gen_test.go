@@ -11,7 +11,7 @@ import (
 // The whole schema: the package is outside internal/store.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
-		"schema 079fe6b3634809ca417b0adde4c39c8cb3c467efc54f4dcd0ca0258d53da25d2",
+		"schema 1c300ecdf631558ce930f6845f2db1102c5375c84779d79d84482c747444da79",
 		"template b4176b53a45bafbde7c5693d263e9e5fe54f281768b05ce70f774855ca300859",
 	)
 	m.Run()

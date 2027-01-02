@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 		"deployment_group_dependencies 3efa209626376748f573813b6946136f73e0abc2d45fe66253f806b6fd492d2b",
 		"deployment_groups d2bdcadc014376963556795a433bbedfcdaa5f91228c86a6f35fbb953066d6c1",
 		"deployment_revision_ports 2059e71caad7b70a19613a42b889e8204d1a76dc86f1f156b2f2c53ab1fbe9ad",
-		"deployment_revisions 59b648a5fa111190b97bd45a60fdd6334641f7d2958aa20cd46eff03ed03b47e",
+		"deployment_revisions afad6eb70d75bf884a5eae0fdb7efd57224059fa1f7ed8b0f04eb2ead08cf7f0",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
 		"device_models d0f23f358fec5ad440651f8a3356b64c575a09345406e08dec03e272bccc71f6",
 		"domain_resource_group_assignments 47ed6a70132f5a07915fce807e54b90653f528b85d919f7434884f62341c3444",
