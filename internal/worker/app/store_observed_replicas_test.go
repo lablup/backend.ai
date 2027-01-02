@@ -131,6 +131,19 @@ func TestAReplicaMadeAgainIsANewRowAndCountedOnce(t *testing.T) {
 	}
 }
 
+func TestAnEndedReplicaThatIsStillReportedIsNotAddedAgain(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.observe(e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady), e.replica("c", replicagroup.ReplicaReady))
+	e.observe(e.replica("d", replicagroup.ReplicaReady))
+	e.observe(e.replica("d", replicagroup.ReplicaReady), e.replica("a", replicagroup.ReplicaReady))
+	if n := e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1`, e.d.id); n != 4 {
+		t.Fatalf("%d replicas, want 4", n)
+	}
+	if got := e.stateOf("a"); got != "terminated/inactive" {
+		t.Fatalf("a = %s", got)
+	}
+}
+
 func TestAFailedObservationAndAnUnknownReplicaChangeNothing(t *testing.T) {
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
@@ -429,4 +442,27 @@ func TestTheComponentsOfADeploymentGroupAnEnvironmentRunsBecomeReady(t *testing.
 		return w.componentText(t, id, "api", "c.ready_at IS NOT NULL") == "true" &&
 			w.componentText(t, id, "web", "c.ready_at IS NOT NULL") == "true"
 	})
+}
+
+func TestALateReportAfterTheMarkIsRemovedRecordsNothing(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.observe(e.replica("a", replicagroup.ReplicaReady))
+	group := e.asked()
+	state := func() string { return e.text(`SELECT state FROM replica_groups WHERE id = $1`, e.d.group) }
+	e.exec(`UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`, e.d.id)
+	e.settle(false, func() bool { return state() == "terminating" })
+	due, err := e.store.DueGroupDeletions(e.ctx, time.Minute, 10)
+	if err != nil || len(due) != 1 {
+		t.Fatalf("DueGroupDeletions = %v, %v; want the ending group", due, err)
+	}
+	if err := e.store.RecordGroupDeletion(e.ctx, due[0], deployment.GroupDeletionGone); err != nil {
+		t.Fatal(err)
+	}
+	e.record(group, replicagroup.ReplicaGroupReport{Group: group.ID, Replicas: []replicagroup.ReplicaReport{
+		e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)}})
+	if n := e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1`, e.d.id); n != 1 {
+		t.Fatalf("%d replicas, want 1", n)
+	}
+	e.wantUsed("0")
+	e.settle(false, func() bool { return state() == "terminated" })
 }
