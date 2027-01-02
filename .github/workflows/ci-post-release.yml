@@ -21,20 +21,6 @@ permissions:
 
 jobs:
 
-  build-isla-sorna-image:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Trigger Isla Sorna repo image build
-        run: |
-          gh api /repos/lablup/isla-sorna/dispatches \
-              --method POST \
-              -f 'event_type=build-images' \
-              -F "client_payload[version]=$TAG"
-        env:
-          GITHUB_TOKEN: ${{ secrets.WORKFLOW_PAT }}
-          TAG: ${{ inputs.tag }}
-
   build-conda-pack-for-windows:
     if: inputs.release-audience != 'internal'
     runs-on: windows-latest

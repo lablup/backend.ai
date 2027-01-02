@@ -460,7 +460,6 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
       release-audience: ${{ needs.determine-release-grade.outputs.RELEASE_AUDIENCE }}
-    secrets: inherit
 
   publish-to-pypi:
     needs: [determine-release-grade, release]
