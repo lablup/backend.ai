@@ -15,8 +15,8 @@ import (
 // A merge of device models rewrites the stored values of a waiting component: the mark of a
 // complete content and its empty command stay, and a component with no mark gets none.
 func TestReplacingADeviceModelKeepsTheStoredContent(t *testing.T) {
-	from := entity.NewID[devicemodelentity.Kind](uuid.New())
-	to := entity.NewID[devicemodelentity.Kind](uuid.New())
+	from := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
+	to := entity.NewID[devicemodelentity.Kind](uuid.Must(uuid.NewV7()))
 	for name, content := range map[string]*deployment.RevisionContent{
 		"complete": {UseSudo: true, ImageCommand: []string{}}, "unknown command": {}, "no content": nil,
 	} {

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
@@ -33,5 +35,34 @@ func TestCompleteRevisionTakesTheProfilesInOrder(t *testing.T) {
 	// An image whose CMD is not saved has no known command.
 	if c.ImageCommand != nil {
 		t.Errorf("command = %v, want unknown", c.ImageCommand)
+	}
+}
+
+// The shared memory of a profile is stored as text, so the resource options read from a
+// revision are taken by a request again. That of 0 is read by a replica only.
+func TestCompleteRevisionStoresTheSharedMemoryAsText(t *testing.T) {
+	for name, c := range map[string]struct {
+		shmem     int64
+		want      string
+		requested bool
+	}{
+		"a size": {shmem: 1048576, want: `{"shmem":"1048576"}`, requested: true},
+		"zero":   {shmem: 0, want: `{"shmem":"0"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := deployment.CompleteRevision(deployment.RevisionDraft{ResourceOpts: []byte(`{}`)}, []sessionvalues.Profile{{Shmem: &c.shmem}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got.ResourceOpts) != c.want {
+				t.Fatalf("resource options = %s, want %s", got.ResourceOpts, c.want)
+			}
+			if stored, err := resourceopts.StoredShmem(got.ResourceOpts); err != nil || stored == nil || *stored != c.shmem {
+				t.Errorf("stored shared memory = %v, %v", stored, err)
+			}
+			if err := deployment.CheckResourceOpts(errcode.Create, got.ResourceOpts); (err == nil) != c.requested {
+				t.Errorf("a request with the options: %v", err)
+			}
+		})
 	}
 }

@@ -110,9 +110,9 @@ func newHarnessWith(t *testing.T, sessions workerdeployment.Sessions) *harness {
 	return newHarnessCollab(t, workerdeployment.Collaborators{Sessions: sessions})
 }
 
-func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harness {
+// harnessOn is a harness on a database that holds its rows already.
+func harnessOn(t *testing.T, pool *pgxpool.Pool, collab workerdeployment.Collaborators) *harness {
 	t.Helper()
-	pool := migrationtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	if err != nil {
@@ -145,22 +145,28 @@ func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harn
 		func() { runMachine(h, groups) },
 		func() { runMachine(h, replicas) },
 	}
+	return h
+}
+
+func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harness {
+	t.Helper()
+	h := harnessOn(t, migrationtest.New(t), collab)
 	h.exec(`SET session_replication_role = replica`)
 	h.domain = h.scan(`INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+tail())
 	h.owner = h.user()
 	h.proj = h.project()
 	profile := h.scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+tail())
 	h.rg = h.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+tail(), profile)
-	tx, err := pool.Begin(ctx)
+	tx, err := h.pool.Begin(h.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []entity.RuntimeID{entity.NewID[entity.ProjectKind](h.proj).Runtime(), entity.NewID[entity.UserKind](h.owner).Runtime()} {
-		if err := graph.New().ProvisionGlobal(ctx, tx, id); err != nil {
+		if err := graph.New().ProvisionGlobal(h.ctx, tx, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(h.ctx); err != nil {
 		t.Fatal(err)
 	}
 	return h

@@ -879,6 +879,7 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
 	model, plain := e.SpecInputs(t)
+	e.ProfileOfEveryContent(t)
 	id := e.createGroup(t, e.GroupOf(t, "svc", model, plain), deploymentstoretest.DefinitionFile()).ID
 
 	served, err := e.store.CreateModel(e.admin, model.Create, deploymentstoretest.DefinitionFile()["model"])
@@ -898,6 +899,10 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 		w.check(t, w.componentText(t, id, name, "d.name"), name, "name")
 		w.check(t, w.componentText(t, id, name, "(SELECT v.cuda_devices FROM deployment_revisions v WHERE v.deployment_id = d.id)"), "1", "devices")
 		e.sameDeployment(t, made, alone)
+		// The content the worker copied, which the comparison above has as that of the other.
+		w.check(t, w.componentText(t, id, name, `(SELECT concat_ws(' ', v.content_complete, v.container_uid, v.container_main_gid, v.supplementary_gids,
+			v.use_sudo, v.interpolation_delimiters -> 0 ->> 'start', v.image_command, v.image_service_ports)
+			FROM deployment_revisions v WHERE v.deployment_id = d.id)`), "t 2000 3000 {4000} t [[ {/run,serve} web:http:8000", "content")
 	}
 	made := w.componentText(t, id, "model", "d.id")
 	if n := e.count(t, `SELECT cuda_devices FROM model_revisions WHERE model_deployment_id = $1`, made); n != 1 {

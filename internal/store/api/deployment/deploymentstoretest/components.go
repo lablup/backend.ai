@@ -170,3 +170,14 @@ func (w *World) SpecInputs(t *testing.T) (deployment.DeploymentGroupComponentInp
 func DefinitionFile() map[string]deployment.ModelFile {
 	return map[string]deployment.ModelFile{"model": {Asked: true, Definition: json.RawMessage(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`)}}
 }
+
+// ProfileOfEveryContent gives every image a command and a service port, and the project a
+// session profile that sets every value of the content of a revision, each unlike the others:
+// uid 2000, main gid 3000, supplementary gid 4000, sudo and the delimiters [[ ]].
+func (w *World) ProfileOfEveryContent(t *testing.T) {
+	t.Helper()
+	w.exec(t, `UPDATE images SET entrypoint = '{/run}', cmd = '{serve}', labels = '{"ai.backend.service-ports":"web:http:8000"}'`, nil)
+	id := w.scan(t, `INSERT INTO session_profiles (name, container_uid, container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters)
+		VALUES ('content'||@suffix::text, 2000, 3000, '{4000}', true, '[{"start":"[[","end":"]]"}]') RETURNING id`, pgx.NamedArgs{"suffix": suffix()})
+	w.exec(t, `UPDATE projects SET session_profile_id = @profile WHERE id = @project`, pgx.NamedArgs{"profile": id, "project": w.Project})
+}

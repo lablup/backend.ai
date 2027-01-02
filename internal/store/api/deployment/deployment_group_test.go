@@ -368,8 +368,11 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	want["content_complete"], want["use_sudo"], want["supplementary_gids"] = true, c.UseSudo, c.SupplementaryGIDs
 	want["image_service_ports"], want["image_command"] = c.ServicePorts, c.ImageCommand
 	want["container_uid"], want["container_main_gid"] = c.UID, c.MainGID
-	// The profiles of these creations set no delimiter.
-	want["interpolation_delimiters"] = nil
+	if c.UID == nil || *c.UID != 2000 || c.MainGID == nil || *c.MainGID != 3000 || !slices.Equal(c.SupplementaryGIDs, []int32{4000}) ||
+		!c.UseSudo || c.Interpolation == nil || !slices.Equal(c.ImageCommand, []string{"/run", "serve"}) || c.ServicePorts != "web:http:8000" {
+		t.Fatalf("content = %+v, want that of the profile and the image", c)
+	}
+	want["interpolation_delimiters"] = c.Interpolation.Delimiters
 	same(t, "revision", []columns{want}, e.wholeRows(t, rowsOf{table: "deployment_revisions", owner: "deployment_id", id: id, ignored: []string{"revision_number"}}))
 	revision := e.scan(t, `SELECT id FROM deployment_revisions WHERE deployment_id = $1`, id)
 	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id", id: revision})
@@ -401,6 +404,7 @@ func definitionFile() map[string]deployment.ModelFile { return deploymentstorete
 func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	e := newEnv(t)
 	model, plain := e.specInputs(t)
+	e.world().ProfileOfEveryContent(t)
 
 	group := e.createGroup(t, e.groupOf(t, "svc", model, plain), definitionFile())
 	served, err := e.store.CreateModel(e.admin, model.Create, definitionFile()["model"])

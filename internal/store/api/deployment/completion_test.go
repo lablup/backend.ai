@@ -18,7 +18,7 @@ func (e *env) projectProfile(t *testing.T, folder entity.VFolderID) {
 	t.Helper()
 	e.exec(t, `WITH p AS (
 		INSERT INTO session_profiles (name, container_uid, container_main_gid, kernel_environ, kernel_bootstrap_script, kernel_shared_memory)
-		VALUES ('completion', 2000, 3000, '[{"name":"FROM_PROFILE","value":"1"}]', repeat('a', 20000), 0) RETURNING id),
+		VALUES ('completion', 2000, 3000, '{"FROM_PROFILE":"1"}', repeat('a', 20000), 0) RETURNING id),
 		m AS (INSERT INTO session_profile_mounts (session_profile_id, vfolder_id) SELECT id, $2 FROM p)
 		UPDATE projects SET session_profile_id = p.id FROM p WHERE projects.id = $1`, e.project, folder.UUID())
 }
@@ -44,7 +44,7 @@ func TestACreatedRevisionHoldsTheValuesOfTheProfiles(t *testing.T) {
 
 	var complete, command, environ, shmem, script, mount bool
 	if err := e.pool.QueryRow(t.Context(), `SELECT content_complete AND container_uid = 2000 AND container_main_gid = 3000,
-		image_command IS NULL, environ ->> 'FROM_PROFILE' = '1', resource_opts -> 'shmem' = '0'::jsonb, length(bootstrap_script) = 20000,
+		image_command IS NULL, environ ->> 'FROM_PROFILE' = '1', resource_opts -> 'shmem' = '"0"'::jsonb, length(bootstrap_script) = 20000,
 		EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = r.id AND m.vfolder_id = $2
 			AND m.mount_permission = 'ro' AND m.mount_destination LIKE '/home/work/model%')
 		FROM deployment_revisions r WHERE deployment_id = $1`, id.UUID(), folder.UUID()).Scan(&complete, &command, &environ, &shmem, &script, &mount); err != nil {
@@ -111,5 +111,27 @@ func TestAddRevisionDecidesTheMountsOfTheProfiles(t *testing.T) {
 	}
 	if !slices.Equal(mounted, []string{own.UUID().String()}) {
 		t.Errorf("mounts = %v, want those of the request", mounted)
+	}
+}
+
+// A required slot a profile asks as 0 is refused at the creation, as one of the request is.
+func TestACreateWithAProfileThatAsksARequiredSlotAsZeroIsRefused(t *testing.T) {
+	e := newEnv(t)
+	e.exec(t, `INSERT INTO resource_slot_types (slot_name, slot_type, required) VALUES ('mem', 'bytes', true)
+		ON CONFLICT (slot_name) DO UPDATE SET required = true, enabled = true`)
+	e.exec(t, `WITH p AS (INSERT INTO session_profiles (name) VALUES ('no-memory') RETURNING id),
+		s AS (INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity)
+			SELECT p.id, t.id, 0 FROM p, resource_slot_types t WHERE t.slot_name = 'mem')
+		UPDATE projects SET session_profile_id = p.id FROM p WHERE projects.id = $1`, e.project)
+	image := e.image(t)
+	_, err := e.store.Create(e.admin, deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: deployment.RevisionInput{ImageID: &image}, Frontends: []deployment.FrontendInput{},
+	})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "required resource slot mem") {
+		t.Fatalf("create = %v, want the refusal of the required slot", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions`); n != 0 {
+		t.Errorf("revisions = %d, want none", n)
 	}
 }
