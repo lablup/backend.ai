@@ -194,7 +194,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	if err != nil {
 		return nil, err
 	}
-	gone, unread := a.confirmGone(ctx, targets, reports)
+	gone := a.confirmGone(ctx, targets, reports)
 	now := time.Now()
 	var record []session.KernelReport
 	for _, r := range reports {
@@ -221,53 +221,52 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	res := make([]reconcile.Result, 0, len(rows))
 	for _, r := range rows {
 		kind := reconcile.Done
-		switch _, ok := set[r.ID]; {
-		case ok:
+		if _, ok := set[r.ID]; ok {
 			kind = reconcile.Applied
-		case unread[r.ID.UUID.String()]:
-			kind = reconcile.Wait
 		}
 		res = append(res, reconcile.Result{Kind: kind})
 	}
 	return res, nil
 }
 
-// confirmGone reads the running or terminating kernels reported absent from the runtime itself.
-// It returns the names of those the runtime does not have, and of those it could not read, whose
-// Action waits. In another state an absent report ends nothing, so the runtime is not asked. A
-// failed read is logged and not returned: the Action commits the other kernels, and an error
-// would have the loop apply the batch again in parts.
-func (a observeAction) confirmGone(ctx context.Context, targets []session.KernelTarget, reports []session.KernelReport) (gone, unread map[string]bool) {
-	gone, unread = map[string]bool{}, map[string]bool{}
+// confirmGone reads the running or terminating kernels reported absent from the runtime itself
+// and returns the names of those the runtime does not have. In another state an absent report
+// ends nothing, so the runtime is not asked. A kernel that could not be read is Done like one the
+// runtime has, so it is left out of the scans for the poll interval and then asked again: a
+// Wait would have every scan pick the same ones. A failed read is logged and not returned: the
+// Action commits the other kernels, and an error would have the loop apply the batch again in
+// parts.
+func (a observeAction) confirmGone(ctx context.Context, targets []session.KernelTarget, reports []session.KernelReport) map[string]bool {
 	if a.state != session.KernelRunning && a.state != session.KernelTerminating {
-		return gone, unread
+		return nil
 	}
+	absent := map[string]bool{}
 	for _, r := range reports {
 		if r.State == session.ObservedAbsent {
-			unread[r.Name] = true
+			absent[r.Name] = true
 		}
 	}
-	if len(unread) == 0 {
-		return gone, unread
+	if len(absent) == 0 {
+		return nil
 	}
-	ask := make([]session.KernelTarget, 0, len(unread))
+	ask := make([]session.KernelTarget, 0, len(absent))
 	for _, t := range targets {
-		if unread[t.Name] {
+		if absent[t.Name] {
 			ask = append(ask, t)
 		}
 	}
 	read, err := a.rt.ConfirmAbsent(ctx, ask)
 	if err != nil {
 		slog.WarnContext(ctx, "confirm the absent kernels failed", "kernels", len(ask), "error", err)
-		return gone, unread
+		return nil
 	}
+	gone := map[string]bool{}
 	for _, k := range read {
-		delete(unread, k.Name)
 		if k.Absent {
 			gone[k.Name] = true
 		}
 	}
-	return gone, unread
+	return gone
 }
 
 // releaseAction deletes what the runtime still holds of an ended kernel, and what its run left: a

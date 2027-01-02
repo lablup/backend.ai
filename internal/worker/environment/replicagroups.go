@@ -26,9 +26,8 @@ func (r *Registry) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
 
 // ReplicaGroupRouter is the replica group Runtime of the worker: it sends each call to the
 // runtime of the environment the call names. An environment that is not registered or not built is
-// an error to retry, and so is an Observe of one that is not synced: the other calls do not need
-// the cache, which only the lease holder of the environment fills. Build it with
-// NewReplicaGroupRouter.
+// an error to retry, and so is an Observe of one whose watch on this server is not synced: the
+// other calls do not need the cache. Build it with NewReplicaGroupRouter.
 type ReplicaGroupRouter struct {
 	reg *Registry
 }

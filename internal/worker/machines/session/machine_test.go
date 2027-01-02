@@ -461,7 +461,7 @@ func TestAnAbsentRunningKernelIsTerminatedOnlyWhenTheRuntimeConfirmsIt(t *testin
 				if err != nil {
 					t.Fatalf("%s %s: Apply: %v", state, c.name, err)
 				}
-				if (got[0].Kind == reconcile.Wait) != c.err {
+				if got[0].Kind != reconcile.Done && got[0].Kind != reconcile.Applied {
 					t.Fatalf("%s %s: result %s", state, c.name, got[0].Kind)
 				}
 				if len(s.reports) != c.recorded {
@@ -472,9 +472,9 @@ func TestAnAbsentRunningKernelIsTerminatedOnlyWhenTheRuntimeConfirmsIt(t *testin
 	}
 }
 
-// A kernel that cannot be read waits alone: the ones of its batch that ended are committed, with
+// A kernel that cannot be read is left as it is: the ones of its batch that ended are committed, with
 // no error, which would say that nothing was.
-func TestAKernelThatCannotBeReadWaitsAndTheOthersOfItsBatchAreApplied(t *testing.T) {
+func TestAKernelThatCannotBeReadIsDoneAndTheOthersOfItsBatchAreApplied(t *testing.T) {
 	gone, unread := newKernel(), newKernel()
 	s := &fakeStore{changed: []entity.KernelID{gone}, targets: []session.KernelTarget{{Name: gone.String()}, {Name: unread.String()}}}
 	rt := &fakeRuntime{unread: []string{unread.String()}, reports: []session.KernelReport{
@@ -497,8 +497,8 @@ func TestAKernelThatCannotBeReadWaitsAndTheOthersOfItsBatchAreApplied(t *testing
 		if err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
-		if got[0].Kind != reconcile.Applied || got[1].Kind != reconcile.Wait {
-			t.Fatalf("results = %v, want applied and wait", got)
+		if got[0].Kind != reconcile.Applied || got[1].Kind != reconcile.Done {
+			t.Fatalf("results = %v, want applied and done", got)
 		}
 		if len(s.reports) != 1 || s.reports[0].Name != gone.String() {
 			t.Fatalf("recorded %+v, want the kernel that ended alone", s.reports)
