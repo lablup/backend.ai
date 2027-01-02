@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -153,7 +155,9 @@ func TestTheWaitReasonOfASessionNoAgentHasRoomFor(t *testing.T) {
 	e.AddAgent(agentA(), e.GroupA, 1)
 	waiting, _ := e.AddSession(e.GroupA, "waiting")
 	candidates(t, newStore(t, e))
-	wantWait(t, e, waiting, session.WaitNoAgent)
+	if r := wantWait(t, e, waiting, session.WaitNoAgent); r.Message != session.NoCapacityMessage {
+		t.Errorf("message = %q, want %q", r.Message, session.NoCapacityMessage)
+	}
 }
 
 func TestTheWaitReasonOfASessionNoGPUHasRoomFor(t *testing.T) {
@@ -167,7 +171,14 @@ func TestTheWaitReasonOfASessionNoGPUHasRoomFor(t *testing.T) {
 	}
 	waiting := p.waiting(1, nil)[0]
 	page(t, store, 10)
-	wantWait(t, p.e, waiting, session.WaitNoAgent)
+	r := wantWait(t, p.e, waiting, session.WaitNoAgent)
+	if r.Message != session.NoAgentMessage {
+		t.Errorf("message = %q, want %q", r.Message, session.NoAgentMessage)
+	}
+	page(t, store, 10)
+	if got := wantWait(t, p.e, waiting, session.WaitNoAgent); got != r {
+		t.Errorf("wait reason after the next scan = %+v, want %+v", got, r)
+	}
 }
 
 func TestTheWaitReasonIsWrittenOnlyWhenItChanges(t *testing.T) {
@@ -259,4 +270,128 @@ func TestTheScanDoesNotWriteASessionThatIsStarting(t *testing.T) {
 	if r, ok := waitReason(t, e.Env, e.session); ok {
 		t.Errorf("wait reason of a preparing session = %+v, want none", r)
 	}
+}
+
+func TestTheLimitOfConcurrentSessionsComesBeforeNoAgent(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 1)
+	e.LimitUser(e.GroupA, 1)
+	running, _ := e.AddSession(e.GroupA, "running")
+	holding(t, e, running)
+	waiting, _ := e.AddSession(e.GroupA, "waiting")
+	candidates(t, newStore(t, e))
+	wantWait(t, e, waiting, session.WaitSessionLimit)
+}
+
+func TestTheWaitReasonNamesEachLimitOfConcurrentSessions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limit    func(e *sessiontest.Env)
+		scope    string
+		perGroup bool
+	}{
+		"user":                      {limit: func(e *sessiontest.Env) { e.SetUserPolicy(e.Policy(1)) }, scope: "user"},
+		"user in resource group":    {limit: func(e *sessiontest.Env) { e.LimitUser(e.GroupA, 1) }, scope: "user", perGroup: true},
+		"project":                   {limit: func(e *sessiontest.Env) { e.SetupProject(uuid.NullUUID{}, sessiontest.Valid(e.Policy(1))) }, scope: "project"},
+		"project in resource group": {limit: func(e *sessiontest.Env) { e.LimitProject(e.GroupA, 1) }, scope: "project", perGroup: true},
+		"domain":                    {limit: func(e *sessiontest.Env) { e.SetupProject(sessiontest.Valid(e.Policy(1)), uuid.NullUUID{}) }, scope: "domain"},
+		"domain in resource group":  {limit: func(e *sessiontest.Env) { e.LimitDomain(e.GroupA, 1) }, scope: "domain", perGroup: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			e.AddAgent(agentA(), e.GroupA, 16)
+			tc.limit(e)
+			running, _ := e.AddSession(e.GroupA, "running")
+			holding(t, e, running)
+			waiting, _ := e.AddSession(e.GroupA, "waiting")
+			candidates(t, newStore(t, e))
+			r := wantWait(t, e, waiting, session.WaitSessionLimit)
+			if r.Scope != tc.scope || strings.Contains(r.Message, "for this resource group") != tc.perGroup {
+				t.Errorf("wait reason = %+v, want the limit of the %s, per group %v", r, tc.scope, tc.perGroup)
+			}
+		})
+	}
+}
+
+// The reason the scan wrote goes once an agent has room, and the one the placement wrote stays.
+func TestTheScanDeletesOnlyTheNoAgentReasonItWrote(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 1)
+	full, _ := e.AddSession(e.GroupA, "no capacity")
+	s := newStore(t, e)
+	candidates(t, s)
+	wantWait(t, e, full, session.WaitNoAgent)
+	e.AddAgent(agentB(), e.GroupA, 16)
+	other, _ := e.AddSession(e.GroupA, "other architecture")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernel_groups SET architecture = 'aarch64' WHERE session_id = @p1`, pgx.NamedArgs{"p1": other})
+	})
+	schedule(t, s, other)
+	placement := wantWait(t, e, other, session.WaitNoAgent)
+	if placement.Message != session.NoAgentMessage {
+		t.Fatalf("message = %q, want %q", placement.Message, session.NoAgentMessage)
+	}
+	candidates(t, s)
+	if r, ok := waitReason(t, e, full); ok {
+		t.Errorf("wait reason of the scan = %+v, want none", r)
+	}
+	if got := wantWait(t, e, other, session.WaitNoAgent); got != placement {
+		t.Errorf("wait reason of the placement = %+v, want %+v", got, placement)
+	}
+}
+
+// A reason that cannot be written does not undo the session the same batch placed.
+func TestAFailedWaitReasonKeepsThePlacedSessions(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.LimitUser(e.GroupA, 1)
+	a, _ := e.AddSession(e.GroupA, "a")
+	b, _ := e.AddSession(e.GroupA, "b")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `ALTER TABLE session_wait_reasons ADD CONSTRAINT ck_test_no_row CHECK (false) NOT VALID`, nil)
+	})
+	if out := schedule(t, newStore(t, e), a, b); !moved(out, a) || len(out.Waiting) != 1 {
+		t.Fatalf("outcome = %+v, want a placed and b waiting", out)
+	}
+	if got := e.State(a); got != "preparing" {
+		t.Errorf("state = %s, want preparing", got)
+	}
+}
+
+// limitAfterScan puts the user at the limit once, after the scan read the sessions to schedule.
+type limitAfterScan struct {
+	limit func()
+}
+
+func (l *limitAfterScan) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if l.limit != nil && strings.HasPrefix(q.SQL, "-- name: ScheduleKernels ") {
+		l.limit()
+		l.limit = nil
+	}
+	return ctx
+}
+
+func (*limitAfterScan) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A session the GPU scan finds no room for, which reached the limit of concurrent sessions after
+// the scan read it, keeps the limit.
+func TestTheLimitReachedDuringTheScanComesBeforeNoGPU(t *testing.T) {
+	p := newParity(t)
+	p.dropParity()
+	p.gpuAgent(agentID(1), gpuDevice{gib: 80})
+	holder, _ := p.wholeSession("holder", 1, nil)
+	if got := schedule(t, newStore(t, p.e), holder); !moved(got, holder) {
+		t.Fatalf("outcome = %+v, want the holder placed", got)
+	}
+	waiting := p.waiting(1, nil)[0]
+	config := p.e.Pool.Config()
+	dbtest.Trace(config, &limitAfterScan{limit: func() { p.e.LimitUser(p.e.GroupA, 1) }})
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	traced := *p.e
+	traced.Pool = pool
+	page(t, newStore(t, &traced), 10)
+	wantWait(t, p.e, waiting, session.WaitSessionLimit)
 }
