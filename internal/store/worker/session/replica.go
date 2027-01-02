@@ -320,7 +320,7 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 	if err != nil {
 		return request{refusal: "the environment of the revision is not an object of text values"}, nil
 	}
-	shmem, err := resourceopts.Shmem(in.ResourceOpts)
+	shmem, err := resourceopts.StoredShmem(in.ResourceOpts)
 	if err != nil {
 		return request{refusal: err.Error()}, nil
 	}

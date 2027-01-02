@@ -1641,13 +1641,15 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     resource_opts, environ, startup_command, bootstrap_script, callback_url,
     termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
-    metrics_port, metrics_path, device_model_id, cuda_devices)
+    metrics_port, metrics_path, device_model_id, cuda_devices, content_complete, container_uid, container_main_gid,
+    supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports)
 VALUES ($1, 1, $2, $3, $4, $5,
     $6::jsonb, $7::jsonb, $8, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20, $21,
-    $22)
+    $22, $23, $24, $25, $26::integer[],
+    $27, $28, $29::text[], $30)
 RETURNING id
 `
 
@@ -1674,6 +1676,14 @@ type InsertComponentRevisionParams struct {
 	MetricsPath                   pgtype.Text
 	DeviceModelID                 *devicemodel.DeviceModelID
 	CudaDevices                   int32
+	ContentComplete               bool
+	ContainerUid                  pgtype.Int4
+	ContainerMainGid              pgtype.Int4
+	SupplementaryGids             []int32
+	UseSudo                       bool
+	InterpolationDelimiters       []byte
+	ImageCommand                  []string
+	ImageServicePorts             string
 }
 
 func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg InsertComponentRevisionParams) (uuid.UUID, error) {
@@ -1700,6 +1710,14 @@ func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg Inse
 		arg.MetricsPath,
 		arg.DeviceModelID,
 		arg.CudaDevices,
+		arg.ContentComplete,
+		arg.ContainerUid,
+		arg.ContainerMainGid,
+		arg.SupplementaryGids,
+		arg.UseSudo,
+		arg.InterpolationDelimiters,
+		arg.ImageCommand,
+		arg.ImageServicePorts,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

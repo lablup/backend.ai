@@ -246,13 +246,18 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	if err != nil {
 		return none, err
 	}
-	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {
-		return none, err
-	}
+	// Before the completion: the names of a profile are not refused.
 	for _, env := range []json.RawMessage{first.v.environ, st.values.environ} {
 		if err := deployment.CheckComponentEnviron(op, env); err != nil {
 			return none, err
 		}
+	}
+	first, err = s.completeRevision(ctx, tx, completionRequest{op: op, nr: first, targets: c.targets(st)})
+	if err != nil {
+		return none, err
+	}
+	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {
+		return none, err
 	}
 	for _, sl := range first.v.slots {
 		if _, err := slotNumeric(typ, op, sl.Quantity); err != nil {
@@ -314,6 +319,7 @@ func revisionSpec(nr newRevision) deployment.DeploymentGroupRevisionSpec {
 		StartupCommand: textPtr(p.StartupCommand), BootstrapScript: textPtr(p.BootstrapScript),
 		CallbackURL: textPtr(p.CallbackUrl), TerminationGracePeriod: p.TerminationGracePeriod,
 		Ports: nr.in.Ports, MetricsEndpoint: nr.in.MetricsEndpoint, DeviceModelID: p.DeviceModelID, CudaDevices: p.CudaDevices,
+		Content: nr.content,
 	}
 	if h := nr.in.HealthCheck; h != nil {
 		check := h.Resolve()

@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 )
 
 const (
@@ -143,6 +144,10 @@ func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployme
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
+	first, err = s.completeRevision(ctx, tx, completionRequest{op: op, nr: first, targets: c.targets(st)})
+	if err != nil {
+		return deployment.Deployment{}, err
+	}
 	rev, err := s.insertRevision(ctx, tx, op, first)
 	if err != nil {
 		return deployment.Deployment{}, err
@@ -168,6 +173,14 @@ func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployme
 	d := toDeployment(got)
 	c.preset = st.preset
 	return d, nil
+}
+
+// targets are those the session profiles of the first revision are read for; the acting user
+// is the owner.
+func (c createSpec) targets(st settledCreate) sessionprofile.Targets {
+	return sessionprofile.Targets{
+		Project: c.in.ProjectID, User: c.user, Domain: st.params.DomainID, ResourceGroup: c.in.ResourceGroupID,
+	}
 }
 
 // settledCreate is a creation after its checks: the deployment row, the values of its first

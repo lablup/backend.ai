@@ -13,7 +13,7 @@ func TestMain(m *testing.M) {
 		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
 		"deployment_revision_ports 2059e71caad7b70a19613a42b889e8204d1a76dc86f1f156b2f2c53ab1fbe9ad",
-		"deployment_revisions 59b648a5fa111190b97bd45a60fdd6334641f7d2958aa20cd46eff03ed03b47e",
+		"deployment_revisions afad6eb70d75bf884a5eae0fdb7efd57224059fa1f7ed8b0f04eb2ead08cf7f0",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
 		"ingress_frontends 7d01b74ef8361559cc538c0ea46e4e8c86b0964d0a1d0972625017a24581cb10",
 		"login_history 23658ff37f229ad5954858e226968766df7b1b7aaa62d162a1fc5af7e2f3cff5",
