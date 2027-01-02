@@ -1480,7 +1480,7 @@ smoke_isolation() {
 	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$other" --arg g "$BAI_LOCAL_RESOURCE_GROUP_ID" '{project_id: $p, resource_group_id: $g}')" >/dev/null || smoke_fail "link the other project"
 
 	got=$(kc get networkpolicy -n "$namespace" -o jsonpath='{.items[*].metadata.name}')
-	for id in bai-kernel-deny bai-kernel-gateway bai-replica-gateway; do
+	for id in bai-kernel-deny bai-kernel-gateway bai-replica-gateway bai-collector; do
 		[[ " $got " == *" $id "* ]] || smoke_fail "the NetworkPolicy $id is not in the namespace ($got)"
 	done
 
@@ -1562,7 +1562,7 @@ smoke_isolation() {
 	echo "isolation: with the isolation off the NetworkPolicies are deleted and the sessions reach each other"
 	call_api "$token" PATCH "/execution-environments/$env_id" 200 '{"network_isolation":true}' >/dev/null || smoke_fail "switch the isolation on"
 	smoke_isolation_off=
-	poll_until "the NetworkPolicies to be made again" 90 policy_count_is 7
+	poll_until "the NetworkPolicies to be made again" 90 policy_count_is 8
 	poll_until "the session policy of $cs to be made again" 60 kc get networkpolicy "ss-$cs" -n "$namespace"
 	poll_until "the kernels of the session of two kernels to connect after the isolation is on again" 30 net_reach "$cp2" "$cip"
 	poll_until "the connection of a session without a network to be refused again" 60 net_blocked "$(kernel_pod "$a2")" "$pa1"

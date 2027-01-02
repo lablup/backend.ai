@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
@@ -169,6 +170,9 @@ type KernelRequest struct {
 	// HealthCheck is the health check of the revision of a replica session, set for its main
 	// kernel. nil for a kernel with no application to check.
 	HealthCheck *HealthCheck
+	// Metrics is the metrics endpoint of the revision of a replica session, set for its main kernel.
+	// nil for a kernel whose metrics are not read.
+	Metrics *metricsendpoint.Endpoint
 }
 
 // ImageCommand is sessionvalues.ImageCommand.

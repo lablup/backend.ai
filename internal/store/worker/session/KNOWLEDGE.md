@@ -9,6 +9,9 @@ sources:
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-02
 status: draft
 ---
 
@@ -42,6 +45,7 @@ The placement of sessions and the replica sessions of a deployment. Background a
 - The replica of a complete revision (`content_complete`) reads no profile: the values of the revision are passed as one profile. The resource policies of the resource group assignments are read with `sessionprofile.Reader.AssignedPolicies`. The meaning of the columns is in [deployment store](../../api/deployment/KNOWLEDGE.md).
 - `shmem` of `resource_opts` is read with `resourceopts.StoredShmem`, which takes the text `"0"` that stores a shared memory of 0 of a session profile.
 - This store reads and writes the `resource_allocations` and `kernel_devices` rows by kernel id. The rows of a replica without a session have none.
+- The metrics endpoint of the revision goes to the runtime with the main kernel of a replica alone (`KernelRequests`), like its health check. The runtime does not put it in the spec hash, so a Pod made before keeps running without it.
 
 ## The release of a self-ended kernel waits for the log collector
 

@@ -291,7 +291,7 @@ func TestNetworkIsolationOnMakesTheBasePoliciesWithTheGatewayNamespace(t *testin
 	start(t, rt, kernel())
 	got := policyNames(t, client)
 	slices.Sort(got)
-	if want := []string{"bai-kernel-deny", "bai-kernel-gateway", "bai-replica-gateway"}; !slices.Equal(got, want) {
+	if want := []string{"bai-collector", "bai-kernel-deny", "bai-kernel-gateway", "bai-replica-gateway"}; !slices.Equal(got, want) {
 		t.Fatalf("policies = %v, want %v", got, want)
 	}
 	for _, name := range []string{"bai-kernel-gateway", "bai-replica-gateway"} {

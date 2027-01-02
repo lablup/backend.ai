@@ -28,6 +28,7 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - 완성된 revision(`content_complete`)의 replica 는 프로필을 읽지 않고 revision 의 값을 프로필 하나로 전달합니다. 자원 그룹 연결의 resource policy 는 `sessionprofile.Reader.AssignedPolicies` 로 읽습니다. column 의 뜻은 [deployment store](../../api/deployment/KNOWLEDGE.ko.md) 에 있습니다.
 - `resource_opts` 의 `shmem` 은 `resourceopts.StoredShmem` 으로 읽습니다. 세션 프로필의 공유 메모리 0 을 저장한 text `"0"` 을 받습니다.
 - 이 store 는 `resource_allocations` 와 `kernel_devices` 의 row 를 커널 id 로 읽고 씁니다. session 이 없는 replica 의 row 에는 커널 id 가 없습니다.
+- revision 의 지표 주소는 health check 처럼 replica 의 main 커널에만 넣어 runtime 에 전달합니다(`KernelRequests`). runtime 은 이 값을 spec hash 에 넣지 않으므로, 먼저 만든 Pod 는 이 값 없이 계속 실행합니다.
 
 ## 스스로 끝난 커널의 release 는 로그 수집기를 기다린다
 

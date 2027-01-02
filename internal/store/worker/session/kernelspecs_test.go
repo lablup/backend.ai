@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
@@ -248,6 +249,53 @@ func TestKernelRequestsCarryTheRevisionPortsOfAReplica(t *testing.T) {
 		if !slices.Equal(r.RevisionPorts, want) || len(r.PreopenPorts) != 0 {
 			t.Errorf("the kernel %s of %s has the revision ports %v and preopen ports %v, want %v and none",
 				r.ClusterRole, r.SessionName, r.RevisionPorts, r.PreopenPorts, want)
+		}
+	}
+}
+
+// KernelRequests carry the metrics endpoint of the revision for the main kernel of a replica, and
+// for no other kernel.
+func TestKernelRequestsCarryTheMetricsEndpointOfAReplica(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	plain, plainKernel := e.AddSession(e.GroupA, "plain")
+	served, servedKernel := e.AddSession(e.GroupA, "served")
+	silent, silentKernel := e.AddSession(e.GroupA, "silent")
+	waiting(t, e, stay{session: plain, kernel: plainKernel, state: "creating", age: time.Second})
+	waiting(t, e, stay{session: served, kernel: servedKernel, state: "creating", age: time.Second})
+	waiting(t, e, stay{session: silent, kernel: silentKernel, state: "creating", age: time.Second})
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `SET LOCAL session_replication_role = replica`, pgx.NamedArgs{})
+		for session, port := range map[uuid.UUID]*int32{served: new(int32(8000)), silent: nil} {
+			var path *string
+			if port != nil {
+				path = new("/engine/metrics")
+			}
+			revision, replica := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+			e.Exec(tx, `INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period, metrics_port, metrics_path)
+				VALUES (@revision, gen_random_uuid(), 1, 0, @port, @path)`, pgx.NamedArgs{"revision": revision, "port": port, "path": path})
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at)
+				VALUES (@replica, gen_random_uuid(), gen_random_uuid(), @revision, 'running', now())`,
+				pgx.NamedArgs{"replica": replica, "revision": revision})
+			e.Exec(tx, `UPDATE sessions SET replica_id = @replica WHERE id = @session`, pgx.NamedArgs{"replica": replica, "session": session})
+		}
+		e.Exec(tx, `WITH g AS (INSERT INTO kernel_groups (session_id, role, replica_count, image_name, architecture)
+				VALUES (@session, 'sub', 1, 'img', 'x86_64') RETURNING id)
+			INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, agent_id, state, state_changed_at, updated_at)
+			SELECT @session, g.id, 2, 0, 'sub1', @agent, 'creating', now(), now() FROM g`,
+			pgx.NamedArgs{"session": served, "agent": agentA()})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(plain), sid(served), sid(silent)})
+	if err != nil || len(got) != 4 {
+		t.Fatalf("requests = %+v, %v, want four", got, err)
+	}
+	want := metricsendpoint.Endpoint{Port: 8000, Path: "/engine/metrics"}
+	for _, r := range got {
+		if r.SessionID.UUID() != served || r.ClusterRole != "main" {
+			if r.Metrics != nil {
+				t.Errorf("the kernel %s of %s has the metrics endpoint %+v", r.ClusterRole, r.SessionName, r.Metrics)
+			}
+		} else if r.Metrics == nil || *r.Metrics != want {
+			t.Errorf("the main kernel of the replica has the metrics endpoint %+v, want %+v", r.Metrics, want)
 		}
 	}
 }

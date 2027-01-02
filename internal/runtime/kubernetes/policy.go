@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -17,11 +18,13 @@ import (
 
 // The NetworkPolicies of the namespace. Every kernel Pod has the first two: the first denies
 // every ingress, the second lets the Pods of Envoy Gateway connect. Every replica Pod has the
-// third, which lets no other connect.
+// third. The fourth lets the Pods of the Collector connect to both, to read the metrics of the
+// applications.
 const (
-	denyPolicyName    = "bai-kernel-deny"
-	gatewayPolicyName = "bai-kernel-gateway"
-	replicaPolicyName = "bai-replica-gateway"
+	denyPolicyName      = "bai-kernel-deny"
+	gatewayPolicyName   = "bai-kernel-gateway"
+	replicaPolicyName   = "bai-replica-gateway"
+	collectorPolicyName = "bai-collector"
 	// namespaceNameLabel is the label Kubernetes puts on every namespace with its name.
 	namespaceNameLabel = "kubernetes.io/metadata.name"
 )
@@ -48,7 +51,8 @@ func kernelPods() metav1.LabelSelector {
 }
 
 // basePolicies are the NetworkPolicies of the kernel and replica Pods of the namespace: such a
-// Pod accepts no connection but those of Envoy Gateway, and those another policy allows.
+// Pod accepts no connection but those of Envoy Gateway and of the Collector, and those another
+// policy allows.
 func (r *Runtime) basePolicies() ([]*networkingv1.NetworkPolicy, error) {
 	deny := &networkingv1.NetworkPolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: denyPolicyName, Namespace: r.opts.Namespace, Labels: policyLabels("")},
@@ -70,8 +74,25 @@ func (r *Runtime) basePolicies() ([]*networkingv1.NetworkPolicy, error) {
 			Ingress:     r.gatewayIngress(),
 		},
 	}
+	collector := &networkingv1.NetworkPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: collectorPolicyName, Namespace: r.opts.Namespace, Labels: policyLabels("")},
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{
+				MatchLabels: map[string]string{LabelManaged: "true"},
+				MatchExpressions: []metav1.LabelSelectorRequirement{{
+					Key: LabelKind, Operator: metav1.LabelSelectorOpIn, Values: []string{KindPod, KindReplica},
+				}},
+			},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+			// One peer: the Pods of the labels in the namespace, not either.
+			Ingress: []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{
+				NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{namespaceNameLabel: r.opts.CollectorNamespace}},
+				PodSelector:       &metav1.LabelSelector{MatchLabels: maps.Clone(r.opts.CollectorPodLabels)},
+			}}}},
+		},
+	}
 	var out []*networkingv1.NetworkPolicy
-	for _, p := range []*networkingv1.NetworkPolicy{deny, gateway, replica} {
+	for _, p := range []*networkingv1.NetworkPolicy{deny, gateway, replica, collector} {
 		p, err := stamp(p)
 		if err != nil {
 			return nil, err
