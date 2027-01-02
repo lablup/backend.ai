@@ -518,3 +518,21 @@ func TestTheMarkOfADeletedEnvironmentIsDropped(t *testing.T) {
 		t.Error("the mark of the group remains")
 	}
 }
+
+func TestARecheckOfTheSameContentAddsNoObservationOfTheGroup(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.rounds(3)
+	const observations = `SELECT count(*) FROM runtime_observations WHERE target_id = $1`
+	rows, calls := e.count(observations, d.group), len(e.groups.applied)
+	e.exec(`UPDATE runtime_objects SET observed = jsonb_set(observed, '{applied,at}', to_jsonb(now() - interval '1 hour'))
+		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, d.group.String())
+	e.rounds(3)
+	if len(e.groups.applied) == calls {
+		t.Fatal("the group was not applied again")
+	}
+	if n := e.count(observations, d.group); n != rows {
+		t.Errorf("%d observations after the recheck, want %d", n, rows)
+	}
+}
