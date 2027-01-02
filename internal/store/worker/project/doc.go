@@ -19,6 +19,20 @@
 //     the model cards of the project are deleted with their nodes, and the ready, failed and
 //     deleted vfolders that no model card names are asked to purge (a creating one once its
 //     creation ends). What is requested already is not written again.
+//   - DeleteDeployments deletes the ended rows of a purging project, Options.DeleteBatch a
+//     transaction until a batch deletes nothing: the deployments, then the deployment groups.
+//     Every lock and write reads that the project is purging and its purge requested. A
+//     deployment is deleted once it is terminated, has no ingress, the app Service of each of
+//     its replica groups is recorded as deleted in runtime_objects (kind `app_service`) and it
+//     is not a component of an unfinished group. It goes with those records, its session groups
+//     and the permission graph nodes of both; a replica group may have no session group. The
+//     deployment rows are locked before their replica groups, both in the order of the ids, and
+//     the condition is read again under the locks. A terminated group goes with the access
+//     tokens of its dependencies and its node. Then an ended deployment with an ingress no
+//     release was asked for is released with ingressclaim.Writer.ReleaseTarget, one a
+//     transaction, and deleted by a later call. It deletes no runtime object of an environment:
+//     `worker/periodic/releasedfrontend` does.
+//   - DeleteDeploymentsCandidates returns the projects DeleteDeployments would change.
 //   - Purge locks the purging rows of the batch, then reads which still have children, so a
 //     child committed while it waited for the lock is seen. It deletes the others one by
 //     one with row.Purge, which tears down their permission graph nodes.
