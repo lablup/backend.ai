@@ -30,6 +30,7 @@ type deploymentView struct {
 	state            string
 	currentRevision  string
 	targetRevisionID string
+	targetGroupID    string
 }
 
 func TestDeploymentCreate(t *testing.T) {
@@ -179,7 +180,12 @@ func deploymentRevisionInput(protocol Protocol, image, marker string) map[string
 // addRevision adds a revision without activating it and returns its id.
 func (d deploymentTarget) addRevision(t *testing.T, image string) string {
 	t.Helper()
-	input := deploymentRevisionInput(d.protocol, image, "2")
+	return d.addRevisionOf(t, deploymentRevisionInput(d.protocol, image, "2"))
+}
+
+// addRevisionOf adds the revision of the input without activating it and returns its id.
+func (d deploymentTarget) addRevisionOf(t *testing.T, input map[string]any) string {
+	t.Helper()
 	var revision string
 	switch d.protocol {
 	case ProtocolGraphQL:
@@ -236,21 +242,23 @@ func (d deploymentTarget) read(ctx context.Context) (deploymentView, error) {
 			State            string `json:"state"`
 			CurrentRevision  string `json:"currentRevisionId"`
 			TargetRevisionID string `json:"targetRevisionId"`
+			TargetGroupID    string `json:"targetReplicaGroupId"`
 		}
 		err := d.c.GraphQL(ctx, Operation{
 			Field:     "deployment",
-			Query:     `query($id: UUID!) { deployment(id: $id) { state currentRevisionId targetRevisionId } }`,
+			Query:     `query($id: UUID!) { deployment(id: $id) { state currentRevisionId targetRevisionId targetReplicaGroupId } }`,
 			Variables: map[string]any{"id": d.id},
 		}, &got)
-		return deploymentView{state: strings.ToLower(got.State), currentRevision: got.CurrentRevision, targetRevisionID: got.TargetRevisionID}, err
+		return deploymentView{state: strings.ToLower(got.State), currentRevision: got.CurrentRevision, targetRevisionID: got.TargetRevisionID, targetGroupID: got.TargetGroupID}, err
 	}
 	var got struct {
 		State            string `json:"state"`
 		CurrentRevision  string `json:"current_revision_id"`
 		TargetRevisionID string `json:"target_revision_id"`
+		TargetGroupID    string `json:"target_replica_group_id"`
 	}
 	err := d.c.REST(ctx, Route{Method: http.MethodGet, Path: "/v2/deployments/{deployment_id}", Args: []string{d.id}}, nil, &got)
-	return deploymentView{state: strings.ToLower(got.State), currentRevision: got.CurrentRevision, targetRevisionID: got.TargetRevisionID}, err
+	return deploymentView{state: strings.ToLower(got.State), currentRevision: got.CurrentRevision, targetRevisionID: got.TargetRevisionID, targetGroupID: got.TargetGroupID}, err
 }
 
 // waitReady reads the deployment until it is ready and its current revision is the one

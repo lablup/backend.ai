@@ -97,7 +97,20 @@ func removeDeployment(ctx context.Context, c Caller, id string) error {
 	if err != nil {
 		return err
 	}
-	return c.REST(ctx, at(http.MethodPost, "/purge"), nil, nil)
+	// A purge is a conflict until the worker has closed the addresses, deleted the replica
+	// groups from the environment and recorded the usage of the replicas.
+	var last error
+	err = Wait(ctx, func(ctx context.Context) (bool, error) {
+		last = c.REST(ctx, at(http.MethodPost, "/purge"), nil, nil)
+		if callErr, ok := errors.AsType[*CallError](last); ok && callErr.Status == http.StatusConflict {
+			return false, nil
+		}
+		return true, last
+	})
+	if err != nil {
+		return errors.Join(err, last)
+	}
+	return nil
 }
 
 // scaleByGraphQL changes the replica count and returns the one read back.
