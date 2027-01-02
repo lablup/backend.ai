@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerrevisioncontent "github.com/lablup/backend.ai/internal/store/worker/revisioncontent"
@@ -264,4 +265,34 @@ func TestARevisionOfAComponentSpecIsCompletedAndServed(t *testing.T) {
 		t.Fatal("the revision is not complete")
 	}
 	h.settle(false, func() bool { return h.count(replicas, dep) > 0 })
+}
+
+// The model folder is a mount of a model revision, so a revision with that folder alone takes no
+// mount of a profile.
+func TestCompletionGivesAModelFolderOnlyRevisionNoMountOfAProfile(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	model := e.ModelComponent(t, "model")
+	d, err := e.store.CreateModel(e.admin, model.Create, deploymentstoretest.DefinitionFile()["model"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := e.scan(t, `INSERT INTO session_profiles (name, container_uid) VALUES ('model-folder', 5000) RETURNING id`)
+	e.exec(t, `INSERT INTO session_profile_mounts (session_profile_id, vfolder_id, mount_destination) VALUES ($1, $2, '/data/profile')`,
+		profile, e.ModelFolder(t).UUID())
+	e.exec(t, `UPDATE projects SET session_profile_id = $2 WHERE id = $1`, e.project, profile)
+	// The owner may mount every vfolder, so a mount of the profile would be added.
+	e.exec(t, `UPDATE users SET role = 'superadmin' WHERE id = (SELECT owner_id FROM deployments WHERE id = $1)`, d.ID.UUID())
+	e.exec(t, `UPDATE deployment_revisions SET content_complete = false, container_uid = NULL WHERE deployment_id = $1`, d.ID.UUID())
+	mounts := `SELECT count(*) FROM deployment_revision_mounts m JOIN deployment_revisions v ON v.id = m.deployment_revision_id WHERE v.deployment_id = $1`
+	if n := e.count(t, mounts, d.ID.UUID()); n != 1 {
+		t.Fatalf("%d mounts of the model revision, want the model folder", n)
+	}
+
+	harnessOn(t, e.Pool, workerdeployment.Collaborators{Sessions: fakeSessions{}}).complete()
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE deployment_id = $1 AND content_complete AND container_uid = 5000`, d.ID.UUID()); n != 1 {
+		t.Fatal("the revision does not hold the content of the profile")
+	}
+	if n := e.count(t, mounts, d.ID.UUID()); n != 1 {
+		t.Errorf("%d mounts, want only the model folder", n)
+	}
 }
