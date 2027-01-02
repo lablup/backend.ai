@@ -49,7 +49,7 @@ const networkNamePrefix = "session-"
 // ReplicaSessions makes and ends the sessions of the replicas of a deployment in the
 // transaction of the caller (`workerdeployment.Sessions`). It follows the rules of the session
 // create of the API server: the plan comes from `session.CreateInput.Resolve` (the GPU slots are
-// converted, a profile of the owner gives the account), the slots, the image, the folders and the
+// converted, the content of the revision gives the account), the slots, the image, the folders and the
 // agents are checked, and the session, its kernel groups, kernels and requested allocations are
 // written with the node of the permission graph (owned and governed by the project and the
 // owner) and the first history rows. Unlike the session create, it takes every environment
@@ -201,16 +201,16 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	if err != nil {
 		return c, fmt.Errorf("read the domain of the replica: %w", err)
 	}
-	profiles, err := r.replicaProfiles(ctx, tx, ids, in.Content)
+	assigned, err := r.profiles.AssignedPolicies(ctx, tx, sessionprofile.Targets{Project: ids.project, User: ids.user, Domain: ids.domain, ResourceGroup: ids.group})
 	if err != nil {
 		return c, err
 	}
-	c.plan, err = r.plan(req.input, rg, profiles.Profiles, in)
+	c.plan, err = r.plan(req.input, rg, in)
 	if err != nil {
 		c.refusal = err.Error()
 		return c, nil
 	}
-	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, assigned: profiles.AssignedPolicies}
+	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, assigned: assigned}
 	if c.refusal, err = r.checkPolicies(ctx, tx, scope, c.plan); err != nil || c.refusal != "" {
 		return c, err
 	}
@@ -239,27 +239,9 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	return c, err
 }
 
-// replicaProfiles returns the profiles the plan takes its values from, and the policies of the
-// resource group assignments. A complete revision reads no profile: its content stands as the only
-// one, so a value it does not set takes the default.
-func (r *ReplicaSessions) replicaProfiles(ctx context.Context, tx pgx.Tx, ids deploymentIDs, content *deployment.RevisionContent) (sessionprofile.Result, error) {
-	targets := sessionprofile.Targets{Project: ids.project, User: ids.user, Domain: ids.domain, ResourceGroup: ids.group}
-	if content == nil {
-		return r.profiles.Read(ctx, tx, targets)
-	}
-	assigned, err := r.profiles.AssignedPolicies(ctx, tx, targets)
-	return sessionprofile.Result{
-		Profiles: []session.Profile{{
-			UID: content.UID, MainGID: content.MainGID, SupplementaryGIDs: content.SupplementaryGIDs,
-			UseSudo: &content.UseSudo, Interpolation: content.Interpolation,
-		}},
-		AssignedPolicies: assigned,
-	}, err
-}
-
 // plan settles the values of the request with the rules of the session create and sets what a
 // replica adds to them: the kind and the startup command.
-func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaResourceGroupRow, profiles []session.Profile, in deployment.ReplicaSession) (session.Plan, error) {
+func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaResourceGroupRow, in deployment.ReplicaSession) (session.Plan, error) {
 	defaults := session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentSelectionPolicy(in.AgentSelectionPolicy)}
 	if rg.DefaultTier.Valid {
 		defaults.Tier, defaults.Priority, defaults.IsPreemptible = rg.DefaultTier.Int32, rg.DefaultPriority.Int32, rg.DefaultIsPreemptible.Bool
@@ -268,6 +250,13 @@ func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaRe
 	if err := input.ValidateReplica(); err != nil {
 		return session.Plan{}, err
 	}
+	// The revision is complete: its content stands as the only profile, so a value it does not
+	// set takes the default.
+	content := in.Content
+	profiles := []session.Profile{{
+		UID: content.UID, MainGID: content.MainGID, SupplementaryGIDs: content.SupplementaryGIDs,
+		UseSudo: &content.UseSudo, Interpolation: content.Interpolation,
+	}}
 	p, err := input.Resolve(defaults, profiles, *input.Name)
 	if err != nil {
 		return session.Plan{}, err
@@ -549,13 +538,10 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 }
 
 // insertApps keeps the apps of the image of the main kernel group, as the session create of
-// the API server does. A complete revision holds the apps itself.
+// the API server does, from the ports the revision holds.
 func (w replicaCreate) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
 	main := w.c.plan.MainGroup()
-	ports := w.c.images[main.ImageID].ServicePorts
-	if content := w.in.Content; content != nil {
-		ports = content.ServicePorts
-	}
+	ports := w.in.Content.ServicePorts
 	var declared []session.App
 	for _, p := range image.ServicePorts(ports) {
 		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
@@ -599,8 +585,8 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 		// revision holds, else the one of the image as it is now.
 		if g.StartupCommand == nil || *g.StartupCommand == "" {
 			p.RunsImageCommand, p.ImageCommand = true, session.ImageCommand(img.Entrypoint, img.Cmd)
-			if content := w.in.Content; content != nil && content.ImageCommand != nil {
-				p.ImageCommand = content.ImageCommand
+			if command := w.in.Content.ImageCommand; command != nil {
+				p.ImageCommand = command
 			}
 		}
 		gid, err := q.CreateKernelGroup(ctx, tx, p)

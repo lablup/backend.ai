@@ -434,10 +434,8 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 		AgentSelectionPolicy: deployment.AgentSelectionPolicy(f.AgentSelectionPolicy), DeviceModelID: rev.DeviceModelID,
 		CudaDevices: rev.CudaDevices,
 	}
-	if rev.ContentComplete {
-		if in.Content, err = revisionContent(rev); err != nil {
-			return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
-		}
+	if in.Content, err = revisionContent(rev); err != nil {
+		return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
 	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})
@@ -449,9 +447,9 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 	return in, nil
 }
 
-// revisionContent is the content of a complete revision.
-func revisionContent(rev sqlgen.RevisionForSessionRow) (*deployment.RevisionContent, error) {
-	c := &deployment.RevisionContent{
+// revisionContent is the content of a revision. A replica is made of a complete one alone.
+func revisionContent(rev sqlgen.RevisionForSessionRow) (deployment.RevisionContent, error) {
+	c := deployment.RevisionContent{
 		SupplementaryGIDs: rev.SupplementaryGids, UseSudo: rev.UseSudo,
 		ImageCommand: rev.ImageCommand, ServicePorts: rev.ImageServicePorts,
 	}
@@ -464,7 +462,7 @@ func revisionContent(rev sqlgen.RevisionForSessionRow) (*deployment.RevisionCont
 	if rev.InterpolationDelimiters != nil {
 		var delimiters []sessionvalues.Delimiter
 		if err := json.Unmarshal(rev.InterpolationDelimiters, &delimiters); err != nil {
-			return nil, fmt.Errorf("read the delimiters: %w", err)
+			return c, fmt.Errorf("read the delimiters: %w", err)
 		}
 		c.Interpolation = &sessionvalues.Interpolation{Delimiters: delimiters}
 	}

@@ -5,17 +5,24 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
+	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/revisioncontent/internal/sqlgen"
 )
 
-// Store reads the incomplete revisions. Build it with New.
+// Store reads and completes the incomplete revisions. Build it with New.
 type Store struct {
-	pool *pgxpool.Pool
-	q    *sqlgen.Queries
+	pool     *pgxpool.Pool
+	q        *sqlgen.Queries
+	profiles *sessionprofile.Reader
+	mounts   *vfoldermount.Reader
+	history  *history.Writer
 }
 
 // New returns a Store on the primary pool.
@@ -23,7 +30,7 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 	if pool == nil {
 		return nil, errors.New("worker revision content store: pool is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), profiles: sessionprofile.New(), mounts: vfoldermount.New(), history: history.New()}, nil
 }
 
 // Incomplete returns at most limit revisions to complete whose id is after after.
@@ -37,4 +44,19 @@ func (s *Store) Incomplete(ctx context.Context, after deployment.RevisionID, lim
 		out[i] = entity.NewFieldID[deployment.RevisionKind](id)
 	}
 	return out, nil
+}
+
+// Complete writes the content of the revision, unless it is complete or gone. It returns the
+// reason the values of the revision cannot be stored, empty when they were or nothing was to do.
+func (s *Store) Complete(ctx context.Context, id deployment.RevisionID) (string, error) {
+	var refusal string
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		refusal, err = s.complete(ctx, tx, id.UUID())
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("complete the revision %s: %w", id.UUID(), err)
+	}
+	return refusal, nil
 }

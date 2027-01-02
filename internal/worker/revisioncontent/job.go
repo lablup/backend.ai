@@ -18,8 +18,9 @@ const Name = "revision_content"
 type Store interface {
 	// Incomplete returns at most limit revisions to complete whose id is after after.
 	Incomplete(ctx context.Context, after deployment.RevisionID, limit int) ([]deployment.RevisionID, error)
-	// Complete writes the content of the revision, unless it is complete or gone.
-	Complete(ctx context.Context, id deployment.RevisionID) error
+	// Complete writes the content of the revision, unless it is complete or gone. It returns
+	// the reason the values of the revision cannot be stored.
+	Complete(ctx context.Context, id deployment.RevisionID) (string, error)
 }
 
 // Options tune the job. Complete fills the defaults and checks them.
@@ -98,6 +99,12 @@ func (j *Job) Run(ctx context.Context) error {
 func (j *Job) Once(ctx context.Context) error {
 	var after deployment.RevisionID
 	var errs []error
+	refused := 0
+	defer func() {
+		if refused > 0 {
+			slog.WarnContext(ctx, "revisions cannot be completed; the history of their deployments says why", "count", refused)
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
@@ -108,8 +115,13 @@ func (j *Job) Once(ctx context.Context) error {
 		}
 		for _, id := range ids {
 			after = id
-			if err := j.store.Complete(ctx, id); err != nil {
-				errs = append(errs, fmt.Errorf("complete the revision %s: %w", id.UUID(), err))
+			reason, err := j.store.Complete(ctx, id)
+			switch {
+			case err != nil:
+				errs = append(errs, err)
+			case reason != "":
+				refused++
+				slog.DebugContext(ctx, "a revision cannot be completed", "revision", id.UUID(), "reason", reason)
 			}
 		}
 		if len(ids) < j.opts.Batch {

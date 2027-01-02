@@ -15,7 +15,7 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 ## 완성된 revision
 
-`content_complete` 가 참인 revision 은 replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(BEP-1110). 거짓이면 아래 column 을 읽지 않고, `store/worker/deployment` 는 그 revision 의 replica 를 생성하지 않습니다. 실행 중인 replica 는 유지합니다. revision 을 복사하는 경로는 이 column 들을 함께 복사합니다.
+replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(BEP-1110). 거짓이면 아래 column 을 읽지 않고, `store/worker/deployment` 는 그 revision 의 replica 를 생성하지 않습니다. 실행 중인 replica 는 유지합니다. revision 을 복사하는 경로는 이 column 들을 함께 복사합니다.
 
 - revision 을 생성하는 api 는 `completeRevision` 에서 deployment 소유자에게 적용되는 프로필을 `deployment.CompleteRevision` 으로 합칩니다.
 - 프로필의 mount 는 revision 에 mount 가 하나도 없을 때만 사용합니다. model folder 도 mount 입니다.
@@ -37,7 +37,19 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 - 완성된 revision 은 resource slot, mount, `environ`, `resource_opts` 의 `shmem`, `bootstrap_script` 에도 프로필에서 합친 값까지 저장합니다. 비어 있으면 없는 값입니다.
 - `startup_command` 가 있으면 `image_command` 를 사용하지 않습니다.
-- `store/worker/deployment` 는 완성된 revision 의 column 을 `ReplicaSession.Content` 로 세션 생성에 전달하고, 그 밖의 revision 은 전달하지 않습니다.
+- `store/worker/deployment` 는 완성된 revision 의 column 을 `ReplicaSession.Content` 로 세션 생성에 전달합니다.
+
+### 완성되지 않은 revision 의 완성
+
+`worker/revisioncontent` 작업(`store/worker/revisioncontent`)이 주기마다 내용을 만들어 저장합니다.
+
+- 대상은 종료 중이 아닌 deployment 의 revision 입니다. model revision 은 port 가 생긴 후입니다.
+- 값은 `deployment.CompleteRevision` 이 지금 replica 가 읽을 세션 프로필로 만듭니다.
+- revision 에 이미 있는 mount 는 판정하지 않고 유지합니다.
+- 프로필 mount 는 deployment 소유자 기준으로 판정합니다: vfolder 의 READ(rw 는 UPDATE 도)와 `vfolder.CheckMount`. 통과하지 못한 mount, 삭제된 vfolder, ready 사용자가 아닌 소유자의 mount 는 뺍니다.
+- 뺀 mount 는 deployment 이력의 `complete_content` 단계 성공 행에 사유와 함께 남깁니다.
+- 저장할 수 없는 값(겹치는 목적지, 해석할 수 없는 `environ`, `resource_opts`, GPU slot, 사용할 수 없는 slot 종류)이 있는 revision 은 완성되지 않고, 같은 단계의 실패 행에 사유가 남습니다. 같은 실패는 그 행의 시도 수를 올립니다.
+- deploying timeout 은 target revision 이 내용을 기다리는 시간을 세지 않고, 완성할 때 다시 시작합니다. 실패 이력이 있는 revision 과 port 가 없는 model revision 은 기존대로 timeout 이 적용됩니다.
 
 ## deployment group 의 row
 

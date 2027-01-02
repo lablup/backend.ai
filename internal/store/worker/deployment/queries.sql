@@ -62,6 +62,17 @@ LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
     AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id
     AND d.state_changed_at + make_interval(secs => d.deploying_timeout_seconds) <= now()
+    -- The time a target revision waits for its content is not counted; the completion restarts
+    -- the timeout. A revision that cannot be completed times out, as a model without ports does.
+    AND NOT EXISTS (
+        SELECT 1
+        FROM deployment_revisions v
+        WHERE v.id = d.target_revision_id AND NOT v.content_complete
+            AND NOT EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+            AND NOT EXISTS (SELECT 1 FROM transition_history f
+                WHERE f.target_id = d.id AND f.target_type = 'deployment' AND f.result = 'failure' AND f.phase = 'complete_content')
+    )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -836,7 +847,7 @@ ORDER BY a.agent_id;
 
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.device_model_id, v.cuda_devices, v.content_complete, v.container_uid, v.container_main_gid,
+    v.callback_url, v.device_model_id, v.cuda_devices, v.container_uid, v.container_main_gid,
     v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
 FROM deployment_revisions v
 WHERE v.id = @id;

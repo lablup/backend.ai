@@ -48,7 +48,7 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 ## Complete revisions
 
-The creation of a replica takes no value of a session profile for a revision with `content_complete` true (BEP-1110). With false it reads none of the columns below, and `store/worker/deployment` creates no replica of that revision; the running replicas stay. A path that copies a revision copies these columns too.
+The creation of a replica takes no value of a session profile (BEP-1110). With false it reads none of the columns below, and `store/worker/deployment` creates no replica of that revision; the running replicas stay. A path that copies a revision copies these columns too.
 
 - The API that creates a revision merges the profiles that apply to the owner of the deployment with `deployment.CompleteRevision`, in `completeRevision`.
 - The mounts of the profiles are used only for a revision with no mount. The model folder is a mount.
@@ -70,7 +70,19 @@ The creation of a replica takes no value of a session profile for a revision wit
 
 - A complete revision also stores the values merged from the profiles in its resource slots, mounts, `environ`, `shmem` of `resource_opts` and `bootstrap_script`. An empty one is a value it does not have.
 - `image_command` is not used when `startup_command` is set.
-- `store/worker/deployment` passes the columns to the session creation as `ReplicaSession.Content` for a complete revision, and no content for the others.
+- `store/worker/deployment` passes the columns of a complete revision to the session creation as `ReplicaSession.Content`.
+
+### Completion of an incomplete revision
+
+The job `worker/revisioncontent` (`store/worker/revisioncontent`) builds and stores the content on a period.
+
+- It takes the revisions of the deployments that are not ending; a model revision once it has its ports.
+- `deployment.CompleteRevision` builds the values from the session profiles a replica would read now.
+- The mounts the revision has stay and are not checked.
+- A mount of a profile is checked for the owner of the deployment: the READ of the vfolder (UPDATE too for rw) and `vfolder.CheckMount`. A mount that does not pass, one of a deleted vfolder and those of an owner that is not a ready user are left out.
+- The left out mounts are recorded with the reasons in a success row of the phase `complete_content` of the history of the deployment.
+- A revision with values that cannot be stored (the same destination twice, an `environ`, `resource_opts` or GPU slot that cannot be read, a slot type that cannot be used) stays incomplete, and a failure row of the same phase holds the reason. The same failure raises the attempts of the row.
+- The deploying timeout does not count the time the target revision waits for its content and restarts at the completion. A revision with a recorded failure and a model revision with no ports time out as before.
 
 ## Rows of a deployment group
 

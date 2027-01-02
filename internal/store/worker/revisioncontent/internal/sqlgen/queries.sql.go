@@ -9,7 +9,229 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
+
+const completeRevision = `-- name: CompleteRevision :exec
+UPDATE deployment_revisions
+SET content_complete = true, container_uid = $1, container_main_gid = $2,
+    supplementary_gids = $3::integer[], use_sudo = $4,
+    interpolation_delimiters = $5::jsonb, image_command = $6::text[],
+    image_service_ports = $7, environ = $8::jsonb, resource_opts = $9::jsonb,
+    bootstrap_script = $10, cuda_devices = $11
+WHERE id = $12
+`
+
+type CompleteRevisionParams struct {
+	ContainerUid            pgtype.Int4
+	ContainerMainGid        pgtype.Int4
+	SupplementaryGids       []int32
+	UseSudo                 bool
+	InterpolationDelimiters []byte
+	ImageCommand            []string
+	ImageServicePorts       string
+	Environ                 []byte
+	ResourceOpts            []byte
+	BootstrapScript         pgtype.Text
+	CudaDevices             int32
+	ID                      uuid.UUID
+}
+
+func (q *Queries) CompleteRevision(ctx context.Context, db DBTX, arg CompleteRevisionParams) error {
+	_, err := db.Exec(ctx, completeRevision,
+		arg.ContainerUid,
+		arg.ContainerMainGid,
+		arg.SupplementaryGids,
+		arg.UseSudo,
+		arg.InterpolationDelimiters,
+		arg.ImageCommand,
+		arg.ImageServicePorts,
+		arg.Environ,
+		arg.ResourceOpts,
+		arg.BootstrapScript,
+		arg.CudaDevices,
+		arg.ID,
+	)
+	return err
+}
+
+const getCudaShareUnit = `-- name: GetCudaShareUnit :one
+SELECT COALESCE(sp.cuda_share_unit_memory, 0)::bigint AS unit
+FROM resource_groups g
+LEFT JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+WHERE g.id = $1
+`
+
+func (q *Queries) GetCudaShareUnit(ctx context.Context, db DBTX, id entity.ResourceGroupID) (int64, error) {
+	row := db.QueryRow(ctx, getCudaShareUnit, id)
+	var unit int64
+	err := row.Scan(&unit)
+	return unit, err
+}
+
+const getImage = `-- name: GetImage :one
+SELECT entrypoint, cmd,
+    COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
+FROM images
+WHERE id = $2
+`
+
+type GetImageParams struct {
+	Label string
+	ID    entity.ImageID
+}
+
+type GetImageRow struct {
+	Entrypoint   []string
+	Cmd          []string
+	ServicePorts string
+}
+
+// service_ports is the label an administrator set, or else the scanned one.
+func (q *Queries) GetImage(ctx context.Context, db DBTX, arg GetImageParams) (GetImageRow, error) {
+	row := db.QueryRow(ctx, getImage, arg.Label, arg.ID)
+	var i GetImageRow
+	err := row.Scan(&i.Entrypoint, &i.Cmd, &i.ServicePorts)
+	return i, err
+}
+
+const getOwner = `-- name: GetOwner :one
+SELECT u.state, u.role, u.domain_id
+FROM users u
+WHERE u.id = $1
+`
+
+type GetOwnerRow struct {
+	State    string
+	Role     string
+	DomainID entity.DomainID
+}
+
+func (q *Queries) GetOwner(ctx context.Context, db DBTX, id entity.UserID) (GetOwnerRow, error) {
+	row := db.QueryRow(ctx, getOwner, id)
+	var i GetOwnerRow
+	err := row.Scan(&i.State, &i.Role, &i.DomainID)
+	return i, err
+}
+
+const getRevisionToComplete = `-- name: GetRevisionToComplete :one
+SELECT d.id AS deployment_id, d.state AS deployment_state, d.owner_id, d.project_id, d.domain_id, d.resource_group_id,
+    v.image_id, v.environ, v.resource_opts, v.bootstrap_script, v.cuda_devices,
+    EXISTS (SELECT 1 FROM deployment_revision_resource_slots s WHERE s.deployment_revision_id = v.id) AS has_slots,
+    EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = v.id) AS has_mounts
+FROM deployment_revisions v
+JOIN deployments d ON d.id = v.deployment_id
+WHERE v.id = $1
+`
+
+type GetRevisionToCompleteRow struct {
+	DeploymentID    entity.DeploymentID
+	DeploymentState string
+	OwnerID         entity.UserID
+	ProjectID       entity.ProjectID
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+	ImageID         *entity.ImageID
+	Environ         []byte
+	ResourceOpts    []byte
+	BootstrapScript pgtype.Text
+	CudaDevices     int32
+	HasSlots        bool
+	HasMounts       bool
+}
+
+func (q *Queries) GetRevisionToComplete(ctx context.Context, db DBTX, id uuid.UUID) (GetRevisionToCompleteRow, error) {
+	row := db.QueryRow(ctx, getRevisionToComplete, id)
+	var i GetRevisionToCompleteRow
+	err := row.Scan(
+		&i.DeploymentID,
+		&i.DeploymentState,
+		&i.OwnerID,
+		&i.ProjectID,
+		&i.DomainID,
+		&i.ResourceGroupID,
+		&i.ImageID,
+		&i.Environ,
+		&i.ResourceOpts,
+		&i.BootstrapScript,
+		&i.CudaDevices,
+		&i.HasSlots,
+		&i.HasMounts,
+	)
+	return i, err
+}
+
+const insertMount = `-- name: InsertMount :exec
+INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertMountParams struct {
+	RevisionID       uuid.UUID
+	VfolderID        *entity.VFolderID
+	MountDestination pgtype.Text
+	MountPermission  string
+	Subpath          pgtype.Text
+}
+
+func (q *Queries) InsertMount(ctx context.Context, db DBTX, arg InsertMountParams) error {
+	_, err := db.Exec(ctx, insertMount,
+		arg.RevisionID,
+		arg.VfolderID,
+		arg.MountDestination,
+		arg.MountPermission,
+		arg.Subpath,
+	)
+	return err
+}
+
+const insertSlot = `-- name: InsertSlot :exec
+INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+VALUES ($1, $2, $3::numeric)
+`
+
+type InsertSlotParams struct {
+	RevisionID         uuid.UUID
+	ResourceSlotTypeID entity.ResourceSlotTypeID
+	Quantity           pgtype.Numeric
+}
+
+func (q *Queries) InsertSlot(ctx context.Context, db DBTX, arg InsertSlotParams) error {
+	_, err := db.Exec(ctx, insertSlot, arg.RevisionID, arg.ResourceSlotTypeID, arg.Quantity)
+	return err
+}
+
+const listEnabledSlotTypes = `-- name: ListEnabledSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE slot_name = ANY($1::varchar[]) AND enabled
+`
+
+type ListEnabledSlotTypesRow struct {
+	ID       entity.ResourceSlotTypeID
+	SlotName string
+}
+
+func (q *Queries) ListEnabledSlotTypes(ctx context.Context, db DBTX, names []string) ([]ListEnabledSlotTypesRow, error) {
+	rows, err := db.Query(ctx, listEnabledSlotTypes, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEnabledSlotTypesRow{}
+	for rows.Next() {
+		var i ListEnabledSlotTypesRow
+		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listIncompleteRevisions = `-- name: ListIncompleteRevisions :many
 SELECT v.id
@@ -29,8 +251,8 @@ type ListIncompleteRevisionsParams struct {
 	Lim   int32
 }
 
-// The revisions of the deployments that are not ending whose content is not complete, after
-// @after in the order of their ids. A model revision is listed once it has its ports: the fill of
+// The revisions of the deployments that are not ending whose content is not complete, after an
+// id in the order of the ids. A model revision is listed once it has its ports: the fill of
 // the ports also writes its command and its environment.
 func (q *Queries) ListIncompleteRevisions(ctx context.Context, db DBTX, arg ListIncompleteRevisionsParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, listIncompleteRevisions, arg.After, arg.Lim)
@@ -50,4 +272,127 @@ func (q *Queries) ListIncompleteRevisions(ctx context.Context, db DBTX, arg List
 		return nil, err
 	}
 	return items, nil
+}
+
+const listLiveVFolders = `-- name: ListLiveVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY($1::uuid[]) AND state NOT IN ('deleted', 'purging')
+`
+
+type ListLiveVFoldersRow struct {
+	ID   entity.VFolderID
+	Name string
+}
+
+func (q *Queries) ListLiveVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListLiveVFoldersRow, error) {
+	rows, err := db.Query(ctx, listLiveVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveVFoldersRow{}
+	for rows.Next() {
+		var i ListLiveVFoldersRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDeploymentOfRevision = `-- name: LockDeploymentOfRevision :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = (SELECT v.deployment_id FROM deployment_revisions v WHERE v.id = $1)
+FOR NO KEY UPDATE
+`
+
+// The deployment is locked before its revision, as the API server locks them.
+func (q *Queries) LockDeploymentOfRevision(ctx context.Context, db DBTX, revisionID uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockDeploymentOfRevision, revisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockIncompleteRevision = `-- name: LockIncompleteRevision :many
+SELECT v.id
+FROM deployment_revisions v
+WHERE v.id = $1 AND NOT v.content_complete
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockIncompleteRevision(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockIncompleteRevision, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restartDeployingClock = `-- name: RestartDeployingClock :exec
+UPDATE deployments
+SET state_changed_at = now()
+WHERE id = $1 AND state = 'deploying' AND target_revision_id = $2::uuid
+`
+
+type RestartDeployingClockParams struct {
+	ID         entity.DeploymentID
+	RevisionID uuid.UUID
+}
+
+// The deploying timeout does not count the time the target revision was incomplete.
+func (q *Queries) RestartDeployingClock(ctx context.Context, db DBTX, arg RestartDeployingClockParams) error {
+	_, err := db.Exec(ctx, restartDeployingClock, arg.ID, arg.RevisionID)
+	return err
+}
+
+const targetsExist = `-- name: TargetsExist :one
+SELECT EXISTS (SELECT 1 FROM projects p WHERE p.id = $1)
+    AND EXISTS (SELECT 1 FROM domains d WHERE d.id = $2)
+    AND EXISTS (SELECT 1 FROM resource_groups g WHERE g.id = $3) AS found
+`
+
+type TargetsExistParams struct {
+	ProjectID       entity.ProjectID
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+// Whether the rows the session profiles are read from exist.
+func (q *Queries) TargetsExist(ctx context.Context, db DBTX, arg TargetsExistParams) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, targetsExist, arg.ProjectID, arg.DomainID, arg.ResourceGroupID)
+	var found pgtype.Bool
+	err := row.Scan(&found)
+	return found, err
 }
