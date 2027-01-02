@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	"github.com/lablup/backend.ai/internal/store/common/replicaallocation"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -121,8 +122,10 @@ type Store struct {
 	objects *runtimeobject.Writer
 	history *history.Writer
 	claim   *ingressclaim.Writer
-	wake    *wakeup.Notifier
-	collab  Collaborators
+	// allocations writes what the replicas without a session hold.
+	allocations *replicaallocation.Writer
+	wake        *wakeup.Notifier
+	collab      Collaborators
 	// labelGiveUp is Options.LabelGiveUp.
 	labelGiveUp time.Duration
 	// labelTimeout is Options.LabelTimeout.
@@ -180,6 +183,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
 		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck,
+		allocations: replicaallocation.New(),
 	}, nil
 }
 

@@ -437,7 +437,7 @@ func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 	}
 	replica := replicaIDs([]uuid.UUID{row.ID})[0]
 	if want.state == deployment.ReplicaTerminated {
-		if err := replicaallocation.New().Free(ctx, tx, []uuid.UUID{row.ID}); err != nil {
+		if err := s.allocations.Free(ctx, tx, []uuid.UUID{row.ID}); err != nil {
 			return false, err
 		}
 		if err := s.purgeReplicaObjects(ctx, tx, []uuid.UUID{row.ID}); err != nil {
@@ -554,7 +554,16 @@ func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaRe
 	if len(out.Devices) > 0 {
 		out.Slots = append(out.Slots, replicaallocation.Slot{Name: gpuMemorySlot, Quantity: memory.String()})
 	}
-	return holding{allocation: out}, nil
+	return holdingOf(out), nil
+}
+
+// holdingOf is the holding of what was read: nothing to record, as for a revision with no
+// resource slot, is not a difference from a replica with no allocation.
+func holdingOf(p *replicaallocation.Placement) holding {
+	if len(p.Slots) == 0 && len(p.Devices) == 0 {
+		return holding{}
+	}
+	return holding{allocation: p}
 }
 
 // allocate records what the replica holds, when that is known.
@@ -564,7 +573,7 @@ func (s *Store) allocate(ctx context.Context, tx pgx.Tx, id uuid.UUID, o observe
 	}
 	held := *o.allocation
 	held.Replica = id
-	return replicaallocation.New().Record(ctx, tx, held)
+	return s.allocations.Record(ctx, tx, held)
 }
 
 // endRuntimeReplicas ends the replicas of a group that its environment no longer has.
@@ -585,7 +594,7 @@ func (s *Store) endRuntimeReplicas(ctx context.Context, tx pgx.Tx, id deployment
 		ids = append(ids, r.ID)
 		c.States = append(c.States, stateChange(replicaIDs([]uuid.UUID{r.ID})[0].Runtime(), r.FromState, string(deployment.ReplicaTerminated)))
 	}
-	if err := replicaallocation.New().Free(ctx, tx, ids); err != nil {
+	if err := s.allocations.Free(ctx, tx, ids); err != nil {
 		return err
 	}
 	if err := s.purgeReplicaObjects(ctx, tx, ids); err != nil {

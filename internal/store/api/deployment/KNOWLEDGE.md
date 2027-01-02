@@ -122,6 +122,7 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A replica an environment reports has a `runtime_id` and no session. The steps that read sessions leave it, and `worker/deployment` records it as reported.
   - A replica missing from the reports ends once it stayed missing for a wait, and a running one with no allocation yet is not counted for fair share until it has one.
   - The allocation of a replica stays unrecorded while its agent or a device of its GPU revision is not known.
+  - A replica of a revision with no resource slot has no allocation to record, and that is not a difference in a report.
   - The replicas of a group an environment runs end when its deletion is confirmed or the environment is deleted.
   - Nothing is recorded for a group with no mark: no one asks about it again.
 - A deployment with an ended replica whose usage is not recorded yet is not purged.

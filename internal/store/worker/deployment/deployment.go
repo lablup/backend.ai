@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/history"
-	"github.com/lablup/backend.ai/internal/store/common/replicaallocation"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -175,7 +174,7 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 			}
 		}
 		// After the sessions, so that the locks are taken in the order of their end.
-		if err := replicaallocation.New().Free(ctx, tx, replicaList); err != nil {
+		if err := s.allocations.Free(ctx, tx, replicaList); err != nil {
 			return nil, err
 		}
 	}

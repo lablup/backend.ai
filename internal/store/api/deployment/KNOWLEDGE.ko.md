@@ -89,6 +89,7 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 - 환경이 보고한 replica 는 `runtime_id` 가 있고 세션이 없습니다. 세션을 읽는 단계는 건너뛰고 `worker/deployment` 가 보고대로 기록합니다.
   - 보고에서 빠진 replica 는 대기 시간 동안 계속 빠진 후에 종료합니다. 할당이 아직 없는 실행 중 replica 는 할당이 생길 때까지 fair share 에 계산하지 않습니다.
   - agent 나 GPU 리비전의 장치를 모르는 동안에는 replica 의 할당을 기록하지 않습니다.
+  - 자원 slot 이 없는 리비전의 replica 는 기록할 할당이 없고, 보고에서 다른 것으로 보지 않는다.
   - 환경이 실행하는 group 의 replica 는 삭제가 확인되거나 환경이 삭제되면 종료합니다.
   - 표시가 없는 group 에는 아무것도 기록하지 않습니다. 다시 관측하지 않기 때문입니다.
 - 사용량을 아직 기록하지 않은 종료한 replica 가 있는 deployment 는 purge 하지 않습니다.
