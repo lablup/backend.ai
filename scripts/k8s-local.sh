@@ -78,6 +78,8 @@
 #   BAI_K8S_METRICS     1 makes `up` install the collection of metrics (default off; no other value)
 #   BAI_K8S_NODE_METRICS  1 makes `up` also install the collection of the metrics of nodes; needs
 #                       BAI_K8S_METRICS=1 (default off; no other value)
+#   BAI_K8S_PORT_MAPPINGS  "<host port>:<node port> ..." that `up` maps from 127.0.0.1 of the host
+#                       to node ports of the control-plane node (default none)
 #   BAI_STORAGE_PROXY_PORT  port of the Storage Proxy api on 127.0.0.1 (default 6022)
 #   BAI_STORAGE_PROXY_CLIENT_PORT  port of the client listener of the Storage Proxy api on
 #                       127.0.0.1 (default 6021)
@@ -97,6 +99,7 @@ volume_id=${BAI_K8S_VOLUME_ID:-019b0000-0000-7000-8000-000000000001}
 token_ttl=${BAI_K8S_TOKEN_TTL:-1h}
 metrics=${BAI_K8S_METRICS:-}
 node_metrics=${BAI_K8S_NODE_METRICS:-}
+port_mappings=${BAI_K8S_PORT_MAPPINGS:-}
 namespace=bai-kernel
 service_account=bai-manager-worker
 marker=.bai-local-k8s
@@ -156,6 +159,30 @@ validate() {
 	[[ $volume_dir == /* ]] || die "BAI_K8S_VOLUME_DIR must be an absolute path: $volume_dir"
 	[[ $volume_dir != *[\|\&\\]* && $volume_dir != *": "* && $volume_dir != *" #"* && $volume_dir != *$'\n'* ]] ||
 		die "BAI_K8S_VOLUME_DIR must not contain | & backslash, ': ', ' #' or a newline: $volume_dir"
+	[[ $port_mappings =~ ^(\ *[1-9][0-9]{0,4}:[1-9][0-9]{0,4})*\ *$ ]] ||
+		die "BAI_K8S_PORT_MAPPINGS must be '<host port>:<node port> ...': $port_mappings"
+	local mapping
+	for mapping in $port_mappings; do
+		((${mapping%:*} <= 65535)) || die "BAI_K8S_PORT_MAPPINGS has a host port over 65535: $mapping"
+		((${mapping#*:} >= 30000 && ${mapping#*:} <= 32767)) ||
+			die "BAI_K8S_PORT_MAPPINGS has a node port outside 30000-32767: $mapping"
+	done
+}
+
+# write_kind_config prints the kind config: the volume directory and, with
+# BAI_K8S_PORT_MAPPINGS, the port mappings of the control-plane node.
+write_kind_config() {
+	local mapping ports=$work/port-mappings.yaml
+	: >"$ports"
+	if [[ $port_mappings == *:* ]]; then
+		echo "    extraPortMappings:" >>"$ports"
+		for mapping in $port_mappings; do
+			printf '      - {listenAddress: 127.0.0.1, hostPort: %s, containerPort: %s, protocol: TCP}\n' \
+				"${mapping%:*}" "${mapping#*:}" >>"$ports"
+		done
+	fi
+	sed -e "s|__HOST_DIR__|$volume_dir|" -e "/^ *# __PORT_MAPPINGS__$/r $ports" -e "/^ *# __PORT_MAPPINGS__$/d" \
+		"$manifests/local/kind-cluster.yaml"
 }
 
 # unsafe_dir returns 0 when the directory must never be used or deleted.
@@ -264,7 +291,7 @@ up() {
 
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
-	sed "s|__HOST_DIR__|$volume_dir|" "$manifests/local/kind-cluster.yaml" >"$work/kind.yaml"
+	write_kind_config >"$work/kind.yaml"
 	sed "s|__VOLUME_ID__|$volume_id|g" "$manifests/local/volume.yaml" >"$work/volume.yaml"
 
 	kind create cluster --name "$cluster" --image "$node_image" --config "$work/kind.yaml" --kubeconfig "$kubeconfig" --wait 120s

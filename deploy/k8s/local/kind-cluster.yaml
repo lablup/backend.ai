@@ -1,5 +1,6 @@
 # kind cluster config of scripts/k8s-local.sh. __HOST_DIR__ is replaced by the host
-# directory that holds the volume roots.
+# directory that holds the volume roots, and the line __PORT_MAPPINGS__ by the port mappings of
+# BAI_K8S_PORT_MAPPINGS.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 featureGates:
@@ -16,6 +17,7 @@ nodes:
     extraMounts:
       - hostPath: __HOST_DIR__
         containerPath: /var/bai/volumes
+    # __PORT_MAPPINGS__
   # A node of another label value, for a resource group that selects it. k8s-local.sh taints it
   # with its label, as the nodes of a dedicated pool are.
   - role: worker
