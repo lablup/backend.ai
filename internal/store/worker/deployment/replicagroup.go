@@ -52,7 +52,7 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 		}
 		for _, r := range rows {
 			// A group whose wanted values cannot be made is work too: applying it records why.
-			if s.due(r, now.Time) {
+			if s.hasApply(r, now.Time) {
 				out = append(out, r.ID)
 			}
 		}
@@ -63,8 +63,8 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 	}
 }
 
-// due reports whether the group of r has an apply to do.
-func (s *Store) due(r sqlgen.EnvironmentGroupsRow, now time.Time) bool {
+// hasApply reports whether the group of r has an apply to do.
+func (s *Store) hasApply(r sqlgen.EnvironmentGroupsRow, now time.Time) bool {
 	w, err := s.wanted(r, now)
 	if err != nil {
 		return true
@@ -127,7 +127,8 @@ func (s *Store) environmentOf(r sqlgen.EnvironmentGroupsRow) (entity.ExecutionEn
 			return entity.ExecutionEnvironmentID{}, fmt.Errorf("read the mark of the replica group %s: %w", r.ID, err)
 		}
 	}
-	if record.EnvironmentID.IsZero() {
+	// A mark with no call yet does not pin the environment.
+	if record.EnvironmentID.IsZero() || record.ApplyingAt.IsZero() {
 		return entity.NewID[entity.ExecutionEnvironmentKind](r.EnvironmentID), nil
 	}
 	return record.EnvironmentID, nil
@@ -223,11 +224,16 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 			return none, err
 		}
 		if refusal == nil {
-			record.ApprovedRevision, record.ApprovedDeviceMemory = &a.apply.Target, a.memory
+			keepApproval(&record, a)
+			record.Refused = nil
 		} else {
+			record.Refused = &deployment.RefusedRequest{Target: w.apply.Target, Approved: w.apply.Approved}
 			held, ok, err := limited(r, w)
-			if err != nil || !ok {
-				return planned{refusal: refusal}, err
+			if err != nil {
+				return none, err
+			}
+			if !ok {
+				return planned{refusal: refusal}, s.keepRefusal(ctx, tx, r, groupMark{record: record, at: now})
 			}
 			next = held
 			if made, err = s.groupSpec(ctx, tx, r, next.apply); err != nil || made.refusal != nil {
@@ -235,20 +241,33 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 			}
 		}
 	}
-	if next.rejudge {
-		a := approvalOf(r, record, next.apply, made.spec)
-		again, err := s.approve(ctx, tx, r, a)
-		if err != nil || again != nil {
-			return planned{refusal: refusal}, err
-		}
-		record.ApprovedRevision, record.ApprovedDeviceMemory = &a.apply.Target, a.memory
-	}
 	id := groupIDs([]uuid.UUID{r.ID})[0]
 	env, err := s.environmentOf(r)
 	if err != nil {
 		return none, err
 	}
-	record.EnvironmentID, record.ApplyingAt = env, now
+	record.EnvironmentID = env
+	switch {
+	case next.rejudge:
+		a := approvalOf(r, record, next.apply, made.spec)
+		again, err := s.approve(ctx, tx, r, a)
+		if err != nil || again != nil {
+			return planned{refusal: refusal}, err
+		}
+		keepApproval(&record, a)
+	case next.held && next.apply.Approved < r.ApprovedReplicaCount:
+		// A held number below the approved one lowers what the group holds.
+		if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: next.apply.Approved, ID: r.ID}); err != nil {
+			return none, fmt.Errorf("lower the approved number of the replica group %s: %w", id, err)
+		}
+		record.ApprovedSurge = max(next.apply.Approved-next.apply.Replicas, 0)
+	}
+	// A refused plan with nothing new to send calls nothing, so that a failure of the call does
+	// not end the count of the refusals.
+	if refusal != nil && !s.due(record, next, now) {
+		return planned{refusal: refusal}, s.keepRefusal(ctx, tx, r, groupMark{record: record, at: now})
+	}
+	record.ApplyingAt = now
 	state, err := s.applyState(ctx, tx, id, record.Applied.Same(next.apply))
 	if err != nil {
 		return none, err
@@ -258,6 +277,32 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	}
 	apply := deployment.GroupApply{EnvironmentID: env, Spec: made.spec, Applied: next.apply, Held: next.held}
 	return planned{apply: apply, refusal: refusal}, nil
+}
+
+// keepApproval keeps in the mark what an approval was judged with.
+func keepApproval(record *deployment.EnvironmentGroupRecord, a approval) {
+	record.ApprovedRevision, record.ApprovedDeviceMemory, record.ApprovedSurge = &a.apply.Target, a.memory, a.surge()
+	record.Previous = a.previous
+}
+
+// keepRefusal marks a refused group that is not applied with what was refused. A group never
+// called gets the mark for it alone.
+func (s *Store) keepRefusal(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, m groupMark) error {
+	id := groupIDs([]uuid.UUID{r.ID})[0]
+	m.state = deployment.EnvironmentGroupRefused
+	if r.Observed != nil {
+		object, err := s.objects.Get(ctx, tx, groupKey(id))
+		if err != nil {
+			return fmt.Errorf("read the mark of the replica group %s: %w", id, err)
+		}
+		m.state = object.ObservedState
+	}
+	env, err := s.environmentOf(r)
+	if err != nil {
+		return err
+	}
+	m.record.EnvironmentID = env
+	return s.mark(ctx, tx, id, m)
 }
 
 // groupResult is the content of a group, or why it is not applied.
@@ -416,6 +461,13 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 			if !slices.Contains(locked, id.UUID()) {
 				continue
 			}
+			if res.Code != "" && res.Apply.Held {
+				// A failure row of a held apply would end the count of the refusals.
+				if err := s.markHeldFailure(ctx, tx, id, now.Time); err != nil {
+					return err
+				}
+				continue
+			}
 			if res.Code != "" {
 				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseApply}, res.Code, res.Message))
 				continue
@@ -428,7 +480,7 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 				continue
 			}
 			applied := res.Apply.Applied
-			record.Applied = &applied
+			record.Applied, record.HeldFailedAt = &applied, nil
 			if err := s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupApplied, record: record, at: now.Time}); err != nil {
 				return err
 			}
@@ -453,6 +505,20 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 	return out, nil
 }
 
+// markHeldFailure keeps in the mark when the call of a held apply failed.
+func (s *Store) markHeldFailure(ctx context.Context, tx pgx.Tx, id deployment.ReplicaGroupID, at time.Time) error {
+	record, marked, err := s.markOf(ctx, tx, id)
+	if err != nil || !marked {
+		return err
+	}
+	object, err := s.objects.Get(ctx, tx, groupKey(id))
+	if err != nil {
+		return fmt.Errorf("read the mark of the replica group %s: %w", id, err)
+	}
+	record.HeldFailedAt = &at
+	return s.mark(ctx, tx, id, groupMark{state: object.ObservedState, record: record, at: at})
+}
+
 // DueGroupDeletions returns at most limit marked groups that ended and whose environment has a
 // deletion to do: the first one, or the confirmation once wait passed since it and since the last
 // apply. It removes the marks of deleted execution environments.
@@ -475,12 +541,38 @@ func (s *Store) DueGroupDeletions(ctx context.Context, wait time.Duration, limit
 		if err := json.Unmarshal(r.Observed, &record); err != nil {
 			return nil, fmt.Errorf("read the mark of the replica group %s: %w", r.ID, err)
 		}
+		// Nothing was sent for a mark with no call, so there is nothing to delete.
+		if record.ApplyingAt.IsZero() {
+			if err := s.dropUncalledMark(ctx, groupIDs([]uuid.UUID{r.ID})[0]); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		out = append(out, deployment.DueGroupDeletion{
 			ID: groupIDs([]uuid.UUID{r.ID})[0], EnvironmentID: record.EnvironmentID, Confirm: record.DeleteRequestedAt != nil,
 			ApplyingAt: record.ApplyingAt, DeleteRequestedAt: record.DeleteRequestedAt,
 		})
 	}
 	return out, nil
+}
+
+// dropUncalledMark removes the mark of a group that was never called.
+func (s *Store) dropUncalledMark(ctx context.Context, id deployment.ReplicaGroupID) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := s.q.LockGroup(ctx, tx, id.UUID()); err != nil {
+			return fmt.Errorf("lock the replica group: %w", err)
+		}
+		record, marked, err := s.markOf(ctx, tx, id)
+		if err != nil || !marked || !record.ApplyingAt.IsZero() {
+			return err
+		}
+		return s.objects.Delete(ctx, tx, groupKey(id))
+	})
+	if err != nil {
+		return fmt.Errorf("drop the mark of the replica group %s: %w", id, err)
+	}
+	s.notify(groupType())
+	return nil
 }
 
 // RecordGroupDeletion records one pass over an ended group, under the lock of the group.

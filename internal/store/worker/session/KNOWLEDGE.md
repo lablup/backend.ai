@@ -69,5 +69,6 @@ The placement of sessions and the replica sessions of a deployment. Background a
 ## Usage limits of replicas without a session
 
 - The placement and the wait reasons add what `replicausage` computes to the sessions. One replica is one session.
+- A replica group under a replacement is judged with what the replaced revision holds and the surge of the new one.
 - `CheckReplicas` judges the number of a replica group by the queries of the placement. It takes the owner locks, then the scheduler lock.
 - `CheckReplicas` compares what is held before and after, not the numbers: a lower number is judged when a resource grows.

@@ -78,6 +78,14 @@ func (r *ReplicaSessions) CheckReplicas(ctx context.Context, tx pgx.Tx, in deplo
 	only.Approved = pgtype.Int4{Int32: in.Approved, Valid: true}
 	only.Revision = uuid.NullUUID{UUID: in.Target.UUID(), Valid: true}
 	only.DeviceMemory = pgtype.Int8{Int64: in.DeviceMemory, Valid: true}
+	only.Surge = pgtype.Int4{Int32: in.Surge, Valid: true}
+	// No previous one replaces the stored one with the nil id, which is no revision.
+	only.PreviousRevision = uuid.NullUUID{Valid: true}
+	if p := in.Previous; p != nil {
+		only.PreviousRevision.UUID = p.Revision.UUID()
+		only.PreviousReplicas = pgtype.Int4{Int32: p.Replicas, Valid: true}
+		only.PreviousMemory = pgtype.Int8{Int64: p.DeviceMemory, Valid: true}
+	}
 	after, err := r.usage.Total(ctx, tx, only)
 	if err != nil {
 		return "", err

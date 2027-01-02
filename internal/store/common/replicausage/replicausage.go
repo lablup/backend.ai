@@ -25,6 +25,11 @@ type Filter struct {
 	Approved     pgtype.Int4
 	Revision     uuid.NullUUID
 	DeviceMemory pgtype.Int8
+	// Surge and Previous* replace the surge and the replaced revision of that approval.
+	Surge            pgtype.Int4
+	PreviousRevision uuid.NullUUID
+	PreviousReplicas pgtype.Int4
+	PreviousMemory   pgtype.Int8
 }
 
 // Slot is what is held of one slot type.
@@ -78,6 +83,7 @@ func New() *Reader { return &Reader{q: sqlgen.New()} }
 func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group, error) {
 	rows, err := r.q.Groups(ctx, db, sqlgen.GroupsParams{
 		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, DeviceMemory: f.DeviceMemory, ExceptGroup: f.Except,
+		Surge: f.Surge, PreviousRevision: f.PreviousRevision, PreviousReplicas: f.PreviousReplicas, PreviousMemory: f.PreviousMemory,
 		OwnerID: f.Owner, ProjectID: f.Project, DomainID: f.Domain, ResourceGroupID: f.ResourceGroup,
 	})
 	if err != nil {

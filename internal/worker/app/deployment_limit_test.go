@@ -199,16 +199,7 @@ func TestAReplacementIsApprovedWithItsSurge(t *testing.T) {
 	e := newEnvHarness(t, true)
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
-	next := e.revision(d.id, 2)
-	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
-			container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports) =
-		(SELECT image_id, cluster_mode, cluster_size, content_complete, container_uid, container_main_gid, supplementary_gids,
-			use_sudo, interpolation_delimiters, image_command, image_service_ports FROM deployment_revisions WHERE id = $2)
-		WHERE r.id = $1`, next, d.current)
-	e.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
-		SELECT $1, resource_slot_type_id, quantity FROM deployment_revision_resource_slots WHERE deployment_revision_id = $2`, next, d.current)
-	e.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.id, next)
-	e.exec(`UPDATE replica_groups SET current_revision_id = $2, target_revision_id = $3 WHERE id = $1`, d.group, d.current, next)
+	e.replace(d.id, d.group, d.current, 1)
 	e.settle(false, func() bool { return e.approved(d.group) > 3 })
 	last := e.groups.applied[len(e.groups.applied)-1]
 	if want := 3 + int(last.MaxSurge); e.approved(d.group) != want || e.number(d.group) != 3 {
@@ -229,4 +220,115 @@ func TestTheApprovedNumberIsDroppedWithADeletedEnvironment(t *testing.T) {
 	if e.approved(d.group) != 0 || e.marks(d.group) != 0 {
 		t.Errorf("approved = %d, marks = %d, want none", e.approved(d.group), e.marks(d.group))
 	}
+}
+
+// replace starts the replacement of the revision current of a group by one that asks cpu for
+// each replica.
+func (e *envHarness) replace(dep, group, current uuid.UUID, cpu float64) uuid.UUID {
+	e.t.Helper()
+	next := e.revision(dep, 2)
+	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
+			container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports) =
+		(SELECT image_id, cluster_mode, cluster_size, content_complete, container_uid, container_main_gid, supplementary_gids,
+			use_sudo, interpolation_delimiters, image_command, image_service_ports FROM deployment_revisions WHERE id = $2)
+		WHERE r.id = $1`, next, current)
+	e.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+		SELECT $1, s.resource_slot_type_id, CASE WHEN t.slot_name = 'cpu' THEN $3::numeric ELSE s.quantity END
+		FROM deployment_revision_resource_slots s
+		JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+		WHERE s.deployment_revision_id = $2`, next, current, cpu)
+	e.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, dep, next)
+	e.exec(`UPDATE replica_groups SET current_revision_id = $2, target_revision_id = $3 WHERE id = $1`, group, current, next)
+	return next
+}
+
+// The replicas of the replaced revision are not observed yet, and still count beside the surge of
+// a smaller one.
+func TestAReplacementByASmallerRevisionHoldsTheReplacedOneAndTheSurge(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.groups.err = errors.New("unreachable")
+	e.replace(d.id, d.group, d.current, 0.5)
+	e.settle(false, func() bool { return e.approved(d.group) > 3 })
+
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 replicas of 1 cpu and a surge of 2 replicas of 0.5 cpu.
+	cpu := ""
+	for _, s := range total.Slots {
+		if s.Name == "cpu" {
+			cpu = s.Quantity.RatString()
+		}
+	}
+	if cpu != "4" || total.Replicas != 5 {
+		t.Errorf("cpu = %s, replicas = %d, want 4 and 5", cpu, total.Replicas)
+	}
+}
+
+func TestAFailedHeldCallKeepsTheCountOfTheRefusals(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	e.limitCPU(3)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.exec(`UPDATE deployments SET replica_count = 5 WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
+	expire := func() {
+		e.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1 AND result = 'failure'`, d.group)
+	}
+	const attempts = `SELECT max(attempts) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2`
+
+	// Nothing new to send: the refusal is counted without a call.
+	calls, before := len(e.groups.applied), e.count(attempts, d.group, deployment.CodeGroupLimit)
+	expire()
+	e.rounds(1)
+	if len(e.groups.applied) != calls || e.count(attempts, d.group, deployment.CodeGroupLimit) != before+1 {
+		t.Errorf("calls = %d, attempts = %d, want no call and %d", len(e.groups.applied)-calls, e.count(attempts, d.group, deployment.CodeGroupLimit), before+1)
+	}
+
+	e.groups.err = errors.New("unreachable")
+	e.recheck(d.group)
+	expire()
+	e.rounds(1)
+	expire()
+	e.rounds(1)
+	if got := e.count(attempts, d.group, deployment.CodeGroupLimit); got != before+3 {
+		t.Errorf("attempts = %d, want %d", got, before+3)
+	}
+	if n := e.failures(d.group, deployment.CodeGroupUnreached); n != 0 {
+		t.Errorf("%d rows of the failed call, want none", n)
+	}
+}
+
+func TestARequestOtherThanTheRefusedOneIsJudgedAtOnce(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	e.limitCPU(4)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.exec(`UPDATE deployments SET replica_count = 6 WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
+	e.exec(`UPDATE transition_history SET attempts = 20, updated_at = now() WHERE target_id = $1 AND result = 'failure'`, d.group)
+
+	e.exec(`UPDATE deployments SET replica_count = 4 WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.number(d.group) == 4 })
+	if got := e.approved(d.group); got != 4 {
+		t.Errorf("approved = %d, want 4", got)
+	}
+}
+
+func TestADecreaseUnderARefusedRevisionLowersTheApprovedNumber(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	e.limitCPU(3)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.replace(d.id, d.group, d.current, 2)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
+
+	e.exec(`UPDATE deployments SET replica_count = 1 WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.number(d.group) == 1 && e.approved(d.group) == 1 })
 }

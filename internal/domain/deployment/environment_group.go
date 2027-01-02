@@ -20,6 +20,8 @@ const (
 	EnvironmentGroupApplying = "applying"
 	EnvironmentGroupApplied  = "applied"
 	EnvironmentGroupDeleting = "deleting"
+	// EnvironmentGroupRefused is a group the usage limits refused before its first call.
+	EnvironmentGroupRefused = "refused"
 
 	// PhaseApply is the phase of the apply of a replica group to its environment.
 	PhaseApply = "apply"
@@ -50,6 +52,15 @@ type EnvironmentGroupRecord struct {
 	// ApprovedDeviceMemory is the memory of one whole device the approved revision was judged
 	// with; 0 for a revision that asks for none.
 	ApprovedDeviceMemory int64 `json:"approved_device_memory,omitempty"`
+	// ApprovedSurge is the part of the approved number that is the surge of a replacement.
+	ApprovedSurge int32 `json:"approved_surge,omitempty"`
+	// Previous is what was approved of the current revision when another one was approved to
+	// replace it. It counts while the group still has that current revision.
+	Previous *PreviousApproval `json:"previous,omitempty"`
+	// Refused is what the usage limits refused last; only that request waits for its backoff.
+	Refused *RefusedRequest `json:"refused,omitempty"`
+	// HeldFailedAt is when the call of a held apply failed last.
+	HeldFailedAt *time.Time `json:"held_failed_at,omitempty"`
 	// DeleteRequestedAt is when the first deletion was asked.
 	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
 }
@@ -133,6 +144,23 @@ type ReplicaCheck struct {
 	Approved int32
 	// DeviceMemory is the memory of one whole device of Target.
 	DeviceMemory int64
+	// Surge is the part of Approved that is the surge of a replacement.
+	Surge int32
+	// Previous is what the replacement still holds of the revision it replaces; nil for none.
+	Previous *PreviousApproval
+}
+
+// PreviousApproval is what was approved of the revision a replacement replaces.
+type PreviousApproval struct {
+	Revision     deploymententity.RevisionID `json:"revision_id"`
+	Replicas     int32                       `json:"replicas"`
+	DeviceMemory int64                       `json:"device_memory,omitempty"`
+}
+
+// RefusedRequest is a number of a revision the usage limits refused, the surge included.
+type RefusedRequest struct {
+	Target   deploymententity.RevisionID `json:"target"`
+	Approved int32                       `json:"approved"`
 }
 
 // ContainerResult is the content of the container of a revision, or why there is none.
