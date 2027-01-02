@@ -60,6 +60,13 @@ func (h *harness) folder(profile uuid.UUID, destination, permission string, perm
 	return id
 }
 
+// deploying runs rounds until the deployment is deploying. The Step that moves it there sets
+// state_changed_at, so a test moves that time back only afterwards.
+func (h *harness) deploying(id uuid.UUID) {
+	h.t.Helper()
+	h.settle(false, func() bool { return h.depState(id) == "deploying" })
+}
+
 func (h *harness) complete() {
 	h.t.Helper()
 	store, err := workerrevisioncontent.New(h.pool)
@@ -178,6 +185,7 @@ func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
 			h := newHarness(t)
 			d, profile := h.incomplete()
 			spoil(h, profile)
+			h.deploying(d.id)
 
 			h.complete()
 			if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure'
@@ -194,8 +202,9 @@ func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
 func TestTheFailureOfAnotherRevisionDoesNotTimeOutTheTarget(t *testing.T) {
 	h := newHarness(t)
 	d, _ := h.incomplete()
-	h.exec(`INSERT INTO transition_history (target_type, target_id, category, to_state, actor_type, phase, result)
-		VALUES ('deployment', $1, 'state', 'deploying', 'worker', 'complete_content:' || gen_random_uuid()::text, 'failure')`, d.id)
+	h.deploying(d.id)
+	h.exec(`INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, phase, result)
+		VALUES ('deployment', $1, 'state', 'deploying', 'deploying', 'worker', 'complete_content:' || gen_random_uuid()::text, 'failure')`, d.id)
 	h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 day' WHERE id = $1`, d.id)
 	for range 5 {
 		h.round(false)
