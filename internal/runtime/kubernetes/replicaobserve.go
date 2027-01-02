@@ -26,9 +26,7 @@ func (r *Runtime) groupReport(ctx context.Context, l *listers, group replicagrou
 	if err != nil {
 		return rep, err
 	}
-	selector := labels.SelectorFromSet(labels.Set{
-		LabelManaged: "true", LabelKind: KindReplica, LabelReplicaGroup: group.String(),
-	})
+	selector := replicaSelector(group)
 	pods, err := l.pods.Pods(r.cache.ns).List(selector)
 	if err != nil {
 		return rep, fmt.Errorf("list the pods of the replica group %s: %w", group, err)
@@ -65,6 +63,13 @@ func (r *Runtime) groupReport(ctx context.Context, l *listers, group replicagrou
 		rep.Replicas = append(rep.Replicas, replica)
 	}
 	return rep, nil
+}
+
+// replicaSelector selects the ReplicaSets and Pods of the replica group.
+func replicaSelector(group replicagroup.ReplicaGroupID) labels.Selector {
+	return labels.SelectorFromSet(labels.Set{
+		LabelManaged: "true", LabelKind: KindReplica, LabelReplicaGroup: group.String(),
+	})
 }
 
 // cachedDeployment is the Deployment the runtime made for the group, nil when there is none.

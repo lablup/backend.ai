@@ -123,6 +123,9 @@ type ReplicaGroupRuntime interface {
 	// Absent set. While the Watcher of the environment is not synced, it returns an error and
 	// never answers absent.
 	Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
+	// ConfirmAbsentReplicas returns the ids of the replicas of ids the group does not have, read
+	// from the environment itself and not from a cache.
+	ConfirmAbsentReplicas(ctx context.Context, group replicagroup.ReplicaGroupID, ids []string) ([]string, error)
 }
 
 // Environment is the runtime of one execution environment: the runtimes of its kernels, of its

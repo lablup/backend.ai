@@ -65,7 +65,8 @@
 //     again that of a replaced one and stops that of a removed one, none waiting for another. A
 //     watch that fails runs again with a backoff.
 //   - A cache may be behind, as after its watch lost the cluster. An absence that would end a
-//     kernel is confirmed with `KernelRuntime.ConfirmAbsent`, which reads the environment itself.
+//     kernel is confirmed with `KernelRuntime.ConfirmAbsent`, and one that would end a replica
+//     with `ReplicaGroupRuntime.ConfirmAbsentReplicas`. Both read the environment itself.
 //   - The Machines and jobs that observe an environment therefore answer on the server that runs
 //     them. An `Observe` leaves out, or fails for a replica group, while the watch of that server
 //     is not synced, and `Options.UnsyncedWarnAfter` makes it log a warning when that lasts.

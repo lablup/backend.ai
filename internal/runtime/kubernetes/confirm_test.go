@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/rest"
 	clienttesting "k8s.io/client-go/testing"
 
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -81,5 +82,24 @@ func TestTheWatchOfAClusterThatDoesNotAnswerStopsAtOnce(t *testing.T) {
 	}
 	if err := g.Wait(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConfirmAbsentReplicasReadsThePodsOfTheGroupAlone(t *testing.T) {
+	e := newEnv(t, nil)
+	group := newID[replicagroup.ReplicaGroupKind]()
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "replica", Namespace: testNamespace, UID: "there", Labels: map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindReplica, kubernetes.LabelReplicaGroup: group.String(),
+	}}}
+	if _, err := e.client.CoreV1().Pods(testNamespace).Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.rt.ReplicaGroups().ConfirmAbsentReplicas(t.Context(), group, []string{"there", "not-there"})
+	if err != nil || !slices.Equal(got, []string{"not-there"}) {
+		t.Fatalf("ConfirmAbsentReplicas = %v, %v, want not-there alone", got, err)
+	}
+	e.client.PrependReactor("list", "pods", failWith(errors.New("the cluster does not answer")))
+	if got, err := e.rt.ReplicaGroups().ConfirmAbsentReplicas(t.Context(), group, []string{"not-there"}); err == nil {
+		t.Fatalf("ConfirmAbsentReplicas = %v with the read failing, want an error", got)
 	}
 }

@@ -199,6 +199,25 @@ func (m *MemoryReplicaGroups) Observe(_ context.Context, groups []replicagroup.R
 	return out, nil
 }
 
+// ConfirmAbsentReplicas returns the ids the group has no replica of.
+func (m *MemoryReplicaGroups) ConfirmAbsentReplicas(_ context.Context, group replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	have := map[string]bool{}
+	if g, ok := m.groups[group]; ok {
+		for _, r := range g.replicas {
+			have[r.ID] = true
+		}
+	}
+	var out []string
+	for _, id := range ids {
+		if !have[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 // SetSynced sets whether the runtime is synced; false is the phase before the environment has
 // received its state.
 func (m *MemoryReplicaGroups) SetSynced(synced bool) {

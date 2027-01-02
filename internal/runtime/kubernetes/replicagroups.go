@@ -80,6 +80,27 @@ func (g *ReplicaGroups) Observe(ctx context.Context, groups []replicagroup.Repli
 	return out, nil
 }
 
+// ConfirmAbsentReplicas returns the ids that are the UID of no replica Pod of the group, read
+// from the kube API.
+func (g *ReplicaGroups) ConfirmAbsentReplicas(ctx context.Context, group replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	r := g.rt
+	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(r.opts.Namespace), replicaSelector(group).String())
+	if err != nil {
+		return nil, err
+	}
+	have := make(map[string]bool, len(pods.Items))
+	for _, pod := range pods.Items {
+		have[string(pod.UID)] = true
+	}
+	var out []string
+	for _, id := range ids {
+		if !have[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 // replicaGroupReply splits err into the reply of a replica group request and the error to retry.
 func replicaGroupReply(err error) (replicagroup.Reply, error) {
 	if err == nil {

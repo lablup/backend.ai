@@ -88,3 +88,14 @@ func (g *ReplicaGroupRouter) Observe(ctx context.Context, env entity.ExecutionEn
 	})
 	return reports, err
 }
+
+// ConfirmAbsentReplicas returns the replicas of ids the group does not have in the environment env.
+func (g *ReplicaGroupRouter) ConfirmAbsentReplicas(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	var absent []string
+	err := g.on(ctx, env, func(r ReplicaGroupRuntime) error {
+		var callErr error
+		absent, callErr = r.ConfirmAbsentReplicas(ctx, group, ids)
+		return callErr
+	})
+	return absent, err
+}
