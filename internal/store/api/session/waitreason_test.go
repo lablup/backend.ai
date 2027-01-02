@@ -119,9 +119,17 @@ func TestDetailsReadsWaitReasons(t *testing.T) {
 	f.AssignPolicy(projectLimit.Runtime(), w.group, w.policy(true))
 	hiddenProjectLimit := w.project()
 	f.SetPolicy(hiddenProjectLimit.Runtime(), w.policy(false))
-	domainLimit := func(readable bool) entity.SessionID {
+	groupHiddenProjectLimit := w.project()
+	f.SetPolicy(groupHiddenProjectLimit.Runtime(), w.policy(true))
+	f.AssignPolicy(groupHiddenProjectLimit.Runtime(), w.group, w.policy(false))
+	// A domain limit: the policy of every resource group and, when group is given, the one of
+	// the group of the session.
+	domainLimit := func(all bool, group ...bool) entity.SessionID {
 		d := waitWorld{f: f, domain: f.Domain(), group: w.group, viewer: w.viewer}
-		f.SetPolicy(d.domain.Runtime(), w.policy(readable))
+		f.SetPolicy(d.domain.Runtime(), w.policy(all))
+		for _, readable := range group {
+			f.AssignPolicy(d.domain.Runtime(), w.group, w.policy(readable))
+		}
 		return d.session(waiting{project: d.project(), kind: session.WaitSessionLimit, scope: "domain"})
 	}
 
@@ -133,16 +141,19 @@ func TestDetailsReadsWaitReasons(t *testing.T) {
 		"user policies":      userLimit(true, true),
 		"project policies":   w.session(waiting{project: projectLimit, kind: session.WaitSessionLimit, scope: "project"}),
 		"domain policy":      domainLimit(true),
+		"domain policies":    domainLimit(true, true),
 	}
 	masked := map[string]entity.SessionID{
-		"hidden dependency":    w.session(waiting{project: project, kind: session.WaitDependency, depends: &hidden}),
-		"hidden failed":        w.session(waiting{project: project, kind: session.WaitDependencyFailed, depends: &hidden}),
-		"purged dependency":    w.session(waiting{project: project, kind: session.WaitDependency}),
-		"hidden user policy":   userLimit(false, true),
-		"hidden group policy":  userLimit(true, false),
-		"hidden project":       w.session(waiting{project: hiddenProjectLimit, kind: session.WaitResourceLimit, scope: "project"}),
-		"hidden domain":        domainLimit(false),
-		"no applicable policy": w.session(waiting{project: project, kind: session.WaitResourceLimit, scope: "project"}),
+		"hidden dependency":           w.session(waiting{project: project, kind: session.WaitDependency, depends: &hidden}),
+		"hidden failed":               w.session(waiting{project: project, kind: session.WaitDependencyFailed, depends: &hidden}),
+		"purged dependency":           w.session(waiting{project: project, kind: session.WaitDependency}),
+		"hidden user policy":          userLimit(false, true),
+		"hidden group policy":         userLimit(true, false),
+		"hidden project":              w.session(waiting{project: hiddenProjectLimit, kind: session.WaitResourceLimit, scope: "project"}),
+		"hidden domain":               domainLimit(false),
+		"hidden project group policy": w.session(waiting{project: groupHiddenProjectLimit, kind: session.WaitResourceLimit, scope: "project"}),
+		"hidden domain group policy":  domainLimit(true, false),
+		"no applicable policy":        w.session(waiting{project: project, kind: session.WaitResourceLimit, scope: "project"}),
 	}
 	none := map[string]entity.SessionID{
 		"running with a row": w.session(waiting{project: project, state: "running", kind: session.WaitNoAgent}),

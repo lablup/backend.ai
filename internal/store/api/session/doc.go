@@ -60,7 +60,9 @@
 //     The kind needs the READ of the session alone. The message of a dependency needs the READ of
 //     the session it names, and the message of a limit the READ of every resource policy of the
 //     limit's scope that applies to the session; without it the message is nil. Each is decided
-//     in one Gate.Bulk for all sessions.
+//     in one Gate.Bulk for all sessions. The limit message holds the policy value as of when
+//     the reason was written and the decision uses the policies that apply now, so until the
+//     reason is written again it may show the value of a former policy.
 //   - KernelGroups and Kernels read the fields of one session under its READ.
 //   - KernelDevicesOf and BulkGetKernelDevices read `kernel_devices` under the READ of the
 //     session. The identity and the location of a device (agent device id, UUID, driver, pool,

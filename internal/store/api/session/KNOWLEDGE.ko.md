@@ -38,7 +38,8 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 - session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
 - kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
 - session 조회는 `resource_allocations` 와 `kernel_devices` 를 커널 id 로 읽습니다. replica 의 row 는 커널 id 가 없고 어느 session 에도 속하지 않습니다.
-- 대기 사유는 `Detail` 의 일부라서 모든 session 응답에 있다. session 이 `pending` 을 벗어난 후에도 row 가 남을 수 있어 `Details` 는 `pending` session 의 것만 읽는다. 저장된 설명은 session 이 기다리는 대상을 담으므로 호출자가 읽을 수 있는 범위에서만 보인다. 의존 설명은 `depends_on` 의 READ 가 필요하고(NULL 이면 가린다), 한도 설명은 한도를 정한 policy 를 저장하지 않으므로 그 session 에 적용되는 `limit_scope` 의 policy 모두의 READ 가 필요하다. 적용되는 policy 가 없어도 가린다. 두 판정은 store 가 한 번의 읽기에 있는 모든 session 에 대해 하므로 GraphQL 과 REST 의 답이 같고, 목록에서 session 마다 판정이 늘지 않는다.
+- 대기 사유는 `Detail` 의 일부라서 모든 session 응답에 있다. session 이 `pending` 을 벗어난 후에도 row 가 남을 수 있어 `Details` 는 `pending` session 의 것만 읽는다. 저장된 설명은 session 이 기다리는 대상을 담으므로 READ 판정을 거쳐 보인다. 의존 설명은 `depends_on` 의 READ 가 필요하고(NULL 이면 가린다), 한도 설명은 한도를 정한 policy 를 저장하지 않으므로 그 session 에 적용되는 `limit_scope` 의 policy 모두의 READ 가 필요하다. 적용되는 policy 가 없어도 가린다. 두 판정은 store 가 한 번의 읽기에 있는 모든 session 에 대해 하므로 GraphQL 과 REST 의 답이 같고, 목록에서 session 마다 판정이 늘지 않는다.
+- 한도 설명은 사유를 적은 시점의 policy 값을 담고, 판정은 지금 적용되는 policy 로 한다. policy 를 교체하거나 자원 그룹 연결을 해제한 직후에는 사유를 다시 적기 전까지, 지금 policy 를 읽을 수 있는 호출자에게 이전 policy 의 값이 보일 수 있다.
 
 ## GPU slot 은 device memory 로 센다
 
