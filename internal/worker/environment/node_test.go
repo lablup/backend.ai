@@ -447,3 +447,83 @@ func reportCount(r *termReporter) int {
 	defer r.mu.Unlock()
 	return len(r.reports)
 }
+
+// changing is a watched environment whose routine tells one change and a resync.
+type changing struct {
+	watched
+	target  entity.RuntimeID
+	changed *func(entity.RuntimeID)
+	synced  *func()
+}
+
+func (c changing) Notify(changed func(entity.RuntimeID), resynced func()) {
+	*c.changed, *c.synced = changed, resynced
+}
+
+func (c changing) Routine() routine.Routine { return changingRoutine{c} }
+
+type changingRoutine struct{ c changing }
+
+func (changingRoutine) Name() string { return "changing watch" }
+
+func (r changingRoutine) Run(ctx context.Context) error {
+	(*r.c.synced)()
+	(*r.c.changed)(r.c.target)
+	<-ctx.Done()
+	return nil
+}
+
+type sink struct {
+	changes  chan executionenvironment.Change
+	resynced chan entity.ExecutionEnvironmentID
+}
+
+func (s sink) Changed(c executionenvironment.Change)      { s.changes <- c }
+func (s sink) Resynced(env entity.ExecutionEnvironmentID) { s.resynced <- env }
+
+func TestTheChangesOfAWatcherReachTheSinkWithItsEnvironment(t *testing.T) {
+	id := newID()
+	target := entity.RuntimeID{Type: entity.KernelKind{}.FieldType(), UUID: uuid.Must(uuid.NewV7())}
+	env := changing{
+		watched: watched{FakeEnvironment: environment.NewFakeEnvironment("env-c")}, target: target,
+		changed: new(func(entity.RuntimeID)), synced: new(func()),
+	}
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil, watchFactory{env: env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-c", entity.ResourceGroupID{})}); err != nil {
+		t.Fatal(err)
+	}
+	s := sink{changes: make(chan executionenvironment.Change, 1), resynced: make(chan entity.ExecutionEnvironmentID, 1)}
+	opts := nodeOptions()
+	opts.Changes = s
+	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ctx := routine.NewGroup(t.Context())
+	g.Go(nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(id), Holder: "w", Term: 1}))
+	defer func() {
+		g.Stop()
+		if err := g.Wait(); err != nil {
+			t.Error(err)
+		}
+	}()
+	select {
+	case got := <-s.resynced:
+		if got != id {
+			t.Errorf("resynced %v, want %v", got, id)
+		}
+	case <-ctx.Done():
+		t.Fatal("no resync reached the sink")
+	}
+	select {
+	case got := <-s.changes:
+		if want := (executionenvironment.Change{Environment: id, Target: target}); got != want {
+			t.Errorf("changed %v, want %v", got, want)
+		}
+	case <-ctx.Done():
+		t.Fatal("no change reached the sink")
+	}
+}

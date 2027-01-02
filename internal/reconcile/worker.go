@@ -24,6 +24,8 @@ type Worker struct {
 	wakers  map[entity.Type][]Waker
 	slots   atomic.Int64
 	started atomic.Bool
+	// sessions are the Step sessions of Run, which Touch reaches.
+	sessions atomic.Pointer[map[entity.Type]*typeSessions]
 }
 
 // typeRunners are the runners of the Steps of the Machine of one entity type, and the routines
@@ -166,6 +168,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		sessions[tr.t] = ts
 		g.Go(&leasedRoutine{claim: w.claim(string(tr.t)), job: typeJob{t: tr.t, sessions: ts, jobs: tr.jobs}})
 	}
+	w.sessions.Store(&sessions)
 	for _, j := range w.jobs {
 		g.Go(&leasedRoutine{claim: w.claim(j.name), job: j.job})
 	}

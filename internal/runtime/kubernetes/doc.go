@@ -138,6 +138,11 @@
 // the cache. With the isolation off nothing is made, the policies are deleted and the cache has
 // no NetworkPolicy informer, so the cluster needs no networkpolicies list and watch permission.
 //
+// Runtime.Notify makes the routine tell the target of a change: a kernel for its Pod, its Job
+// (added, deleted, or an update that changes the state, exit code, wait reason or node) and its
+// environ Secret (added or deleted), a network for its Service (added or deleted). The first list
+// of a run is told as one resync.
+//
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which
 // keep only the fields the runtime reads (the transform is in the package informer); the Secrets

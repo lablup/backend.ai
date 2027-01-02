@@ -160,6 +160,11 @@ func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *
 			rep.AgentID = &id
 		}
 	}
+	return stateOfPod(rep, pod), nil
+}
+
+// stateOfPod is the part of the report of a Pod that the Pod alone decides.
+func stateOfPod(rep session.KernelReport, pod *corev1.Pod) session.KernelReport {
 	main := mainContainer(pod)
 	switch {
 	case main != nil && main.State.Terminated != nil:
@@ -173,7 +178,7 @@ func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *
 	default:
 		rep.State, rep.WaitReason = session.ObservedPrepared, waitReason(pod)
 	}
-	return rep, nil
+	return rep
 }
 
 // maxWaitReason is the longest reason a report carries.

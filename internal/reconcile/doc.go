@@ -35,8 +35,8 @@
 //     report, or with an observation the spec says to request again, without the targets in
 //     skip (applied before the limit) and the targets whose given-up error is stored as an
 //     observation. skip are the targets the Action returned Done or Applied for within
-//     Options.PollInterval; the Reconciler keeps them in memory, a new lease holder asks once
-//     more, and the request is idempotent. Applied is returned only when a value really
+//     Options.PollInterval and that were not touched since; the Reconciler keeps them in
+//     memory, a new lease holder asks once more, and the request is idempotent. Applied is returned only when a value really
 //     changed, and the value does not make the Action's own condition hold again. Its
 //     Apply registers the operation and requests it, and the result comes back as an
 //     observation (store/common/runtimeobject) that a Step reads. Done means the external
@@ -149,10 +149,17 @@
 //   - Each Step has a scan routine and Options.Workers work routines, none when its
 //     Transition is Ordered. The scan finds the
 //     candidates at once, then after a wake-up (a notification of its type, a Connected
-//     notification or a handling) or Options.PollInterval, and a
-//     further Options.ScanGap; wake-ups that arrive while it waits merge. A target is never handled
+//     notification, a handling or a touch) or Options.PollInterval, and a
+//     further Options.ScanGap; wake-ups that arrive while it waits merge. The wait ends
+//     sooner when a target an Action left out comes back sooner, so a wake-up does not put
+//     that target off for another interval. A target is never handled
 //     by two routines of a Step at once; a target the scan finds while it is handled wakes
 //     the scan again after the handling.
+//   - Worker.Touch(ids) and Worker.TouchType(t) tell that targets changed outside the database,
+//     such as in an execution environment. Each Action of the type stops leaving them out and
+//     its scan is woken; a target being handled is asked for once more after the handling. The
+//     Steps are not woken. A call returns at once and does nothing before Run or for a Machine
+//     this server does not run. A touch is a hint: the poll finds the work of a lost one.
 //   - When the notification channel closes, the dispatcher stops and the scans run on the
 //     poll.
 //   - The next attempt time after a failure is `updated_at + Base * 2^(attempts-1)`, at most
