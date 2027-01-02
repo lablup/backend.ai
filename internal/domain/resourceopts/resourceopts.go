@@ -44,7 +44,7 @@ func Shmem(raw []byte) (*int64, error) {
 	return n, err
 }
 
-// StoredShmem is Shmem of the options a complete revision stores: it also takes the number 0,
+// StoredShmem is Shmem of the options a complete revision stores: it also takes the text "0",
 // the shared memory of 0 a session profile may set.
 func StoredShmem(raw []byte) (*int64, error) {
 	t := bytes.TrimSpace(raw)
@@ -72,7 +72,7 @@ func StoredShmem(raw []byte) (*int64, error) {
 		}
 		expr = json.Number(text)
 	}
-	if string(v) == "0" {
+	if string(v) == `"0"` {
 		return new(int64), nil
 	}
 	n, err := ParseSize(expr.String())

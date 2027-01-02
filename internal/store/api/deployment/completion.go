@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
@@ -21,12 +22,19 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 )
 
+// completionRequest is a revision to complete and the targets its session profiles are read for.
+type completionRequest struct {
+	op      errcode.Operation
+	nr      newRevision
+	targets sessionprofile.Targets
+}
+
 // completeRevision merges into a revision the session profiles of the targets, whose User is
 // the owner of the deployment (deployment.CompleteRevision). The mounts of the profiles are
 // added only to a revision with none, after the gate passed the acting user for each;
 // checkFolders then decides their permission with those of the request.
-func (s *Store) completeRevision(ctx context.Context, tx pgx.Tx, op errcode.Operation, nr newRevision, targets sessionprofile.Targets) (newRevision, error) {
-	typ := deployment.Type()
+func (s *Store) completeRevision(ctx context.Context, tx pgx.Tx, req completionRequest) (newRevision, error) {
+	typ, op, nr, targets := deployment.Type(), req.op, req.nr, req.targets
 	profiles, err := s.profiles.Read(ctx, tx, targets)
 	if err != nil {
 		return nr, db.TranslateError(err, typ, op)
@@ -53,7 +61,7 @@ func (s *Store) completeRevision(ctx context.Context, tx pgx.Tx, op errcode.Oper
 	nr.content = &done.Content
 	nr.v.environ, nr.v.opts, nr.v.bootstrap = done.Environ, done.ResourceOpts, done.BootstrapScript
 	if len(done.Slots) > 0 || done.CudaDevices > 0 {
-		if nr.v.slots, err = s.profileSlots(ctx, tx, op, done.Slots); err != nil {
+		if nr.v.slots, err = s.profileSlots(ctx, tx, op, resourceopts.GPUInput{Slots: done.Slots, Devices: done.CudaDevices}); err != nil {
 			return nr, err
 		}
 		nr.v.cudaDevices = done.CudaDevices
@@ -66,10 +74,17 @@ func (s *Store) completeRevision(ctx context.Context, tx pgx.Tx, op errcode.Oper
 	return nr, nil
 }
 
-// profileSlots finds the slot type of each slot of a profile; a slot without an enabled type is
-// refused.
-func (s *Store) profileSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, slots []deployment.SlotInput) ([]deployment.SlotQuantity, error) {
-	typ := deployment.Type()
+// profileSlots finds the slot type of each converted slot of a profile. A slot without an
+// enabled type and a required slot asked as 0 are refused.
+func (s *Store) profileSlots(ctx context.Context, tx pgx.Tx, op errcode.Operation, gpu resourceopts.GPUInput) ([]deployment.SlotQuantity, error) {
+	typ, slots := deployment.Type(), gpu.Slots
+	required, err := s.q.ListRequiredSlotNames(ctx, tx)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	if why := resourceopts.RequiredSlotRefusal(required, slots, gpu.Devices); why != "" {
+		return nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a session profile: " + why)
+	}
 	names := make([]string, len(slots))
 	for i, sl := range slots {
 		names[i] = sl.SlotName

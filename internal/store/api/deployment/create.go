@@ -144,7 +144,7 @@ func (c *createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployme
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
-	first, err = s.completeRevision(ctx, tx, op, first, c.targets(st))
+	first, err = s.completeRevision(ctx, tx, completionRequest{op: op, nr: first, targets: c.targets(st)})
 	if err != nil {
 		return deployment.Deployment{}, err
 	}

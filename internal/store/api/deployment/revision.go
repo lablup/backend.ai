@@ -447,9 +447,9 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 			return out, err
 		}
 	}
-	next, err = s.completeRevision(ctx, tx, op, next, sessionprofile.Targets{
+	next, err = s.completeRevision(ctx, tx, completionRequest{op: op, nr: next, targets: sessionprofile.Targets{
 		Project: cur.ProjectID, User: cur.OwnerID, Domain: cur.DomainID, ResourceGroup: cur.ResourceGroupID,
-	})
+	}})
 	if err != nil {
 		return out, err
 	}

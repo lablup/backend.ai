@@ -53,7 +53,8 @@ The creation of a replica takes no value of a session profile for a revision wit
 - The API that creates a revision merges the profiles that apply to the owner of the deployment with `deployment.CompleteRevision`, in `completeRevision`.
 - The mounts of the profiles are used only for a revision with no mount. The model folder is a mount.
 - For the mounts of the profiles the gate is asked whether the acting user holds the READ of the folder, and the UPDATE for a rw mount, and the refusal names the folder id. `checkFolders` decides the permission level and the storage policy, as for the mounts of the request.
-- A profile mount with the permission `none` is rejected. A mount with no destination is stored with `/home/work/<vfolder name>`, and a shared memory of 0 of a profile as the number 0.
+- The slots of a profile are checked with `resourceopts.RequiredSlotRefusal`, as those of a request: a required slot asked as 0 is rejected.
+- A profile mount with the permission `none` is rejected. A mount with no destination is stored with `/home/work/<vfolder name>`. The shared memory of a profile is stored as text, as a request gives it; only a replica reads `"0"`, and a request rejects it.
 - A component of a deployment group is completed when it is stored, in `Revision.content` of its `spec`. A `spec` with no `content` is not complete, and the worker stores `content_complete` false for it.
 
 | Column | Meaning | NULL or empty |

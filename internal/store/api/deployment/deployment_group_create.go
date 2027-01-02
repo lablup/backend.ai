@@ -252,7 +252,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 			return none, err
 		}
 	}
-	first, err = s.completeRevision(ctx, tx, op, first, c.targets(st))
+	first, err = s.completeRevision(ctx, tx, completionRequest{op: op, nr: first, targets: c.targets(st)})
 	if err != nil {
 		return none, err
 	}

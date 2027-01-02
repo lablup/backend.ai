@@ -3,6 +3,7 @@ package deployment
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
@@ -105,8 +106,8 @@ func completeEnviron(raw []byte, profile []sessionvalues.EnvironInput) ([]byte, 
 	return json.Marshal(values)
 }
 
-// completeResourceOpts sets the shared memory of the profiles on options that give none. A
-// shared memory of 0 is kept (resourceopts.StoredShmem).
+// completeResourceOpts sets the shared memory of the profiles on options that give none, as
+// text, the form the API takes. A shared memory of 0 is kept (resourceopts.StoredShmem).
 func completeResourceOpts(raw []byte, shmem *int64) ([]byte, error) {
 	if shmem == nil {
 		return raw, nil
@@ -123,7 +124,7 @@ func completeResourceOpts(raw []byte, shmem *int64) ([]byte, error) {
 	if opts == nil {
 		opts = map[string]json.RawMessage{}
 	}
-	opts["shmem"] = json.RawMessage(fmt.Sprint(*shmem))
+	opts["shmem"] = json.RawMessage(strconv.Quote(strconv.FormatInt(*shmem, 10)))
 	return json.Marshal(opts)
 }
 
