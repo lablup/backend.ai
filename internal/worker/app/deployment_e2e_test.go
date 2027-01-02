@@ -229,10 +229,10 @@ func (h *harness) project() uuid.UUID {
 		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+tail(), policy, h.domain)
 }
 
-// revision makes a revision of the deployment with no grace period, so a replica ends at once.
+// revision makes a complete revision of the deployment with no grace period, so a replica ends at once.
 func (h *harness) revision(dep uuid.UUID, number int) uuid.UUID {
-	return h.scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period)
-		VALUES ($1, $2, 0) RETURNING id`, dep, number)
+	return h.scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period, content_complete)
+		VALUES ($1, $2, 0, true) RETURNING id`, dep, number)
 }
 
 // deployed is a deployment with its primary replica group.

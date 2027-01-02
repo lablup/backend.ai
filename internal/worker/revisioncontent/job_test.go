@@ -26,12 +26,12 @@ func (f *fakeStore) Incomplete(_ context.Context, after deployment.RevisionID, l
 	return f.ids[start:min(start+limit, len(f.ids))], nil
 }
 
-func (f *fakeStore) Complete(_ context.Context, id deployment.RevisionID) error {
+func (f *fakeStore) Complete(_ context.Context, id deployment.RevisionID) (string, error) {
 	if id == f.failing {
-		return errors.New("no image")
+		return "", errors.New("no image")
 	}
 	f.completed = append(f.completed, id)
-	return nil
+	return "", nil
 }
 
 func TestOnceGoesPastAFailedRevisionOverEveryBatch(t *testing.T) {
