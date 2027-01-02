@@ -33,21 +33,36 @@ func (s *Store) placing() ([]uuid.UUID, bool) {
 	return uuidsOf(ids), loaded
 }
 
+// unbuilt returns the execution environments with no runtime.
+func (s *Store) unbuilt() []uuid.UUID {
+	if s.collab.Environments == nil {
+		return []uuid.UUID{}
+	}
+	return uuidsOf(s.collab.Environments.UnbuiltEnvironments())
+}
+
+// notStarted reports whether the group of r is of an environment with no runtime and has run
+// neither as sessions nor in an environment: it starts as neither.
+func notStarted(r sqlgen.EnvironmentGroupsRow) bool {
+	return r.EnvironmentUnbuilt && r.Observed == nil && !r.HasSessionReplicas
+}
+
 // ApplyCandidates returns at most limit replica groups in from whose environment has to be
-// applied: something changed or Options.ApplyRecheck has passed.
+// applied: something changed or Options.ApplyRecheck has passed. The environments take turns,
+// so that the groups of one that does not answer leave room for those of the others.
 func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
 	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
 		return nil, nil
 	}
 	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
-	var out []uuid.UUID
+	var due turns
 	for {
 		rows, err := s.applyScan(ctx, s.pool, from, sc)
 		if err != nil {
 			return nil, fmt.Errorf("find the replica groups to apply: %w", err)
 		}
 		if len(rows) == 0 {
-			return groupIDs(out), nil
+			return groupIDs(due.take(in.Limit)), nil
 		}
 		now, err := s.q.DatabaseClock(ctx, s.pool)
 		if err != nil {
@@ -55,15 +70,50 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 		}
 		for _, r := range rows {
 			// A group whose wanted values cannot be made is work too: applying it records why.
-			if s.hasApply(r, now.Time) {
-				out = append(out, r.ID)
+			if notStarted(r) || s.hasApply(r, now.Time) {
+				env, err := s.environmentOf(r)
+				if err != nil {
+					env = entity.ExecutionEnvironmentID{}
+				}
+				due.add(env, r.ID)
 			}
 		}
-		if len(out) >= in.Limit || len(rows) < in.Limit {
-			return groupIDs(out[:min(len(out), in.Limit)]), nil
+		if len(rows) < in.Limit {
+			return groupIDs(due.take(in.Limit)), nil
 		}
 		sc.after = uuid.NullUUID{UUID: rows[len(rows)-1].ID, Valid: true}
 	}
+}
+
+// turns holds groups by their environment, in the order the environments were first added.
+type turns struct {
+	order  []entity.ExecutionEnvironmentID
+	groups map[entity.ExecutionEnvironmentID][]uuid.UUID
+}
+
+func (t *turns) add(env entity.ExecutionEnvironmentID, id uuid.UUID) {
+	if t.groups == nil {
+		t.groups = map[entity.ExecutionEnvironmentID][]uuid.UUID{}
+	}
+	if _, ok := t.groups[env]; !ok {
+		t.order = append(t.order, env)
+	}
+	t.groups[env] = append(t.groups[env], id)
+}
+
+// take returns at most limit groups, one of each environment in turn.
+func (t *turns) take(limit int) []uuid.UUID {
+	var out []uuid.UUID
+	for i, left := 0, true; left && len(out) < limit; i++ {
+		left = false
+		for _, env := range t.order {
+			if of := t.groups[env]; i < len(of) && len(out) < limit {
+				out = append(out, of[i])
+				left = true
+			}
+		}
+	}
+	return out
 }
 
 // hasApply reports whether the group of r has an apply to do.
@@ -80,7 +130,7 @@ func (s *Store) applyScan(ctx context.Context, db sqlgen.DBTX, from deployment.G
 	environments, _ := s.placing()
 	return s.q.EnvironmentGroups(ctx, db, sqlgen.EnvironmentGroupsParams{
 		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
-		FromState: string(from), JudgedCodes: deployment.JudgedGroupCodes(), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		FromState: string(from), Unbuilt: s.unbuilt(), JudgedCodes: deployment.JudgedGroupCodes(), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
 // wantedGroup is what a group is to be applied with, and its mark.
@@ -186,6 +236,13 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 			}
 			if slices.Contains(leftOut, env) {
 				out.Held = append(out.Held, groupIDs([]uuid.UUID{r.ID})[0])
+				continue
+			}
+			if notStarted(r) {
+				id := groupIDs([]uuid.UUID{r.ID})[0]
+				out.Refused = append(out.Refused, id)
+				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseApply},
+					deployment.CodeGroupUnreached, "no connection to the execution environment could be made"))
 				continue
 			}
 			p, err := s.planApply(ctx, tx, r, now.Time)
@@ -575,6 +632,7 @@ func (s *Store) revisionSpec(ctx context.Context, tx pgx.Tx, r sqlgen.Environmen
 		Revision: entity.NewFieldID[deploymententity.RevisionKind](revision), Container: made.Spec,
 		Cluster: replicagroup.ReplicaCluster{Size: in.ClusterSize, SingleNode: in.ClusterMode == "single-node"},
 		Drain:   made.Drain,
+		Metrics: in.Metrics,
 	}}, nil
 }
 

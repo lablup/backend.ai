@@ -182,7 +182,7 @@ func (s *Store) StepCandidates(ctx context.Context, in deployment.Scan[deploymen
 func (s *Store) stepScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]sqlgen.GroupStepTargetsRow, error) {
 	environments, _ := s.placing()
 	return s.q.GroupStepTargets(ctx, db, sqlgen.GroupStepTargetsParams{
-		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
+		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments, Unbuilt: s.unbuilt(),
 		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 

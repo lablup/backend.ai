@@ -24,6 +24,19 @@ func (r *Registry) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
 	return out, true
 }
 
+// UnbuiltEnvironments returns the registered environments with no runtime, in order. Whether
+// one places its replicas is not known.
+func (r *Registry) UnbuiltEnvironments() []entity.ExecutionEnvironmentID {
+	out := []entity.ExecutionEnvironmentID{}
+	for id, e := range r.snapshot() {
+		if !e.built() {
+			out = append(out, id)
+		}
+	}
+	sortIDs(out)
+	return out
+}
+
 // ReplicaGroupRouter is the replica group Runtime of the worker: it sends each call to the
 // runtime of the environment the call names. An environment that is not registered or not built is
 // an error to retry, and so is an Observe of one whose watch on this server is not synced: the

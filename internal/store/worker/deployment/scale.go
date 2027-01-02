@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -74,7 +75,7 @@ func (s *Store) scalePage(ctx context.Context, from deployment.GroupState, sc sc
 func (s *Store) scaleScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]uuid.UUID, error) {
 	environments, _ := s.placing()
 	return s.q.GroupScaleTargets(ctx, db, sqlgen.GroupScaleTargetsParams{
-		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
+		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments, Unbuilt: s.unbuilt(),
 		FromState: string(from), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
@@ -441,6 +442,10 @@ func (s *Store) sessionInput(ctx context.Context, db sqlgen.DBTX, f sqlgen.Group
 	}
 	if in.Content, err = revisionContent(rev); err != nil {
 		return deployment.ReplicaSession{}, fmt.Errorf("read the content of the revision of %s: %w", f.ID, err)
+	}
+	// Both columns are NULL or neither is.
+	if rev.MetricsPort.Valid {
+		in.Metrics = &metricsendpoint.Endpoint{Port: rev.MetricsPort.Int32, Path: rev.MetricsPath.String}
 	}
 	for _, sl := range slots {
 		in.Resources = append(in.Resources, deployment.Slot{TypeID: sl.ResourceSlotTypeID, Quantity: sl.Quantity})

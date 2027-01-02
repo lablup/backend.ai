@@ -26,6 +26,8 @@ func (limitContents) Container(context.Context, pgx.Tx, entity.DeploymentID, dep
 
 type placingFake struct{ id entity.ExecutionEnvironmentID }
 
+func (placingFake) UnbuiltEnvironments() []entity.ExecutionEnvironmentID { return nil }
+
 func (p placingFake) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) {
 	return []entity.ExecutionEnvironmentID{p.id}, true
 }

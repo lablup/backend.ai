@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
@@ -159,6 +160,9 @@ type ReplicaSession struct {
 	// Content is what the complete revision holds besides the values above; the session takes no
 	// value of a session profile.
 	Content RevisionContent
+	// Metrics is where the metrics of a replica of a replica group are read; nil for none. A
+	// session reads it from the revision itself.
+	Metrics *metricsendpoint.Endpoint
 }
 
 // RevisionContent is what a complete revision holds besides the values of ReplicaSession. The

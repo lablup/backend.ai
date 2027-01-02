@@ -709,17 +709,18 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY($1::text[])), false)::boolean AS deferred,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
+    COALESCE(rg.execution_environment_id = ANY($2::uuid[]), false)::boolean AS environment_unbuilt,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
         AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
-LEFT JOIN runtime_objects o ON o.external_kind = $2::text AND o.external_id = g.id::text
+LEFT JOIN runtime_objects o ON o.external_kind = $3::text AND o.external_id = g.id::text
 LEFT JOIN LATERAL (
     SELECT h.error_code, h.updated_at,
         (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
-            AND h.updated_at + LEAST($3::float8 * power(2, LEAST(h.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND h.updated_at + LEAST($4::float8 * power(2, LEAST(h.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
         ) AS backing_off,
         -- The deployment changed, or a token or an address of what it depends on.
         (d.updated_at > h.updated_at OR EXISTS (
@@ -736,13 +737,16 @@ LEFT JOIN LATERAL (
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1
 ) l ON true
-WHERE g.state IN ('deploying', 'ready') AND g.state = $6::text AND d.desired_state = 'ready'
+WHERE g.state IN ('deploying', 'ready') AND g.state = $7::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     -- A group that runs as sessions is taken while it is ready and replaces no revision.
     AND (o.id IS NOT NULL OR (
-        rg.execution_environment_id = ANY($7::uuid[])
+        rg.execution_environment_id = ANY($8::uuid[])
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
-            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL))))
+            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL)))
+        -- One of an environment with no runtime is taken to write why it does not start.
+        OR (rg.execution_environment_id = ANY($2::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM deployment_revisions v
@@ -751,17 +755,18 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $6::text AND d.desired_sta
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
-    AND ($8::uuid[] IS NULL OR g.id = ANY($8::uuid[]))
-    AND ($9::uuid IS NULL OR g.id > $9::uuid)
-    AND ($10::uuid[] IS NULL OR NOT g.id = ANY($10::uuid[]))
+    AND ($9::uuid[] IS NULL OR g.id = ANY($9::uuid[]))
+    AND ($10::uuid IS NULL OR g.id > $10::uuid)
+    AND ($11::uuid[] IS NULL OR NOT g.id = ANY($11::uuid[]))
     -- A judgement within its backoff keeps an applied group: its number can still be set.
     AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY($1::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
-LIMIT $11
+LIMIT $12
 `
 
 type EnvironmentGroupsParams struct {
 	JudgedCodes  []string
+	Unbuilt      []uuid.UUID
 	GroupKind    string
 	BaseSeconds  float64
 	MaxExponent  int32
@@ -802,16 +807,19 @@ type EnvironmentGroupsRow struct {
 	Deferred                   bool
 	SessionReplicas            int32
 	HasSessionReplicas         bool
+	EnvironmentUnbuilt         bool
 	EnvironmentReady           int32
 }
 
 // The replica groups of a state that an environment runs or takes over: the marked ones, and
-// those of an environment that places its replicas with no replica of a session left or ready. A revision of the group whose
+// those of an environment that places its replicas with no replica of a session left or ready, and
+// those of an environment with no runtime with no replica of a session recorded. A revision of the group whose
 // content is not complete, or whose ports are not filled, waits. A failure within its backoff
 // delays the group. deferred is set when what the group asks is not judged again yet.
 func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg EnvironmentGroupsParams) ([]EnvironmentGroupsRow, error) {
 	rows, err := db.Query(ctx, environmentGroups,
 		arg.JudgedCodes,
+		arg.Unbuilt,
 		arg.GroupKind,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -858,6 +866,7 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.Deferred,
 			&i.SessionReplicas,
 			&i.HasSessionReplicas,
+			&i.EnvironmentUnbuilt,
 			&i.EnvironmentReady,
 		); err != nil {
 			return nil, err
@@ -1180,8 +1189,12 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = $2::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($3::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($4::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
             OR NOT COALESCE((
@@ -1208,9 +1221,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
         OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
             AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
-    AND ($4::uuid[] IS NULL OR g.id = ANY($4::uuid[]))
-    AND ($5::uuid IS NULL OR g.id > $5::uuid)
-    AND ($6::uuid[] IS NULL OR NOT g.id = ANY($6::uuid[]))
+    AND ($5::uuid[] IS NULL OR g.id = ANY($5::uuid[]))
+    AND ($6::uuid IS NULL OR g.id > $6::uuid)
+    AND ($7::uuid[] IS NULL OR NOT g.id = ANY($7::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1222,15 +1235,16 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($7::float8 * power(2, LEAST(l.attempts - 1, $8::int)), $9::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($8::float8 * power(2, LEAST(l.attempts - 1, $9::int)), $10::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $10
+LIMIT $11
 `
 
 type GroupScaleTargetsParams struct {
 	FromState    string
 	GroupKind    string
+	Unbuilt      []uuid.UUID
 	Environments []uuid.UUID
 	Ids          []uuid.UUID
 	After        uuid.NullUUID
@@ -1245,6 +1259,7 @@ func (q *Queries) GroupScaleTargets(ctx context.Context, db DBTX, arg GroupScale
 	rows, err := db.Query(ctx, groupScaleTargets,
 		arg.FromState,
 		arg.GroupKind,
+		arg.Unbuilt,
 		arg.Environments,
 		arg.Ids,
 		arg.After,
@@ -1622,8 +1637,12 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = $1::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($2::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($3::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
             OR NOT COALESCE((
@@ -1633,8 +1652,8 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
                 ORDER BY h.created_at DESC, h.id DESC
                 LIMIT 1), false))
     )
-    AND ($3::uuid[] IS NULL OR g.id = ANY($3::uuid[]))
-    AND ($4::uuid[] IS NULL OR NOT g.id = ANY($4::uuid[]))
+    AND ($4::uuid[] IS NULL OR g.id = ANY($4::uuid[]))
+    AND ($5::uuid[] IS NULL OR NOT g.id = ANY($5::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1646,14 +1665,15 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($6::float8 * power(2, LEAST(l.attempts - 1, $7::int)), $8::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $8
+LIMIT $9
 `
 
 type GroupStepTargetsParams struct {
 	GroupKind    string
+	Unbuilt      []uuid.UUID
 	Environments []uuid.UUID
 	Ids          []uuid.UUID
 	Skip         []uuid.UUID
@@ -1677,6 +1697,7 @@ type GroupStepTargetsRow struct {
 func (q *Queries) GroupStepTargets(ctx context.Context, db DBTX, arg GroupStepTargetsParams) ([]GroupStepTargetsRow, error) {
 	rows, err := db.Query(ctx, groupStepTargets,
 		arg.GroupKind,
+		arg.Unbuilt,
 		arg.Environments,
 		arg.Ids,
 		arg.Skip,
@@ -3915,7 +3936,8 @@ func (q *Queries) RetargetGroup(ctx context.Context, db DBTX, arg RetargetGroupP
 const revisionForSession = `-- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
     v.callback_url, v.device_model_id, v.cuda_devices, v.container_uid, v.container_main_gid,
-    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
+    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports,
+    v.metrics_port, v.metrics_path
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -3939,6 +3961,8 @@ type RevisionForSessionRow struct {
 	InterpolationDelimiters []byte
 	ImageCommand            []string
 	ImageServicePorts       string
+	MetricsPort             pgtype.Int4
+	MetricsPath             pgtype.Text
 }
 
 func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID) (RevisionForSessionRow, error) {
@@ -3963,6 +3987,8 @@ func (q *Queries) RevisionForSession(ctx context.Context, db DBTX, id uuid.UUID)
 		&i.InterpolationDelimiters,
 		&i.ImageCommand,
 		&i.ImageServicePorts,
+		&i.MetricsPort,
+		&i.MetricsPath,
 	)
 	return i, err
 }

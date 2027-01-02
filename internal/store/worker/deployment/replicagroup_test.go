@@ -19,6 +19,8 @@ type unread struct {
 
 func (unread) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) { return nil, false }
 
+func (unread) UnbuiltEnvironments() []entity.ExecutionEnvironmentID { return nil }
+
 func TestNoReplicaGroupIsACandidateBeforeTheEnvironmentsAreRead(t *testing.T) {
 	t.Parallel()
 	// The pool connects on its first query, which none of the calls may make.

@@ -717,6 +717,10 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@unbuilt::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
@@ -789,6 +793,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
         AND (m.observed->'applied' IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    -- Nor does a group with no replica of a session recorded whose environment has no runtime.
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@unbuilt::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
@@ -905,7 +913,8 @@ ORDER BY a.agent_id;
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
     v.callback_url, v.device_model_id, v.cuda_devices, v.container_uid, v.container_main_gid,
-    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
+    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports,
+    v.metrics_port, v.metrics_path
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -1453,7 +1462,8 @@ SELECT EXISTS (
 
 -- name: EnvironmentGroups :many
 -- The replica groups of a state that an environment runs or takes over: the marked ones, and
--- those of an environment that places its replicas with no replica of a session left or ready. A revision of the group whose
+-- those of an environment that places its replicas with no replica of a session left or ready, and
+-- those of an environment with no runtime with no replica of a session recorded. A revision of the group whose
 -- content is not complete, or whose ports are not filled, waits. A failure within its backoff
 -- delays the group. deferred is set when what the group asks is not judged again yet.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
@@ -1479,6 +1489,7 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
+    COALESCE(rg.execution_environment_id = ANY(@unbuilt::uuid[]), false)::boolean AS environment_unbuilt,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
         AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
@@ -1512,7 +1523,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (o.id IS NOT NULL OR (
         rg.execution_environment_id = ANY(@environments::uuid[])
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
-            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL))))
+            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL)))
+        -- One of an environment with no runtime is taken to write why it does not start.
+        OR (rg.execution_environment_id = ANY(@unbuilt::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM deployment_revisions v

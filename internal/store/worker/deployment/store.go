@@ -52,9 +52,11 @@ type ReplicaContents interface {
 }
 
 // Environments tells which execution environments place their replicas, false while the
-// registered ones are not read yet; `environment.Registry` implements it.
+// registered ones are not read yet, and which registered ones have no runtime, as the
+// connection to them could not be made; `environment.Registry` implements it.
 type Environments interface {
 	PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
+	UnbuiltEnvironments() []entity.ExecutionEnvironmentID
 }
 
 // Metrics reads the value of a metric preset for a deployment.
