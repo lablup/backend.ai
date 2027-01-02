@@ -67,7 +67,11 @@ func (s *Store) RecordObservation(ctx context.Context, group deployment.Observed
 			return result, err
 		}
 	}
-	rows, err := s.q.RuntimeReplicas(ctx, s.pool, group.ID.UUID())
+	reported := make([]string, 0, len(report.Replicas))
+	for _, r := range report.Replicas {
+		reported = append(reported, r.ID)
+	}
+	rows, err := s.q.RuntimeReplicas(ctx, s.pool, sqlgen.RuntimeReplicasParams{GroupID: group.ID.UUID(), Reported: reported})
 	if err != nil {
 		return result, fmt.Errorf("read the replicas of the replica group %s: %w", group.ID, err)
 	}
@@ -267,6 +271,11 @@ func (s *Store) recordReplica(ctx context.Context, o observation, p prepared) (c
 		}
 		if !found {
 			return nil
+		}
+		// Without its mark the group is not asked about again, so a late answer writes nothing:
+		// the writer that removes the mark ends the replicas under the same lock.
+		if _, marked, err := s.markOf(ctx, tx, o.group.ID); err != nil || !marked {
+			return err
 		}
 		row, known, err := db.Optional(s.q.ObservedReplica(ctx, tx,
 			sqlgen.ObservedReplicaParams{GroupID: o.group.ID.UUID(), RuntimeID: o.runtimeID}))

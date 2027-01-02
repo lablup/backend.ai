@@ -1382,7 +1382,8 @@ ORDER BY id;
 -- The replica groups that take a share of the requests, and whether each has a replica to
 -- receive them.
 SELECT g.id, g.traffic_weight,
-    -- The Pods of a marked group have no replica row: their Ready decides who receives.
+    -- A marked group has no replica row until its replicas are observed, so the number applied
+    -- to it counts as well.
     (EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')
         OR EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text
             AND (m.observed->'applied'->>'replicas')::int > 0))::boolean AS receiving
@@ -1494,7 +1495,7 @@ SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;
 -- run or end, and the ended ones with a replica that has not ended.
 SELECT g.id, g.deployment_id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
 FROM replica_groups g
-JOIN runtime_objects m ON m.external_kind = @group_kind::text AND m.external_id = g.id::text
+JOIN runtime_objects m ON m.target_type = 'replica_group' AND g.id = m.target_id AND m.external_kind = @group_kind::text
 WHERE (g.state IN ('deploying', 'ready', 'terminating')
         OR EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state <> 'terminated' AND r.runtime_id IS NOT NULL))
     AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
@@ -1524,8 +1525,8 @@ WHERE r.replica_group_id = @group_id AND r.runtime_id = @runtime_id::text
 FOR NO KEY UPDATE OF r;
 
 -- name: RuntimeReplicas :many
--- Every replica of the group that an environment reported, read with no lock to find the ones a
--- report changes.
+-- The replicas of the group that an environment reported and that have not ended, and the ended
+-- ones of reported, read with no lock to find the ones a report changes.
 SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
     EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
     COALESCE((SELECT o.observed_state FROM runtime_objects o
@@ -1534,6 +1535,7 @@ SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r
         WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL) AS has_health_check
 FROM replicas r
 WHERE r.replica_group_id = @group_id AND r.runtime_id IS NOT NULL
+    AND (r.state <> 'terminated' OR r.runtime_id = ANY(@reported::text[]))
 ORDER BY r.id;
 
 -- name: ObservedRevision :one

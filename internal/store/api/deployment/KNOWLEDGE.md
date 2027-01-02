@@ -123,5 +123,6 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
   - A replica missing from the reports ends once it stayed missing for a wait, and a running one with no allocation yet is not counted for fair share until it has one.
   - The allocation of a replica stays unrecorded while its agent or a device of its GPU revision is not known.
   - The replicas of a group an environment runs end when its deletion is confirmed or the environment is deleted.
+  - Nothing is recorded for a group with no mark: no one asks about it again.
 - A deployment with an ended replica whose usage is not recorded yet is not purged.
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.

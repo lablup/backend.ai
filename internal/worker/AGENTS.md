@@ -14,4 +14,6 @@
 | `worker/historyimport` (deprecated) | copies the old scheduling histories once at start-up (BEP-1095, `doc.go`) | import anything of the module but `domain` and `store/worker/historyimport` | `Store` |
 | `worker/storageproxyclient` | the client of the Storage Proxy api for the vfolder Machine (BEP-1100, `doc.go`) | import a store, `reconcile`, a machine or the DB driver | the key source and attempt store interfaces (implemented by `store/worker/storageproxy`) |
 
+Exception: `worker/periodic/observedreplicagroup` keeps in memory when each replica was first seen missing; after a restart or a change of the lease it counts again.
+
 - `worker/app` injects `worker/appwrite` into the Machines that write addresses as `appaddress.Writer`.

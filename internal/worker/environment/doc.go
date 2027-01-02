@@ -64,7 +64,7 @@
 //     running while the environment is not synced (the report waits), and runs it again for the
 //     environment that replaces it.
 //   - Until the cache is shared, the worker must run on one server for each environment: the
-//     kernel and network Machines and the released replica group job that observe an environment
+//     kernel and network Machines and the observed and released replica group jobs that observe an environment
 //     and the lease of that environment must be on the same server. Another server does not run
 //     the routine, so until it holds the lease its `Observe` leaves the environment out, or fails
 //     for a replica group, and `Options.UnsyncedWarnAfter` makes it log a
