@@ -88,19 +88,35 @@ func TestCreateMakesTheModelStoreProjectOfTheDomain(t *testing.T) {
 	}
 }
 
-// A database with no default project policy fails the model-store project, and no domain stays.
 func TestCreateKeepsNoDomainWhenTheModelStoreFails(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_policies SET is_project_default = false`); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE projects ADD CONSTRAINT no_model_store CHECK (type <> 'model-store')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Create(e.admin, domain.CreateInput{Name: "team"}); err == nil {
-		t.Fatal("Create succeeded with no default project policy")
+		t.Fatal("Create succeeded though the model-store project cannot be inserted")
 	}
 	if n := e.count(t, `SELECT count(*) FROM domains WHERE name = 'team'`); n != 0 {
 		t.Errorf("domains = %d, want 0", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type IN ('domain', 'project')`); n != 0 {
 		t.Errorf("graph nodes = %d, want 0", n)
+	}
+}
+
+func TestCreateWithNoDefaultProjectPolicyMakesAModelStoreWithoutPolicies(t *testing.T) {
+	e := newEnv(t)
+	e.markDefaultProjectPolicies(t, false)
+	d := e.create(t, "team")
+
+	if n := e.count(t, `SELECT count(*) FROM projects
+		WHERE domain_id = $1 AND type = 'model-store' AND resource_policy_id IS NULL AND storage_policy_id IS NULL`, d.ID.UUID()); n != 1 {
+		t.Errorf("model-store projects without policies = %d, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities p
+		JOIN entity_memberships em ON em.virtual_entity_id = p.id
+		JOIN virtual_entities pol ON pol.id = em.member_entity_id
+		WHERE p.entity_type = 'project' AND pol.entity_type IN ('resource_policy', 'storage_policy')`); n != 0 {
+		t.Errorf("shares of policies = %d, want 0", n)
 	}
 }

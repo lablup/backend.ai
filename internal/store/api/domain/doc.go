@@ -10,8 +10,8 @@
 //     In the same transaction Create makes the model-store project of the domain, with no
 //     creator and no members: an row.CreateWithRoles spec that the domain and the global scope
 //     own and govern, with the default project policies shared with READ, the first state and
-//     the use of the same ingress gateway group. A database with no default project policy
-//     fails the create. The audit entry names the domain alone.
+//     the use of the same ingress gateway group. With no default project policy the
+//     project has no policy and nothing is shared. The audit entry names the domain alone.
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     domainRows, the row interfaces of the domain table.
