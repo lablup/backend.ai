@@ -223,6 +223,11 @@ func TestTheApprovedNumberIsDroppedWithADeletedEnvironment(t *testing.T) {
 	}
 }
 
+// expire ends the backoff of the failures of the group.
+func (e *envHarness) expire(group uuid.UUID) {
+	e.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1 AND result = 'failure'`, group)
+}
+
 // replace starts the replacement of the revision current of a group by one that asks cpu for
 // each replica.
 func (e *envHarness) replace(dep, group, current uuid.UUID, cpu float64) uuid.UUID {
@@ -247,6 +252,7 @@ func (e *envHarness) replace(dep, group, current uuid.UUID, cpu float64) uuid.UU
 // a smaller one.
 func TestAReplacementByASmallerRevisionHoldsTheReplacedOneAndTheSurge(t *testing.T) {
 	e := newEnvHarness(t, true)
+	e.retry = true
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
 	e.groups.err = errors.New("unreachable")
@@ -352,6 +358,7 @@ func TestARefusalAppliesTheApprovedNumberWithNoAnswer(t *testing.T) {
 
 	e.exec(`UPDATE deployments SET replica_count = 9, updated_at = now() WHERE id = $1`, d.id)
 	e.groups.err = nil
+	e.expire(d.group)
 	e.settle(false, func() bool { return e.number(d.group) == 8 })
 	if n := e.failures(d.group, deployment.CodeGroupLimit); n == 0 {
 		t.Error("no refusal is recorded")
@@ -378,12 +385,14 @@ func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
 
 func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {
 	e := newEnvHarness(t, true)
+	e.retry = true
 	d := e.fresh()
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
 	e.groups.err = errors.New("unreachable")
 	e.replace(d.id, d.group, d.current, 0.5)
 	e.settle(false, func() bool { return e.approved(d.group) > 3 })
 	e.exec(`UPDATE deployments SET replica_count = 1, updated_at = now() WHERE id = $1`, d.id)
+	e.expire(d.group)
 	e.settle(false, func() bool { return e.approved(d.group) == 2 })
 
 	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
