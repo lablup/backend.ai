@@ -225,9 +225,11 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	case err != nil:
 		return none, err
 	case made.refusal != nil && next.Held:
-		// The revision the limits keep running cannot be made: the number stays.
-		return none, nil
+		// The revision the limits keep running cannot be made. Its reason is not written, so that
+		// the count of the refusals of the limits goes on.
+		return s.planNumber(ctx, tx, r, contentHeld{wanted: w})
 	case made.refusal != nil:
+		appendFailure(made.refusal, record.HeldFailure)
 		return s.planNumber(ctx, tx, r, contentHeld{wanted: w, refusal: made.refusal})
 	}
 	// refusal is the refusal of the usage limits of this plan.
@@ -264,9 +266,9 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 					return none, err
 				}
 				if made.refusal != nil {
-					// Both reasons are kept, and the number stays.
+					// Both reasons are kept, and the number does not go up.
 					refusal.message += "; " + made.refusal.message
-					return planned{refusal: refusal}, nil
+					return s.planNumber(ctx, tx, r, contentHeld{wanted: w, refusal: refusal})
 				}
 			}
 		}
@@ -298,43 +300,51 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 
 // contentHeld is a group whose content cannot be made.
 type contentHeld struct {
-	wanted  wantedGroup
+	wanted wantedGroup
+	// refusal is the reason to write; nil for none.
 	refusal *rejection
 }
 
-// planNumber plans a group whose content cannot be made: its failure, and the number alone when
-// the group runs the target already. A decrease needs no approval; an increase, while the
-// content only waits, is approved against the usage limits first.
+// planNumber plans a group whose content cannot be made: its failure, and the number alone on
+// the revision applied already (deployment.PlanNumber). A number above the approved one is
+// judged against the usage limits first.
 func (s *Store) planNumber(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, in contentHeld) (planned, error) {
 	var none planned
 	record, refusal, now := in.wanted.record, in.refusal, in.wanted.apply.At
-	appendFailure(refusal, record.HeldFailure)
-	next, ok := deployment.PlanNumber(heldGroup(r, in.wanted), refusal.code == deployment.CodeGroupWaiting)
-	if !ok {
-		return planned{refusal: refusal}, nil
-	}
-	if next.Apply.Replicas > record.Applied.Replicas {
-		memory, ok := record.ApprovedMemory(next.Apply.Target)
-		if !ok {
-			return planned{refusal: refusal}, nil
+	group := heldGroup(r, in.wanted)
+	plan := deployment.PlanNumber(group, refusal != nil && refusal.code == deployment.CodeGroupWaiting)
+	if plan.Raise {
+		approved := false
+		if memory, ok := record.ApprovedMemory(plan.Apply.Target); ok {
+			a := approval{apply: plan.Apply, memory: memory, previous: deployment.ReplacedApproval(deployment.Replacement{
+				Current: currentOf(r), Target: plan.Apply.Target, Replicas: plan.Apply.Replicas, Approved: r.ApprovedReplicaCount, Record: record,
+			})}
+			limit, err := s.approve(ctx, tx, r, a)
+			if err != nil {
+				return none, err
+			}
+			if limit == nil {
+				keepApproval(&record, a)
+				approved = true
+			} else {
+				refusal.message += "; " + limit.message
+			}
 		}
-		a := approval{apply: next.Apply, memory: memory, previous: deployment.ReplacedApproval(deployment.Replacement{
-			Current: currentOf(r), Target: next.Apply.Target, Replicas: next.Apply.Replicas, Approved: r.ApprovedReplicaCount, Record: record,
-		})}
-		limit, err := s.approve(ctx, tx, r, a)
-		if err != nil {
+		if !approved {
+			plan = deployment.PlanNumber(group, false)
+		}
+	}
+	next := deployment.HeldApply{Apply: plan.Apply, Held: true}
+	if !plan.Raise && (plan.Call || plan.Lower) {
+		if err := s.lowerApproval(ctx, tx, r, heldJudge{record: &record, next: next}); err != nil {
 			return none, err
 		}
-		if limit != nil {
-			refusal.message += "; " + limit.message
-			return planned{refusal: refusal}, nil
-		}
-		keepApproval(&record, a)
-	} else if err := s.lowerApproval(ctx, tx, r, heldJudge{record: &record, next: next}); err != nil {
-		return none, err
 	}
 	id := groupIDs([]uuid.UUID{r.ID})[0]
-	if !s.due(record, next, now) {
+	if !plan.Call || s.failedRecently(record, now) {
+		if !plan.Call && !plan.Lower {
+			return planned{refusal: refusal}, nil
+		}
 		return planned{refusal: refusal}, s.keepMark(ctx, tx, id, groupMark{record: record, at: now})
 	}
 	apply, err := s.markApplying(ctx, tx, r, applying{record: record, next: next.Apply})

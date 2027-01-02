@@ -674,8 +674,8 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
     o.observed, g.approved_replica_count,
-    -- A new access token has a new id, and every write of an address moves updated_at of its frontend.
-    COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, extract(epoch FROM f.updated_at)), ',' ORDER BY e.id, f.id))
+    -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
+    COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
         FROM deployment_group_components c
         JOIN deployment_group_dependencies e ON e.component_id = c.id
         LEFT JOIN ingress_access_tokens a ON a.id = e.access_token_id

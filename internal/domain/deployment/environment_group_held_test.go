@@ -233,40 +233,72 @@ func TestAReplacementKeepsWhatWasApprovedOfTheCurrentRevision(t *testing.T) {
 
 func TestPlanNumber(t *testing.T) {
 	target, other := newRevision(), newRevision()
-	applied := &deployment.AppliedGroup{Target: target, MaxSurge: 2, MaxUnavailable: 1, Replicas: 4, Approved: 4, Dependencies: "applied"}
+	// number is a group: what is applied, approved and asked for.
+	type number struct{ applied, approved, surge, asked int32 }
+	type plan struct {
+		replicas, approved int32
+		call, raise, lower bool
+	}
 	for _, tc := range []struct {
 		name            string
-		applied         *deployment.AppliedGroup
-		target, current deploymententity.RevisionID
-		asked           int32
-		waiting, ok     bool
-		approved        int32
+		number          number
+		waiting, failed bool
+		// wanted, current and judged are target unless set.
+		wanted, current, judged *deploymententity.RevisionID
+		want                    plan
 	}{
-		{name: "a decrease of a refused content", applied: applied, target: target, current: target, asked: 3, ok: true, approved: 3},
-		{name: "a decrease to none", applied: applied, target: target, current: other, ok: true},
-		{name: "no increase of a refused content", applied: applied, target: target, current: target, asked: 5},
-		{name: "an increase of a waiting content", applied: applied, target: target, current: target, asked: 5, waiting: true, ok: true, approved: 5},
-		{name: "the applied surge is approved while replacing", applied: applied, target: target, current: other, asked: 3, ok: true, approved: 5},
-		{name: "the same number", applied: applied, target: target, current: target, asked: 4, waiting: true},
-		{name: "another target", applied: applied, target: other, current: target, asked: 3, waiting: true},
-		{name: "never applied", target: target, current: target, asked: 3, waiting: true},
+		{name: "a decrease of a refused content", number: number{applied: 4, approved: 4, asked: 3}, want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "a decrease to none", number: number{applied: 4, approved: 4}, want: plan{call: true}},
+		{name: "no increase of a refused content", number: number{applied: 4, approved: 4, asked: 5}, want: plan{replicas: 4, approved: 4}},
+		{name: "an increase of a waiting content", number: number{applied: 4, approved: 4, asked: 5}, waiting: true,
+			want: plan{replicas: 5, approved: 5, call: true, raise: true}},
+		{name: "more than a decrease whose call failed approved", number: number{applied: 5, approved: 2, asked: 4}, failed: true,
+			want: plan{replicas: 2, approved: 2, call: true}},
+		{name: "more than it approved while waiting is an increase", number: number{applied: 5, approved: 2, asked: 4}, waiting: true, failed: true,
+			want: plan{replicas: 4, approved: 4, call: true, raise: true}},
+		{name: "back after an increase whose call failed", number: number{applied: 3, approved: 5, asked: 3},
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "the same number after a failed call", number: number{applied: 3, approved: 3, asked: 3}, failed: true,
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "the surge of an ended replacement", number: number{applied: 3, approved: 5, surge: 2, asked: 3},
+			want: plan{replicas: 3, approved: 3, lower: true}},
+		{name: "the surge of a running replacement stays", number: number{applied: 3, approved: 5, surge: 2, asked: 3}, current: &other,
+			want: plan{replicas: 3, approved: 5}},
+		{name: "a decrease while another revision is asked", number: number{applied: 5, approved: 5, asked: 3}, wanted: &other,
+			want: plan{replicas: 3, approved: 3, call: true}},
+		{name: "no increase while another revision is asked", number: number{applied: 3, approved: 3, asked: 5}, wanted: &other, waiting: true,
+			want: plan{replicas: 3, approved: 3}},
+		{name: "the approval of another revision raises nothing", number: number{applied: 3, approved: 10, asked: 12}, judged: &other,
+			want: plan{replicas: 3, approved: 3}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := deployment.PlanNumber(deployment.HeldGroup{
-				Wanted:  deployment.AppliedGroup{Target: tc.target, MaxSurge: 1, Replicas: tc.asked, Dependencies: "changed"},
-				Applied: tc.applied, Current: &tc.current,
+			or := func(r *deploymententity.RevisionID) *deploymententity.RevisionID {
+				if r == nil {
+					return &target
+				}
+				return r
+			}
+			got := deployment.PlanNumber(deployment.HeldGroup{
+				Wanted:  deployment.AppliedGroup{Target: *or(tc.wanted), Replicas: tc.number.asked, Dependencies: "changed"},
+				Applied: &deployment.AppliedGroup{Target: target, MaxSurge: 2, Replicas: tc.number.applied, Dependencies: "applied"},
+				Current: or(tc.current), ApprovedRevision: or(tc.judged),
+				Approved: tc.number.approved, ApprovedSurge: tc.number.surge, Failed: tc.failed,
 			}, tc.waiting)
-			if ok != tc.ok {
-				t.Fatalf("ok = %v, want %v", ok, tc.ok)
-			}
-			if !ok {
-				return
-			}
 			a := got.Apply
-			if !got.Held || a.Replicas != tc.asked || a.Approved != tc.approved || a.MaxSurge != 2 || a.Dependencies != "applied" {
-				t.Errorf("apply = %+v, want %d replicas, approved %d of the applied content", a, tc.asked, tc.approved)
+			if (plan{a.Replicas, a.Approved, got.Call, got.Raise, got.Lower}) != tc.want || a.Target != target || a.Dependencies != "applied" {
+				t.Errorf("plan = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+	if got := deployment.PlanNumber(deployment.HeldGroup{}, true); got.Call || got.Lower {
+		t.Errorf("a group never applied: %+v", got)
+	}
+	unjudged := deployment.HeldGroup{
+		Wanted:  deployment.AppliedGroup{Target: target, Replicas: 3},
+		Applied: &deployment.AppliedGroup{Target: target, Replicas: 3},
+	}
+	if got := deployment.PlanNumber(unjudged, false); got.Call || got.Apply.Replicas != 3 {
+		t.Errorf("a group with no approval kept: %+v", got)
 	}
 }
 

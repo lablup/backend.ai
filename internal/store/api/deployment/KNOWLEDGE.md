@@ -113,8 +113,9 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 ## Replica groups an environment runs
 
 - A group of an environment that places its replicas is marked in `runtime_objects` (`replica_group_runtime`). A marked group gets no session, whether or not the environment is known now.
-- The mark of an applied group keeps a hash of the ids and times of the token and address rows of its dependencies, never a value, so a new token or address is applied before the recheck.
-- An applied group whose target content is rejected or waits still gets its number for the same target, by `Scale` alone, so that it can always be scaled down. While rejected the number does not go up; while it waits it goes up too, within what the usage limits approve. When both judgements reject it, one failure row holds the code of the content and both reasons.
+- The mark of an applied group keeps a hash of the ids of the token and address rows of its dependencies and the URLs, never a value, so a new token or address is applied before the recheck.
+- An applied group whose content is rejected or waits still gets its number on the applied revision, by `Scale` alone, so that it can always be scaled down. While the target is another revision, it only goes down. A number above the approved one is an increase: it is applied while the content only waits, once the usage limits approve it. Otherwise the number does not pass the approved one. When both judgements reject it, one failure row holds the code of the content and both reasons.
+- The number is sent again, even unchanged, while more is approved than it or the last call failed. The approval of the surge of a replacement that ended goes down with no call.
 - A revision other than the target that is rejected or waits is left out of the apply: the Kubernetes runtime keeps the Secret of a revision a Pod or a ReplicaSet uses.
 - A deployment with a marked group is not purged: the environment may still hold the group.
 - The mark of an ended group goes after a deletion, a second one once twice the call timeout passed, and an absent report, so that an apply that arrived late is deleted too.

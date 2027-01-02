@@ -75,7 +75,7 @@ type AppliedGroup struct {
 	// revision, as the environment may run that many more of them.
 	Approved int32 `json:"approved,omitempty"`
 	// Dependencies marks the access tokens and the addresses of the components the deployment
-	// depends on, from the ids and the times of their rows; empty with none.
+	// depends on, a hash of the ids of their rows and the URLs; empty with none.
 	Dependencies string    `json:"dependencies,omitempty"`
 	At           time.Time `json:"at"`
 }
@@ -130,13 +130,6 @@ func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
 func (a *AppliedGroup) Same(want AppliedGroup) bool {
 	return a != nil && a.Target == want.Target && a.MaxSurge == want.MaxSurge && a.MaxUnavailable == want.MaxUnavailable &&
 		a.Replicas == want.Replicas && a.Dependencies == want.Dependencies
-}
-
-// Rescales reports whether the number of want is set without the content, which is held back,
-// on a group applied with a: the target is the same, and the number goes down, or up too when
-// the content only waits and no rule refuses it.
-func (a *AppliedGroup) Rescales(want AppliedGroup, waiting bool) bool {
-	return a != nil && a.Target == want.Target && (want.Replicas < a.Replicas || waiting && want.Replicas > a.Replicas)
 }
 
 // ApprovedMemory returns the device memory target was approved with, false when target is not

@@ -43,16 +43,6 @@ func TestAppliedGroupDue(t *testing.T) {
 		t.Error("the same content is due before the recheck")
 	}
 	want.Replicas = 3
-	if applied.Rescales(want, false) || !applied.Rescales(want, true) {
-		t.Error("a number that goes up is set while the content waits alone")
-	}
-	want.Replicas = 1
-	if !applied.Rescales(want, false) || !applied.Rescales(want, true) {
-		t.Error("a number that goes down is not set")
-	}
-	if (*deployment.AppliedGroup)(nil).Rescales(want, true) {
-		t.Error("a group never applied is rescaled")
-	}
 	want.Replicas = 3
 	if !applied.Due(want, time.Minute) {
 		t.Error("another number is not due")

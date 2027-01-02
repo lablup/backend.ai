@@ -837,13 +837,17 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) k ON true
 LEFT JOIN LATERAL (
-    SELECT rv.id, rv.container_uid
-    FROM deployments p
-    JOIN replica_groups g ON g.deployment_id = p.id AND (g.id = p.primary_replica_group_id OR g.id = p.target_replica_group_id)
-    JOIN deployment_revisions rv ON rv.id = COALESCE(g.target_revision_id, g.current_revision_id) AND rv.content_complete
-    JOIN deployment_revision_mounts rm ON rm.deployment_revision_id = rv.id AND rm.vfolder_id = d.vfolder_id
-    WHERE p.owner_id = d.user_id AND p.state <> 'terminated'
-    ORDER BY rv.created_at DESC, rv.id DESC
+    SELECT c.id, c.container_uid
+    FROM (
+        SELECT DISTINCT ON (p.id) rv.id, rv.container_uid, rv.created_at
+        FROM deployments p
+        JOIN replica_groups g ON g.deployment_id = p.id AND (g.id = p.primary_replica_group_id OR g.id = p.target_replica_group_id)
+        JOIN deployment_revisions rv ON (rv.id = g.target_revision_id OR rv.id = g.current_revision_id) AND rv.content_complete
+        JOIN deployment_revision_mounts rm ON rm.deployment_revision_id = rv.id AND rm.vfolder_id = d.vfolder_id
+        WHERE p.owner_id = d.user_id AND p.state <> 'terminated'
+        ORDER BY p.id, (g.id IS NOT DISTINCT FROM p.target_replica_group_id) DESC, (rv.id IS NOT DISTINCT FROM g.target_revision_id) DESC
+    ) c
+    ORDER BY c.created_at DESC, c.id DESC
     LIMIT 1
 ) r ON true
 WHERE d.id = ANY($1::uuid[])
@@ -859,7 +863,7 @@ type LoadUserDirectoriesRow struct {
 	Uid          int32
 }
 
-// The folder of the vfolder of each user directory of ids and the uid of what mounts it. The uid is that of the first of: a current kernel of an unfinished session of the user; the revision a group of a live deployment of the user runs (its target, else its current one), which a replica group runs without a session; a current kernel of a finished session; the container uid of the user. A session is the newest one. -1 is no uid.
+// The folder of the vfolder of each user directory of ids and the uid of what mounts it. The uid is that of the first of: a current kernel of an unfinished session of the user; the revision of a group of a live deployment of the user, which a replica group runs without a session (the target group before the primary one, in it the complete target revision, else the current one; of several deployments the newest revision); a current kernel of a finished session; the container uid of the user. A session is the newest one. -1 is no uid.
 func (q *Queries) LoadUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LoadUserDirectoriesRow, error) {
 	rows, err := db.Query(ctx, loadUserDirectories, ids)
 	if err != nil {

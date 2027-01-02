@@ -83,6 +83,7 @@ func TestADeferredContentRefusalSendsADecreaseAlone(t *testing.T) {
 			{name: "the same number", asked: 2},
 			{name: "an increase", asked: 3},
 			{name: "a decrease right after a failed call", asked: 1, failed: &deployment.HeldFailure{At: now}},
+			{name: "the same number after an older failed call", asked: 2, failed: &deployment.HeldFailure{At: now.Add(-time.Hour)}, due: true},
 		} {
 			w := wantedGroup{apply: deployment.AppliedGroup{Target: target, Replicas: tc.asked, Approved: tc.asked, At: now}}
 			w.record.Applied = &deployment.AppliedGroup{Target: target, Replicas: 2, Approved: 2, At: now}

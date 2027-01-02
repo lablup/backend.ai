@@ -36,57 +36,52 @@ type mounted struct {
 	user   uuid.UUID
 }
 
-// deploymentMount adds a live deployment whose group has the current revision with the uid 3001
-// and the target revision with targetUID (0: no target), and a newer revision with the uid 3999
-// no group runs.
-func deploymentMount(t *testing.T, pool *pgxpool.Pool, m mounted, targetUID int) {
+// revisions are the container uids of the revisions of a deployment; 0 is none. The target one
+// is older than the current one, as in a rollback.
+type revisions struct {
+	// target is the target revision of the primary group.
+	target int
+	// incomplete makes the content of that revision incomplete.
+	incomplete bool
+	// group is the current revision of a target replica group.
+	group int
+}
+
+// deploymentMount adds a live deployment whose primary group has the current revision with the
+// uid 3001, the revisions of r, and a newer revision with the uid 3999 no group runs.
+func deploymentMount(t *testing.T, pool *pgxpool.Pool, m mounted, r revisions) {
 	t.Helper()
-	var target *uuid.UUID
-	if targetUID != 0 {
-		id := uuid.Must(uuid.NewV7())
-		target = &id
+	id := func(uid int) *uuid.UUID {
+		if uid == 0 {
+			return nil
+		}
+		v := uuid.Must(uuid.NewV7())
+		return &v
 	}
 	args := pgx.NamedArgs{"dep": uuid.Must(uuid.NewV7()), "group": uuid.Must(uuid.NewV7()), "current": uuid.Must(uuid.NewV7()),
-		"target": target, "target_uid": targetUID, "idle": uuid.Must(uuid.NewV7()), "user": m.user, "folder": m.folder.UUID()}
-	revision := func(id, number, uid string) []string {
+		"target": id(r.target), "target_uid": r.target, "complete": !r.incomplete, "other": id(r.group), "other_uid": r.group,
+		"other_group": id(r.group), "idle": uuid.Must(uuid.NewV7()), "user": m.user, "folder": m.folder.UUID()}
+	revision := func(id, number, uid, complete, age string) []string {
 		return []string{
-			`INSERT INTO deployment_revisions (id, deployment_id, revision_number, cluster_mode, cluster_size, content_complete, container_uid, supplementary_gids, use_sudo, interpolation_delimiters)
-				SELECT ` + id + `, @dep, ` + number + `, 'single-node', 1, true, ` + uid + `, '{}', false, '[]' WHERE ` + id + ` IS NOT NULL`,
+			`INSERT INTO deployment_revisions (id, deployment_id, revision_number, cluster_mode, cluster_size, content_complete, container_uid, supplementary_gids, use_sudo, interpolation_delimiters, created_at)
+				SELECT ` + id + `, @dep, ` + number + `, 'single-node', 1, ` + complete + `, ` + uid + `, '{}', false, '[]', now() + interval '` + age + `' WHERE ` + id + ` IS NOT NULL`,
 			`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
 				SELECT ` + id + `, @folder, '/data', 'rw' WHERE ` + id + ` IS NOT NULL`,
 		}
 	}
 	statements := []string{
-		`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings, primary_replica_group_id)
-			VALUES (@dep, 'd', @user, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'ready', 'ready', now(), now(), 1, 'rolling', '{}', @group)`,
+		`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings, primary_replica_group_id, target_replica_group_id)
+			VALUES (@dep, 'd', @user, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'ready', 'ready', now(), now(), 1, 'rolling', '{}', @group, @other_group::uuid)`,
 		`INSERT INTO replica_groups (id, deployment_id, current_revision_id, target_revision_id, session_group_id, state, state_changed_at)
 			VALUES (@group, @dep, @current, @target::uuid, gen_random_uuid(), 'ready', now())`,
+		`INSERT INTO replica_groups (id, deployment_id, current_revision_id, session_group_id, state, state_changed_at)
+			SELECT @other_group::uuid, @dep, @other::uuid, gen_random_uuid(), 'ready', now() WHERE @other_group::uuid IS NOT NULL`,
 	}
-	statements = append(statements, revision("@current::uuid", "1", "3001")...)
-	statements = append(statements, revision("@target::uuid", "2", "@target_uid::int")...)
-	statements = append(statements, revision("@idle::uuid", "3", "3999")...)
+	statements = append(statements, revision("@current::uuid", "1", "3001", "true", "0 hours")...)
+	statements = append(statements, revision("@target::uuid", "2", "@target_uid::int", "@complete::boolean", "-1 hour")...)
+	statements = append(statements, revision("@idle::uuid", "3", "3999", "true", "1 hour")...)
+	statements = append(statements, revision("@other::uuid", "4", "@other_uid::int", "true", "-2 hours")...)
 	mounting(t, pool, args, statements...)
-}
-
-// kernelOf is the state of a session and the uid of its kernel.
-type kernelOf struct {
-	state string
-	uid   int
-}
-
-// sessionMount adds a session of the user in the state whose kernel with the uid mounts the
-// vfolder.
-func sessionMount(t *testing.T, pool *pgxpool.Pool, m mounted, k kernelOf) {
-	t.Helper()
-	args := pgx.NamedArgs{"session": uuid.Must(uuid.NewV7()), "group": uuid.Must(uuid.NewV7()), "user": m.user,
-		"folder": m.folder.UUID(), "state": k.state, "uid": k.uid}
-	mounting(t, pool, args,
-		`INSERT INTO sessions (id, name, user_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at)
-			VALUES (@session, 's', @user, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), @state, 'terminated', now())`,
-		`INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, state, state_changed_at)
-			VALUES (@session, @group, 1, 0, 'main1', @uid, 'terminated', now())`,
-		`INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
-			VALUES (@group, @folder, '', '/data', 'rw')`)
 }
 
 // The uid of a user directory is that of what mounts it now, and of a revision a group runs.
@@ -94,13 +89,15 @@ func TestTheUIDOfAUserDirectoryFollowsWhatMountsIt(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	cases := map[string]struct {
-		target         int
+		revisions      revisions
 		deployment     bool
-		running, ended int
+		running, ended int32
 		want           uint32
 	}{
 		"a deployment alone":                {deployment: true, want: 3001},
-		"its target revision":               {deployment: true, target: 3002, want: 3002},
+		"its older target revision":         {deployment: true, revisions: revisions{target: 3002}, want: 3002},
+		"an incomplete target revision":     {deployment: true, revisions: revisions{target: 3002, incomplete: true}, want: 3001},
+		"the target group of a rollback":    {deployment: true, revisions: revisions{group: 3003}, want: 3003},
 		"an unfinished session comes first": {deployment: true, running: 4001, ended: 5001, want: 4001},
 		"a deployment before an ended one":  {deployment: true, ended: 5001, want: 3001},
 		"an ended session alone":            {ended: 5001, want: 5001},
@@ -110,13 +107,13 @@ func TestTheUIDOfAUserDirectoryFollowsWhatMountsIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, user := newVFolder(t, pool, shape{state: "ready"}), newUser(t, pool, 2001)
 			if c.deployment {
-				deploymentMount(t, pool, mounted{folder, user}, c.target)
+				deploymentMount(t, pool, mounted{folder, user}, c.revisions)
 			}
 			if c.running != 0 {
-				sessionMount(t, pool, mounted{folder, user}, kernelOf{state: "running", uid: c.running})
+				addMountingKernel(t, pool, mountingKernel{vfolder: folder, user: user, state: "running", uid: &c.running})
 			}
 			if c.ended != 0 {
-				sessionMount(t, pool, mounted{folder, user}, kernelOf{state: "terminated", uid: c.ended})
+				addMountingKernel(t, pool, mountingKernel{vfolder: folder, user: user, state: "terminated", uid: &c.ended})
 			}
 			dir := newDirectory(t, pool, folder, user)
 			got, err := s.LoadUserDirectories(t.Context(), []entity.UserDirectoryID{dir})

@@ -78,6 +78,7 @@ func currentOf(r sqlgen.EnvironmentGroupsRow) *deploymententity.RevisionID {
 func heldGroup(r sqlgen.EnvironmentGroupsRow, w wantedGroup) deployment.HeldGroup {
 	return deployment.HeldGroup{
 		Wanted: w.apply, Applied: w.record.Applied, ApprovedRevision: w.record.ApprovedRevision, Approved: r.ApprovedReplicaCount,
+		ApprovedSurge: w.record.ApprovedSurge, Failed: w.record.HeldFailure != nil,
 		Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
 	}
 }
@@ -93,7 +94,8 @@ func limited(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply
 
 // deferred is the apply of a group while the backoff of a judgement lasts, false when there is
 // none: a revert approved already, else after the usage limits the applied revision with no
-// judgement, and after another judgement the asked number when it is a decrease.
+// judgement. After another judgement the content is judged again only when the number has to be
+// set without it (deployment.PlanNumber).
 func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply, bool, error) {
 	resumed, ok, err := deployment.PlanResumedRevert(heldGroup(r, w))
 	if err != nil {
@@ -104,37 +106,44 @@ func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldAppl
 	}
 	if r.FailureCode != deployment.CodeGroupLimit {
 		// It is not Held: a content that can be made now is judged and applied whole.
-		return deployment.HeldApply{Apply: w.apply}, w.record.Applied.Rescales(w.apply, false), nil
+		plan := deployment.PlanNumber(heldGroup(r, w), false)
+		return deployment.HeldApply{Apply: w.apply}, plan.Call || plan.Lower, nil
 	}
 	held, ok, err := limited(r, w)
 	return held, ok && !held.Rejudge, err
 }
 
 // asked returns what the next apply of a group uses before the usage limits are judged, false
-// when there is nothing to apply. While the group is deferred the request is not judged again: a
-// revert approved already goes on, and else after the usage limits the approved number of the
-// applied revision, after another judgement a decrease of it.
+// when there is nothing to apply. While the group is deferred the request is not judged again
+// (deferred).
 func (s *Store) asked(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply, bool, error) {
 	out := deployment.HeldApply{Apply: w.apply}
 	if r.Deferred {
 		held, ok, err := deferred(r, w)
-		if err != nil {
+		if err != nil || !ok {
 			return deployment.HeldApply{}, false, err
 		}
-		if !ok {
-			return deployment.HeldApply{}, false, nil
+		if held.Held {
+			return held, s.due(w.record, held, w.apply.At), nil
 		}
-		out = held
+		// A failed call of the number waits the recheck, as that of a held apply does.
+		return held, !s.failedRecently(w.record, w.apply.At), nil
 	}
-	// A failed call of a decrease waits the recheck, as that of a held apply does.
-	waits := deployment.HeldApply{Apply: out.Apply, Held: out.Held || r.Deferred}
-	return out, s.due(w.record, waits, w.apply.At), nil
+	// The number and the approval may have to be set while the content stays the same.
+	plan := deployment.PlanNumber(heldGroup(r, w), false)
+	pending := (plan.Call || plan.Lower) && !s.failedRecently(w.record, w.apply.At)
+	return out, pending || s.due(w.record, out, w.apply.At), nil
+}
+
+// failedRecently reports whether the last held call failed within the recheck.
+func (s *Store) failedRecently(record deployment.EnvironmentGroupRecord, now time.Time) bool {
+	return record.HeldFailure != nil && now.Sub(record.HeldFailure.At) < s.applyRecheck
 }
 
 // due reports whether the apply of next has to be called now. A held apply whose call failed
 // waits the recheck.
 func (s *Store) due(record deployment.EnvironmentGroupRecord, next deployment.HeldApply, now time.Time) bool {
-	if next.Held && record.HeldFailure != nil && now.Sub(record.HeldFailure.At) < s.applyRecheck {
+	if next.Held && s.failedRecently(record, now) {
 		return false
 	}
 	return record.Applied.Due(next.Apply, s.applyRecheck)

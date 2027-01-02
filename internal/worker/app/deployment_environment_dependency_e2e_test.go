@@ -60,7 +60,7 @@ func (e *envHarness) dependent(d deployed) dependent {
 	gateway := e.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ($1, 'authenticated', 'internal') RETURNING id`, "g"+tail())
 	frontend := e.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port, state)
 		VALUES ($1, $2, 'db', 443, 'pending') RETURNING id`, ingress, gateway)
-	group := uuid.Must(uuid.NewV7())
+	group := e.scan(`INSERT INTO deployment_groups (project_id, owner_id, name, state) VALUES ($1, $2, $3, 'ready') RETURNING id`, e.proj, e.owner, "g"+tail())
 	from := e.scan(`INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
 		VALUES ($1, 'web', 'deployment', $2, '{}', 'created') RETURNING id`, group, d.id)
 	to := e.scan(`INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
@@ -206,7 +206,7 @@ func TestAReplicaGroupIsAppliedOnceItsUserDirectoryIsReady(t *testing.T) {
 	for i := range 3 {
 		before := attempts()
 		e.exec(`UPDATE vfolder_user_directories SET state = 'failed', failure_code = 'quota_exceeded' WHERE vfolder_id = $1`, folder)
-		e.exec(`UPDATE transition_history SET updated_at = now() WHERE target_id = $1`, d.group)
+		e.exec(`UPDATE transition_history SET updated_at = now() + interval '1 hour' WHERE target_id = $1`, d.group)
 		e.rounds(3)
 		if directory() != "failed" {
 			t.Fatalf("pass %d: directory = %q, want it kept within the backoff", i, directory())
@@ -355,7 +355,14 @@ func TestARefusedEarlierRevisionDoesNotBlockTheTarget(t *testing.T) {
 	e.exec(`UPDATE deployments SET state = 'ready' WHERE id = $1`, d.id)
 	e.exec(`UPDATE replica_groups SET state = 'ready', current_revision_id = $2, target_revision_id = NULL WHERE id = $1`, d.group, d.current)
 	next := e.activate(d.id, 2, deployment.StrategyRolling, `{}`)
-	e.complete(next)
+	// The content of the earlier revision, with its slots; realSessions ran for it already.
+	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
+			container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports) =
+		(SELECT image_id, cluster_mode, cluster_size, content_complete, container_uid, container_main_gid, supplementary_gids,
+			use_sudo, interpolation_delimiters, image_command, image_service_ports FROM deployment_revisions WHERE id = $2)
+		WHERE r.id = $1`, next, d.current)
+	e.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+		SELECT $1, resource_slot_type_id, quantity FROM deployment_revision_resource_slots WHERE deployment_revision_id = $2`, next, d.current)
 	// The rules refuse the earlier revision.
 	e.exec(`UPDATE deployment_revisions SET cluster_size = 2 WHERE id = $1`, d.current)
 	e.settle(false, func() bool {
@@ -402,8 +409,24 @@ func TestAWaitingReplicaGroupIsScaledUpWithinTheUsageLimits(t *testing.T) {
 	}
 }
 
-// The revision the usage limits keep running cannot be made: nothing is called and the number
-// stays, with both reasons.
+// The surge left in the approval of a replacement that ended goes down with no call.
+func TestTheSurgeOfAnEndedReplacementIsNotHeld(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d, dep := e.applied()
+	calls := len(e.groups.applied)
+	e.exec(`UPDATE ingress_frontends SET url = NULL, updated_at = now() WHERE id = $1`, dep.frontend)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupWaiting) > 0 })
+	e.exec(`UPDATE replica_groups SET approved_replica_count = 5 WHERE id = $1`, d.group)
+	e.exec(`UPDATE runtime_objects SET observed = jsonb_set(observed, '{approved_surge}', '2') WHERE target_id = $1 AND observed->'applied' IS NOT NULL`, d.group)
+	e.settle(false, func() bool { return e.approved(d.group) == 3 })
+	if e.number(d.group) != 3 || len(e.groups.applied) != calls {
+		t.Errorf("number = %d, applies = %d after %d, want 3 and no apply", e.number(d.group), len(e.groups.applied), calls)
+	}
+}
+
+// The revision the usage limits keep running cannot be made: its content is not applied and the
+// number does not go up, with both reasons. A smaller number is still set.
 func TestARefusedIncreaseWithAnUnmakeableAppliedRevisionKeepsTheNumber(t *testing.T) {
 	e := newEnvHarness(t, true)
 	e.retry = true
@@ -422,5 +445,11 @@ func TestARefusedIncreaseWithAnUnmakeableAppliedRevisionKeepsTheNumber(t *testin
 	}
 	if got := e.reason(d.group); !strings.Contains(got, "cluster") {
 		t.Errorf("reason = %q, want that of the applied revision too", got)
+	}
+	// Two replicas of the new revision pass the limit too.
+	e.exec(`UPDATE deployments SET replica_count = 2, updated_at = now() WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.number(d.group) == 2 })
+	if e.approved(d.group) != 2 || len(e.groups.applied) != calls {
+		t.Errorf("approved = %d, applies = %d after %d, want 2 and no apply", e.approved(d.group), len(e.groups.applied), calls)
 	}
 }
