@@ -194,7 +194,9 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 			continue
 		}
 		if res.Applied {
-			targets = append(targets, labelTarget{node: r.Name, agent: res.AgentID, group: res.ResourceGroupID})
+			targets = append(targets, labelTarget{node: r.Name, labels: agent.NodeLabels{
+				AgentID: res.AgentID, ResourceGroupID: res.ResourceGroupID, Schedulable: res.Schedulable,
+			}})
 		}
 	}
 	j.labelFailures = failures
@@ -202,11 +204,10 @@ func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, 
 	return nil
 }
 
-// labelTarget is the node of an applied report and the ids it is labelled with.
+// labelTarget is the node of an applied report and what its labels are written from.
 type labelTarget struct {
-	node  string
-	agent entity.AgentID
-	group entity.ResourceGroupID
+	node   string
+	labels agent.NodeLabels
 }
 
 // labelPass is the labels of one report of the nodes of an environment.
@@ -244,7 +245,7 @@ func (j *nodeJob) label(ctx context.Context, p labelPass) {
 
 	for i := range targets {
 		t := targets[(start+i)%len(targets)]
-		err := p.env.LabelNode(ctx, t.agent, t.group)
+		err := p.env.LabelNode(ctx, t.labels)
 		switch {
 		case err == nil:
 			delete(j.labelFailures, t.node)
