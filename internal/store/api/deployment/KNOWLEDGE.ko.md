@@ -61,5 +61,5 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 
 ## deployment 는 revision 과 replica 가 선언한 값을 기록한다
 
-- `replicas.ports_declared` 는 `worker/deployment` 가 replica 를 생성할 때 그 revision 에 포트가 있었는지이고, `worker/session` 은 참일 때만 main 커널의 요청에 revision 포트를 넣습니다. column 이 생기기 전의 replica 는 거짓이고 revision 에 포트가 있으면 교체합니다.
+- `replicas.ports_declared` 는 `worker/deployment` 가 replica 를 생성할 때 그 revision 에 포트가 있었는지이고, `worker/session` 은 참일 때만 main 커널의 요청에 revision 포트를 넣습니다. column 이 생기기 전의 replica 는 거짓이고 revision 에 포트가 있으면 교체합니다. revision 이 완성되지 않은 동안은 교체하지 않습니다.
 - deployment revision 의 모델 값은 `model_revisions` 에 있다. 모델을 지정하지 않은 배포의 revision 은 model revision 이 없다.

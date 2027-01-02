@@ -94,5 +94,5 @@ The creation of a replica takes no value of a session profile for a revision wit
 
 ## A deployment records what its revision and replicas declare
 
-- `replicas.ports_declared` tells whether the revision of the replica had ports when `worker/deployment` made it, and `worker/session` puts the revision ports in the request of the main kernel only when it is true. A replica made before the column has false and is replaced when its revision has ports.
+- `replicas.ports_declared` tells whether the revision of the replica had ports when `worker/deployment` made it, and `worker/session` puts the revision ports in the request of the main kernel only when it is true. A replica made before the column has false and is replaced when its revision has ports. No replica is replaced while the revision is incomplete.
 - The model values of a deployment revision are in `model_revisions`. The revision of a deployment that names no model has no model revision.

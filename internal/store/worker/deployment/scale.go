@@ -185,11 +185,17 @@ func plansOf(facts []sqlgen.GroupScaleFactsRow) ([]deployment.ScalePlan, error) 
 	return out, nil
 }
 
+// replacesUndeclared reports whether the replicas without ports are replaced now. A replacement
+// creates replicas, so it waits while the current revision is unfilled.
+func replacesUndeclared(f sqlgen.GroupScaleFactsRow) bool {
+	return f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid && !f.CurrentUnfilled
+}
+
 // planOf is the scale plan of a replica group. Without a target revision, the replicas of the
 // current one that did not declare its ports are replaced in the steps of the rolling settings,
 // the default ones for another strategy.
 func planOf(f sqlgen.GroupScaleFactsRow) (deployment.ScalePlan, error) {
-	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+	if replacesUndeclared(f) {
 		var settings []byte
 		if f.Strategy == deployment.StrategyRolling {
 			settings = f.StrategySettings
@@ -284,7 +290,7 @@ func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow
 	var out stops
 	// A replacement ends the declared replicas and the undeclared ones apart.
 	var declared, undeclared pgtype.Bool
-	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+	if replacesUndeclared(f) {
 		declared, undeclared = pgtype.Bool{Bool: true, Valid: true}, pgtype.Bool{Valid: true}
 	}
 	for _, side := range []struct {
