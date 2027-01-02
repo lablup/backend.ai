@@ -29,7 +29,7 @@
 | `Authorize` | acting user → READ 확인 → tx(read target) → requirement 판단(거절이면 candidate 마다) → body. 감사 항목 없음 |
 | `ReadScopeEach` | caller → guard → tx(read target) → parent 마다 gate → 통과한 parent 의 body → 나머지는 빈 목록 |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → store 의 `Admit` → body(pipeline 이 씀) |
-| `WriteAsWorker`, `WriteAsLogin` | gate 가 없는 두 진입점은 [AGENTS.md](AGENTS.md) |
+| `WriteAsWorker`, `WriteAsLogin` | 권한 확인 없는 쓰기의 두 진입점은 [AGENTS.md](AGENTS.md) |
 
 - guard 의 거절은 감사 항목을 남기지 않습니다. bulk item 의 `Targets(item)` 은 entity 하나(`BulkEntities`)나 relation 의 두 끝(`BulkRelations`)을 참조합니다.
 - item 이 없는 bulk write 는 빈 결과를 반환하고 기록하지 않습니다. item 이 없는 bulk read 는 `InvalidInput` 입니다. 두 번 적은 item 은 gate 전에 `InvalidInput` 이고 기록하지 않습니다.
@@ -77,7 +77,7 @@ type Writer[T any] interface {
 | `ScopeRequirement` | `Scope`. scope 전부. `Op` 가 통과시키지 않는 scope 가 하나라도 있으면 전부 거절. scope 가 없으면 `InvalidInput` |
 | `RelationRequirement` | `Relation`. relation 의 모든 끝. 끝은 하나 이상이고 중복한 끝은 한 번 셈 |
 | `MembershipRequirement` | `Membership`. 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
-| `FieldRequirement` | 읽기만. 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음. 둘 다 통과하지 못하면 owner 존재와 무관하게 `InvalidInput` |
+| `FieldRequirement` | 소유 entity 마다 `Single`, 아니면 `Global`. 읽기만. 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음. 둘 다 통과하지 못하면 owner 존재와 무관하게 `InvalidInput` |
 | `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 추가, 수정, 해제, deployment 의 ingress 생성). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart). `OwnRowsOnly` writer 는 소유자 본인만 통과하고 없는 row 와 다른 소유자는 같은 `Forbidden` 이며 감사 기록은 거부(채팅 연결의 API key 조회) |
 | `FieldOwnerCandidatesRequirement` | 읽기만. `Bulk`. 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 row 존재와 무관하게 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
@@ -133,7 +133,7 @@ type Writer[T any] interface {
 - leave 는 허용된 member 를 disown 하고(`graph.Disown`) 프로젝트의 role 을 모두 회수합니다. 두 번 적은 member 는 한 번 세고, member 가 없는 join 은 gate 후 아무것도 반환하지 않습니다.
 - 로그인의 소속 동기화(`useridentity`)는 로그인 트랜잭션 안에서 실행하므로 각자 트랜잭션을 여는 `Join`, `Leave` 를 호출할 수 없습니다. `Roster.Enroll` 은 `Join` 이, `Roster.Withdraw` 는 `Leave` 가 쓰는 것을 씁니다.
 - 동기화 query 는 `Admit` 이 남기는 것(사용자 domain 의 general, ready 프로젝트)을 남기고 자기 instance 로 표시한 소속만 변경합니다.
-- 소속에 따라 `role_user_relations` 를 쓰는 query 는 `pipeline/queries.sql` 에 있고 `roster.go` 가 호출합니다. graph row 는 `graph.Writer` 가, role 은 roster 가 씁니다.
+- 소속에 따라 `role_user_relations` 를 쓰는 query 는 `pipeline/queries.sql` 밖에 두지 않습니다. `roster.go` 와 `membership.go` 가 호출합니다. graph row 는 `graph.Writer` 가 씁니다.
 
 | `Roster` method | 용도 |
 |---|---|

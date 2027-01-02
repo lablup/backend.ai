@@ -33,7 +33,7 @@ The worker store (`store/worker/<entity>`) and the other packages do not follow 
 | The permission of a query of an outside store | `Authorize` |
 | CSV export | `ReadStream` |
 | A catalog with no permission | `ReadSignedIn`, `ReadSignedInBulk` |
-| A read before the login, or of the server with no acting user | `ReadPublic`, `ReadPublicSearch` |
+| Before the login, for the server with no user, to name a requirement or reference, or before a seed | `ReadPublic`, `ReadPublicSearch` |
 | A write with no permission decision | `WriteAsWorker`, `WriteAsLogin` |
 
 ## Contracts

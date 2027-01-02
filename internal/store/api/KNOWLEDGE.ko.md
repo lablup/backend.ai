@@ -1,6 +1,6 @@
 # store/api
 
-여러 `store/api` 패키지에 걸친 배경이다. 규칙은 [AGENTS.md](AGENTS.md) 에 있고, 패키지 사이의 배치는 [store layout](../KNOWLEDGE.md) 에 있다.
+여러 `store/api` 패키지에 걸친 배경이다. 규칙은 [AGENTS.md](AGENTS.md) 에 있고, 패키지 사이의 배치는 [store layout](../KNOWLEDGE.ko.md) 에 있다.
 
 ## 권한과 기록은 API 서버 store 가 맡는다
 
