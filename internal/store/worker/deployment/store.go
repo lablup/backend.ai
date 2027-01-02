@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,6 +78,12 @@ type Collaborators struct {
 // defaultApplyRecheck is the default of Options.ApplyRecheck.
 const defaultApplyRecheck = time.Minute
 
+// The defaults of Options.ApplyBackoff, those of the Machines of the worker.
+const (
+	defaultApplyBackoffBase = time.Second
+	defaultApplyBackoffMax  = 5 * time.Minute
+)
+
 // defaultLabelGiveUp is the default of Options.LabelGiveUp.
 const defaultLabelGiveUp = 10 * time.Minute
 
@@ -115,6 +120,9 @@ type Options struct {
 	// ApplyRecheck is how long an applied replica group is not applied again unless something
 	// changed. Zero means 1m.
 	ApplyRecheck time.Duration
+	// ApplyBackoff is the backoff of the apply Action, the one its candidates are chosen with:
+	// a plan reads with it whether a refused increase is due again. Zero means 1s up to 5m.
+	ApplyBackoff deployment.Backoff
 }
 
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
@@ -140,8 +148,8 @@ type Store struct {
 	addressRecheck time.Duration
 	// applyRecheck is Options.ApplyRecheck.
 	applyRecheck time.Duration
-	// applyBackoff is the backoff of the last search of the groups to apply; nil before one.
-	applyBackoff atomic.Pointer[deployment.Backoff]
+	// applyBackoff is Options.ApplyBackoff.
+	applyBackoff deployment.Backoff
 	// addresses reads the frontends the URL of a deployment is picked from.
 	addresses *ingressaddress.Reader
 }
@@ -169,6 +177,9 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	if opts.ApplyRecheck == 0 {
 		opts.ApplyRecheck = defaultApplyRecheck
 	}
+	if opts.ApplyBackoff == (deployment.Backoff{}) {
+		opts.ApplyBackoff = deployment.Backoff{Base: defaultApplyBackoffBase, Max: defaultApplyBackoffMax}
+	}
 	if opts.AddressRecheck == 0 {
 		opts.AddressRecheck = defaultAddressRecheck
 	}
@@ -188,7 +199,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	return &Store{
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
-		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck,
+		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck, applyBackoff: opts.ApplyBackoff,
 		allocations: replicaallocation.New(),
 	}, nil
 }

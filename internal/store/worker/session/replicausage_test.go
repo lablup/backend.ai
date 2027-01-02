@@ -284,3 +284,40 @@ func TestAnApprovalAndAPlacementAtOnceDoNotBothPass(t *testing.T) {
 		t.Errorf("placed = %v, refused = %v, want exactly one of the two to hold the limit", placed, refused)
 	}
 }
+
+// A replica holds what is recorded for it, and what its revision asks while nothing is.
+func TestTheAllocationsOfTheReplicasAreSummed(t *testing.T) {
+	// Each case is one replica of a revision that asks 2 devices of 100 bytes and 1 cpu.
+	cases := map[string]struct {
+		recorded []int
+		cpu, mem string
+	}{
+		"whole devices": {recorded: []int{4, 160}, cpu: "4", mem: "160"},
+		"shared device": {recorded: []int{1, 30}, cpu: "1", mem: "30"},
+		"no record":     {cpu: "1", mem: "200"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			cuda := e.NewSlot("cuda.mem")
+			g := addSessionless(e, 0, 1)
+			gpu := g.addRevision(2, 1, 2)
+			g.run(gpu)
+			g.observe(1)
+			e.Tx(func(tx pgx.Tx) {
+				e.Exec(tx, `UPDATE replicas SET revision_id = @p2 WHERE replica_group_id = @p1`, pgx.NamedArgs{"p1": g.group, "p2": gpu})
+				e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+					VALUES ('replica_group_runtime', @p1::text, 'replica_group', @p2, 'applied', now(), jsonb_build_object('approved_revision_id', @p3::text, 'approved_device_memory', 100))`,
+					pgx.NamedArgs{"p1": g.group.String(), "p2": g.group, "p3": gpu.String()})
+				for i, quantity := range tc.recorded {
+					e.Exec(tx, `INSERT INTO resource_allocations (replica_id, resource_slot_type_id, requested, used, used_at)
+						SELECT id, @p2, @p3, @p3, now() FROM replicas WHERE replica_group_id = @p1`,
+						pgx.NamedArgs{"p1": g.group, "p2": []uuid.UUID{e.Slot, cuda}[i], "p3": quantity})
+				}
+			})
+			if cpu, mem := held(e, "cpu"), held(e, "cuda.mem"); cpu != tc.cpu || mem != tc.mem {
+				t.Errorf("cpu = %s, cuda.mem = %s, want %s and %s", cpu, mem, tc.cpu, tc.mem)
+			}
+		})
+	}
+}

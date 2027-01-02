@@ -36,7 +36,6 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
 		return nil, nil
 	}
-	s.applyBackoff.Store(&in.Backoff)
 	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
 	var out []uuid.UUID
 	for {
@@ -159,10 +158,8 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 			return nil
 		}
 		sc := check(locked)
-		// The plan reads limit_deferred with the backoff the candidates were chosen with.
-		if b := s.applyBackoff.Load(); b != nil {
-			sc.base, sc.max = b.Base.Seconds(), b.Max.Seconds()
-		}
+		// limit_deferred is read with the backoff the candidates are chosen with.
+		sc.base, sc.max = s.applyBackoff.Base.Seconds(), s.applyBackoff.Max.Seconds()
 		rows, err := s.applyScan(ctx, tx, from, sc)
 		if err != nil {
 			return fmt.Errorf("check the replica groups to apply: %w", err)

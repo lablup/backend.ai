@@ -132,3 +132,4 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A group whose increase is rejected keeps being applied with the applied revision and its approved number. When the approved revision is not the applied one, the applied number is judged again first. Such an apply records no completion of the phase, so the reason and the attempts of the rejection stay, and the backoff of that row times the next judgement.
 - The `cuda.mem` of whole devices is `cuda_devices` times the device memory the mark recorded at the approval. A replica with allocation records counts those.
 - Removing the mark of a deleted environment sets the approved number to 0.
+- A plan reads the backoff of a rejection with `Options.ApplyBackoff`, to which the worker gives the backoff of its Machines.

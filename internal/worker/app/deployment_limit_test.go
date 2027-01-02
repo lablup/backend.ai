@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -206,5 +207,20 @@ func TestAReplacementIsApprovedWithItsSurge(t *testing.T) {
 	last := e.groups.applied[len(e.groups.applied)-1]
 	if want := 3 + int(last.MaxSurge); e.approved(d.group) != want || e.number(d.group) != 3 {
 		t.Errorf("approved = %d, number = %d, want %d approved and 3 run", e.approved(d.group), e.number(d.group), want)
+	}
+}
+
+// The environment of a group is gone: its mark goes and nothing holds the approved number.
+func TestTheApprovedNumberIsDroppedWithADeletedEnvironment(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.exec(`UPDATE resource_groups SET execution_environment_id = NULL WHERE id = $1`, e.rg)
+	e.exec(`DELETE FROM execution_environments WHERE id = $1`, e.env)
+	if _, err := e.store.DueGroupDeletions(e.ctx, time.Hour, 1); err != nil {
+		t.Fatal(err)
+	}
+	if e.approved(d.group) != 0 || e.marks(d.group) != 0 {
+		t.Errorf("approved = %d, marks = %d, want none", e.approved(d.group), e.marks(d.group))
 	}
 }
