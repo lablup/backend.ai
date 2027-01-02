@@ -15,7 +15,8 @@
 #                Jupyter image, the entrypoint image, the Storage Proxy and the cluster, and delete
 #                the state directory
 #   status       print what runs
-#   env          print the API address and the user token as shell variables
+#   env          print the API address, the user token and the token of the viewer (a plain user)
+#                as shell variables
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
@@ -726,6 +727,8 @@ user_token() {
 print_env() {
 	printf 'BAI_LOCAL_API=%s\n' "$api"
 	printf 'BAI_LOCAL_TOKEN=%s\n' "$(user_token)"
+	# A stack made before `up` added the viewer has no token of one.
+	[ ! -s "$stack_dir/viewer.token" ] || printf 'BAI_LOCAL_VIEWER_TOKEN=%s\n' "$(cat "$stack_dir/viewer.token")"
 }
 
 new_token() {
