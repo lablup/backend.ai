@@ -557,6 +557,9 @@ func wordsTargets(sc *scope) (map[string]map[int]bool, error) {
 			}
 		}
 		for _, path := range sc.files {
+			if sc.worktree {
+				break
+			}
 			if strings.HasSuffix(path, sc.spec.Documents.Extension) {
 				targets[path] = nil
 			}

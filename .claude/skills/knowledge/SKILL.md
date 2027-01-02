@@ -112,10 +112,11 @@ go run ./tools/doclint check --base origin/v2
 
 Validates the schema, scope and sources path existence, body links, name
 uniqueness, and the verified-not-older-than-generated invariant.
-The criteria are in `doclint.yaml`. `go run ./tools/doclint check` runs six checks: `frontmatter`, `bilingual` (the
+The criteria are in `doclint.yaml`. `go run ./tools/doclint check` runs seven checks: `frontmatter`, `bilingual` (the
 `.md` and `.ko.md` pairs, no Korean added to a `.md` file), `words` (the words the
-registry rejects, in added lines), `bep-length`, `agents-lines` and `guide-chars` (line and file
-characters of the guide documents, when the spec has `guides`). `--only <check>`
+registry rejects, in added lines), `bep-length`, `agents-lines`, `guide-chars` (line and file
+characters of the guide documents, when the spec has `guides`) and `rule-chars` (characters of
+a rule and of a growing document, when the spec has `rules`). `--only <check>`
 picks one, and file arguments check whole files. The `build` job of `ci.yml` runs
 it on pull requests. For a wording fix to one document of a pair, label the pull request
 `allow:one-side-doc`: CI then passes `--allow-one-side`. `--spec <file>` reads another spec; the

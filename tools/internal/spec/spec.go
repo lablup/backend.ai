@@ -65,6 +65,7 @@ type Spec struct {
 	Pairs     *Pairs     `yaml:"pairs,omitempty" spec:"part"`
 	Words     *Words     `yaml:"words,omitempty" spec:"part"`
 	Guides    *Guides    `yaml:"guides,omitempty" spec:"part"`
+	Rules     *Rules     `yaml:"rules,omitempty" spec:"part"`
 
 	// Dir is the directory of the spec file, the base of the file paths in it.
 	Dir string `yaml:"-" spec:"optional"`
@@ -90,6 +91,28 @@ type Guides struct {
 	Paths        []Pattern `yaml:"paths"`
 	MaxLineChars *int      `yaml:"max_line_chars,omitempty" spec:"optional"`
 	MaxFileChars *int      `yaml:"max_file_chars,omitempty" spec:"optional"`
+}
+
+// Rules is the limits of one rule and of a growing document, in characters. Generated marks
+// the blocks whose lines are not counted.
+type Rules struct {
+	Generated *GeneratedBlock `yaml:"generated,omitempty" spec:"optional"`
+	Limits    []RuleLimit     `yaml:"limits"`
+}
+
+// GeneratedBlock matches the first and the last line of a generated block.
+type GeneratedBlock struct {
+	Begin Pattern `yaml:"begin"`
+	End   Pattern `yaml:"end"`
+}
+
+// RuleLimit is the limits of the documents matching Paths. A missing limit is not checked, and
+// at least one is needed. MaxFileChars needs NoticeFileChars and is above it.
+type RuleLimit struct {
+	Paths           []Pattern `yaml:"paths"`
+	MaxRuleChars    *int      `yaml:"max_rule_chars,omitempty" spec:"optional"`
+	NoticeFileChars *int      `yaml:"notice_file_chars,omitempty" spec:"optional"`
+	MaxFileChars    *int      `yaml:"max_file_chars,omitempty" spec:"optional"`
 }
 
 // BEP is the length limits of the proposals.
@@ -331,6 +354,11 @@ func (s *Spec) validate() error {
 			return err
 		}
 	}
+	if s.Rules != nil {
+		if err := s.Rules.validate(); err != nil {
+			return err
+		}
+	}
 	if s.Knowledge != nil {
 		return s.Knowledge.validate()
 	}
@@ -346,6 +374,46 @@ func (g *Guides) validate() error {
 	}
 	if g.MaxFileChars != nil && *g.MaxFileChars <= 0 {
 		return fmt.Errorf("guides.max_file_chars must be above 0")
+	}
+	return nil
+}
+
+func (r *Rules) validate() error {
+	if g := r.Generated; g != nil {
+		for _, pattern := range []Pattern{g.Begin, g.End} {
+			if pattern.Regexp == nil || pattern.String() == "" {
+				return fmt.Errorf("rules.generated needs begin and end")
+			}
+		}
+	}
+	for i, limit := range r.Limits {
+		values := []struct {
+			key   string
+			value *int
+		}{
+			{"max_rule_chars", limit.MaxRuleChars},
+			{"notice_file_chars", limit.NoticeFileChars},
+			{"max_file_chars", limit.MaxFileChars},
+		}
+		set := false
+		for _, v := range values {
+			if v.value == nil {
+				continue
+			}
+			set = true
+			if *v.value <= 0 {
+				return fmt.Errorf("rules.limits[%d].%s must be above 0", i, v.key)
+			}
+		}
+		if !set {
+			return fmt.Errorf("rules.limits[%d] needs max_rule_chars or notice_file_chars", i)
+		}
+		if limit.MaxFileChars == nil {
+			continue
+		}
+		if limit.NoticeFileChars == nil || *limit.MaxFileChars <= *limit.NoticeFileChars {
+			return fmt.Errorf("rules.limits[%d].max_file_chars needs a smaller notice_file_chars", i)
+		}
 	}
 	return nil
 }

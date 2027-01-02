@@ -2,30 +2,43 @@
 //
 // Usage, from the repository root:
 //
-//	go run ./tools/doclint check [--only <check>[,<check>...]] [--base <ref> | --staged] [--allow-one-side]
-//	    [--root <dir>] [--spec <file>] [file ...]
+//	go run ./tools/doclint check [--only <check>[,<check>...]] [--base <ref> | --staged | --worktree]
+//	    [--allow-one-side] [--root <dir>] [--spec <file>] [file ...]
 //	<text> | go run ./tools/doclint check --spec <file> --stdin
 //
 // The checks are frontmatter (knowledge document schema, names, paths, links), bilingual
 // (document pairs), words (words the registry rejects), bep-length (proposal limits),
-// agents-lines (rule document length) and guide-chars (characters per line and per file of the
-// guide documents). Their criteria are in doclint.yaml and in the glossary
+// agents-lines (rule document length), guide-chars (characters per line and per file of the
+// guide documents) and rule-chars (characters per rule and per growing document). Their criteria are in doclint.yaml and in the glossary
 // registry. A check runs when the spec has its part: knowledge for frontmatter, pairs for
-// bilingual, words, bep for bep-length, agents for agents-lines and guides for guide-chars.
+// bilingual, words, bep for bep-length, agents for agents-lines, guides for
+// guide-chars and rules for rule-chars.
 // --only with a check whose part is missing is an error.
 //
 // --spec reads the criteria from the file instead of doclint.yaml at the root. The paths of
 // files in it are relative to the file. --stdin checks the words of the standard input as one
-// Markdown document named <stdin>; it takes no files, --base or --staged.
+// Markdown document named <stdin>; it takes no files, --base, --staged or --worktree.
 //
 // With --base, a check covers the documents changed since the ref, and the words check and the
 // line limit of guide-chars the lines added since it. --staged does the same for the staged
-// changes. With files, a check covers those files. With none of these, it covers all.
-// With --base or --staged, the bilingual check fails for a change to one document of a pair.
+// changes. --worktree does the same for the working tree, untracked files included, against
+// HEAD, or the empty tree before the first commit. With files, a check covers those files; with --worktree and files it covers those files
+// only, and the line checks the lines added to them. A symlink given as a file stands for its
+// target. With none of these, it covers all.
+//
+// A rule of rule-chars is a list item, a paragraph or a table cell, its wrapped lines joined.
+// Code blocks, headings, frontmatter, HTML comments, link addresses and generated blocks are not
+// counted. Only a rule whose text the previous document does not have is checked; the previous
+// document is that of the merge base with --base, else of HEAD, before a rename. A document that
+// grows past notice_file_chars fails; one already past it is reported for review, and fails when
+// it is past max_file_chars and longer than before. Without a comparison, rule-chars checks no
+// rule and reports a document past notice_file_chars for review.
+//
+// With --base, --staged or --worktree, the bilingual check fails for a change to one document of a pair.
 // A change to the front matter of the English document only does not count, when its .ko.md has
 // no front matter and the body after the front matter is the same byte for byte.
 // --allow-one-side reports a change to one document of a pair for review instead of failing.
-// With --base or --staged, the frontmatter check also fails for a path in the `sources` of a
+// With --base, --staged or --worktree, the frontmatter check also fails for a path in the `sources` of a
 // KNOWLEDGE.md that changed while neither the KNOWLEDGE.md nor its .ko.md did; --allow-one-side
 // does not skip it, since neither side of the pair changed.
 // A failure exits 1. A line starting with "review:" is printed and does not fail.
@@ -58,6 +71,7 @@ func checks() []check {
 		{"bep-length", "bep", func(s *spec.Spec) bool { return s.BEP != nil }, runBEPLength},
 		{"agents-lines", "agents", func(s *spec.Spec) bool { return s.Agents != nil }, runAgentsLines},
 		{"guide-chars", "guides", func(s *spec.Spec) bool { return s.Guides != nil }, runGuideChars},
+		{"rule-chars", "rules", func(s *spec.Spec) bool { return s.Rules != nil }, runRuleChars},
 	}
 }
 
@@ -74,13 +88,14 @@ func main() {
 
 func run(args []string, stdin io.Reader, stdout io.Writer) (failed bool, err error) {
 	if len(args) == 0 || args[0] != "check" {
-		return false, fmt.Errorf("usage: doclint check [--only <check>] [--base <ref> | --staged] [--allow-one-side] [--spec <file>] [--stdin] [file ...]")
+		return false, fmt.Errorf("usage: doclint check [--only <check>] [--base <ref> | --staged | --worktree] [--allow-one-side] [--spec <file>] [--stdin] [file ...]")
 	}
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
 	specPath := fs.String("spec", "", "spec file, instead of "+spec.FileName+" at the root")
 	base := fs.String("base", "", "check the documents changed since this git ref")
 	staged := fs.Bool("staged", false, "check the staged changes")
+	worktree := fs.Bool("worktree", false, "check the changes of the working tree against HEAD")
 	allowOneSide := fs.Bool("allow-one-side", false, "report a change to one document of a pair for review")
 	fromStdin := fs.Bool("stdin", false, "check the words of the standard input")
 	only := fs.String("only", "", "comma-separated checks to run: "+checkNames())
@@ -90,14 +105,28 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (failed bool, err err
 	if *staged && (*base != "" || fs.NArg() > 0) {
 		return false, fmt.Errorf("--staged takes neither --base nor files")
 	}
-	if *fromStdin && (*staged || *base != "" || fs.NArg() > 0) {
-		return false, fmt.Errorf("--stdin takes no files, --base or --staged")
+	if *worktree && (*staged || *base != "") {
+		return false, fmt.Errorf("--worktree takes neither --base nor --staged")
+	}
+	if *fromStdin && (*staged || *worktree || *base != "" || fs.NArg() > 0) {
+		return false, fmt.Errorf("--stdin takes no files, --base, --staged or --worktree")
 	}
 	sc, err := newScope(*root, *specPath, *base, fs.Args())
 	if err != nil {
 		return false, err
 	}
 	sc.staged = *staged
+	sc.worktree = *worktree
+	if sc.worktree {
+		restore, err := useWorktreeIndex(sc.root)
+		if err != nil {
+			return false, err
+		}
+		defer restore()
+		if sc.head, err = worktreeHead(sc.root); err != nil {
+			return false, err
+		}
+	}
 	sc.allowOneSide = *allowOneSide
 	var selected []check
 	if *fromStdin {

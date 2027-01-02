@@ -2,12 +2,19 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 )
+
+// indexVariable names the index file git reads.
+const indexVariable = "GIT_INDEX_FILE"
 
 func hunkPattern() *regexp.Regexp {
 	return regexp.MustCompile(`^@@ -\S+ \+(\d+)(?:,(\d+))? @@`)
@@ -76,6 +83,77 @@ func gitObjects(root string, names []string) ([]string, error) {
 	return contents, nil
 }
 
+// worktreeHead returns HEAD, or the empty tree in a repository without a commit.
+func worktreeHead(root string) (string, error) {
+	if _, err := git(root, "rev-parse", "-q", "--verify", "HEAD^{commit}"); err == nil {
+		return "HEAD", nil
+	}
+	out, err := git(root, "hash-object", "-t", "tree", "--stdin")
+	return strings.TrimSpace(out), err
+}
+
+// useWorktreeIndex points git at a copy of the index that also lists the untracked files, with
+// no content (add --intent-to-add), so that a diff against HEAD covers them and finds renames.
+// The returned function restores the environment.
+func useWorktreeIndex(root string) (restore func(), err error) {
+	out, err := git(root, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(resolve(root, strings.TrimSuffix(out, "\n")))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "doclint")
+	if err != nil {
+		return nil, err
+	}
+	previous, set := os.LookupEnv(indexVariable)
+	restore = func() {
+		if set {
+			_ = os.Setenv(indexVariable, previous)
+		} else {
+			_ = os.Unsetenv(indexVariable)
+		}
+		_ = os.RemoveAll(dir)
+	}
+	index := filepath.Join(dir, "index")
+	if data != nil {
+		err = os.WriteFile(index, data, 0o600)
+	}
+	if err == nil {
+		err = os.Setenv(indexVariable, index)
+	}
+	if err == nil {
+		err = addUntracked(root)
+	}
+	if err != nil {
+		restore()
+		return nil, err
+	}
+	return restore, nil
+}
+
+func addUntracked(root string) error {
+	out, err := git(root, "ls-files", "-z", "--others", "--exclude-standard")
+	if err != nil {
+		return err
+	}
+	var paths strings.Builder
+	for path := range strings.SplitSeq(out, "\x00") {
+		// A path ending in a slash is a nested repository.
+		if path != "" && !strings.HasSuffix(path, "/") {
+			paths.WriteString(path + "\x00")
+		}
+	}
+	if paths.Len() == 0 {
+		return nil
+	}
+	_, err = gitInput(root, paths.String(), "--literal-pathspecs", "add", "--intent-to-add",
+		"--pathspec-from-file=-", "--pathspec-file-nul")
+	return err
+}
+
 // changedFiles returns the changed documents, without the deleted ones.
 func changedFiles(sc *scope) ([]string, error) {
 	return gitLines(sc.root, "diff", "--name-only", "--diff-filter=d", sc.diffRange(), "--", sc.pathspec(sc.spec.Documents.Extension))
@@ -99,6 +177,9 @@ func addedLines(sc *scope) (map[string]map[int]bool, error) {
 			count := 1
 			if match[2] != "" {
 				count, _ = strconv.Atoi(match[2])
+			}
+			if !sc.covers(current) {
+				continue
 			}
 			if added[current] == nil {
 				added[current] = map[int]bool{}
