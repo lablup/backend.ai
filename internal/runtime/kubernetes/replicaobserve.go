@@ -184,8 +184,8 @@ func (r *Runtime) nodeLost(l *listers, name string) (bool, error) {
 }
 
 // endOf is when a finished Pod ended, nil when the Pod does not tell: when its last container
-// finished, else when the cluster marked it to be disrupted, else when it stopped being ready. It
-// is not before the start.
+// finished, else when the cluster marked it to be disrupted. It is not before the start. The Pod
+// may have stopped being ready long before it ended, so that time tells no end.
 func endOf(pod *corev1.Pod) *time.Time {
 	var end time.Time
 	for _, s := range pod.Status.ContainerStatuses {
@@ -199,31 +199,12 @@ func endOf(pod *corev1.Pod) *time.Time {
 		}
 	}
 	if end.IsZero() {
-		end = unreadyAt(pod)
-	}
-	if end.IsZero() {
 		return nil
 	}
 	if s := pod.Status.StartTime; s != nil && end.Before(s.Time) {
 		end = s.Time
 	}
 	return &end
-}
-
-// unreadyAt is when the Pod stopped being ready, zero when it may never have been: the condition
-// of a Pod that never was changed last while it started, no later than it was scheduled and
-// initialized.
-func unreadyAt(pod *corev1.Pod) time.Time {
-	ready := podCondition(pod, corev1.PodReady)
-	if ready == nil || ready.Status != corev1.ConditionFalse {
-		return time.Time{}
-	}
-	for _, t := range []corev1.PodConditionType{corev1.PodScheduled, corev1.PodInitialized} {
-		if c := podCondition(pod, t); c != nil && !ready.LastTransitionTime.After(c.LastTransitionTime.Time) {
-			return time.Time{}
-		}
-	}
-	return ready.LastTransitionTime.Time
 }
 
 // podCondition is the condition of the type, nil when the Pod does not have it.

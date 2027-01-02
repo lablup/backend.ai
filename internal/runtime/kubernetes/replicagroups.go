@@ -61,7 +61,7 @@ func (g *ReplicaGroups) Delete(ctx context.Context, group replicagroup.ReplicaGr
 // cache is synchronized.
 //
 // An empty Revision of a group that is there means that the controller has not seen the latest
-// spec yet; Ready then is 0 and says nothing of the replicas. A nil Allocation of a replica means
+// spec yet, or that the Deployment is already gone, as while the group is deleted; Ready then is 0 and says nothing of the replicas. A nil Allocation of a replica means
 // that it has no device or that its devices are not known yet. A nil EndedAt of a terminated
 // replica means that the Pod does not tell when it ended.
 func (g *ReplicaGroups) Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
@@ -153,6 +153,12 @@ func (r *Runtime) applyGroup(ctx context.Context, spec replicagroup.ReplicaGroup
 		if err := checkSecretNames(cur.Spec.Template.Spec, rev.Container.SecretEnv); err != nil {
 			return err
 		}
+	}
+	// A replica starts as inference, which has no default start: without a script it runs the
+	// command of its image. The template of the applied revision is not written again, so a
+	// group that runs is not refused when EntrypointImage is set later.
+	if start := rev.Container.Start; !applied && r.opts.EntrypointImage != "" && start.Script == "" && len(start.ImageCommand) == 0 {
+		return noImageCommand(start.ImageCommand)
 	}
 	// Every rejection comes before the first write.
 	objects, err := r.groupObjects(ctx, spec, rev)
@@ -332,8 +338,10 @@ func (r *Runtime) scaleGroup(ctx context.Context, group replicagroup.ReplicaGrou
 		return err
 	}
 	defer release()
+	// The UID makes the write to another Deployment of the name a conflict, an error to retry. A
+	// resourceVersion would also conflict with every update of the status.
 	want := &autoscalingv1.Scale{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: r.opts.Namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: r.opts.Namespace, UID: cur.UID},
 		Spec:       autoscalingv1.ScaleSpec{Replicas: scale.Fixed.Replicas},
 	}
 	if _, err := c.UpdateScale(ctx, name, want, metav1.UpdateOptions{}); err != nil {

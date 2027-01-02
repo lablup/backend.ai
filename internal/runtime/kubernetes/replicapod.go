@@ -140,9 +140,6 @@ type templateContent struct {
 func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t templateContent) (corev1.PodTemplateSpec, error) {
 	rev, p := t.revision, t.plan
 	c := rev.Container
-	if r.opts.EntrypointImage != "" && c.Start.Script == "" && c.Start.ImageCommand != nil && len(c.Start.ImageCommand) == 0 {
-		return corev1.PodTemplateSpec{}, rejected(CodeNoImageCommand, "the image has no ENTRYPOINT and no CMD: give a startup command")
-	}
 	labels := replicaLabels(spec, c.Owner, KindReplica)
 	labels[LabelRevision] = rev.Revision.String()
 	o := r.opts

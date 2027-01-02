@@ -387,12 +387,14 @@ func TestARejectedApplyWritesNothing(t *testing.T) {
 		"a secret name": {func(r *revision) {
 			r.Container.SecretEnv = map[string]string{"NOT A NAME": secretValue}
 		}, kubernetes.CodeInvalid},
-		"a mount":    {func(r *revision) { r.Container.Mounts = []container.Mount{{}} }, kubernetes.CodeBadMount},
-		"a template": {func(r *revision) { r.Container.Start.ImageCommand = []string{} }, kubernetes.CodeNoImageCommand},
+		"a mount":                  {func(r *revision) { r.Container.Mounts = []container.Mount{{}} }, kubernetes.CodeBadMount},
+		"an image with no command": {func(r *revision) { r.Container.Start.ImageCommand = []string{} }, kubernetes.CodeNoImageCommand},
+		"a command not saved":      {func(r *revision) { r.Container.Start.ImageCommand = nil }, kubernetes.CodeNoImageCommand},
 	} {
 		for _, applied := range []bool{false, true} {
 			e := groupEnv(t, func(o *kubernetes.Options) { o.EntrypointImage = "cr.example/entrypoint:1" })
 			spec := newFullSpec()
+			spec.Revisions[0].Container.Start.ImageCommand = []string{"serve"}
 			if applied {
 				applyGroup(t, e, spec)
 				spec = retarget(spec)
@@ -409,6 +411,61 @@ func TestARejectedApplyWritesNothing(t *testing.T) {
 				t.Errorf("%s, applied %t: writes = %v, want none", name, applied, w)
 			}
 		}
+	}
+}
+
+func TestAReplicaThatNeedsNoImageCommandIsApplied(t *testing.T) {
+	for name, tc := range map[string]struct {
+		options func(*kubernetes.Options)
+		script  string
+	}{
+		"a startup script":    {options: withEntrypoint, script: "serve"},
+		"no entrypoint image": {},
+	} {
+		e := groupEnv(t, tc.options)
+		spec := newReplicaSpec()
+		spec.Revisions[0].Container.Start.Script = tc.script
+		reply, err := e.rt.ReplicaGroups().Apply(t.Context(), spec)
+		if err != nil || reply.Rejected {
+			t.Errorf("%s: Apply = %+v, %v, want success", name, reply, err)
+		}
+	}
+}
+
+func TestAnEarlierRevisionWithNoImageCommandDoesNotStopTheTarget(t *testing.T) {
+	e := groupEnv(t, withEntrypoint)
+	first := newReplicaSpec()
+	next := retarget(first)
+	next.Revisions[0].Container.Start.ImageCommand = []string{"serve"}
+	next.Revisions = append(next.Revisions, first.Revisions[0])
+	applyGroup(t, e, next)
+}
+
+func TestAnEntrypointImageSetLaterDoesNotRefuseTheAppliedRevision(t *testing.T) {
+	before := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	spec.Revisions[0].Container.SecretEnv = map[string]string{"TOKEN": secretValue}
+	applyGroup(t, before, spec)
+	d := deploymentOf(t, before, spec.Group)
+	name, _ := objectsOf(spec)
+	secret, err := before.client.CoreV1().Secrets(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e := groupEnv(t, withEntrypoint, d, secret)
+	spec.Revisions[0].Container.SecretEnv = map[string]string{"TOKEN": "rotated"}
+	applyGroup(t, e, spec)
+	secret, err = e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+	if err != nil || string(secret.Data["TOKEN"]) != "rotated" {
+		t.Errorf("the Secret is not updated: %v", err)
+	}
+	if encoded(t, deploymentOf(t, e, spec.Group)) != encoded(t, d) {
+		t.Error("the Deployment changed")
+	}
+	reply, err := e.rt.ReplicaGroups().Apply(t.Context(), retarget(spec))
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeNoImageCommand {
+		t.Errorf("Apply of a new Target = %+v, %v, want the rejection %s", reply, err, kubernetes.CodeNoImageCommand)
 	}
 }
 
