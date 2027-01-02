@@ -43,7 +43,7 @@ The rules of `authplugin` and `datasourceplugin` are in "Plugins", those of `ser
 
 ### Other rules
 
-- The `worker/machines/<entity>` packages do not import each other (the `bai` analyzer `siblingimport`). Each imports only `reconcile` and `domain` (depguard).
+- The `worker/machines/<entity>` packages do not import each other (the `devflow` analyzer `siblingimport`). Each imports only `reconcile` and `domain` (depguard).
 - Signing lives in `domain/storageproxy`, not in `service/`: the request and state signatures are pure functions of bytes, keys and time, and both the Manager worker and the Storage Proxy binaries import it.
 - Only the `app` packages, the reconcile and runtime base packages, `worker/environment`, `worker/kubernetesenv` and `clients` import `internal/routine`.
 - No package under `worker/` imports a store or the DB driver (depguard rule `worker`), except `worker/app` and the deprecated `worker/historyimport`.
@@ -55,7 +55,7 @@ The rules of `authplugin` and `datasourceplugin` are in "Plugins", those of `ser
 - `api/storageproxy/gen`, `api/rest/<tag>/gen`, `api/graphql/gen`, `store/**/internal/sqlgen` and `store/common/schema` are generated. Do not edit them.
   - How the SQL ones are generated is in `store/common/sql/AGENTS.md`. How the API code is generated and registered is in [`../api/AGENTS.md`](../api/AGENTS.md).
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
-- Packages of different entities under `domain/` do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
+- Packages of different entities under `domain/` do not import each other; the `devflow` analyzer `siblingimport` checks it. The same rule for the stores is in `store/AGENTS.md`.
   - The shared packages are exempt: `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`, `entityext`, `resourceopts`, `metricsendpoint`, `export`, `metric`, `logquery`, `container`, `replicagroup`, `sessionvalues`.
 
 ## Package guides

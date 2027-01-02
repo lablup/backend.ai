@@ -98,7 +98,7 @@ type pathInput struct {
 // pathInputs is the packages a pull request runs when it changes an input of their tests.
 func pathInputs() []pathInput {
 	return []pathInput{
-		{".golangci.yml", []string{"tools/lint", "tools/migrationdeps"}},
+		{".golangci.yml", []string{"tools/lint", "tools/lint/rules", "tools/migrationdeps"}},
 		{"api/graphql", []string{"tools/apischema"}},
 		{"api/openapi", []string{"tools/apischema"}},
 		{"deploy/k8s", []string{"internal/worker/app", "internal/worker/periodic/metricroutes"}},

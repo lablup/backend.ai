@@ -181,6 +181,56 @@ import "testing"
 func TestSetenv(t *testing.T) { t.Setenv("A", "b") }
 `
 
+// goroutineSrc starts goroutines on lines 8 and 9.
+const goroutineSrc = `package p
+
+import "sync"
+
+func work() {}
+
+func G(wg *sync.WaitGroup) {
+	go work()
+	wg.Go(work)
+}
+`
+
+// anySrc uses any on line 3 and interface{} on line 5.
+const anySrc = `package p
+
+func A(v any) {}
+
+func I(v interface{}) {}
+`
+
+// anyAllowedSrc uses any in a generic constraint and a Scan method.
+const anyAllowedSrc = `package p
+
+type S struct{}
+
+func G[T any](T) {}
+
+func (S) Scan(any) error { return nil }
+`
+
+// varSrc declares an Err variable on line 5 and another variable on line 7.
+const varSrc = `package p
+
+import "errors"
+
+var ErrX = errors.New("x")
+
+var limit = 1
+`
+
+// constSrc is a package that the imports of layerSrc name.
+const constSrc = "package p\n\nconst N = 1\n"
+
+// storeSrc is constSrc as an entity store, which standardop asks for a Store type.
+func storeSrc(src string) string { return src + "\ntype Store struct{}\n" }
+
+// inTest renames the constants of layerSrc, so a test file declares its own.
+func inTest(src string) string { return strings.ReplaceAll(src, "const N", "const X") }
+
 // markDevflow appends `// want devflow` to the given lines of src.
 func markDevflow(src string, lines ...int) string {
 	parts := strings.Split(src, "\n")
@@ -288,7 +338,7 @@ func fixtureFiles() map[string]string {
 	rejectedKind := markLines(kindSrc, 5)
 	testSrc := strings.Replace(errorsSrc, "func F(", "func G(", 1)
 	return map[string]string{
-		// devflow: deferrelease, resultcount and blankimport; the other analyzers are disabled.
+		// devflow: deferrelease, resultcount and blankimport; globalstate is disabled.
 		"internal/service/devflow/release.go": markDevflow(releaseSrc, 10, 14, 18, 19),
 		"internal/service/devflow/release_test.go": markDevflow(
 			"package p\n\nimport \"sync\"\n\nfunc unlock(mu *sync.Mutex) {\n\tmu.Unlock()\n}\n", 6),
@@ -296,6 +346,42 @@ func fixtureFiles() map[string]string {
 		"internal/service/devflow/blank.go":       markDevflow(blankSrc, 3),
 		"internal/service/devflow/blank_test.go":  markDevflow(blankSrc, 3),
 		"internal/service/devflow/setenv_test.go": setenvSrc,
+
+		// devflow: goroutine. internal/routine and a test file may start goroutines.
+		"internal/service/goroutine/go.go":      markDevflow(goroutineSrc, 8, 9),
+		"internal/service/goroutine/go_test.go": strings.NewReplacer("work", "testWork", "func G(", "func H(").Replace(goroutineSrc),
+		"internal/routine/go.go":                goroutineSrc,
+
+		// devflow: anyuse. It checks internal/ and cmd/, and an allowed directory has no subdirectory.
+		"internal/service/anyuse/a.go":       markDevflow(anySrc, 3, 5),
+		"internal/service/anyuse/allowed.go": anyAllowedSrc,
+		"internal/api/validate/a.go":         anySrc,
+		"internal/api/validate/sub/a.go":     markDevflow(anySrc, 3, 5),
+		"tools/anyuse/a.go":                  anySrc,
+
+		// devflow: packagevar, in a test file too; the embed cases are below.
+		"internal/service/packagevar/v.go":      markDevflow(varSrc, 7),
+		"internal/service/packagevar/v_test.go": markDevflow("package p\n\nvar sample = 1\n", 3),
+
+		// devflow: siblingimport, one violation per group. A shared package and, from a test file,
+		// a test-support package are allowed. depguard rejects a sibling import in a code file of
+		// domain and worker/machines, so their violations are in test files.
+		"internal/store/api/alpha/x.go": storeSrc(markDevflow(
+			layerSrc("store/api/beta", "store/api/audit", "store/api/beta/betastoretest"), 4, 6)),
+		"internal/store/api/alpha/x_test.go":         inTest(layerSrc("store/api/beta/betastoretest")),
+		"internal/store/api/beta/x.go":               storeSrc(constSrc),
+		"internal/store/api/beta/betastoretest/x.go": constSrc,
+		"internal/store/worker/alpha/x.go":           markDevflow(layerSrc("store/worker/beta", "store/worker/lease"), 4),
+		"internal/store/worker/beta/x.go":            constSrc,
+		"internal/store/worker/lease/x.go":           constSrc,
+		"internal/worker/machines/alpha/x.go":        constSrc,
+		"internal/worker/machines/alpha/x_test.go":   markDevflow(inTest(layerSrc("worker/machines/beta")), 4),
+		"internal/worker/machines/beta/x.go":         constSrc,
+		"internal/domain/alpha/x.go":                 layerSrc("domain/entity"),
+		"internal/domain/alpha/x_test.go":            markDevflow(inTest(layerSrc("domain/beta", "domain/beta/betatest")), 4),
+		"internal/domain/beta/x.go":                  constSrc,
+		"internal/domain/beta/betatest/x.go":         constSrc,
+		"internal/domain/entity/x.go":                constSrc,
 
 		"docs/architecture/code/all.yaml":        codemapSrc,
 		"docs/architecture/code/assembly.yaml":   codemapAssemblySrc,
@@ -388,8 +474,8 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/method.go":    "package p\n\ntype T struct{}\n\nfunc (T) init() {}\n",
 
 		// embed
-		"internal/service/x/embed.go":      "package p\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
-		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want bai\n",
+		"internal/service/x/embed.go":      "package p\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want devflow\n",
+		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want devflow\n",
 		"migrations/m.go":                  "package migrations\n\nimport \"embed\"\n\n//go:embed *.go\nvar FS embed.FS\n",
 		// Only the excluded directories import the migrations.
 		"internal/service/x/migrations.go":            migrationsSrc(true),
@@ -399,9 +485,9 @@ func fixtureFiles() map[string]string {
 		"tools/v1db/migrations.go":                    migrationsSrc(false),
 		// A `//nolint` needs a linter name and an explanation.
 		"internal/service/x/nolint.go":       "package p\n\n// want-below nolintlint\nvar N = 1 //nolint\n",
-		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:bai\n",
-		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:bai // the analyzer reports a variable of a fixture\n",
-		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
+		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:devflow\n",
+		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:devflow // the analyzer reports a variable of a fixture\n",
+		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want devflow\n",
 
 		// The shared stores import no entity package and their tests no entity store.
 		"internal/domain/widget/x.go":           "package widget\n\nconst N = 1\n",

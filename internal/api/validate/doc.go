@@ -11,5 +11,5 @@
 // is a gqlgen field middleware. The app builds one Validator and passes it to both.
 //
 // The package uses `any` where validator, oapi-codegen and gqlgen require it
-// (`anyBoundaries` in tools/lint/rules/anyuse.go).
+// (`anyuse.allow` of .golangci.yml).
 package validate
