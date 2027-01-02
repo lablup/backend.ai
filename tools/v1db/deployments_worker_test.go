@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/worker/app"
+	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/periodic/revisioncontent"
 )
 
 // The Worker of v2 finishes the rollouts and rollbacks v1 had begun: the deployment ends ready, and
@@ -24,6 +25,9 @@ func TestTheWorkerFinishesTheRolloutsOfAnUpgradedDatabase(t *testing.T) {
 		Environments: &app.EnvironmentsOptions{},
 		Postgres:     db.Options{URL: dbtest.URL(t, pool)},
 		AcquireDelay: 10 * time.Millisecond,
+		// A model revision is completed only once its ports are filled; a pass that runs
+		// before that leaves it waiting for the next interval.
+		RevisionContent: revisioncontentjob.Options{Interval: time.Second},
 		Machine: reconcile.Options{
 			PollInterval: 100 * time.Millisecond,
 			ScanGap:      10 * time.Millisecond,
