@@ -49,7 +49,8 @@ const defaultDeleteBatch = 100
 
 // Options tunes the store. A zero field takes its default.
 type Options struct {
-	// DeleteBatch is the most rows one transaction of DeleteDeployments deletes. Default 100.
+	// DeleteBatch is the most rows one transaction of DeleteDeployments and DeleteSessions
+	// deletes. Default 100.
 	DeleteBatch int
 }
 
