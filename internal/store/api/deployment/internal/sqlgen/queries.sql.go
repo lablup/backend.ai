@@ -201,14 +201,17 @@ INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, reso
     bootstrap_script, callback_url, termination_grace_period, health_check_port, health_check_path,
     health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
     health_check_expected_status_code, metrics_port, metrics_path, device_model_id, recipe_revision_id,
-    recipe_configuration_id, recipe_changed_fields, cuda_devices)
+    recipe_configuration_id, recipe_changed_fields, cuda_devices, content_complete, container_uid,
+    container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8::jsonb, $9, $10, $11,
     $12, $13, $14,
     $15, $16, $17,
     $18, $19, $20,
     $21, $22, $23,
-    $24, $25::text[], $26)
+    $24, $25::text[], $26, $27,
+    $28, $29, $30::integer[], $31,
+    $32, $33::text[], $34)
 RETURNING id
 `
 
@@ -239,6 +242,14 @@ type CreateRevisionParams struct {
 	RecipeConfigurationID         *recipe.ConfigurationID
 	RecipeChangedFields           []string
 	CudaDevices                   int32
+	ContentComplete               bool
+	ContainerUid                  pgtype.Int4
+	ContainerMainGid              pgtype.Int4
+	SupplementaryGids             []int32
+	UseSudo                       bool
+	InterpolationDelimiters       []byte
+	ImageCommand                  []string
+	ImageServicePorts             string
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -269,6 +280,14 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.RecipeConfigurationID,
 		arg.RecipeChangedFields,
 		arg.CudaDevices,
+		arg.ContentComplete,
+		arg.ContainerUid,
+		arg.ContainerMainGid,
+		arg.SupplementaryGids,
+		arg.UseSudo,
+		arg.InterpolationDelimiters,
+		arg.ImageCommand,
+		arg.ImageServicePorts,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1051,6 +1070,33 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.RecipeChangedFields,
 		&i.CudaDevices,
 	)
+	return i, err
+}
+
+const getRevisionImage = `-- name: GetRevisionImage :one
+SELECT i.entrypoint, i.cmd,
+    COALESCE(CASE WHEN i.label_overrides ? $1::text THEN i.label_overrides ->> $1::text ELSE i.labels ->> $1::text END, '')::text AS service_ports
+FROM images i
+WHERE i.id = $2
+`
+
+type GetRevisionImageParams struct {
+	Label string
+	ID    entity.ImageID
+}
+
+type GetRevisionImageRow struct {
+	Entrypoint   []string
+	Cmd          []string
+	ServicePorts string
+}
+
+// What a replica of the image runs and opens. service_ports is the label an administrator set, or
+// else the scanned one.
+func (q *Queries) GetRevisionImage(ctx context.Context, db DBTX, arg GetRevisionImageParams) (GetRevisionImageRow, error) {
+	row := db.QueryRow(ctx, getRevisionImage, arg.Label, arg.ID)
+	var i GetRevisionImageRow
+	err := row.Scan(&i.Entrypoint, &i.Cmd, &i.ServicePorts)
 	return i, err
 }
 
@@ -1899,6 +1945,37 @@ func (q *Queries) ListModelRevisionSlots(ctx context.Context, db DBTX, revisionI
 	return items, nil
 }
 
+const listReadyFolderNames = `-- name: ListReadyFolderNames :many
+SELECT v.id, v.name
+FROM vfolders v
+WHERE v.id = ANY($1::uuid[]) AND v.state = 'ready'
+`
+
+type ListReadyFolderNamesRow struct {
+	ID   entity.VFolderID
+	Name string
+}
+
+func (q *Queries) ListReadyFolderNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListReadyFolderNamesRow, error) {
+	rows, err := db.Query(ctx, listReadyFolderNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadyFolderNamesRow{}
+	for rows.Next() {
+		var i ListReadyFolderNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReplicaGroupSessionGroups = `-- name: ListReplicaGroupSessionGroups :many
 SELECT g.session_group_id
 FROM replica_groups g
@@ -2463,7 +2540,7 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 
 const lockDeploymentForRevision = `-- name: LockDeploymentForRevision :one
 SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
-    d.resource_group_id, rg.current_revision_id
+    d.resource_group_id, rg.current_revision_id, d.domain_id, d.project_id, d.owner_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = $1
@@ -2479,6 +2556,9 @@ type LockDeploymentForRevisionRow struct {
 	TargetRevisionID     uuid.NullUUID
 	ResourceGroupID      entity.ResourceGroupID
 	CurrentRevisionID    uuid.NullUUID
+	DomainID             entity.DomainID
+	ProjectID            entity.ProjectID
+	OwnerID              entity.UserID
 }
 
 // The deployment row is held, so the revision numbers of one deployment are given one after the other.
@@ -2494,6 +2574,9 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 		&i.TargetRevisionID,
 		&i.ResourceGroupID,
 		&i.CurrentRevisionID,
+		&i.DomainID,
+		&i.ProjectID,
+		&i.OwnerID,
 	)
 	return i, err
 }

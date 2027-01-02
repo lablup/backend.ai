@@ -134,10 +134,9 @@ func readable(g Grant) []metric.Condition {
 	case !g.Partial:
 		return []metric.Condition{oneOf(metric.LabelSessionlessDeployment, append(deployments, ""))}
 	case len(sessions) == 0 && !g.PartialDeployments:
-		return []metric.Condition{
-			condition(metric.LabelSession, metric.Equal, ""),
-			condition(metric.LabelSessionlessDeployment, metric.NotEqual, ""),
-		}
+		// Only series with no session id have the label. A condition on the session label would
+		// refuse a query that has its own matcher on it.
+		return []metric.Condition{condition(metric.LabelSessionlessDeployment, metric.NotEqual, "")}
 	case len(sessions) == 0 && len(deployments) == 0:
 		return []metric.Condition{oneOf(metric.LabelSession, []string{noSessionID})}
 	case len(sessions) == 0:

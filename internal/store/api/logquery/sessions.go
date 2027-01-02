@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/logquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -35,9 +36,143 @@ func (s *Store) AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request
 	case sessionlog.ScopeDomain:
 		return pipeline.Authorize(ctx, s.env, &scopeRead{s: s, req: req, kind: sessionpage.OfDomain})
 	case sessionlog.ScopeGlobal:
-		return pipeline.Authorize(ctx, s.env, globalRead{s: s})
+		return pipeline.Authorize(ctx, s.env, globalRead{s: s, req: req})
 	}
 	return decision{}, sessionlog.Invalid(fmt.Sprintf("%q is not a kind of scope", string(req.Scope.Kind)))
+}
+
+// replicaTargets reads what tells the lines of replicas, nil when none is named. It decides no
+// permission: the targets only narrow what the decision allows.
+func (s *Store) replicaTargets(ctx context.Context, tx pgx.Tx, replicas []replicagroup.ReplicaID) (*sessionlog.ReplicaTargets, error) {
+	if len(replicas) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, len(replicas))
+	for i, id := range replicas {
+		ids[i] = id.UUID()
+	}
+	rows, err := s.q.LogReplicaTargets(ctx, tx, ids)
+	if err != nil {
+		return nil, translate(err)
+	}
+	out := &sessionlog.ReplicaTargets{}
+	for _, row := range rows {
+		switch {
+		case row.SessionID != uuid.Nil:
+			out.Sessions = append(out.Sessions, entity.NewID[entity.SessionKind](row.SessionID))
+		case row.RuntimeID.Valid:
+			out.RuntimeIDs = append(out.RuntimeIDs, row.RuntimeID.String)
+		}
+	}
+	return out, nil
+}
+
+// ReplicasOfLines returns the replicas of the lines of keys, read by one statement in a
+// transaction that decides req again as AuthorizeSessionLogs does. A refused decision is its
+// error. In a user, project or domain scope, which narrows and does not refuse, a replica whose
+// session or deployment is no longer readable is left out.
+func (s *Store) ReplicasOfLines(ctx context.Context, req sessionlog.Request, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error) {
+	lines := lineKeys{s: s, keys: keys}
+	switch req.Scope.Kind {
+	case sessionlog.ScopeSession, sessionlog.ScopeDeployment:
+		return pipeline.Authorize(ctx, s.env, entityLines{entityRead: entityRead{s: s, req: req}, lines: lines})
+	case sessionlog.ScopeUser:
+		return pipeline.Authorize(ctx, s.env, &scopeLines{scopeRead: &scopeRead{s: s, req: req, kind: sessionpage.OfUser}, lines: lines})
+	case sessionlog.ScopeProject:
+		return pipeline.Authorize(ctx, s.env, &scopeLines{scopeRead: &scopeRead{s: s, req: req, kind: sessionpage.OfProject}, lines: lines})
+	case sessionlog.ScopeDomain:
+		return pipeline.Authorize(ctx, s.env, &scopeLines{scopeRead: &scopeRead{s: s, req: req, kind: sessionpage.OfDomain}, lines: lines})
+	case sessionlog.ScopeGlobal:
+		return pipeline.Authorize(ctx, s.env, globalLines{globalRead: globalRead{s: s, req: req}, lines: lines})
+	}
+	return sessionlog.LineReplicas{}, sessionlog.Invalid(fmt.Sprintf("%q is not a kind of scope", string(req.Scope.Kind)))
+}
+
+// entityLines, scopeLines and globalLines are the decision of the log query of their scope with
+// the replicas of the lines as what is read.
+type entityLines struct {
+	entityRead
+	lines lineKeys
+}
+
+func (r entityLines) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionlog.LineReplicas, error) {
+	return r.lines.read(ctx, tx, readable)
+}
+
+type scopeLines struct {
+	*scopeRead
+	lines lineKeys
+}
+
+func (r *scopeLines) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionlog.LineReplicas, error) {
+	return r.lines.read(ctx, tx, readable)
+}
+
+type globalLines struct {
+	globalRead
+	lines lineKeys
+}
+
+func (r globalLines) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionlog.LineReplicas, error) {
+	if !readable.All {
+		return sessionlog.LineReplicas{}, sessionlog.Forbidden()
+	}
+	return r.lines.read(ctx, tx, readable)
+}
+
+type lineKeys struct {
+	s    *Store
+	keys sessionlog.LineKeys
+}
+
+// read reads the replicas of the keys whose session, or deployment for a replica without a
+// session, is in what is readable.
+func (l lineKeys) read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionlog.LineReplicas, error) {
+	var none sessionlog.LineReplicas
+	params := sqlgen.LogLineReplicasParams{GroupIds: []uuid.UUID{}, RuntimeIds: []string{}, SessionIds: []uuid.UUID{}}
+	for _, pod := range l.keys.Pods {
+		params.GroupIds = append(params.GroupIds, pod.Group.UUID())
+		params.RuntimeIds = append(params.RuntimeIds, pod.RuntimeID)
+	}
+	for _, id := range l.keys.Sessions {
+		params.SessionIds = append(params.SessionIds, id.UUID())
+	}
+	rows, err := l.s.q.LogLineReplicas(ctx, tx, params)
+	if err != nil {
+		return none, translate(err)
+	}
+	sessions := readableIDs(&readable)
+	deployments := readableIDs(readable.Second)
+	out := sessionlog.LineReplicas{
+		Sessions: map[entity.SessionID]replicagroup.ReplicaID{},
+		Pods:     map[sessionlog.PodKey]replicagroup.ReplicaID{},
+	}
+	for _, row := range rows {
+		id := entity.NewID[replicagroup.ReplicaKind](row.ID)
+		if row.SessionID.Valid {
+			if sessions(row.SessionID.UUID) {
+				out.Sessions[entity.NewID[entity.SessionKind](row.SessionID.UUID)] = id
+			}
+			continue
+		}
+		if deployments(row.DeploymentID.UUID()) {
+			key := sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](row.ReplicaGroupID), RuntimeID: row.RuntimeID.String}
+			out.Pods[key] = id
+		}
+	}
+	return out, nil
+}
+
+// readableIDs reports whether an id is readable. A nil Readable limits nothing.
+func readableIDs(r *pipeline.Readable) func(uuid.UUID) bool {
+	if r == nil || r.All {
+		return func(uuid.UUID) bool { return true }
+	}
+	ids := make(map[uuid.UUID]bool, len(r.IDs))
+	for _, id := range r.IDs {
+		ids[id.UUID] = true
+	}
+	return func(id uuid.UUID) bool { return ids[id] }
 }
 
 // sessionReadOp is the READ of each session.
@@ -66,6 +201,10 @@ func (entityRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (decision, error) {
 	var grant sessionlog.Grant
+	var err error
+	if grant.Replicas, err = r.s.replicaTargets(ctx, tx, r.req.Replicas); err != nil {
+		return decision{}, err
+	}
 	if r.req.Scope.Kind == sessionlog.ScopeSession {
 		defaults, err := r.s.defaults(ctx, tx, entity.NewID[entity.SessionKind](r.req.Scope.ID))
 		if err != nil {
@@ -209,11 +348,17 @@ func (r *scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Reada
 			return decision{}, err
 		}
 	}
+	if grant.Replicas, err = r.s.replicaTargets(ctx, tx, r.req.Replicas); err != nil {
+		return decision{}, err
+	}
 	return r.s.decided(ctx, tx, grant)
 }
 
 // globalRead is the decision of the global scope: a superadmin or a monitor.
-type globalRead struct{ s *Store }
+type globalRead struct {
+	s   *Store
+	req sessionlog.Request
+}
 
 func (globalRead) Requirement() rbac.Requirement {
 	return rbac.MonitorReadRequirement{Op: rbac.MonitorReadOp(sessionReadOp())}
@@ -230,5 +375,9 @@ func (r globalRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Reada
 	if !readable.All {
 		return decision{}, sessionlog.Forbidden()
 	}
-	return r.s.decided(ctx, tx, sessionlog.Grant{})
+	targets, err := r.s.replicaTargets(ctx, tx, r.req.Replicas)
+	if err != nil {
+		return decision{}, err
+	}
+	return r.s.decided(ctx, tx, sessionlog.Grant{Replicas: targets})
 }

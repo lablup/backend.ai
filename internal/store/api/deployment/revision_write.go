@@ -364,6 +364,8 @@ type newRevision struct {
 	file deployment.ModelFile
 	// started is the recipe the revision was settled from, nil for none.
 	started *recipeentity.Start
+	// content is set by completeRevision.
+	content *deployment.RevisionContent
 }
 
 // convertGPUSlots fills the request from the preset slots and converts the GPU input
@@ -537,6 +539,9 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 	}
 	params := revisionParams(nr)
 	params.RevisionNumber = num
+	if err := setContent(&params, nr.content); err != nil {
+		return uuid.Nil, errcode.NewEntity(typ, op, errcode.Internal).WithMsg("the revision cannot be stored")
+	}
 	id, err := s.q.CreateRevision(ctx, tx, params)
 	if err != nil {
 		return uuid.Nil, db.TranslateError(err, typ, op)
@@ -566,6 +571,22 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 		}
 	}
 	return id, nil
+}
+
+func setContent(p *sqlgen.CreateRevisionParams, content *deployment.RevisionContent) error {
+	c, err := columnsOf(content)
+	if err != nil {
+		return err
+	}
+	p.ContentComplete, p.UseSudo, p.SupplementaryGids, p.InterpolationDelimiters = c.complete, c.useSudo, c.gids, c.interpolation
+	p.ImageCommand, p.ImageServicePorts = c.imageCommand, c.servicePorts
+	if c.uid != nil {
+		p.ContainerUid = int4(*c.uid)
+	}
+	if c.mainGID != nil {
+		p.ContainerMainGid = int4(*c.mainGID)
+	}
+	return nil
 }
 
 // mountPermission is the permission a mount of a revision is stored with; checkFolders

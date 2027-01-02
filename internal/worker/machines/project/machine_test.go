@@ -27,6 +27,7 @@ type fakeStore struct {
 
 	children []entity.ProjectID
 	deleted  []entity.ProjectID
+	ended    []entity.ProjectID
 	limit    int
 
 	applied []entity.ProjectID
@@ -85,6 +86,16 @@ func (f *fakeStore) DeleteDeploymentsCandidates(_ context.Context, _, _ time.Dur
 func (f *fakeStore) DeleteDeployments(_ context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
 	f.applied, f.called = ids, "delete_deployments"
 	return f.deleted, f.err
+}
+
+func (f *fakeStore) DeleteSessionsCandidates(_ context.Context, _, _ time.Duration, limit int) ([]entity.ProjectID, error) {
+	f.called, f.limit = "delete_sessions", limit
+	return f.candidates, f.err
+}
+
+func (f *fakeStore) DeleteSessions(_ context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
+	f.applied, f.called = ids, "delete_sessions"
+	return f.ended, f.err
 }
 
 func childrenAction(t *testing.T, s *fakeStore) reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
@@ -256,5 +267,37 @@ func TestDeleteDeploymentsIsAppliedForAChangedProjectAndStaleForTheOthers(t *tes
 	}
 	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Stale}; !slices.Equal(kinds(got), want) {
 		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
+func TestDeleteSessionsLeavesOutTheSkippedProjects(t *testing.T) {
+	a, b, c := newID(), newID(), newID()
+	s := &fakeStore{candidates: []entity.ProjectID{a, b, c}}
+	got, err := action(t, s, "delete_sessions").Candidates(context.Background(), reconcile.Backoff{}, []entity.RuntimeID{a.Runtime()}, 1)
+	if err != nil {
+		t.Fatalf("Candidates: %v", err)
+	}
+	if want := []entity.RuntimeID{b.Runtime()}; !slices.Equal(got, want) || s.limit != 2 || s.called != "delete_sessions" {
+		t.Fatalf("candidates = %v, limit asked %d, want %v and 2", got, s.limit, want)
+	}
+}
+
+func TestDeleteSessionsIsAppliedForAChangedProjectAndStaleForTheOthers(t *testing.T) {
+	a, b := newID(), newID()
+	s := &fakeStore{ended: []entity.ProjectID{a}}
+	got, err := action(t, s, "delete_sessions").Apply(context.Background(), rows(lifecycle.StatePurging, a, b))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Applied, reconcile.Stale}; !slices.Equal(kinds(got), want) {
+		t.Fatalf("results = %v, want %v", kinds(got), want)
+	}
+}
+
+func TestDeleteSessionsReturnsTheErrorOfTheStore(t *testing.T) {
+	want := errors.New("refused")
+	s := &fakeStore{err: want}
+	if _, err := action(t, s, "delete_sessions").Apply(context.Background(), rows(lifecycle.StatePurging, newID())); !errors.Is(err, want) {
+		t.Fatalf("err = %v, want %v", err, want)
 	}
 }

@@ -3775,7 +3775,7 @@ type ComplexityRoot struct {
 		AdminSchedulingProfiles                  func(childComplexity int, filter *AdminSchedulingProfileFilter, orderBy []*SchedulingProfileOrderBy, limit *int, offset *int) int
 		AdminSessionAggregate                    func(childComplexity int, filter *AdminSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		AdminSessionGroups                       func(childComplexity int, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
-		AdminSessionLogConnection                func(childComplexity int, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
+		AdminSessionLogConnection                func(childComplexity int, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
 		AdminSessionMetric                       func(childComplexity int, input SessionMetricQueryInput) int
 		AdminSessionMetricLabelValues            func(childComplexity int, input SessionMetricLabelValuesInput) int
 		AdminSessionMetricNames                  func(childComplexity int, input SessionMetricNamesInput) int
@@ -3969,7 +3969,7 @@ type ComplexityRoot struct {
 		ScopedSSHKeys                            func(childComplexity int, scope SSHKeyScope, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
 		ScopedSessionAggregates                  func(childComplexity int, scope []*SessionAggregateScope, filter *ScopedSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		ScopedSessionGroups                      func(childComplexity int, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
-		ScopedSessionLogConnection               func(childComplexity int, scope SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
+		ScopedSessionLogConnection               func(childComplexity int, scope SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) int
 		ScopedSessionMetric                      func(childComplexity int, scope SessionMetricScope, input SessionMetricQueryInput) int
 		ScopedSessionMetricLabelValues           func(childComplexity int, scope SessionMetricScope, input SessionMetricLabelValuesInput) int
 		ScopedSessionMetricNames                 func(childComplexity int, scope SessionMetricScope, input SessionMetricNamesInput) int
@@ -4970,6 +4970,7 @@ type ComplexityRoot struct {
 	SessionLog struct {
 		Body      func(childComplexity int) int
 		KernelID  func(childComplexity int) int
+		ReplicaID func(childComplexity int) int
 		SessionID func(childComplexity int) int
 		Stream    func(childComplexity int) int
 		Time      func(childComplexity int) int
@@ -24129,7 +24130,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.AdminSessionLogConnection(childComplexity, args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
+		return e.ComplexityRoot.Query.AdminSessionLogConnection(childComplexity, args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["replicaIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
 	case "Query.adminSessionMetric":
 		if e.ComplexityRoot.Query.AdminSessionMetric == nil {
 			break
@@ -26169,7 +26170,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ScopedSessionLogConnection(childComplexity, args["scope"].(SessionLogScope), args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
+		return e.ComplexityRoot.Query.ScopedSessionLogConnection(childComplexity, args["scope"].(SessionLogScope), args["since"].(*time.Time), args["until"].(*time.Time), args["kernelIds"].([]uuid.UUID), args["replicaIds"].([]uuid.UUID), args["stream"].(*SessionLogStream), args["contains"].(*string), args["order"].(*SessionLogOrder), args["first"].(*int), args["after"].(*string)), true
 	case "Query.scopedSessionMetric":
 		if e.ComplexityRoot.Query.ScopedSessionMetric == nil {
 			break
@@ -30522,6 +30523,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionLog.KernelID(childComplexity), true
+	case "SessionLog.replicaId":
+		if e.ComplexityRoot.SessionLog.ReplicaID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionLog.ReplicaID(childComplexity), true
 	case "SessionLog.sessionId":
 		if e.ComplexityRoot.SessionLog.SessionID == nil {
 			break
@@ -65913,6 +65920,10 @@ type SessionLog {
   """
   kernelId: UUID
   """
+  UUID of the replica the line is of (` + "`" + `Replica.fieldId` + "`" + `), null for a line of no replica and of a replica that is not recorded.
+  """
+  replicaId: UUID
+  """
   The output the line was written to, null when the log store does not know it.
   """
   stream: SessionLogStream
@@ -65952,13 +65963,13 @@ type SessionLogConnection {
 
 extend type Query {
   """
-  Added in 27.01.0. Read the session logs of one scope by cursor, with no total count. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. The lines are those from ` + "`" + `since` + "`" + ` to ` + "`" + `until` + "`" + ` that are of ` + "`" + `kernelIds` + "`" + `, were written to ` + "`" + `stream` + "`" + ` and hold ` + "`" + `contains` + "`" + ` as text, not as a pattern. ` + "`" + `kernelIds` + "`" + `, when given, has one id or more. In the scope of a session, ` + "`" + `kernelIds` + "`" + ` left out is the main kernel, ` + "`" + `since` + "`" + ` the creation of the session (not the time it started) and ` + "`" + `until` + "`" + ` the end of the session, with the lines collected shortly after it ended. In the other scopes an argument left out limits nothing, as ` + "`" + `stream` + "`" + ` and ` + "`" + `contains` + "`" + ` do in every scope. The order is ` + "`" + `OLDEST_FIRST` + "`" + ` when left out. A page has at most ` + "`" + `first` + "`" + ` lines: 100 when left out, and a value below 1 or over 1000 is a bad request. ` + "`" + `after` + "`" + ` is the cursor of a query with the same scope, conditions and order. In the scope of a session migrated from v1 whose kernels have a stored output, the lines are those of the stored output: they have no time and no stream, ` + "`" + `since` + "`" + ` and ` + "`" + `until` + "`" + ` are not applied and a ` + "`" + `stream` + "`" + ` is a bad request. Stored outputs of two or more kernels over the size limit of the server are a bad request too: name fewer ` + "`" + `kernelIds` + "`" + `.
+  Added in 27.01.0. Read the session logs of one scope by cursor, with no total count. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. The lines are those from ` + "`" + `since` + "`" + ` to ` + "`" + `until` + "`" + ` that are of ` + "`" + `kernelIds` + "`" + `, were written to ` + "`" + `stream` + "`" + ` and hold ` + "`" + `contains` + "`" + ` as text, not as a pattern. ` + "`" + `kernelIds` + "`" + `, when given, has one id or more. ` + "`" + `replicaIds` + "`" + `, when given, has one id or more and at most the id limit of the server: the lines are those of these replicas, and a replica the caller cannot read in the scope, or that does not exist, gives none. In the scope of a session, ` + "`" + `kernelIds` + "`" + ` left out is the main kernel, ` + "`" + `since` + "`" + ` the creation of the session (not the time it started) and ` + "`" + `until` + "`" + ` the end of the session, with the lines collected shortly after it ended. In the other scopes an argument left out limits nothing, as ` + "`" + `stream` + "`" + ` and ` + "`" + `contains` + "`" + ` do in every scope. The order is ` + "`" + `OLDEST_FIRST` + "`" + ` when left out. A page has at most ` + "`" + `first` + "`" + ` lines: 100 when left out, and a value below 1 or over 1000 is a bad request. ` + "`" + `after` + "`" + ` is the cursor of a query with the same scope, conditions and order. In the scope of a session migrated from v1 whose kernels have a stored output, the lines are those of the stored output: they have no time and no stream, ` + "`" + `since` + "`" + ` and ` + "`" + `until` + "`" + ` are not applied and a ` + "`" + `stream` + "`" + ` is a bad request. Stored outputs of two or more kernels over the size limit of the server are a bad request too: name fewer ` + "`" + `kernelIds` + "`" + `.
   """
-  scopedSessionLogConnection(scope: SessionLogScope!, since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+  scopedSessionLogConnection(scope: SessionLogScope!, since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), replicaIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
   """
-  Added in 27.01.0. Read the session logs of the whole system by cursor, with no total count (a superadmin or a monitor). The conditions, the order, ` + "`" + `first` + "`" + ` and ` + "`" + `after` + "`" + ` are those of ` + "`" + `scopedSessionLogConnection` + "`" + `. ` + "`" + `kernelIds` + "`" + `, when given, has one id or more.
+  Added in 27.01.0. Read the session logs of the whole system by cursor, with no total count (a superadmin or a monitor). The conditions, the order, ` + "`" + `first` + "`" + ` and ` + "`" + `after` + "`" + ` are those of ` + "`" + `scopedSessionLogConnection` + "`" + `. ` + "`" + `kernelIds` + "`" + `, when given, has one id or more. ` + "`" + `replicaIds` + "`" + ` is that of ` + "`" + `scopedSessionLogConnection` + "`" + `.
   """
-  adminSessionLogConnection(since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
+  adminSessionLogConnection(since: DateTime = null, until: DateTime = null, kernelIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), replicaIds: [UUID!] = null @goTag(key: "validate", value: "omitnil,min=1"), stream: SessionLogStream = null, contains: String = null, order: SessionLogOrder = null, first: Int = null, after: String = null): SessionLogConnection!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/session-metric.graphqls", Input: `"""
@@ -82158,6 +82169,8 @@ func (ec *executionContext) childFields_SessionLog(ctx context.Context, field gr
 		return ec.fieldContext_SessionLog_sessionId(ctx, field)
 	case "kernelId":
 		return ec.fieldContext_SessionLog_kernelId(ctx, field)
+	case "replicaId":
+		return ec.fieldContext_SessionLog_replicaId(ctx, field)
 	case "stream":
 		return ec.fieldContext_SessionLog_stream(ctx, field)
 	case "body":

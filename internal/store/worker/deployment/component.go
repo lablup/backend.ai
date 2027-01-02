@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -258,6 +259,25 @@ func (w *componentDeployment) Insert(ctx context.Context, tx pgx.Tx) (entity.Dep
 	return w.id, nil
 }
 
+// copyContent sets on the row the content the component was stored with; without one the
+// revision is not complete.
+func copyContent(p *sqlgen.InsertComponentRevisionParams, c *deployment.RevisionContent) error {
+	if c == nil {
+		return nil
+	}
+	p.ContentComplete, p.UseSudo, p.ImageCommand, p.ImageServicePorts = true, c.UseSudo, c.ImageCommand, c.ServicePorts
+	p.SupplementaryGids = append(p.SupplementaryGids, c.SupplementaryGIDs...)
+	p.ContainerUid, p.ContainerMainGid = int4(c.UID), int4(c.MainGID)
+	if c.Interpolation != nil {
+		raw, err := json.Marshal(c.Interpolation.Delimiters)
+		if err != nil {
+			return fmt.Errorf("write the delimiters: %w", err)
+		}
+		p.InterpolationDelimiters = raw
+	}
+	return nil
+}
+
 func (w *componentDeployment) insertRevision(ctx context.Context, tx pgx.Tx) error {
 	q, r := w.c.q, w.spec.Revision
 	params := sqlgen.InsertComponentRevisionParams{
@@ -265,6 +285,10 @@ func (w *componentDeployment) insertRevision(ctx context.Context, tx pgx.Tx) err
 		ClusterMode: string(r.ClusterMode), ClusterSize: r.ClusterSize, ResourceOpts: r.ResourceOpts,
 		Environ: r.Environ, StartupCommand: optional(r.StartupCommand), BootstrapScript: optional(r.BootstrapScript), CallbackUrl: optional(r.CallbackURL),
 		TerminationGracePeriod: r.TerminationGracePeriod, DeviceModelID: r.DeviceModelID, CudaDevices: r.CudaDevices,
+		SupplementaryGids: []int32{},
+	}
+	if err := copyContent(&params, r.Content); err != nil {
+		return err
 	}
 	if h := r.HealthCheck; h != nil {
 		params.HealthCheckPort, params.HealthCheckPath = int4(&h.Port), optional(&h.Path)

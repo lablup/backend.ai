@@ -211,6 +211,45 @@ func (q *Queries) ChildDeployments(ctx context.Context, db DBTX, projectID entit
 	return items, nil
 }
 
+const countEndedSessionKernels = `-- name: CountEndedSessionKernels :many
+SELECT k.session_id, count(*)::int AS kernel_count
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+GROUP BY k.session_id
+`
+
+type CountEndedSessionKernelsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+type CountEndedSessionKernelsRow struct {
+	SessionID   entity.SessionID
+	KernelCount int32
+}
+
+func (q *Queries) CountEndedSessionKernels(ctx context.Context, db DBTX, arg CountEndedSessionKernelsParams) ([]CountEndedSessionKernelsRow, error) {
+	rows, err := db.Query(ctx, countEndedSessionKernels, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountEndedSessionKernelsRow{}
+	for rows.Next() {
+		var i CountEndedSessionKernelsRow
+		if err := rows.Scan(&i.SessionID, &i.KernelCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const current = `-- name: Current :many
 SELECT p.id, p.state, COALESCE(p.desired_state, '')::text AS desired_state
 FROM projects p
@@ -263,6 +302,15 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
                     SELECT 1 FROM deployment_group_components c
                     JOIN deployment_groups g ON g.id = c.deployment_group_id
                     WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+                )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM replicas r
+                    JOIN resource_groups g ON g.id = d.resource_group_id
+                    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+                    WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+                        AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+                        AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
                 )
         )
         OR EXISTS (
@@ -399,6 +447,46 @@ func (q *Queries) DeleteEndedDeployments(ctx context.Context, db DBTX, arg Delet
 	return result.RowsAffected(), nil
 }
 
+const deleteEndedKernelObjects = `-- name: DeleteEndedKernelObjects :exec
+DELETE FROM runtime_objects o
+USING kernels k, sessions s
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2 AND k.session_id = s.id
+    AND o.external_kind = 'kernel' AND o.external_id = k.id::text
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type DeleteEndedKernelObjectsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The records of what the runtime reported of the kernels.
+func (q *Queries) DeleteEndedKernelObjects(ctx context.Context, db DBTX, arg DeleteEndedKernelObjectsParams) error {
+	_, err := db.Exec(ctx, deleteEndedKernelObjects, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const deleteEndedKernels = `-- name: DeleteEndedKernels :execrows
+DELETE FROM kernels k
+USING sessions s
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2 AND k.session_id = s.id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type DeleteEndedKernelsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The allocations, the devices and the app requests go with the row. The usage records stay.
+func (q *Queries) DeleteEndedKernels(ctx context.Context, db DBTX, arg DeleteEndedKernelsParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteEndedKernels, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteEndedServiceRecords = `-- name: DeleteEndedServiceRecords :exec
 DELETE FROM runtime_objects o
 USING replica_groups r, deployments d
@@ -449,6 +537,27 @@ func (q *Queries) DeleteEndedSessionGroups(ctx context.Context, db DBTX, arg Del
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteEndedSessions = `-- name: DeleteEndedSessions :execrows
+DELETE FROM sessions s
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2 AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+`
+
+type DeleteEndedSessionsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The kernel groups, the dependencies, the designated agents, the idle checks and the apps go
+// with the row.
+func (q *Queries) DeleteEndedSessions(ctx context.Context, db DBTX, arg DeleteEndedSessionsParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteEndedSessions, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteProject = `-- name: DeleteProject :execrows
@@ -610,6 +719,161 @@ func (q *Queries) DeleteProjectSessionTemplates(ctx context.Context, db DBTX, pr
 	items := []entity.SessionTemplateID{}
 	for rows.Next() {
 		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deletePurgingSessionTemplates = `-- name: DeletePurgingSessionTemplates :many
+DELETE FROM session_templates t
+WHERE t.id = ANY($1::uuid[]) AND t.project_id = $2
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING t.id
+`
+
+type DeletePurgingSessionTemplatesParams struct {
+	Ids       []uuid.UUID
+	ProjectID *entity.ProjectID
+}
+
+// The kernel groups, the agents and the ingress frontends of the templates go with the rows.
+func (q *Queries) DeletePurgingSessionTemplates(ctx context.Context, db DBTX, arg DeletePurgingSessionTemplatesParams) ([]entity.SessionTemplateID, error) {
+	rows, err := db.Query(ctx, deletePurgingSessionTemplates, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionTemplateID{}
+	for rows.Next() {
+		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteSessionsCandidates = `-- name: DeleteSessionsCandidates :many
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id
+                AND s.state IN ('terminated', 'cancelled')
+                AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+                AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+                AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM kernels k
+                    JOIN resource_groups g ON g.id = s.resource_group_id
+                    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+                    WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+                        AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+                        AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+                )
+                AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+                    WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id AND s.state IN ('terminated', 'cancelled')
+                AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+        )
+        OR EXISTS (
+            SELECT 1 FROM session_groups g
+            WHERE g.project_id = p.id
+                AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+                AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+        )
+        OR EXISTS (SELECT 1 FROM session_templates t WHERE t.project_id = p.id)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_sessions')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT $4
+`
+
+type DeleteSessionsCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The conditions of LockEndedSessions, UnreleasedSessions, LockUnusedSessionGroups and
+// LockProjectSessionTemplates: a project that only waits is not returned.
+func (q *Queries) DeleteSessionsCandidates(ctx context.Context, db DBTX, arg DeleteSessionsCandidatesParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, deleteSessionsCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteUnusedSessionGroups = `-- name: DeleteUnusedSessionGroups :many
+DELETE FROM session_groups g
+WHERE g.id = ANY($1::uuid[]) AND g.project_id = $2
+    AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING g.id
+`
+
+type DeleteUnusedSessionGroupsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+func (q *Queries) DeleteUnusedSessionGroups(ctx context.Context, db DBTX, arg DeleteUnusedSessionGroupsParams) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, deleteUnusedSessionGroups, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var id entity.SessionGroupID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -872,6 +1136,15 @@ WHERE d.project_id = $1 AND d.state = 'terminated'
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id
 LIMIT $2
@@ -923,6 +1196,120 @@ type LockEndedReplicaGroupsParams struct {
 func (q *Queries) LockEndedReplicaGroups(ctx context.Context, db DBTX, arg LockEndedReplicaGroupsParams) error {
 	_, err := db.Exec(ctx, lockEndedReplicaGroups, arg.Ids, arg.ProjectID)
 	return err
+}
+
+const lockEndedSessionKernels = `-- name: LockEndedSessionKernels :exec
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY k.id
+FOR UPDATE OF k
+`
+
+type LockEndedSessionKernelsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// Waits for a fair share observation that holds a kernel, in the order of the ids.
+func (q *Queries) LockEndedSessionKernels(ctx context.Context, db DBTX, arg LockEndedSessionKernelsParams) error {
+	_, err := db.Exec(ctx, lockEndedSessionKernels, arg.Ids, arg.ProjectID)
+	return err
+}
+
+const lockEndedSessions = `-- name: LockEndedSessions :many
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = $1
+    AND s.state IN ('terminated', 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN resource_groups g ON g.id = s.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+            AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+            AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+LIMIT $2
+FOR UPDATE OF s SKIP LOCKED
+`
+
+type LockEndedSessionsParams struct {
+	ProjectID entity.ProjectID
+	Lim       int32
+}
+
+// The sessions to delete, in the order of the ids. A finished session is not started again. The
+// row lock holds off a new kernel, ingress and dependency. A session is kept while its
+// address or app Service is not closed, while the release of an ended kernel is not recorded,
+// while the fair share observation has a kernel of it to record (ObserveTerminated of the fair
+// share store) and while a pending or stopped session depends on it.
+// A session another transaction holds is skipped and deleted by a later run: the delete of a
+// deployment updates the sessions of its replicas (ON DELETE SET NULL) in the order of the
+// replicas, and waiting here in the order of the ids could deadlock with it.
+func (q *Queries) LockEndedSessions(ctx context.Context, db DBTX, arg LockEndedSessionsParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, lockEndedSessions, arg.ProjectID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockProjectSessionTemplates = `-- name: LockProjectSessionTemplates :many
+SELECT t.id
+FROM session_templates t
+WHERE t.project_id = $1
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY t.id
+LIMIT $2
+FOR UPDATE OF t
+`
+
+type LockProjectSessionTemplatesParams struct {
+	ProjectID *entity.ProjectID
+	Lim       int32
+}
+
+func (q *Queries) LockProjectSessionTemplates(ctx context.Context, db DBTX, arg LockProjectSessionTemplatesParams) ([]entity.SessionTemplateID, error) {
+	rows, err := db.Query(ctx, lockProjectSessionTemplates, arg.ProjectID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionTemplateID{}
+	for rows.Next() {
+		var id entity.SessionTemplateID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockPurging = `-- name: LockPurging :many
@@ -977,6 +1364,79 @@ func (q *Queries) LockUnreleasedDeployment(ctx context.Context, db DBTX, arg Loc
 	items := []entity.DeploymentID{}
 	for rows.Next() {
 		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUnreleasedSession = `-- name: LockUnreleasedSession :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = $1 AND s.project_id = $2 AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF s
+`
+
+type LockUnreleasedSessionParams struct {
+	ID        entity.SessionID
+	ProjectID entity.ProjectID
+}
+
+// The condition of UnreleasedSessions, read again under the lock of the row.
+func (q *Queries) LockUnreleasedSession(ctx context.Context, db DBTX, arg LockUnreleasedSessionParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, lockUnreleasedSession, arg.ID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUnusedSessionGroups = `-- name: LockUnusedSessionGroups :many
+SELECT g.id
+FROM session_groups g
+WHERE g.project_id = $1
+    AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+LIMIT $2
+FOR UPDATE OF g
+`
+
+type LockUnusedSessionGroupsParams struct {
+	ProjectID entity.ProjectID
+	Lim       int32
+}
+
+// The session groups no session and no replica group names.
+func (q *Queries) LockUnusedSessionGroups(ctx context.Context, db DBTX, arg LockUnusedSessionGroupsParams) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, lockUnusedSessionGroups, arg.ProjectID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var id entity.SessionGroupID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -1095,6 +1555,15 @@ WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2 AND d.state = 'terminated'
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id
 `
@@ -1114,6 +1583,55 @@ func (q *Queries) RecheckEndedDeployments(ctx context.Context, db DBTX, arg Rech
 	items := []entity.DeploymentID{}
 	for rows.Next() {
 		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recheckEndedSessions = `-- name: RecheckEndedSessions :many
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY($1::uuid[]) AND s.project_id = $2
+    AND s.state IN ('terminated', 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN resource_groups g ON g.id = s.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+            AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+            AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+`
+
+type RecheckEndedSessionsParams struct {
+	Ids       []uuid.UUID
+	ProjectID entity.ProjectID
+}
+
+// The condition of LockEndedSessions, read again under the locks of the sessions and kernels.
+func (q *Queries) RecheckEndedSessions(ctx context.Context, db DBTX, arg RecheckEndedSessionsParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, recheckEndedSessions, arg.Ids, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -1278,6 +1796,36 @@ func (q *Queries) UnreleasedDeployments(ctx context.Context, db DBTX, projectID 
 	items := []entity.DeploymentID{}
 	for rows.Next() {
 		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreleasedSessions = `-- name: UnreleasedSessions :many
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = $1 AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+`
+
+// The ended sessions with an ingress no release was asked for: waiting does not end it.
+func (q *Queries) UnreleasedSessions(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, unreleasedSessions, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

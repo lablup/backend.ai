@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
@@ -38,6 +39,14 @@ type Authorizer interface {
 	// AuthorizeSessionLogs decides the query for the acting user and returns, read in the
 	// transaction of the decision, every registered log data source.
 	AuthorizeSessionLogs(ctx context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error)
+}
+
+// ReplicaReader reads the replicas of the lines of a page. The store of the log queries
+// implements it.
+type ReplicaReader interface {
+	// ReplicasOfLines decides req for the acting user as AuthorizeSessionLogs does and returns,
+	// read by one statement in the transaction of the decision, the replicas of keys.
+	ReplicasOfLines(ctx context.Context, req sessionlog.Request, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error)
 }
 
 // LogStore queries the log store of a data source. A call holds no database connection.
@@ -125,6 +134,7 @@ func (o Options) completed() Options {
 type Deps struct {
 	Authorizer Authorizer
 	Logs       LogStore
+	Replicas   ReplicaReader
 }
 
 // Sessions runs the queries of session logs. Build it with NewSessions.
@@ -141,6 +151,8 @@ func NewSessions(d Deps, o Options) (*Sessions, error) {
 		return nil, errors.New("session log service: Authorizer is required")
 	case d.Logs == nil:
 		return nil, errors.New("session log service: Logs is required")
+	case d.Replicas == nil:
+		return nil, errors.New("session log service: Replicas is required")
 	}
 	o = o.completed()
 	return &Sessions{deps: d, options: o, running: &running{byUser: map[entity.UserID]int{}, max: o.MaxConcurrent}}, nil
@@ -176,6 +188,10 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if limit > s.options.MaxLines {
 		return none, sessionlog.Invalid(fmt.Sprintf("the number of lines is at most %d", s.options.MaxLines))
 	}
+	replicas := distinct(in.Replicas)
+	if len(replicas) > s.options.MaxSessions {
+		return none, sessionlog.Invalid(fmt.Sprintf("name at most %d replica ids", s.options.MaxSessions))
+	}
 	state, err := sessionlog.DecodeCursor(scope, in)
 	if err != nil {
 		return none, err
@@ -184,17 +200,26 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 		return none, logquery.Busy(kind)
 	}
 	defer s.running.leave(user.ID)
-	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, sessionlog.Request{
+	req := sessionlog.Request{
 		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until, Kernels: in.Filter.Kernels,
 		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
-		MaxStoredBytes: s.options.MaxStoredBytes,
-	})
+		MaxStoredBytes: s.options.MaxStoredBytes, Replicas: replicas,
+	}
+	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, req)
 	if err != nil {
 		return none, err
 	}
 	if len(d.Grant.Stored) > 0 {
+		// Only the query of one session has a stored output.
+		if t := d.Grant.Replicas; t != nil && !slices.Contains(t.Sessions, entity.NewID[entity.SessionKind](scope.ID)) {
+			return none, nil
+		}
 		p := &storedPage{scope: scope, in: in, after: state.Stored, logs: d.Grant.Stored, limit: limit, maxBytes: s.options.MaxResponseBytes}
-		return p.page()
+		res, err := p.page()
+		if err != nil {
+			return none, err
+		}
+		return s.withReplicas(ctx, req, res)
 	}
 	if state.Stored != nil {
 		return none, invalidCursor()
@@ -237,7 +262,55 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 		return none, err
 	}
 	m := &merge{scope: scope, in: in, state: state, answers: answers, limit: limit, maxBytes: s.options.MaxResponseBytes}
-	return m.page()
+	res, err := m.page()
+	if err != nil {
+		return none, err
+	}
+	return s.withReplicas(ctx, req, res)
+}
+
+// withReplicas sets the replica of each line of the page, reading the replicas of the whole page
+// at once.
+func (s *Sessions) withReplicas(ctx context.Context, req sessionlog.Request, res sessionlog.Result) (sessionlog.Result, error) {
+	var keys sessionlog.LineKeys
+	for _, l := range res.Lines {
+		switch {
+		case !l.SessionID.IsZero():
+			keys.Sessions = append(keys.Sessions, l.SessionID)
+		case l.Pod != (sessionlog.PodKey{}):
+			keys.Pods = append(keys.Pods, l.Pod)
+		}
+	}
+	keys.Sessions, keys.Pods = distinct(keys.Sessions), distinct(keys.Pods)
+	if len(keys.Sessions) == 0 && len(keys.Pods) == 0 {
+		return res, nil
+	}
+	found, err := s.deps.Replicas.ReplicasOfLines(ctx, req, keys)
+	if err != nil {
+		return sessionlog.Result{}, err
+	}
+	for i := range res.Lines {
+		l := &res.Lines[i]
+		if l.SessionID.IsZero() {
+			l.ReplicaID = found.Pods[l.Pod]
+		} else {
+			l.ReplicaID = found.Sessions[l.SessionID]
+		}
+	}
+	return res, nil
+}
+
+// distinct is values without repeats, in the order they first come.
+func distinct[T comparable](values []T) []T {
+	seen := make(map[T]bool, len(values))
+	var out []T
+	for _, v := range values {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // usable returns the connection of each data source once. A data source that cannot be used

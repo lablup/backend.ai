@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
 // ScopeKind is the kind of the entity whose session logs a query reads.
@@ -56,6 +57,9 @@ func (s Scope) label() string {
 // Input is the input of a query.
 type Input struct {
 	Filter logquery.Filter
+	// Replicas limit the lines to those of these replicas, every line when empty. The permission
+	// decision reads what tells their lines (Grant.Replicas).
+	Replicas []replicagroup.ReplicaID
 	// Order is logquery.OldestFirst when empty.
 	Order logquery.Order
 	// Limit is the most lines of a page, nil for the default of the server.
@@ -118,8 +122,58 @@ type Line struct {
 	// Stream is empty when the store does not know it.
 	Stream logquery.Stream
 	Body   string
+	// ReplicaID is zero for a line of no replica and of a replica that is not recorded.
+	ReplicaID replicagroup.ReplicaID
+	// Pod tells the replica of a line of a replica without a session, zero for any other line.
+	Pod PodKey
 	// Cursor reads on after this line.
 	Cursor string
+}
+
+// PodKey is what a replica without a session is recorded by: its group and the id the execution
+// environment has for it.
+type PodKey struct {
+	Group     replicagroup.ReplicaGroupID
+	RuntimeID string
+}
+
+// LineKeys are what tells the replicas of the lines of a page, each one once.
+type LineKeys struct {
+	Sessions []entity.SessionID
+	Pods     []PodKey
+}
+
+// LineReplicas are the replicas of LineKeys. A key of no recorded replica is not in them.
+type LineReplicas struct {
+	Sessions map[entity.SessionID]replicagroup.ReplicaID
+	Pods     map[PodKey]replicagroup.ReplicaID
+}
+
+// ReplicaTargets are what tells the lines of the replicas a query names: the sessions of those
+// that run as a session and the runtime ids of those that run without one. Empty for replicas
+// that are not recorded or have no line yet.
+type ReplicaTargets struct {
+	Sessions   []entity.SessionID
+	RuntimeIDs []string
+}
+
+// condition limits a query to the lines of the replicas. It is never left out: with none it is
+// the nil UUID as the session, which no line has.
+func (t ReplicaTargets) condition() logquery.Condition {
+	sessions := logquery.Condition{Label: logquery.LabelSession}
+	for _, id := range t.Sessions {
+		sessions.Values = append(sessions.Values, id.String())
+	}
+	runtimes := logquery.Condition{Label: logquery.LabelRuntime, Values: t.RuntimeIDs}
+	switch {
+	case len(sessions.Values) > 0 && len(runtimes.Values) > 0:
+		sessions.Or = &runtimes
+	case len(runtimes.Values) > 0:
+		return runtimes
+	case len(sessions.Values) == 0:
+		sessions.Values = []string{uuid.Nil.String()}
+	}
+	return sessions
 }
 
 // Result is one page of the lines of a query.
@@ -135,6 +189,8 @@ type Request struct {
 	Since, Until *time.Time
 	// Kernels are those of the input, empty for the default of the scope.
 	Kernels []entity.KernelID
+	// Replicas are those of the input.
+	Replicas []replicagroup.ReplicaID
 	// MaxSessions stops the list of the sessions a user reads one by one at MaxSessions+1.
 	MaxSessions int
 	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions
@@ -172,6 +228,8 @@ type Grant struct {
 	// time, then by the rank in the session and the id. Only a session migrated from v1 has one.
 	// A query with any is answered from it alone.
 	Stored []StoredLog
+	// Replicas is set when the query names replicas.
+	Replicas *ReplicaTargets
 }
 
 // StoredLog is the whole output of a kernel, kept with the kernel. Its lines have no time and no
@@ -195,6 +253,10 @@ func Conditions(s Scope, g Grant) []logquery.Condition {
 	}
 	if c, ok := readable(g); ok {
 		out = append(out, c)
+	}
+	// A condition of its own: it narrows what the ones above allow.
+	if g.Replicas != nil {
+		out = append(out, g.Replicas.condition())
 	}
 	return out
 }

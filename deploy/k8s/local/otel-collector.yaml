@@ -98,13 +98,15 @@ data:
         log_statements:
           - statements:
               - set(resource.attributes["backendai_workload_id"], resource.attributes["backendai_session_id"]) where resource.attributes["backendai_workload_id"] == nil
+              # The replicas without a session differ by their Pod alone, as in the metrics config.
+              - set(resource.attributes["backendai_runtime_id"], resource.attributes["k8s.pod.uid"]) where resource.attributes["backendai_session_id"] == nil
               # Only a replica without a session has this label: a query allows its lines by it.
               - set(resource.attributes["backendai_sessionless_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_session_id"] == nil and resource.attributes["backendai_deployment_id"] != nil
     exporters:
       otlp_http:
         logs_endpoint: http://victorialogs.bai-logs.svc:9428/insert/opentelemetry/v1/logs
         headers:
-          VL-Stream-Fields: backendai_domain_id,backendai_project_id,backendai_user_id,backendai_resource_group_id,backendai_deployment_id,backendai_session_id,backendai_kernel_id,backendai_workload_id,backendai_replica_group_id,backendai_revision_id,backendai_sessionless_deployment_id
+          VL-Stream-Fields: backendai_domain_id,backendai_project_id,backendai_user_id,backendai_resource_group_id,backendai_deployment_id,backendai_session_id,backendai_kernel_id,backendai_workload_id,backendai_replica_group_id,backendai_revision_id,backendai_sessionless_deployment_id,backendai_runtime_id
         retry_on_failure:
           enabled: true
           max_elapsed_time: 0

@@ -16,6 +16,7 @@
 - The `bai` analyzer `standardop` fails a `*Store` method named as a standard operation that calls no `standard` function of it, or also its own `pipeline` operation. Others are in `standardExceptions` (`tools/lint/rules/standardop_exceptions.go`) with the reason; an unneeded entry fails too.
 - `standardop` also fails a method that calls another standard operation of the store, a standard operation that comes from a type of another package, and an entity store package with no exported `*Store` type.
 - Any other method passes one type that implements a `pipeline` interface to the matching `pipeline` function. It does not call `Gate` or `audit.Recorder`, and passes no function value.
+  - Exception: the body asks `Gate` for the targets a session profile filled, which are known only after the profiles are read: session create and deployment revision create.
 
 | `pipeline` interface | Function |
 |---|---|

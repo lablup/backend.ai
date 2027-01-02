@@ -12,6 +12,7 @@ import (
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
 
@@ -155,6 +156,51 @@ func TestConditionsLimitToTheReadableSessionsAndDeployments(t *testing.T) {
 		want := append([]logquery.Condition{project}, tc.want...)
 		if got := sessionlog.Conditions(scope, tc.grant); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestConditionsNarrowToTheReplicas(t *testing.T) {
+	scope := sessionlog.Scope{Kind: sessionlog.ScopeDeployment, ID: uuid.Must(uuid.NewV7())}
+	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	deployment := logquery.Condition{Label: logquery.LabelDeployment, Values: []string{scope.ID.String()}}
+	sessions := logquery.Condition{Label: logquery.LabelSession, Values: []string{session.String()}}
+	runtimes := logquery.Condition{Label: logquery.LabelRuntime, Values: []string{"pod"}}
+	either := sessions
+	either.Or = &runtimes
+	for name, c := range map[string]struct {
+		targets sessionlog.ReplicaTargets
+		want    logquery.Condition
+	}{
+		"of a session and without one": {sessionlog.ReplicaTargets{Sessions: []entity.SessionID{session}, RuntimeIDs: []string{"pod"}}, either},
+		"of a session":                 {sessionlog.ReplicaTargets{Sessions: []entity.SessionID{session}}, sessions},
+		"without a session":            {sessionlog.ReplicaTargets{RuntimeIDs: []string{"pod"}}, runtimes},
+		"no line": {sessionlog.ReplicaTargets{},
+			logquery.Condition{Label: logquery.LabelSession, Values: []string{uuid.Nil.String()}}},
+	} {
+		got := sessionlog.Conditions(scope, sessionlog.Grant{Replicas: &c.targets})
+		if want := []logquery.Condition{deployment, c.want}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestACursorIsOfItsReplicas(t *testing.T) {
+	scope := sessionlog.Scope{Kind: sessionlog.ScopeDeployment, ID: uuid.Must(uuid.NewV7())}
+	a := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
+	b := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
+	in := sessionlog.Input{Replicas: []replicagroup.ReplicaID{a, b}}
+	cursor, err := sessionlog.EncodeCursor(scope, in, sessionlog.CursorState{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := sessionlog.Input{Replicas: []replicagroup.ReplicaID{b, a, b}, Cursor: cursor}
+	if _, err := sessionlog.DecodeCursor(scope, same); err != nil {
+		t.Errorf("the same replicas: %v", err)
+	}
+	for _, replicas := range [][]replicagroup.ReplicaID{nil, {a}} {
+		if _, err := sessionlog.DecodeCursor(scope, sessionlog.Input{Replicas: replicas, Cursor: cursor}); err == nil {
+			t.Errorf("replicas %v: no error", replicas)
 		}
 	}
 }

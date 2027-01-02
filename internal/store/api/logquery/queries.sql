@@ -27,3 +27,25 @@ ORDER BY created_at, local_rank, id;
 
 -- name: LogSources :many
 SELECT id FROM data_sources WHERE signal = 'log' ORDER BY id;
+
+-- What tells the lines of the replicas of replica_ids: the session of one that runs as a session
+-- (the nil UUID for none), the runtime_id of one that runs without.
+-- name: LogReplicaTargets :many
+SELECT COALESCE(s.id, '00000000-0000-0000-0000-000000000000')::uuid AS session_id, r.runtime_id
+FROM replicas r
+LEFT JOIN sessions s ON s.replica_id = r.id
+WHERE r.id = ANY(@replica_ids::uuid[])
+ORDER BY r.id;
+
+-- The replicas recorded by the pairs of group_ids and runtime_ids, and those of the sessions of
+-- session_ids. The two ANY conditions read the unique index of the pair, which the IN matches.
+-- name: LogLineReplicas :many
+SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id, r.deployment_id
+FROM replicas r
+WHERE r.replica_group_id = ANY(@group_ids::uuid[]) AND r.runtime_id = ANY(@runtime_ids::text[])
+  AND (r.replica_group_id, r.runtime_id) IN (SELECT unnest(@group_ids::uuid[]), unnest(@runtime_ids::text[]))
+UNION ALL
+SELECT r.id, s.id, r.replica_group_id, r.runtime_id, r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY(@session_ids::uuid[]);

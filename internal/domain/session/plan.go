@@ -103,28 +103,22 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 	for _, g := range groups {
 		p.ClusterSize += g.replicas()
 	}
+	merged := sessionvalues.Merge(profiles)
 	p.ClusterMode = SingleNode
 	switch {
 	case in.ClusterMode != nil:
 		p.ClusterMode = *in.ClusterMode
-	case first(profiles, func(pr Profile) *ClusterMode { return pr.ClusterMode }) != nil:
-		p.ClusterMode = *first(profiles, func(pr Profile) *ClusterMode { return pr.ClusterMode })
+	case merged.ClusterMode != nil:
+		p.ClusterMode = *merged.ClusterMode
 	}
 	p.Interpolation = in.Interpolation
 	if p.Interpolation == nil {
-		p.Interpolation = first(profiles, func(pr Profile) *Interpolation { return pr.Interpolation })
+		p.Interpolation = merged.Interpolation
 	}
-	if sudo := first(profiles, func(pr Profile) *bool { return pr.UseSudo }); sudo != nil {
-		p.UseSudo = *sudo
+	if merged.UseSudo != nil {
+		p.UseSudo = *merged.UseSudo
 	}
-	p.UID, p.MainGID = chooseAccount(profiles)
-	for _, pr := range profiles {
-		for _, g := range pr.SupplementaryGIDs {
-			if !slices.Contains(p.SupplementaryGIDs, g) {
-				p.SupplementaryGIDs = append(p.SupplementaryGIDs, g)
-			}
-		}
-	}
+	p.UID, p.MainGID, p.SupplementaryGIDs = merged.UID, merged.MainGID, merged.SupplementaryGIDs
 	if p.Interpolation == nil {
 		p.Interpolation = &Interpolation{Delimiters: []Delimiter{{Start: DefaultDelimiterStart, End: DefaultDelimiterEnd}}}
 	}
@@ -132,7 +126,7 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		p.BatchStartsAt, p.BatchTimeoutSec = in.Batch.StartsAt, in.Batch.TimeoutSec
 	}
 	if p.Kind == KindBatch && p.BatchTimeoutSec == nil {
-		p.BatchTimeoutSec = first(profiles, func(pr Profile) *int32 { return pr.BatchTimeoutSec })
+		p.BatchTimeoutSec = merged.BatchTimeoutSec
 	}
 	for _, g := range groups {
 		pg := PlannedGroup{
@@ -142,18 +136,13 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		switch image := g.ImageID; {
 		case image != nil:
 			pg.ImageID = *image
-		case first(profiles, func(pr Profile) *entity.ImageID { return pr.ImageID }) != nil:
-			pg.ImageID = *first(profiles, func(pr Profile) *entity.ImageID { return pr.ImageID })
+		case merged.ImageID != nil:
+			pg.ImageID = *merged.ImageID
 		default:
 			return Plan{}, invalid(op, "no image is given and no session profile sets one")
 		}
 		if len(pg.Resources) == 0 {
-			for _, pr := range profiles {
-				if len(pr.Slots) > 0 {
-					pg.Resources = pr.Slots
-					break
-				}
-			}
+			pg.Resources = merged.Slots
 		}
 		if len(pg.Resources) == 0 {
 			return Plan{}, invalid(op, "no resource is given and no session profile sets one")
@@ -172,31 +161,21 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 			return Plan{}, invalid(op, "kernel group "+g.Role+" names a device model and requests no GPU")
 		}
 		if len(pg.Environ) == 0 {
-			for _, pr := range profiles {
-				if len(pr.Environ) > 0 {
-					pg.Environ = pr.Environ
-					break
-				}
-			}
+			pg.Environ = merged.Environ
 		}
 		if len(pg.Mounts) == 0 {
-			for _, pr := range profiles {
-				if len(pr.Mounts) > 0 {
-					pg.Mounts = pr.Mounts
-					break
-				}
-			}
+			pg.Mounts = merged.Mounts
 		}
 		if pg.Shmem == nil {
-			pg.Shmem = first(profiles, func(pr Profile) *int64 { return pr.Shmem })
+			pg.Shmem = merged.Shmem
 		}
 		if pg.BootstrapScript == nil {
-			pg.BootstrapScript = first(profiles, func(pr Profile) *string { return pr.BootstrapScript })
+			pg.BootstrapScript = merged.BootstrapScript
 		}
 		if p.Kind == KindBatch && in.Batch != nil {
 			pg.StartupCommand = &in.Batch.StartupCommand
 		} else {
-			pg.StartupCommand = first(profiles, func(pr Profile) *string { return pr.StartupCommand })
+			pg.StartupCommand = merged.StartupCommand
 		}
 		if !ShmemFits(pg.Shmem, pg.Resources) {
 			return Plan{}, invalid(op, "the shared memory is not smaller than the memory of kernel group "+pg.Role)
@@ -204,15 +183,6 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		p.Groups = append(p.Groups, pg)
 	}
 	return p, nil
-}
-
-func first[T any](profiles []Profile, get func(Profile) *T) *T {
-	for _, pr := range profiles {
-		if v := get(pr); v != nil {
-			return v
-		}
-	}
-	return nil
 }
 
 // Policy is a resource policy as far as the create reads it.
@@ -294,17 +264,6 @@ const (
 	DefaultDelimiterStart = "${{"
 	DefaultDelimiterEnd   = "}}"
 )
-
-// chooseAccount returns the uid and the main gid: both come from the first place that sets the
-// uid; with no uid anywhere, the gid comes from the first place that sets it.
-func chooseAccount(profiles []Profile) (uid, gid *int32) {
-	for _, pr := range profiles {
-		if pr.UID != nil {
-			return pr.UID, pr.MainGID
-		}
-	}
-	return nil, first(profiles, func(pr Profile) *int32 { return pr.MainGID })
-}
 
 // ShmemFits reports whether the shared memory, nil for none, is smaller than the memory of the
 // slots. A create refuses one that is not.

@@ -18,13 +18,10 @@ type ReplicaGroupKind = replicagroup.ReplicaGroupKind
 type ReplicaGroupID = replicagroup.ReplicaGroupID
 
 // ReplicaKind is the kind of a replica, a field of a deployment that serves through one session.
-type ReplicaKind struct{}
-
-// Type returns "replica".
-func (ReplicaKind) Type() entity.Type { return "replica" }
+type ReplicaKind = replicagroup.ReplicaKind
 
 // ReplicaID identifies a replica.
-type ReplicaID = entity.ID[ReplicaKind]
+type ReplicaID = replicagroup.ReplicaID
 
 // GroupState is the state of a replica group.
 type GroupState string
@@ -164,19 +161,21 @@ type ReplicaSession struct {
 	Content *RevisionContent
 }
 
-// RevisionContent is what a complete revision holds besides the values of ReplicaSession.
+// RevisionContent is what a complete revision holds besides the values of ReplicaSession. The
+// stored values of a component of a deployment group hold it as the mark of a complete content.
 type RevisionContent struct {
 	// UID and MainGID nil leave the account to the agent.
-	UID, MainGID      *int32
-	SupplementaryGIDs []int32
-	UseSudo           bool
+	UID               *int32  `json:"uid"`
+	MainGID           *int32  `json:"mainGid"`
+	SupplementaryGIDs []int32 `json:"supplementaryGids"`
+	UseSudo           bool    `json:"useSudo"`
 	// Interpolation nil is the default delimiters.
-	Interpolation *sessionvalues.Interpolation
+	Interpolation *sessionvalues.Interpolation `json:"interpolation"`
 	// ImageCommand is the ENTRYPOINT followed by the CMD of the image. Nil is not known: it is
 	// read from the image; empty is an image with neither.
-	ImageCommand []string
+	ImageCommand []string `json:"imageCommand"`
 	// ServicePorts is the value of the label `ai.backend.service-ports` of the image.
-	ServicePorts string
+	ServicePorts string `json:"servicePorts"`
 }
 
 // The phases of the transitions and the Actions of the three Machines. A phase is the key of

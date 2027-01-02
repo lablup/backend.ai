@@ -303,6 +303,15 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
                     JOIN deployment_groups g ON g.id = c.deployment_group_id
                     WHERE c.deployment_id = d.id AND g.state <> 'terminated'
                 )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM replicas r
+                    JOIN resource_groups g ON g.id = d.resource_group_id
+                    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+                    WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+                        AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+                        AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+                )
         )
         OR EXISTS (
             SELECT 1 FROM deployments d
@@ -345,6 +354,15 @@ WHERE d.project_id = @project_id AND d.state = 'terminated'
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id
 LIMIT @lim
@@ -377,6 +395,15 @@ WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id AND d.state = 'ter
         SELECT 1 FROM deployment_group_components c
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
     )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id;
@@ -469,3 +496,207 @@ SELECT EXISTS (
     ) l
     WHERE l.result = 'failure' AND l.from_state = 'purging' AND l.to_state = 'purging'
 ) AS failed;
+
+-- name: DeleteSessionsCandidates :many
+-- The conditions of LockEndedSessions, UnreleasedSessions, LockUnusedSessionGroups and
+-- LockProjectSessionTemplates: a project that only waits is not returned.
+SELECT p.id
+FROM projects p
+WHERE p.desired_state = 'purged' AND p.state = 'purging'
+    AND (
+        EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id
+                AND s.state IN ('terminated', 'cancelled')
+                AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+                AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+                AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM kernels k
+                    JOIN resource_groups g ON g.id = s.resource_group_id
+                    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+                    WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+                        AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+                        AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+                )
+                AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+                    WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.project_id = p.id AND s.state IN ('terminated', 'cancelled')
+                AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+        )
+        OR EXISTS (
+            SELECT 1 FROM session_groups g
+            WHERE g.project_id = p.id
+                AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+                AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+        )
+        OR EXISTS (SELECT 1 FROM session_templates t WHERE t.project_id = p.id)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = p.id AND h.target_type = 'project' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_sessions')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = p.state AND l.to_state = p.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY p.id
+LIMIT @lim;
+
+-- name: LockEndedSessions :many
+-- The sessions to delete, in the order of the ids. A finished session is not started again. The
+-- row lock holds off a new kernel, ingress and dependency. A session is kept while its
+-- address or app Service is not closed, while the release of an ended kernel is not recorded,
+-- while the fair share observation has a kernel of it to record (ObserveTerminated of the fair
+-- share store) and while a pending or stopped session depends on it.
+-- A session another transaction holds is skipped and deleted by a later run: the delete of a
+-- deployment updates the sessions of its replicas (ON DELETE SET NULL) in the order of the
+-- replicas, and waiting here in the order of the ids could deadlock with it.
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = @project_id
+    AND s.state IN ('terminated', 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN resource_groups g ON g.id = s.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+            AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+            AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id
+LIMIT @lim
+FOR UPDATE OF s SKIP LOCKED;
+
+-- name: CountEndedSessionKernels :many
+SELECT k.session_id, count(*)::int AS kernel_count
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+GROUP BY k.session_id;
+
+-- name: LockEndedSessionKernels :exec
+-- Waits for a fair share observation that holds a kernel, in the order of the ids.
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY k.id
+FOR UPDATE OF k;
+
+-- name: RecheckEndedSessions :many
+-- The condition of LockEndedSessions, read again under the locks of the sessions and kernels.
+SELECT s.id
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id
+    AND s.state IN ('terminated', 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'session_app_service' AND o.external_id = s.id::text)
+    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.state = 'terminated' AND k.released_at IS NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernels k
+        JOIN resource_groups g ON g.id = s.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE k.session_id = s.id AND s.user_id IS NOT NULL AND k.started_at IS NOT NULL AND k.terminated_at IS NOT NULL
+            AND k.terminated_at > COALESCE(k.last_observed_at, k.started_at)
+            AND k.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
+    AND NOT EXISTS (SELECT 1 FROM session_dependencies d JOIN sessions w ON w.id = d.session_id
+        WHERE d.depends_on = s.id AND w.state IN ('pending', 'stopped'))
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id;
+
+-- name: DeleteEndedKernelObjects :exec
+-- The records of what the runtime reported of the kernels.
+DELETE FROM runtime_objects o
+USING kernels k, sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id AND k.session_id = s.id
+    AND o.external_kind = 'kernel' AND o.external_id = k.id::text
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteEndedKernels :execrows
+-- The allocations, the devices and the app requests go with the row. The usage records stay.
+DELETE FROM kernels k
+USING sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id AND k.session_id = s.id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: DeleteEndedSessions :execrows
+-- The kernel groups, the dependencies, the designated agents, the idle checks and the apps go
+-- with the row.
+DELETE FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.project_id = @project_id AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged');
+
+-- name: UnreleasedSessions :many
+-- The ended sessions with an ingress no release was asked for: waiting does not end it.
+SELECT s.id
+FROM sessions s
+WHERE s.project_id = @project_id AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY s.id;
+
+-- name: LockUnreleasedSession :many
+-- The condition of UnreleasedSessions, read again under the lock of the row.
+SELECT s.id
+FROM sessions s
+WHERE s.id = @id AND s.project_id = @project_id AND s.state IN ('terminated', 'cancelled')
+    AND EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'session' AND i.entity_id = s.id AND i.desired_state IS NULL)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+FOR UPDATE OF s;
+
+-- name: LockUnusedSessionGroups :many
+-- The session groups no session and no replica group names.
+SELECT g.id
+FROM session_groups g
+WHERE g.project_id = @project_id
+    AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY g.id
+LIMIT @lim
+FOR UPDATE OF g;
+
+-- name: DeleteUnusedSessionGroups :many
+DELETE FROM session_groups g
+WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id
+    AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.session_group_id = g.id)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups r WHERE r.session_group_id = g.id)
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING g.id;
+
+-- name: LockProjectSessionTemplates :many
+SELECT t.id
+FROM session_templates t
+WHERE t.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+ORDER BY t.id
+LIMIT @lim
+FOR UPDATE OF t;
+
+-- name: DeletePurgingSessionTemplates :many
+-- The kernel groups, the agents and the ingress frontends of the templates go with the rows.
+DELETE FROM session_templates t
+WHERE t.id = ANY(@ids::uuid[]) AND t.project_id = @project_id
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
+RETURNING t.id;

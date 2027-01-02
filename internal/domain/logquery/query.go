@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
 // Stream is the output of a kernel a line was written to. The empty Stream is none: a filter
@@ -94,6 +95,9 @@ type Line struct {
 	KernelID  entity.KernelID
 	Stream    Stream
 	Body      string
+	// ReplicaGroupID and RuntimeID tell the replica without a session a line is of.
+	ReplicaGroupID replicagroup.ReplicaGroupID
+	RuntimeID      string
 	// Position reads on after this line.
 	Position Position
 }

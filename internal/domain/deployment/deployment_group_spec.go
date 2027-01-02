@@ -80,4 +80,7 @@ type DeploymentGroupRevisionSpec struct {
 	DeviceModelID           *devicemodelentity.DeviceModelID `json:",omitempty"`
 	// CudaDevices is as that of Revision; a value stored without it asks for no whole device.
 	CudaDevices int32 `json:",omitempty"`
+	// Content is set for a deployment revision whose content is complete; a component stored
+	// before has none.
+	Content *RevisionContent `json:"content,omitempty"`
 }

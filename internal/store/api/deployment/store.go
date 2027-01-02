@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
 )
 
@@ -36,8 +37,10 @@ type Store struct {
 	rows deploymentRows
 	q    *sqlgen.Queries
 	// mounts reads what decides how a user mounts a vfolder.
-	mounts  *vfoldermount.Reader
-	history *history.Writer
+	mounts *vfoldermount.Reader
+	// profiles reads the session profiles a revision is completed with.
+	profiles *sessionprofile.Reader
+	history  *history.Writer
 	// claim writes the ingress frontends of a deployment and defaults reads the default groups.
 	claim    *ingressclaim.Writer
 	defaults *ingressuse.Writer
@@ -121,6 +124,7 @@ func New(d Deps) (*Store, error) {
 		std:       standard.Env{Pipeline: d.Pipeline, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:         sqlgen.New(),
 		mounts:    vfoldermount.New(),
+		profiles:  sessionprofile.New(),
 		history:   d.History,
 		claim:     claim,
 		defaults:  ingressuse.New(),
