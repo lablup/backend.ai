@@ -6,7 +6,7 @@
 
 | Command | Does |
 |---|---|
-| `go tool lint run` | Checks every code rule. CI (`lint`) runs it first; `devflow verify` runs it on the packages of the changed Go files |
+| `go tool lint run` | Checks every code rule. CI (`lint`) runs it after `lint-config`; `devflow verify` on changed Go packages |
 | `go tool lint fmt` | Formats. CI (`lint`, after `run`) and pre-commit run it |
 
 ## Layout
@@ -24,7 +24,8 @@ golangci-lint's cache does not see the code of `rules/`: after you change an ana
 
 ## Shared rules
 
-- CI (`lint`) compares `.golangci.yml` with `docs/lint-rules.md` of devflow (`go tool devflow lint-config`).
+- CI (`lint`, `go tool devflow lint-config`) checks `.golangci.yml` and the golangci-lint version of `go.mod`.
+- The rules it compares them with are in `docs/lint-rules.md` of devflow.
 - A rule not followed goes in `lint.exceptions` of `.devflow.yaml` with its reason. An unneeded exception fails.
 - When you move the devflow commit in `go.mod`, check its new rules: follow each one or add an exception.
 
