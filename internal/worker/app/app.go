@@ -58,6 +58,8 @@ const (
 	defaultBackoffMax      = 5 * time.Minute
 	defaultPollInterval    = time.Minute
 	defaultScanGap         = 100 * time.Millisecond
+	// pollSlackShare is the part of the poll interval that is the default poll slack.
+	pollSlackShare         = 10
 	defaultDataSourceRetry = 30 * time.Second
 	defaultReleaseGrace    = time.Minute
 
@@ -92,7 +94,7 @@ type Options struct {
 	// AcquireDelay is reconcile.Config.AcquireDelay. Zero means 1s.
 	AcquireDelay time.Duration
 	// Machine tunes the Machine of every entity type. A zero field takes its default:
-	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, ScanGap 100ms.
+	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, PollSlack a tenth of PollInterval, ScanGap 100ms.
 	Machine reconcile.Options
 	// SessionWaitTimeout is how long a session may stay in preparing or creating before it
 	// fails, unless its current kernels are all in the next state. Zero means the default of the
@@ -399,6 +401,7 @@ func (o Options) Complete() (Completed, error) {
 				Max:  cmp.Or(o.Machine.Backoff.Max, defaultBackoffMax),
 			},
 			PollInterval: cmp.Or(o.Machine.PollInterval, defaultPollInterval),
+			PollSlack:    cmp.Or(o.Machine.PollSlack, cmp.Or(o.Machine.PollInterval, defaultPollInterval)/pollSlackShare),
 			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
 		},
 		sessionWait:   o.SessionWaitTimeout,

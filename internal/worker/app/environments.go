@@ -148,12 +148,19 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 }
 
 // changeSink asks the reconciler to check again what an environment says changed.
-type changeSink struct{ w *reconcile.Worker }
+type changeSink struct{ w toucher }
+
+// toucher is the part of reconcile.Worker changeSink calls.
+type toucher interface {
+	Touch(ids ...entity.RuntimeID)
+	TouchType(t entity.Type)
+}
 
 func (s changeSink) Changed(c executionenvironment.Change) { s.w.Touch(c.Target) }
 
 // Resynced checks every kernel and network again: a check made before the cache of the
-// environment was filled got no answer.
+// environment was filled got no answer. Those of the other environments are checked too, as
+// the reconciler does not know the environment of a target.
 func (s changeSink) Resynced(entity.ExecutionEnvironmentID) {
 	s.w.TouchType(entity.KernelKind{}.FieldType())
 	s.w.TouchType(network.Type())

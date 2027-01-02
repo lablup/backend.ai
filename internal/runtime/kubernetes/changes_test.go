@@ -211,3 +211,31 @@ func TestTheFirstListIsToldAsAResync(t *testing.T) {
 		t.Fatalf("%d more resyncs", len(c.resynced))
 	}
 }
+
+// The wait reason and the node of a Pod are part of the report, also while its state is the same.
+func TestAPodWithAnotherWaitReasonOrNodeTellsItsKernel(t *testing.T) {
+	waiting := func(reason string) corev1.PodStatus {
+		return podStatus(corev1.PodPending, corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason}})
+	}
+	for name, change := range map[string]func(*corev1.Pod){
+		"wait reason": func(p *corev1.Pod) { p.Status = waiting("ImagePullBackOff") },
+		"node":        func(p *corev1.Pod) { p.Spec.NodeName = "node-a" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			c := listen(t, e)
+			pods := e.client.CoreV1().Pods(testNamespace)
+			id, labels := kernelTarget()
+			pod := &corev1.Pod{ObjectMeta: objectMeta("p", labels), Status: waiting("ErrImagePull")}
+			if _, err := pods.Create(t.Context(), pod, metav1.CreateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			c.want(t, id)
+			change(pod)
+			if _, err := pods.Update(t.Context(), pod, metav1.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			c.want(t, id)
+		})
+	}
+}

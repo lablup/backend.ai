@@ -124,6 +124,7 @@ func testOptions() Options {
 		Batch:        10,
 		Backoff:      Backoff{Base: testBase, Max: 8 * testBase},
 		PollInterval: testPoll,
+		PollSlack:    testPoll / 10,
 		ScanGap:      testGap,
 	}
 }
@@ -349,6 +350,9 @@ func TestRegisterRejectsInvalid(t *testing.T) {
 		"no backoff base":  {machine: valid, opts: func(o *Options) { o.Backoff.Base = 0 }},
 		"max below base":   {machine: valid, opts: func(o *Options) { o.Backoff.Max = o.Backoff.Base - time.Second }},
 		"no poll interval": {machine: valid, opts: func(o *Options) { o.PollInterval = 0 }},
+		"no poll slack":    {machine: valid, opts: func(o *Options) { o.PollSlack = 0 }},
+		"negative slack":   {machine: valid, opts: func(o *Options) { o.PollSlack = -time.Second }},
+		"slack of a poll":  {machine: valid, opts: func(o *Options) { o.PollSlack = o.PollInterval }},
 		"no scan gap":      {machine: valid, opts: func(o *Options) { o.ScanGap = 0 }},
 		"duplicate step":   {machine: func() *fakeMachine { m := valid(); m.steps = append(m.steps, m.steps[0]); return m }, opts: func(*Options) {}},
 	}

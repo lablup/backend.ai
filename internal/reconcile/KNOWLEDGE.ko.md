@@ -88,8 +88,8 @@ Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 
 2. state 가 그 Step 의 `From`, desired_state 가 `Desired` 인 row(Action 은 그 state 인 row)에 `Apply` 를 한 번 실행한다. scan 이후 옮겨졌거나 요청이 바뀐 row 는 빠지고, 맞는 Step 의 scan 이 찾는다. `Apply` 가 커밋하지 못하면 묶음을 반으로 나눠 다시 실행한다.
 3. `Done` 인 row 가 있으면 그 종류의 모든 Step 의 scan 을 깨워 다음 Step 을 poll 을 기다리지 않고 적용한다. `Stale` 이면 row 를 옮긴 쪽이 알림을 보내므로 깨우지 않는다. `Retry` 면 Backoff 후, `Wait` 면 다음 깨우기나 주기 확인에서 다시 시도한다.
 
-- Step 마다 scan routine 하나와 `Options.Workers` 개의 work routine 이 있다(`Ordered` 인 Step 은 work routine 이 없다). scan 은 시작할 때 후보를 찾고, 그 뒤에는 깨우기(그 종류의 알림, `Connected` 알림, 처리 결과, `Touch`)나 `Options.PollInterval` 을 기다린 후 `Options.ScanGap` 을 더 기다려 찾는다. 기다리는 동안 들어온 깨우기는 하나로 합친다. Action 이 뺀 대상이 더 먼저 돌아오는 경우 그 시각까지만 기다린다. 따라서 다른 깨우기가 그 대상의 확인을 한 주기 더 늦추지 않는다.
-- `Worker.Touch(ids)` 와 `Worker.TouchType(t)` 는 대상이 DB 밖(실행 환경 등)에서 변경되었다고 알린다. 그 종류의 Action 은 그 대상을 더 빼지 않고 scan 이 깨어난다. 처리 중인 대상은 처리가 끝난 후 한 번 더 요청한다. Step 은 깨우지 않는다. 호출은 바로 반환하고, `Run` 전이거나 이 서버가 실행하지 않는 Machine 이면 아무것도 하지 않는다. `Touch` 는 힌트이고 놓친 작업은 주기 확인이 찾는다.
+- Step 마다 scan routine 하나와 `Options.Workers` 개의 work routine 이 있다(`Ordered` 인 Step 은 work routine 이 없다). scan 은 시작할 때 후보를 찾고, 그 뒤에는 깨우기(그 종류의 알림, `Connected` 알림, 처리 결과, `Touch`)나 `Options.PollInterval` 을 기다린 후 `Options.ScanGap` 을 더 기다려 찾는다. 기다리는 동안 들어온 깨우기는 하나로 합친다. Action 이 뺀 대상이 더 먼저 돌아오는 경우 그 시각까지만 기다린다. 따라서 다른 깨우기가 그 대상의 확인을 한 주기 더 늦추지 않는다. 돌아오는 시각까지 `Options.PollSlack` 이하로 남은 대상은 같은 scan 에서 함께 확인한다. 따라서 이 시각의 scan(요청 뒤에 한 번 더 도는 scan 포함)은 대상 수와 무관하게 한 주기에 많아야 `2*PollInterval/PollSlack` 번 정도다.
+- `Worker.Touch(ids)` 와 `Worker.TouchType(t)` 는 대상이 DB 밖(실행 환경 등)에서 변경되었다고 알린다. 그 종류의 Action 은 그 대상을 더 빼지 않고 scan 이 깨어난다. 처리 중인 대상은 처리가 끝난 후 한 번 더 요청한다. Step 은 깨우지 않는다. 호출은 바로 반환하고, `Run` 전이거나 이 서버가 실행하지 않는 Machine 이면 아무것도 하지 않는다. `Touch` 는 힌트이고 놓친 작업은 주기 확인이 찾는다. `Touch` 는 Backoff 를 줄이지 않는다. Backoff 중인 대상은 Backoff 가 끝난 후의 첫 scan 이 확인한다.
 - 한 대상은 한 Step 의 두 work routine 이 동시에 처리하지 않는다. 처리 중에 scan 이 그 대상을 찾으면 처리가 끝난 후 그 Step 의 scan 을 다시 깨운다.
 
 | 역할 | 맡은 곳 |

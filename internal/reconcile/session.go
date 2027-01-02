@@ -163,17 +163,18 @@ func (t *stepSession) pollWait() time.Duration {
 }
 
 // skipped returns the targets an Action asked for within Options.PollInterval and forgets
-// the ones whose time has passed. A Step has none.
+// the ones whose time has passed or comes within Options.PollSlack. A Step has none.
 func (t *stepSession) skipped() []entity.RuntimeID {
 	if !t.run.isAction() {
 		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	now := t.clock.Now()
+	// Released together, the times of many targets wake at most one scan for each PollSlack.
+	soon := t.clock.Now().Add(t.opts.PollSlack)
 	ids := make([]entity.RuntimeID, 0, len(t.requested))
 	for id, until := range t.requested {
-		if !now.Before(until) {
+		if !soon.Before(until) {
 			delete(t.requested, id)
 			continue
 		}
