@@ -48,8 +48,13 @@ func (s *SessionRouter) send(ctx context.Context, r session.KernelRequest, call 
 }
 
 // TerminateKernel sends the request to the runtime of the environment of the target. An
-// environment that is not registered is an error to retry, for this kernel only.
+// environment that is not registered is an error to retry, for this kernel only. A kernel that
+// ended and has no environment, when there is no default runtime, has nothing to delete: the call
+// succeeds.
 func (s *SessionRouter) TerminateKernel(ctx context.Context, t session.KernelTarget) error {
+	if t.Ended && s.holdsNothing(t) {
+		return nil
+	}
 	e, err := s.reg.target(t.EnvironmentID)
 	if err != nil {
 		return err
@@ -57,19 +62,24 @@ func (s *SessionRouter) TerminateKernel(ctx context.Context, t session.KernelTar
 	return e.do(ctx, func() error { return e.env.Kernels().TerminateKernel(ctx, t.Name) })
 }
 
-// ReleaseKernel sends the release of a kernel that ended on its own to the runtime of the
-// environment of the target. A kernel with no environment, when there is no default runtime,
-// has nothing to release: the call succeeds. An environment that is not registered is an error
-// to retry.
-func (s *SessionRouter) ReleaseKernel(ctx context.Context, t session.KernelTarget) error {
-	if t.EnvironmentID == nil && s.reg.Loaded() && s.reg.def == nil {
+// ReleaseSession sends the release of the run of the target to the runtime of the environment of
+// the target. The errors and the target with no environment are those of the TerminateKernel of a
+// kernel that ended. A target with no run has nothing to release.
+func (s *SessionRouter) ReleaseSession(ctx context.Context, t session.KernelTarget) error {
+	if t.Run == nil || s.holdsNothing(t) {
 		return nil
 	}
 	e, err := s.reg.target(t.EnvironmentID)
 	if err != nil {
 		return err
 	}
-	return e.do(ctx, func() error { return e.env.Kernels().ReleaseKernel(ctx, t.Name, t.DeleteGroup) })
+	return e.do(ctx, func() error { return e.env.Kernels().ReleaseSession(ctx, *t.Run) })
+}
+
+// holdsNothing reports whether no runtime can hold anything of the target: it has no environment
+// and the worker has no default runtime.
+func (s *SessionRouter) holdsNothing(t session.KernelTarget) bool {
+	return t.EnvironmentID == nil && s.reg.Loaded() && s.reg.def == nil
 }
 
 // Observe groups the targets by environment and asks the runtime of each environment, in

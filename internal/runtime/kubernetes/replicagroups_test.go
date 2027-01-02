@@ -83,6 +83,16 @@ func serveScale(client *k8sfake.Clientset) clienttesting.ReactionFunc {
 	return fn.Interface().(clienttesting.ReactionFunc)
 }
 
+// runFirst runs change and leaves the request to the next reactor.
+func runFirst(change func()) clienttesting.ReactionFunc {
+	reaction := reflect.TypeOf(clienttesting.ReactionFunc(nil))
+	fn := reflect.MakeFunc(reaction, func([]reflect.Value) []reflect.Value {
+		change()
+		return []reflect.Value{reflect.ValueOf(false), reflect.Zero(reaction.Out(1)), reflect.Zero(reaction.Out(2))}
+	})
+	return fn.Interface().(clienttesting.ReactionFunc)
+}
+
 // updateScale writes the number of a Scale to its Deployment. It returns nil for another update.
 func updateScale(client *k8sfake.Clientset, a clienttesting.Action) (k8sruntime.Object, error) {
 	if a.GetSubresource() != "scale" {
@@ -94,6 +104,10 @@ func updateScale(client *k8sfake.Clientset, a clienttesting.Action) (k8sruntime.
 		return nil, err
 	}
 	d := obj.(*appsv1.Deployment).DeepCopy()
+	// As the API server, which has the UID of the Scale as a precondition.
+	if scale.UID != "" && scale.UID != d.UID {
+		return nil, apierrors.NewConflict(a.GetResource().GroupResource(), scale.Name, errors.New("another UID"))
+	}
 	d.Spec.Replicas = &scale.Spec.Replicas
 	return scale, client.Tracker().Update(a.GetResource(), d, a.GetNamespace())
 }
@@ -277,6 +291,32 @@ func TestScaleWritesTheScaleSubresourceOnly(t *testing.T) {
 	}
 }
 
+func TestAScaleDoesNotChangeAnotherDeploymentOfTheName(t *testing.T) {
+	e := groupEnv(t, nil)
+	spec := newReplicaSpec()
+	applyGroup(t, e, spec)
+	d := deploymentOf(t, e, spec.Group)
+	d.UID = "read"
+	deployments := appsv1.SchemeGroupVersion.WithResource("deployments")
+	if err := e.client.Tracker().Update(deployments, d, testNamespace); err != nil {
+		t.Fatal(err)
+	}
+	// Another Deployment takes the name after the read, before the write.
+	e.client.PrependReactor("update", "deployments", runFirst(func() {
+		other := d.DeepCopy()
+		other.UID = "other"
+		if err := e.client.Tracker().Update(deployments, other, testNamespace); err != nil {
+			t.Error(err)
+		}
+	}))
+	if reply, err := e.rt.ReplicaGroups().Scale(t.Context(), spec.Group, fixedScale(2)); err == nil || reply.Rejected {
+		t.Errorf("Scale = %+v, %v, want an error to retry", reply, err)
+	}
+	if n := *deploymentOf(t, e, spec.Group).Spec.Replicas; n != 0 {
+		t.Errorf("replicas of the other Deployment = %d, want 0", n)
+	}
+}
+
 func TestDeletingAReplicaGroup(t *testing.T) {
 	e := groupEnv(t, nil)
 	spec := newReplicaSpec()
@@ -360,6 +400,7 @@ func TestThePodTemplateOfAReplicaGroup(t *testing.T) {
 		o.EntrypointImage, o.NodeLabelKey = "cr.example/entrypoint:1", "example.com/pool"
 	})
 	spec := newReplicaSpec()
+	spec.Revisions[0].Container.Start.ImageCommand = []string{"serve"}
 	applyGroup(t, e, spec)
 	d := deploymentOf(t, e, spec.Group)
 	owner := spec.Revisions[0].Container.Owner

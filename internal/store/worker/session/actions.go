@@ -307,7 +307,7 @@ func (s *Store) RecordAnswers(ctx context.Context, a session.Answers) (session.A
 					done = append(done, a.Kernel.UUID())
 				}
 			}
-			if err := s.q.MarkReleased(ctx, tx, done); err != nil {
+			if err := s.q.MarkTerminationReleased(ctx, tx, done); err != nil {
 				return fmt.Errorf("mark the kernels released: %w", err)
 			}
 		}
@@ -372,10 +372,10 @@ func (s *Store) ObserveCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
-// ReleaseCandidates returns at most o.Limit current kernels in the state terminated whose
-// runtime object may still hold what the kernel left, leaving out the kernels in o.Skip, those
-// within the backoff of a failure of the release and those that ended on their own less than
-// Options.ReleaseGrace ago while a log data source is registered.
+// ReleaseCandidates returns at most o.Limit kernels in the state terminated whose release is not
+// recorded, leaving out the kernels in o.Skip, the main kernel of a run with another kernel not
+// released, those within the backoff of a failure of the release and those that ended on their
+// own less than Options.ReleaseGrace ago while a log data source is registered.
 func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error) {
 	rows, err := s.q.ReleaseCandidates(ctx, s.pool, sqlgen.ReleaseCandidatesParams{
 		Skip: kernelUUIDs(o.Skip), Phase: phaseOf(session.PhaseRelease),
@@ -388,8 +388,8 @@ func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
-// MarkReleased records that the deletion of what the kernels of ids left was requested and
-// succeeded.
+// MarkReleased records that the deletion of what the kernels of ids, and the runs of the main
+// ones, left was requested and succeeded.
 func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
 	if err := s.q.MarkReleased(ctx, s.pool, kernelUUIDs(ids)); err != nil {
 		return fmt.Errorf("mark the kernels released: %w", err)
@@ -442,7 +442,11 @@ func (s *Store) KernelTargets(ctx context.Context, ids []entity.KernelID) ([]ses
 	}
 	out := make([]session.KernelTarget, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, DeleteGroup: r.SessionEnded, NoAgent: r.NoAgent})
+		t := session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, NoAgent: r.NoAgent}
+		if r.IsMain {
+			t.Run = &entity.SessionRun{Session: r.SessionID, MainKernel: entity.NewFieldID[entity.KernelKind](r.ID)}
+		}
+		out = append(out, t)
 	}
 	return out, nil
 }

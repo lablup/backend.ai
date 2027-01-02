@@ -22,16 +22,17 @@ const (
 	// first also on the Service of its group. LabelReceiving is there only while the replica
 	// receives requests.
 	// LabelReplicaGroup is also on the Deployment of a replica group, which selects its Pods by it,
-	// and on those Pods. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).
+	// and on those Pods, on the Secret and the ResourceClaimTemplate of a revision and on the
+	// claims that template makes. LabelKind tells a kernel Pod (KindPod) from a replica Pod (KindReplica).
 	// The Service of the apps of a session has LabelSession and selects by LabelKernel.
 	LabelReplicaGroup = "backend.ai/replica-group-id"
 	LabelReceiving    = "backend.ai/receives-requests"
 	// LabelFrontend is the ingress frontend of an HTTPRoute.
 	LabelFrontend = "backend.ai/ingress-frontend-id"
-	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
-	// each kernel of its session.
-	LabelKernelPrefix = "backend.ai/kernel-"
-	AnnotationHash    = "backend.ai/spec-hash"
+	// LabelMainKernel is on the PodGroup and the NetworkPolicy of a session: the main kernel of the
+	// last run that used the object.
+	LabelMainKernel = "backend.ai/main-kernel-id"
+	AnnotationHash  = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
 	// AnnotationAppPorts is the JSON of the number of the Service port of each backend, on a

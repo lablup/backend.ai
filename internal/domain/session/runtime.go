@@ -243,14 +243,17 @@ type KernelRef struct {
 
 // KernelTarget names a kernel in a runtime and the execution environment whose runtime holds
 // it. The runtime of the worker routes every call that is not a request of the kernel (a
-// terminate, an observe) by EnvironmentID; nil is the default runtime.
+// terminate, a release, an observe) by EnvironmentID; nil is the default runtime.
 type KernelTarget struct {
 	Name          string
 	EnvironmentID *entity.ExecutionEnvironmentID
-	// DeleteGroup is read by a release: true when the session of the kernel ends and the kernel is
-	// of its current generation, so the release also deletes the PodGroup of the session. A kernel
-	// of an earlier generation leaves it, because a new generation of the session may own it.
-	DeleteGroup bool
+	// Run is the run of the session whose main kernel this is, nil for any other kernel. The
+	// release of the main kernel comes after that of the other kernels of the run, and releases the
+	// run too.
+	Run *entity.SessionRun
+	// Ended is true for a kernel that ended, whose termination is its release: with no environment
+	// and no default runtime there is nothing to delete.
+	Ended bool
 	// NoAgent is true for a kernel that was never placed on an agent: the runtime holds nothing of
 	// it, so a release needs no request.
 	NoAgent bool

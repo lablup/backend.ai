@@ -87,38 +87,64 @@ func TestReleaseCandidatesAreTheTerminatedKernelsWhoseReleaseIsNotRecorded(t *te
 	}
 }
 
-// The target of a kernel asks the release to delete the PodGroup only for a current kernel of a
-// session that ends: a kernel of an earlier generation, and a kernel of a session that runs, leave
-// it.
-func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t *testing.T) {
+// addSibling adds a kernel of the same run as the main kernel: created with it.
+func addSibling(e *sessiontest.Env, main uuid.UUID, state string) uuid.UUID {
+	sibling := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, created_at, updated_at)
+			SELECT @sibling, session_id, kernel_group_id, 2, 1, 'main2', @state, now(), created_at, now() FROM kernels WHERE id = @main`,
+			pgx.NamedArgs{"sibling": sibling, "main": main, "state": state})
+	})
+	return sibling
+}
+
+// The main kernel of a run is a candidate only once every other kernel of the run ended and its
+// release is recorded, and its target names the run. The kernels of another run do not hold it, and
+// a stopped session releases its kernels too.
+func TestTheMainKernelIsReleasedAfterTheOtherKernelsOfItsRun(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	s := newStore(t, e)
-	_, ending := e.AddSession(e.GroupA, "ending")
-	_, earlier := e.AddSession(e.GroupA, "earlier")
-	_, running := e.AddSession(e.GroupA, "running")
-	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `UPDATE sessions SET state = 'terminating' WHERE id IN (SELECT session_id FROM kernels WHERE id = ANY(@ids))`,
-			pgx.NamedArgs{"ids": []uuid.UUID{ending, earlier}})
-		e.Exec(tx, `UPDATE kernels SET is_current = false WHERE id = @id`, pgx.NamedArgs{"id": earlier})
-	})
-	e.Tx(func(tx pgx.Tx) {
-		e.AddAgent(agentA(), e.GroupA, 1)
-		e.Exec(tx, `UPDATE kernels SET agent_id = @a WHERE id = @id`, pgx.NamedArgs{"a": agentA(), "id": running})
-	})
-	got, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(ending), kernelID(earlier), kernelID(running)})
-	if err != nil {
+	id, main := e.AddSession(e.GroupA, "run")
+	sibling := addSibling(e, main, "running")
+	end(e, main)
+	endSessionOf(e, "stopped", main)
+	if got := releaseSet(t, s); len(got) != 0 {
+		t.Fatalf("candidates while a kernel of the run runs = %v, want none", got)
+	}
+	end(e, sibling)
+	if got := releaseSet(t, s); len(got) != 1 || !got[kernelID(sibling)] {
+		t.Fatalf("candidates = %v, want the other kernel of the run", got)
+	}
+	if err := s.MarkReleased(t.Context(), []entity.KernelID{kernelID(sibling)}); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{ending.String(): true, earlier.String(): false, running.String(): false}
-	if len(got) != 3 {
-		t.Fatalf("targets = %+v, want 3", got)
+	// A kernel of the next run, with another creation time.
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET is_current = false WHERE id = ANY(@ids)`, pgx.NamedArgs{"ids": []uuid.UUID{main, sibling}})
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, created_at, updated_at)
+			SELECT @next, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, 'running', now(), created_at + interval '1 second', now()
+			FROM kernels WHERE id = @main`, pgx.NamedArgs{"next": uuid.Must(uuid.NewV7()), "main": main})
+	})
+	// A worker that restarted reads the same from the database.
+	s = newStore(t, e)
+	if got := releaseSet(t, s); len(got) != 1 || !got[kernelID(main)] {
+		t.Fatalf("candidates = %v, want the main kernel", got)
 	}
-	for _, tg := range got {
-		if tg.NoAgent != (tg.Name != running.String()) {
-			t.Errorf("target %s NoAgent = %v, want true only for a kernel with no agent", tg.Name, tg.NoAgent)
+	targets, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(main), kernelID(sibling)})
+	if err != nil || len(targets) != 2 {
+		t.Fatalf("targets = %+v, %v, want 2", targets, err)
+	}
+	want := entity.SessionRun{Session: sid(id), MainKernel: kernelID(main)}
+	for _, tg := range targets {
+		if tg.Name == main.String() {
+			if tg.Run == nil || *tg.Run != want {
+				t.Errorf("run of the main kernel = %+v, want %+v", tg.Run, want)
+			}
+		} else if tg.Run != nil {
+			t.Errorf("run of another kernel = %+v, want none", tg.Run)
 		}
-		if tg.DeleteGroup != want[tg.Name] {
-			t.Errorf("target %s DeleteGroup = %v, want %v", tg.Name, tg.DeleteGroup, want[tg.Name])
+		if !tg.NoAgent {
+			t.Errorf("target %s NoAgent = false, want true for a kernel with no agent", tg.Name)
 		}
 	}
 }
@@ -135,41 +161,43 @@ func kernelTransition(t *testing.T, phase string, from session.KernelState) sess
 }
 
 // A kernel that was moved to terminating and observed terminated before the request of its
-// termination reached the runtime stays a candidate after the transition that ends it, and its
-// release deletes the PodGroup when every kernel of the session ended that way. A kernel whose
-// termination request succeeded is recorded released with the answer and is not a candidate.
-func TestAKernelThatEndedBeforeItsTerminationRequestIsReleasedWithTheGroup(t *testing.T) {
+// termination reached the runtime stays a candidate after the transition that ends it. A kernel
+// whose termination request succeeded is recorded released with the answer, except the main kernel
+// of a run, which is released with the run.
+func TestAKernelThatEndedBeforeItsTerminationRequestIsReleased(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	s := newStore(t, e)
 	_, early := e.AddSession(e.GroupA, "early")
-	_, requested := e.AddSession(e.GroupA, "requested")
-	endSessionOf(e, "terminating", early, requested)
+	_, main := e.AddSession(e.GroupA, "requested")
+	requested := addSibling(e, main, "terminating")
+	endSessionOf(e, "terminating", early, main)
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `UPDATE kernels SET state = 'terminating' WHERE id = ANY(@ids)`, pgx.NamedArgs{"ids": []uuid.UUID{early, requested}})
+		e.Exec(tx, `UPDATE kernels SET state = 'terminating' WHERE id = ANY(@ids)`, pgx.NamedArgs{"ids": []uuid.UUID{early, main}})
 	})
-	e.Observe(early, "terminated", `{}`)
-	e.Observe(requested, "terminated", `{}`)
-	out, err := s.ApplyKernel(workerCtx(t), kernelTransition(t, session.PhaseKernelEnd, session.KernelTerminating), []entity.KernelID{kernelID(early), kernelID(requested)})
-	if err != nil || len(out.Moved) != 2 {
-		t.Fatalf("apply = %v, %v, want both kernels moved", out.Moved, err)
+	ids := []entity.KernelID{kernelID(early), kernelID(main), kernelID(requested)}
+	for _, k := range []uuid.UUID{early, main, requested} {
+		e.Observe(k, "terminated", `{}`)
 	}
-	if got := releaseSet(t, s); len(got) != 2 {
-		t.Fatalf("candidates = %v, want both: the end of a kernel records no release", got)
+	out, err := s.ApplyKernel(workerCtx(t), kernelTransition(t, session.PhaseKernelEnd, session.KernelTerminating), ids)
+	if err != nil || len(out.Moved) != 3 {
+		t.Fatalf("apply = %v, %v, want the kernels moved", out.Moved, err)
+	}
+	if got := releaseSet(t, s); len(got) != 2 || !got[kernelID(early)] || !got[kernelID(requested)] {
+		t.Fatalf("candidates = %v, want all but the main kernel of two: the end of a kernel records no release", got)
 	}
 	answers := session.Answers{
 		Phase: session.PhaseTerminateKernels, State: session.StateTerminating,
-		List: []session.Answer{{KernelRef: session.KernelRef{Kernel: kernelID(requested)}}},
+		List: []session.Answer{
+			{KernelRef: session.KernelRef{Kernel: kernelID(main)}},
+			{KernelRef: session.KernelRef{Kernel: kernelID(requested)}},
+		},
 	}
 	if _, err := s.RecordAnswers(workerCtx(t), answers); err != nil {
 		t.Fatal(err)
 	}
 	got := releaseSet(t, s)
-	if len(got) != 1 || !got[kernelID(early)] {
-		t.Fatalf("candidates = %v, want only the kernel whose termination was not requested", got)
-	}
-	targets, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(early)})
-	if err != nil || len(targets) != 1 || !targets[0].DeleteGroup {
-		t.Fatalf("targets = %+v, %v, want the PodGroup deleted with the release", targets, err)
+	if len(got) != 2 || !got[kernelID(early)] || !got[kernelID(main)] {
+		t.Fatalf("candidates = %v, want the kernel with no request and the main kernel", got)
 	}
 }
 
@@ -278,4 +306,42 @@ func newStoreWithGrace(t *testing.T, e *sessiontest.Env, grace time.Duration) *w
 		t.Fatal(err)
 	}
 	return s
+}
+
+// The main group need not be the first one: its first kernel is the main kernel of the run,
+// whatever its local rank.
+func TestTheMainKernelBehindTheOtherGroupsHoldsTheRun(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	s := newStore(t, e)
+	id, main := e.AddSession(e.GroupA, "behind")
+	worker, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET local_rank = 1 WHERE id = @main`, pgx.NamedArgs{"main": main})
+		e.Exec(tx, `INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) VALUES (@group, @session, 'worker', 1, 'img', 'x86_64')`,
+			pgx.NamedArgs{"group": group, "session": id})
+		e.Exec(tx, `INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, state, state_changed_at, created_at, updated_at)
+			SELECT @worker, session_id, @group, 1, 0, 'worker1', 'running', now(), created_at, now() FROM kernels WHERE id = @main`,
+			pgx.NamedArgs{"worker": worker, "group": group, "main": main})
+	})
+	end(e, main)
+	endSessionOf(e, "stopped", main)
+	if got := releaseSet(t, s); len(got) != 0 {
+		t.Fatalf("candidates while a kernel of the run runs = %v, want none", got)
+	}
+	targets, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(main), kernelID(worker)})
+	if err != nil || len(targets) != 2 {
+		t.Fatalf("targets = %+v, %v, want 2", targets, err)
+	}
+	for _, tg := range targets {
+		if (tg.Run != nil) != (tg.Name == main.String()) {
+			t.Errorf("target %s has the run %+v, want the main kernel only to have it", tg.Name, tg.Run)
+		}
+	}
+	end(e, worker)
+	if err := s.MarkReleased(t.Context(), []entity.KernelID{kernelID(worker)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := releaseSet(t, s); len(got) != 1 || !got[kernelID(main)] {
+		t.Fatalf("candidates = %v, want the main kernel", got)
+	}
 }

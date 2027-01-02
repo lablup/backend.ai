@@ -151,16 +151,6 @@ func specConflict(name string) error {
 	return rejected(CodeSpecConflict, name+" already exists with another spec")
 }
 
-// ensure creates the object. An object that exists succeeds when it has the same hash, or when
-// the new one has no hash; with another hash it is a rejection.
-func ensure[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, obj T) error {
-	cur, created, err := obtain(ctx, l, c, obj)
-	if err != nil || created || sameSpec(cur, obj) {
-		return err
-	}
-	return specConflict(obj.GetName())
-}
-
 // updater is the part of a typed client that creates, reads and replaces an object.
 type updater[T metav1.Object] interface {
 	writer[T]

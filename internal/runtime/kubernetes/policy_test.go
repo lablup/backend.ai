@@ -1,6 +1,7 @@
 package kubernetes_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +27,22 @@ func policies(t *testing.T, e *env) map[string]networkingv1.NetworkPolicy {
 		out[p.Name] = p
 	}
 	return out
+}
+
+// awaitBasePolicies waits until the first sync of a started runtime has made the base policies.
+// The replica one is its last, so no request of the sync comes after.
+func awaitBasePolicies(t *testing.T, e *env) {
+	t.Helper()
+	eventually(t, "the base policies are made", func() bool {
+		_, ok := policies(t, e)["bai-replica-gateway"]
+		return ok
+	})
+}
+
+// requests are the requests the client received, without the watches, which the informers may
+// start at any time.
+func requests(e *env) []clienttesting.Action {
+	return slices.DeleteFunc(e.client.Actions(), func(a clienttesting.Action) bool { return a.GetVerb() == "watch" })
 }
 
 func request(id entity.NetworkID, project entity.ProjectID, scope network.AllowedScope) network.Request {
@@ -182,6 +199,7 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 		r, err := n.Observe(t.Context(), []string{id.String()})
 		return err == nil && r[0].State == network.ObservedCreated
 	})
+	awaitBasePolicies(t, e)
 	// once the cache holds the policy, a repair makes no request
 	eventually(t, "a repair of an unchanged network writes nothing", func() bool {
 		before := e.creates()
@@ -190,12 +208,12 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 		}
 		return e.creates() == before
 	})
-	calls := len(e.client.Actions())
+	calls := len(requests(e))
 	if _, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(e.client.Actions()); got != calls {
-		t.Errorf("%d kube API requests by a repair of an unchanged network, want none", got-calls)
+	for _, a := range requests(e)[calls:] {
+		t.Errorf("a %s of %s by a repair of an unchanged network, want no request", a.GetVerb(), a.GetResource().Resource)
 	}
 	for _, a := range e.client.Actions() {
 		if v := a.GetVerb(); v == "update" || v == "patch" {
@@ -297,8 +315,9 @@ func TestASessionOfSeveralKernelsHasAPolicyThatLivesWithTheSession(t *testing.T)
 	if err := e.rt.Kernels().TerminateKernel(t.Context(), multi.Kernel.String()); err != nil {
 		t.Fatal(err)
 	}
+	releaseRun(t, e, multi)
 	if _, ok := policies(t, e)["ss-"+multi.SessionID.String()]; ok {
-		t.Error("the session policy is left after the session was terminated")
+		t.Error("the session policy is left after the run was released")
 	}
 }
 
@@ -394,4 +413,31 @@ func TestCreateKernelMakesTheSessionPolicyEvenWhenTheCacheHoldsOne(t *testing.T)
 		}
 	}
 	t.Error("CreateKernel made no create request for the session policy that the cache holds")
+}
+
+func TestTheSyncKeepsThePolicyOfAPreparedSessionWithNoPod(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod })
+	main := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), main); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+	}
+	name := "ss-" + main.SessionID.String()
+	kept := func() bool { _, ok := policies(t, e)[name]; return ok }
+	// A sync asks for the environ Secrets of the session only before it would delete the policy.
+	asked := func() (n int) {
+		for _, a := range e.client.Actions() {
+			l, ok := a.(clienttesting.ListAction)
+			if ok && a.GetResource().Resource == "secrets" && strings.Contains(l.GetListRestrictions().Labels.String(), main.SessionID.String()) {
+				n++
+			}
+		}
+		return n
+	}
+	e.start(t)
+	eventually(t, "several syncs keep or delete the policy", func() bool { return asked() >= 3 || !kept() })
+	if !kept() {
+		t.Fatal("the policy of the prepared session is deleted")
+	}
+	terminate(t, e, main)
+	eventually(t, "the policy is deleted once no environ Secret is left", func() bool { return !kept() })
 }

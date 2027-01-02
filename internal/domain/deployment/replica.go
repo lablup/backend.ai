@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
 // ReplicaGroupKind is the kind of a replica group.
@@ -158,6 +159,24 @@ type ReplicaSession struct {
 	AgentIDs             []entity.AgentID
 	AgentSelectionPolicy AgentSelectionPolicy
 	DeviceModelID        *devicemodelentity.DeviceModelID
+	// Content is set for a revision whose content is complete: the session takes no value of a
+	// session profile. It is nil for the others, whose profiles are merged at the creation.
+	Content *RevisionContent
+}
+
+// RevisionContent is what a complete revision holds besides the values of ReplicaSession.
+type RevisionContent struct {
+	// UID and MainGID nil leave the account to the agent.
+	UID, MainGID      *int32
+	SupplementaryGIDs []int32
+	UseSudo           bool
+	// Interpolation nil is the default delimiters.
+	Interpolation *sessionvalues.Interpolation
+	// ImageCommand is the ENTRYPOINT followed by the CMD of the image. Nil is not known: it is
+	// read from the image; empty is an image with neither.
+	ImageCommand []string
+	// ServicePorts is the value of the label `ai.backend.service-ports` of the image.
+	ServicePorts string
 }
 
 // The phases of the transitions and the Actions of the three Machines. A phase is the key of

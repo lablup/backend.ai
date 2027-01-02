@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 		"client_ip_masking_policies 889a56b60e62eab88b38c00a39cd95874b055647f65cdb3ad5fc6082dfd6883a",
 		"container_registries a9f68f813e1e49f47c896b09d4394b5ff28ec9d17e5f4cdb87c0f73771206e10",
 		"container_registry_namespaces 1a5aee211e31ae0a8e7c5eaa6305b843d5568dc9644baff8bcf19b8d7e710d36",
-		"deployment_revisions bda1718b8682f5f8dc8efb41c49aa4b032dd4f57d086d3409ea99d08d295b5f0",
+		"deployment_revisions 59b648a5fa111190b97bd45a60fdd6334641f7d2958aa20cd46eff03ed03b47e",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
 		"device_models d0f23f358fec5ad440651f8a3356b64c575a09345406e08dec03e272bccc71f6",
 		"domain_resource_group_assignments 47ed6a70132f5a07915fce807e54b90653f528b85d919f7434884f62341c3444",
