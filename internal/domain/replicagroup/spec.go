@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 )
 
 // ReplicaGroupSpec is the content a replica group is applied with.
@@ -29,6 +30,8 @@ type RevisionSpec struct {
 	Cluster   ReplicaCluster
 	// Drain is how long a replica waits for its termination after it left the requests.
 	Drain time.Duration
+	// Metrics is where the metrics of a replica are read; nil for none.
+	Metrics *metricsendpoint.Endpoint
 }
 
 // ReplicaCluster is the containers that make one replica.
