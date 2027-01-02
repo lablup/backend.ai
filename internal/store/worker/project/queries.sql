@@ -454,3 +454,18 @@ DELETE FROM deployment_groups g
 WHERE g.id = ANY(@ids::uuid[]) AND g.project_id = @project_id AND g.state = 'terminated'
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = g.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 RETURNING g.id;
+
+-- name: PhaseFailed :one
+-- Whether the last row of the phase after the last state change of the project is a failure.
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = @project_id::uuid AND h.target_type = 'project' AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = 'purging' AND l.to_state = 'purging'
+) AS failed;

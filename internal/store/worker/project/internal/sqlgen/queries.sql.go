@@ -988,6 +988,34 @@ func (q *Queries) LockUnreleasedDeployment(ctx context.Context, db DBTX, arg Loc
 	return items, nil
 }
 
+const phaseFailed = `-- name: PhaseFailed :one
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = $1::uuid AND h.target_type = 'project' AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = 'purging' AND l.to_state = 'purging'
+) AS failed
+`
+
+type PhaseFailedParams struct {
+	ProjectID uuid.UUID
+	Phase     string
+}
+
+// Whether the last row of the phase after the last state change of the project is a failure.
+func (q *Queries) PhaseFailed(ctx context.Context, db DBTX, arg PhaseFailedParams) (bool, error) {
+	row := db.QueryRow(ctx, phaseFailed, arg.ProjectID, arg.Phase)
+	var failed bool
+	err := row.Scan(&failed)
+	return failed, err
+}
+
 const purgeCandidates = `-- name: PurgeCandidates :many
 SELECT p.id
 FROM projects p
