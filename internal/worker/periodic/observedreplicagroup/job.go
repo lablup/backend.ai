@@ -67,6 +67,9 @@ type Store interface {
 // Groups observes replica groups; `environment.ReplicaGroupRouter` implements it.
 type Groups interface {
 	Observe(ctx context.Context, env entity.ExecutionEnvironmentID, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error)
+	// ConfirmAbsentReplicas returns the replicas of ids the group does not have, read from the
+	// environment itself and not from a cache.
+	ConfirmAbsentReplicas(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID, ids []string) ([]string, error)
 }
 
 // Runtimes says whether the execution environments are read; `environment.Registry` implements it.
@@ -207,7 +210,11 @@ func (j *Job) observe(ctx context.Context, p pass, groups []deployment.ObservedG
 		if i < 0 {
 			continue
 		}
-		g.AbsentWait, g.EndedWindow, g.Gone = 2*j.opts.CallTimeout, j.opts.EndedWindow, j.gone(g)
+		gone, err := j.confirmGone(call, g, reports[i])
+		if err != nil {
+			failed = append(failed, err)
+		}
+		g.AbsentWait, g.EndedWindow, g.Gone = 2*j.opts.CallTimeout, j.opts.EndedWindow, gone
 		result, err := j.deps.Store.RecordObservation(ctx, g, reports[i])
 		if err != nil {
 			failed = append(failed, err)
@@ -216,6 +223,28 @@ func (j *Job) observe(ctx context.Context, p pass, groups []deployment.ObservedG
 		p.add(env, result.Problems)
 	}
 	return false, errors.Join(failed...)
+}
+
+// confirmGone are the replicas of gone that the report does not have and the environment
+// confirms it does not have: the cache a report is from may be behind. Only those replicas are
+// asked about. With a failed read none is gone, and they are asked again at the next pass.
+func (j *Job) confirmGone(ctx context.Context, g deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) (map[string]time.Time, error) {
+	gone := j.gone(g)
+	for _, r := range report.Replicas {
+		delete(gone, r.ID)
+	}
+	if len(gone) == 0 {
+		return nil, nil
+	}
+	ids, err := j.deps.Groups.ConfirmAbsentReplicas(ctx, g.EnvironmentID, g.ID, slices.Sorted(maps.Keys(gone)))
+	if err != nil {
+		return nil, fmt.Errorf("confirm the missing replicas of the replica group %s: %w", g.ID, err)
+	}
+	out := make(map[string]time.Time, len(ids))
+	for _, id := range ids {
+		out[id] = gone[id]
+	}
+	return out, nil
 }
 
 // gone are the replicas of the group that have been missing long enough, with when each was

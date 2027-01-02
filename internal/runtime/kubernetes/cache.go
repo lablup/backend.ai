@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	appslisters "k8s.io/client-go/listers/apps/v1"
@@ -64,8 +65,6 @@ type cache struct {
 	opts   Options
 	ns     string
 
-	// afterSync runs in the watch routine once the cache has synchronized, until ctx ends.
-	afterSync func(ctx context.Context, l *listers) error
 	// listener is told what changes, nil when nothing listens.
 	listener atomic.Pointer[listener]
 
@@ -242,8 +241,10 @@ func (c *cache) checkAPIs(ctx context.Context) error {
 	}
 	const hint = "enable the PodGroup API and its feature gate, or set DisablePodGroups"
 	for {
-		list, err := c.client.Discovery().ServerResourcesForGroupVersion(podGroupAPI)
+		list, err := discovery.ToDiscoveryInterfaceWithContext(c.client.Discovery()).ServerResourcesForGroupVersionWithContext(ctx, podGroupAPI)
 		switch {
+		case ctx.Err() != nil:
+			return nil
 		case err == nil:
 			for _, r := range list.APIResources {
 				if r.Name == podGroupResource {
@@ -296,11 +297,8 @@ func (w watcher) Run(ctx context.Context) error {
 	if l := c.listener.Load(); l != nil {
 		l.resynced()
 	}
-	if c.afterSync == nil {
-		<-ctx.Done()
-		return nil
-	}
-	return c.afterSync(ctx, r.l)
+	<-ctx.Done()
+	return nil
 }
 
 func byKernel(name string) labels.Selector {

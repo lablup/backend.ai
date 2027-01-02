@@ -242,6 +242,13 @@ type KernelRef struct {
 	EnvironmentID *entity.ExecutionEnvironmentID
 }
 
+// KernelAbsence is what a read of the runtime itself, not of a cache, says of a kernel.
+type KernelAbsence struct {
+	Name string
+	// Absent is true when the runtime holds nothing of the kernel.
+	Absent bool
+}
+
 // KernelTarget names a kernel in a runtime and the execution environment whose runtime holds
 // it. The runtime of the worker routes every call that is not a request of the kernel (a
 // terminate, a release, an observe) by EnvironmentID; nil is the default runtime.

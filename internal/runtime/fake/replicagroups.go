@@ -35,6 +35,11 @@ func (*ReplicaGroups) Observe(_ context.Context, groups []replicagroup.ReplicaGr
 	return out, nil
 }
 
+// ConfirmAbsentReplicas returns every id.
+func (*ReplicaGroups) ConfirmAbsentReplicas(_ context.Context, _ replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	return ids, nil
+}
+
 func unsupportedReplicaGroup() replicagroup.Reply {
 	return replicagroup.Reply{
 		Rejected: true, Code: "replica_group_unsupported", Message: "the fake environment does not support replica groups",

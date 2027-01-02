@@ -30,9 +30,6 @@ type NodeOptions struct {
 	// LabelTimeout is the time one pass spends to label the nodes, so that a slow or refused
 	// label does not delay the next report. The nodes left are labelled at the next passes.
 	LabelTimeout time.Duration
-	// Changes receives the change hints of the environments whose Watcher is a ChangeSource.
-	// Nil passes none.
-	Changes ChangeSink
 }
 
 // Validate checks the options.
@@ -67,7 +64,14 @@ func NewNodeReport(reg *Registry, reporter Reporter, clock reconcile.Clock, opts
 }
 
 // LeaseNames returns the lease names of the registered environments, for reconcile.LeasedSet.
-func (n *NodeReport) LeaseNames(context.Context) ([]string, error) {
+// It waits for the first read of them, so that the set does not wait an interval of its own for
+// the leases after the worker starts.
+func (n *NodeReport) LeaseNames(ctx context.Context) ([]string, error) {
+	select {
+	case <-n.reg.read:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	ids := n.reg.IDs()
 	out := make([]string, len(ids))
 	for i, id := range ids {
@@ -95,15 +99,15 @@ type nodeJob struct {
 
 func (j *nodeJob) Name() string { return "node report " + j.lease.Name }
 
-// Run reports the nodes at once and every interval until ctx ends. It also runs the Routine of
-// the environment when it is a Watcher, and runs it again on the environment that replaces it.
+// Run reports the nodes at once and every interval until ctx ends. It also runs the Maintenance
+// of the environment when it is a Maintainer, and runs it again on the environment that replaces it.
 // It returns an error only when the environment is no longer registered in this worker.
 func (j *nodeJob) Run(ctx context.Context) error {
 	id, err := environmentOfLease(j.lease.Name)
 	if err != nil {
 		return err
 	}
-	w := &watch{id: id, changes: j.n.opts.Changes}
+	w := &follower{routine: maintenanceOf, clock: j.n.clock}
 	defer w.stop(ctx)
 	for {
 		if err := j.report(ctx, id, w); err != nil {
@@ -117,55 +121,13 @@ func (j *nodeJob) Run(ctx context.Context) error {
 	}
 }
 
-// watch runs the routine of the Watcher the job serves, one at a time.
-type watch struct {
-	id      entity.ExecutionEnvironmentID
-	changes ChangeSink
-	env     Environment
-	g       *routine.Group
-}
-
-// follow runs the routine of env when it is not the one running, and stops the one of the
-// environment it replaces.
-func (w *watch) follow(ctx context.Context, env Environment) {
-	if w.env == env {
-		select {
-		case <-w.g.Done():
-			// The routine returned: start it again with the next interval.
-		default:
-			return
-		}
-	}
-	w.stop(ctx)
-	wr, ok := env.(Watcher)
-	if !ok {
-		return
-	}
-	listen(env, w.id, w.changes)
-	g, _ := routine.NewGroup(ctx)
-	g.Go(wr.Routine())
-	w.env, w.g = env, g
-}
-
-func (w *watch) stop(ctx context.Context) {
-	g := w.g
-	w.env, w.g = nil, nil
-	if g == nil {
-		return
-	}
-	g.Stop()
-	if err := g.Wait(); err != nil {
-		slog.WarnContext(ctx, "the routine of an execution environment failed", "error", err)
-	}
-}
-
 // report reads the nodes of the environment and writes each under the lease. A node that fails is
 // logged and the others are still reported: a lost lease fails every node, and the lease routine
 // stops the job. A node that is not named after the environment is left out. An environment that
 // is not synced yet, and a read of the nodes that fails, are logged and tried again at the next
 // interval, with the watch still running. The nodes of the applied reports are labelled after
 // every node is reported (label).
-func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, w *watch) error {
+func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, w *follower) error {
 	found, ok := j.n.reg.Lookup(id)
 	if !ok {
 		return fmt.Errorf("the execution environment %s is not registered in this worker", id)

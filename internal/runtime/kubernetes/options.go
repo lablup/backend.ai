@@ -171,7 +171,7 @@ type Options struct {
 	// ResyncPeriod is the resync period of the informers. Zero is no periodic resync; a list
 	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
-	// PullSecretSyncPeriod is how often the watch routine deletes the pull Secrets of the
+	// PullSecretSyncPeriod is how often the maintenance routine deletes the pull Secrets of the
 	// registries that have no credential any more and updates the ones whose credential changed,
 	// and makes the base NetworkPolicies of the namespace (or deletes the policies of the runtime
 	// when the network isolation is off).

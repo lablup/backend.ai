@@ -21,10 +21,10 @@ type ChangeSource interface {
 	Notify(changed func(entity.RuntimeID), resynced func())
 }
 
-// listen passes the changes of env to sink, when env tells them and sink is set.
+// listen passes the changes of env to sink, when env tells them.
 func listen(env Environment, id entity.ExecutionEnvironmentID, sink ChangeSink) {
 	src, ok := env.(ChangeSource)
-	if !ok || sink == nil {
+	if !ok {
 		return
 	}
 	src.Notify(

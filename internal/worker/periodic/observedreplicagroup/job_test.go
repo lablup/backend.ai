@@ -3,6 +3,7 @@ package observedreplicagroupjob_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -40,6 +41,24 @@ func (s *store) RecordObservation(_ context.Context, g deployment.ObservedGroup,
 type groups struct {
 	failing, silent entity.ExecutionEnvironmentID
 	asked           *[]entity.ExecutionEnvironmentID
+	// held are the replicas the environment has although no report does, and confirmErr fails
+	// the read that tells. confirmed collects the ids it is asked about.
+	held       []string
+	confirmErr error
+	confirmed  *[]string
+}
+
+func (g groups) ConfirmAbsentReplicas(_ context.Context, _ entity.ExecutionEnvironmentID, _ replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	if g.confirmed != nil {
+		*g.confirmed = append(*g.confirmed, ids...)
+	}
+	var out []string
+	for _, id := range ids {
+		if !slices.Contains(g.held, id) {
+			out = append(out, id)
+		}
+	}
+	return out, g.confirmErr
 }
 
 func (g groups) Observe(ctx context.Context, env entity.ExecutionEnvironmentID, ids []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
@@ -158,6 +177,51 @@ func TestAReplicaEndsOnceItIsMissingForTheWholeWait(t *testing.T) {
 		}
 		if _, gone := s.recorded[len(s.recorded)-1].Gone["a"]; gone != step.gone {
 			t.Fatalf("after %s: gone = %v, want %v", step.after, gone, step.gone)
+		}
+	}
+}
+
+// A replica that the cache behind the reports does not have ends only when the environment
+// itself does not have it either.
+func TestAMissingReplicaEndsOnlyWhenTheEnvironmentConfirmsIt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		held   []string
+		err    error
+		gone   []string
+		failed bool
+	}{
+		{name: "gone", gone: []string{"a", "b"}},
+		{name: "one still there", held: []string{"a"}, gone: []string{"b"}},
+		{name: "read failed", err: errors.New("the cluster does not answer"), failed: true},
+	} {
+		s := &store{groups: []deployment.ObservedGroup{groupOn(1, environmentOf(1))}, missing: []string{"a", "b"}}
+		var asked []entity.ExecutionEnvironmentID
+		var confirmed []string
+		job, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
+			Store: s, Groups: groups{asked: &asked, held: c.held, confirmErr: c.err, confirmed: &confirmed}, Runtimes: loaded(true), Clock: reconcile.SystemClock{},
+		}, observedreplicagroupjob.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+		s.groups[0].At = start
+		if err := job.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(confirmed) != 0 {
+			t.Fatalf("%s: asked about %v before the wait", c.name, confirmed)
+		}
+		s.groups[0].At = start.Add(time.Minute)
+		if err := job.Once(t.Context()); (err != nil) != c.failed {
+			t.Fatalf("%s: Once error = %v", c.name, err)
+		}
+		if got := slices.Sorted(maps.Keys(s.recorded[len(s.recorded)-1].Gone)); !slices.Equal(got, c.gone) {
+			t.Fatalf("%s: gone = %v, want %v", c.name, got, c.gone)
+		}
+		if !slices.Equal(confirmed, []string{"a", "b"}) {
+			t.Fatalf("%s: asked about %v, want the missing replicas alone", c.name, confirmed)
 		}
 	}
 }

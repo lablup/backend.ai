@@ -99,6 +99,23 @@ func (s *SessionRouter) Observe(ctx context.Context, targets []session.KernelTar
 	return reports, err
 }
 
+// ConfirmAbsent has the environments of the targets read their kernels, as Observe asks them,
+// within Options.ConfirmTimeout. A kernel whose environment did not read it is left out. It
+// fails when a call failed and no environment answered.
+func (s *SessionRouter) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]session.KernelAbsence, error) {
+	groups := make(map[string]*group[session.KernelAbsence], len(targets))
+	var order []*group[session.KernelAbsence]
+	for _, t := range targets {
+		g := groupFor(groups, &order, t.EnvironmentID)
+		g.names = append(g.names, t.Name)
+	}
+	ctx, cancel := s.reg.confirming(ctx)
+	defer cancel()
+	return observeGroups(ctx, s.reg, order, func(e *entry, names []string) ([]session.KernelAbsence, error) {
+		return e.env.Kernels().ConfirmAbsent(ctx, names)
+	})
+}
+
 // ObserveHealth asks the environments of the targets, as Observe does, for the health of their
 // kernels. A kernel with no report is not unhealthy: it has no health check, the runtime does not
 // know it or its environment cannot answer. It fails when a call failed and no environment

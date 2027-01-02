@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -25,6 +26,37 @@ func (k *Kernels) Observe(ctx context.Context, names []string) ([]session.Kernel
 		return nil, err
 	}
 	return k.rt.kernelReports(ctx, l, names)
+}
+
+// ConfirmAbsent reads the Pods and the Job of each kernel from the kube API: the cache Observe
+// answers from may be behind, as after the watch lost the cluster. A kernel with neither is
+// absent. It stops at the first read that fails, so a cluster that does not answer is waited for
+// once, and leaves out the kernels it did not read.
+func (k *Kernels) ConfirmAbsent(ctx context.Context, names []string) ([]session.KernelAbsence, error) {
+	out := make([]session.KernelAbsence, 0, len(names))
+	for _, name := range names {
+		absent, err := k.rt.holdsNoKernel(ctx, name)
+		if err != nil {
+			if len(out) == 0 {
+				return nil, err
+			}
+			slog.WarnContext(ctx, "read the absent kernels", "namespace", k.rt.opts.Namespace,
+				"environment", k.rt.opts.EnvironmentName, "unread", len(names)-len(out), "error", err)
+			break
+		}
+		out = append(out, session.KernelAbsence{Name: name, Absent: absent})
+	}
+	return out, nil
+}
+
+func (r *Runtime) holdsNoKernel(ctx context.Context, name string) (bool, error) {
+	ns := r.opts.Namespace
+	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), LabelKernel+"="+name)
+	if err != nil || len(pods.Items) > 0 {
+		return false, err
+	}
+	_, ok, err := find(ctx, r.limit, r.client.BatchV1().Jobs(ns), name)
+	return err == nil && !ok, err
 }
 
 func (r *Runtime) kernelReports(ctx context.Context, l *listers, names []string) ([]session.KernelReport, error) {

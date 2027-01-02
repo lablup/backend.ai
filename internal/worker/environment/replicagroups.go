@@ -26,9 +26,8 @@ func (r *Registry) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
 
 // ReplicaGroupRouter is the replica group Runtime of the worker: it sends each call to the
 // runtime of the environment the call names. An environment that is not registered or not built is
-// an error to retry, and so is an Observe of one that is not synced: the other calls do not need
-// the cache, which only the lease holder of the environment fills. Build it with
-// NewReplicaGroupRouter.
+// an error to retry, and so is an Observe of one whose watch on this server is not synced: the
+// other calls do not need the cache. Build it with NewReplicaGroupRouter.
 type ReplicaGroupRouter struct {
 	reg *Registry
 }
@@ -87,4 +86,17 @@ func (g *ReplicaGroupRouter) Observe(ctx context.Context, env entity.ExecutionEn
 		return callErr
 	})
 	return reports, err
+}
+
+// ConfirmAbsentReplicas returns the replicas of ids the group does not have in the environment env.
+func (g *ReplicaGroupRouter) ConfirmAbsentReplicas(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID, ids []string) ([]string, error) {
+	ctx, cancel := g.reg.confirming(ctx)
+	defer cancel()
+	var absent []string
+	err := g.on(ctx, env, func(r ReplicaGroupRuntime) error {
+		var callErr error
+		absent, callErr = r.ConfirmAbsentReplicas(ctx, group, ids)
+		return callErr
+	})
+	return absent, err
 }

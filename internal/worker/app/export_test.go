@@ -92,3 +92,12 @@ func RunStorageProxyKey(ctx context.Context, args []string, p KeyIO) int {
 
 // RecheckKinds is recheckKinds for the tests.
 func RecheckKinds() (*authplugin.Registry, error) { return recheckKinds() }
+
+// Runtimes returns the names of the routines the worker runs beside the reconcilers.
+func Runtimes(w *Worker) []string {
+	names := make([]string, len(w.runtimes))
+	for i, r := range w.runtimes {
+		names[i] = r.Name()
+	}
+	return names
+}
