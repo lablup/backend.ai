@@ -1,10 +1,13 @@
 ---
 name: v2-entity-rollout-precedents
 type: decision-table
-description: "Precedents settled in the domain pilot for the v2 entity rollout that span several packages: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping, role preset propagation, entity extension wiring, secret encryption config, default policies"
+description: "Precedents settled in the domain pilot for the v2 entity rollout that span several packages: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping, role preset propagation, entity extension wiring, secret encryption config, default policies, exceptions of the lint code rules"
 scope: internal
-keywords: [role preset, role user relation, entity extension, registries, secret re-encryption, domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID]
+keywords: [role preset, role user relation, entity extension, registries, secret re-encryption, domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID, packagevar, deferrelease, anyuse]
 sources:
+  - .golangci.yml
+  - tools/lint/rules
+  - internal/domain/entity
   - internal/store/api/permission
   - internal/store/api/rolepreset
   - internal/store/api/role
@@ -219,3 +222,18 @@ Decisions of the domains and jobs listed below are in the documents of their pac
 | Decision | Where it is fixed |
 |---|---|
 | A user or a project made with no policy takes the resource policy and the storage policy whose `is_user_default` or `is_project_default` is true, and a partial unique index of each mark limits it to one policy. `0072_default_policies.sql` makes the policy named `default` when no policy has a mark: for the resource policy `default_for_unspecified` is `UNLIMITED`, every count column is NULL and there is no slot row; for the storage policy both limits are NULL and `permissions` has all eight operations. It also gives every policy with no node the node and edges of a policy created in the global scope. An update of a policy sets a mark in the same way as `artifact_storages.is_default` (advisory lock, the former holder loses the mark in the same transaction and is named in the audit targets); it needs the superadmin beside the UPDATE of the policy. `false` and `null` are invalid input, so the API never leaves no default, and a purge of the policy that has a mark is a conflict. A partial bulk update with an item that sets a mark is invalid input. A user create with no default policy is invalid input that names the missing policy | `migrations/0072_default_policies.sql`, `internal/store/api/resourcepolicy/specs.go`, `internal/store/api/storagepolicy/specs.go`, `internal/store/api/user/specs.go` |
+
+## Exceptions of the code rules lint checks
+
+`go tool lint run` checks these. Generated files are out of scope.
+
+| Rule | Exceptions and details | Where it is fixed |
+|---|---|---|
+| No package variable, `init()`, blank import or `//go:embed`, main packages and test files included | An `Err` sentinel made with `errors.New` or `fmt.Errorf` and a `//go:embed` variable of the `migrations` package are allowed. `var _ I = ...` is no exception. A regexp, a map or a table is built in a function or in `main` and passed down | `.golangci.yml`, devflow `packagevar`, `blankimport` |
+| `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and the cancel of `context.With*` are called only in a `defer` or a deferred function literal | The unlock is deferred on the same receiver right after `Lock` or `RLock`, and a cancel right after it is made, unless the function returns it or stores it in a field. A `Close` or `Stop` method releasing its own fields and a function literal passed to `Cleanup` are allowed. `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows | devflow `deferrelease` |
+| No `go`, `sync.WaitGroup.Go` or `errgroup` | A test file may start goroutines. The use and the importers are in `internal/routine/doc.go` | devflow `goroutine`, depguard `errgroup` |
+| No `any` or `interface{}` in a field, parameter, result, variable, map, slice, type alias, type argument, type assertion or conversion | A generic constraint (`[T any]`), `Scan(any) error` and the directories of `anyuse.allow`, where an external API (pgx, gqlgen, validator, oapi-codegen) requires it. `internal/domain/**` and the store and api packages of an entity are never listed | `.golangci.yml` `anyuse`, `tools/lint/rules` |
+| At most two results, three only as `(T, bool, error)` | None | devflow `resultcount` |
+| At most four parameters, `ctx` included | The gqlgen resolver packages are excluded by path | `revive` `argument-limit` |
+| A `switch` and a map literal over an enum of this repository list every value; `default` does not stand in | `schema.Table`, `rbac.Permission` and `tools/` are excluded | `exhaustive` |
+| An id type has no `Value` of `database/sql/driver` | An id is read with `Scan` and written as a bind argument. `domain` does not import `database/sql/driver` | `internal/domain/entity`, depguard `domain` |

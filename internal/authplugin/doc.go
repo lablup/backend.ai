@@ -6,6 +6,8 @@
 //
 // A kind is an entity extension of the entity kind `auth_provider` (BEP-1096, Kind). Register
 // puts a Provider into a Registry, and an `auth_providers` row selects it by `kind`.
+// The Provider of the kinds ldap, webhook, oidc and oauth2 is declared in its plugin package, and
+// manager/app and worker/app both register it.
 //
 //   - Provider is one kind: Descriptor declares the `settings` and `secret` shapes and the claim
 //     names, and Configure makes the Method of one instance row.

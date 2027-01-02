@@ -47,4 +47,6 @@
 // The package does not read or write a file, open a connection or read the clock: the
 // caller passes the bytes, the key and the current time. It imports the standard library,
 // github.com/google/uuid, internal/domain/entity and internal/domain/errcode only.
+// Signing is here and not in service/: it is pure functions of bytes, keys and time, and both
+// the Manager worker and the Storage Proxy binaries import it.
 package storageproxy

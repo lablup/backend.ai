@@ -10,6 +10,10 @@
 // It passes the hash of the whole schema when the tables cannot be decided (`scan.go`), and the
 // hash of what builds the template (`template.go`) to every package. It fails when the packages
 // that take the whole schema differ from the list of `allow.go`.
+//
+// Code that reads a file makes a test binary take the whole schema: keep it out of what a store
+// test imports. Spell the table names of a new test so that its package registers tables, and
+// add to `allow.go` only when that is not possible.
 package main
 
 import (
