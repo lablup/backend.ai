@@ -50,7 +50,7 @@ func startNetworks(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) 
 	}
 	opts := reconcile.Options{
 		Workers: 1, Batch: 50, Backoff: reconcile.Backoff{Base: 50 * time.Millisecond, Max: 200 * time.Millisecond},
-		PollInterval: 150 * time.Millisecond, ScanGap: 20 * time.Millisecond,
+		PollInterval: 150 * time.Millisecond, PollSlack: 15 * time.Millisecond, ScanGap: 20 * time.Millisecond,
 	}
 	if err := reconcile.Register(w, m, opts); err != nil {
 		t.Fatal(err)

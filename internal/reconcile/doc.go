@@ -152,10 +152,11 @@
 //     notification, a handling or a touch) or Options.PollInterval, and a
 //     further Options.ScanGap; wake-ups that arrive while it waits merge. The wait ends
 //     sooner when a target an Action left out comes back sooner, so a wake-up does not put
-//     that target off for another interval. Targets whose times are within Options.PollSlack
-//     come back in one scan, so the scans of these times, each with the one that follows its
-//     requests, are about 2*PollInterval/PollSlack in an interval at most, whatever the
-//     number of targets. A target is never handled
+//     that target off for another interval. The times are rounded down to multiples of
+//     Options.PollSlack, so a target comes back up to that much early, and an interval has
+//     about PollInterval/PollSlack of them at most, each with a scan and the one that follows
+//     its requests. When the targets of one time exceed Options.Batch, further scans find the
+//     rest, as many as their number needs. A target is never handled
 //     by two routines of a Step at once; a target the scan finds while it is handled wakes
 //     the scan again after the handling.
 //   - Worker.Touch(ids) and Worker.TouchType(t) tell that targets changed outside the database,

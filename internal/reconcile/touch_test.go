@@ -352,48 +352,56 @@ func TestATouchOfAMachineThisServerDoesNotRunDoesNothing(t *testing.T) {
 }
 
 func TestTargetsLeftOutAtDifferentTimesShareTheScans(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const (
-			poll    = 100 * time.Second
-			gap     = 10 * time.Millisecond
-			apart   = 100 * time.Millisecond
-			targets = int(poll / apart)
-		)
-		c := newFakeClock()
-		m := newAskMachine(c)
-		opts := testOptions()
-		opts.Batch, opts.ScanGap = targets, gap
-		opts.PollInterval, opts.PollSlack = poll, poll/10
-		w := startAskWith(t, m, opts)
-		ids := make([]entity.RuntimeID, targets)
-		for i := range ids {
-			ids[i] = entity.RuntimeID{Type: thingType, UUID: uuid.Must(uuid.NewV7())}
-			m.add(ids[i])
-			w.Touch(ids[i])
-			settle(c)
-			advance(c, gap)
-			advance(c, apart-gap)
-		}
-		before := m.scanned()
-		for range int(poll / gap) {
-			advance(c, gap)
-		}
-		// For each slack a scan and the one that follows its requests, and one more of each.
-		if n := m.scanned() - before; n > 2*int(poll/opts.PollSlack)+2 {
-			t.Fatalf("scanned %d times in a poll interval for %d targets", n, targets)
-		}
-		for _, id := range ids {
-			at := m.askedAt(id)
-			if len(at) < 2 {
-				t.Fatalf("asked %d times in an interval after the first", len(at))
-			}
-			for i := 1; i < len(at); i++ {
-				if d := at[i].Sub(at[i-1]); d > poll+2*gap {
-					t.Fatalf("asked again after %s, want the poll interval %s at most", d, poll)
+	// Each case has 1,000 targets asked for at even times over one interval.
+	const targets = 1000
+	for name, tc := range map[string]struct{ poll, scanGap, step time.Duration }{
+		"further apart than the scan gap": {poll: 100 * time.Second, scanGap: 10 * time.Millisecond, step: 10 * time.Millisecond},
+		"closer than the scan gap":        {poll: time.Minute, scanGap: 100 * time.Millisecond, step: 20 * time.Millisecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := newFakeClock()
+				m := newAskMachine(c)
+				opts := testOptions()
+				opts.Batch, opts.ScanGap = targets, tc.scanGap
+				opts.PollInterval, opts.PollSlack = tc.poll, tc.poll/10
+				w := startAskWith(t, m, opts)
+				pass := func(d time.Duration) {
+					for range int(d / tc.step) {
+						advance(c, tc.step)
+					}
 				}
-			}
-		}
-	})
+				ids := make([]entity.RuntimeID, targets)
+				for i := range ids {
+					ids[i] = entity.RuntimeID{Type: thingType, UUID: uuid.Must(uuid.NewV7())}
+					m.add(ids[i])
+					w.Touch(ids[i])
+					settle(c)
+					pass(tc.poll / targets)
+				}
+				before := m.scanned()
+				pass(tc.poll)
+				// For each time a scan and the one that follows its requests, and one more of each.
+				if n := m.scanned() - before; n > 2*int(tc.poll/opts.PollSlack)+2 {
+					t.Fatalf("scanned %d times in a poll interval for %d targets", n, targets)
+				}
+				// The last targets were asked for at the start of that interval or just after it.
+				pass(opts.PollSlack)
+				for _, id := range ids {
+					at := m.askedAt(id)
+					if len(at) < 2 {
+						t.Fatalf("asked %d times in an interval after the first", len(at))
+					}
+					for i := 1; i < len(at); i++ {
+						d := at[i].Sub(at[i-1])
+						if d > tc.poll+2*tc.scanGap || d < tc.poll-opts.PollSlack {
+							t.Fatalf("asked again after %s, want %s less the slack at most", d, tc.poll)
+						}
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestATouchDoesNotShortenABackoff(t *testing.T) {

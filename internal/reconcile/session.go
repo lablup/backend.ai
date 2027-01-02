@@ -31,6 +31,8 @@ type stepSession struct {
 	// requested is when an Action asked for a target (Done or Applied), until which the
 	// Action's Candidates leaves it out. It is memory of the run.
 	requested map[entity.RuntimeID]time.Time
+	// epoch is when the run began, from which the times of requested are aligned.
+	epoch time.Time
 	// touched are the targets that changed while they were being handled, so the handling may
 	// have read them as before the change.
 	touched map[entity.RuntimeID]struct{}
@@ -54,6 +56,7 @@ func newStepSession(r runner, peers *typeSessions, deps Deps) *stepSession {
 func (t *stepSession) begin() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.epoch = t.clock.Now()
 	t.jobs = make(chan []entity.RuntimeID)
 	t.inflight = make(map[entity.RuntimeID]struct{})
 	t.dirty = make(map[entity.RuntimeID]struct{})
@@ -163,18 +166,17 @@ func (t *stepSession) pollWait() time.Duration {
 }
 
 // skipped returns the targets an Action asked for within Options.PollInterval and forgets
-// the ones whose time has passed or comes within Options.PollSlack. A Step has none.
+// the ones whose time has passed. A Step has none.
 func (t *stepSession) skipped() []entity.RuntimeID {
 	if !t.run.isAction() {
 		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	// Released together, the times of many targets wake at most one scan for each PollSlack.
-	soon := t.clock.Now().Add(t.opts.PollSlack)
+	now := t.clock.Now()
 	ids := make([]entity.RuntimeID, 0, len(t.requested))
 	for id, until := range t.requested {
-		if !soon.Before(until) {
+		if !now.Before(until) {
 			delete(t.requested, id)
 			continue
 		}
@@ -183,12 +185,15 @@ func (t *stepSession) skipped() []entity.RuntimeID {
 	return ids
 }
 
-// remember keeps ids as asked for until Options.PollInterval has passed. A target touched
-// during the handling is not kept.
+// remember keeps ids as asked for until Options.PollInterval has passed, less up to
+// Options.PollSlack: the times are rounded down to a multiple of it from the epoch, so the
+// targets of one such time come back in one scan. The scans that follow cannot release more
+// before the next time. A target touched during the handling is not kept.
 func (t *stepSession) remember(ids []entity.RuntimeID) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	until := t.clock.Now().Add(t.opts.PollInterval)
+	after := t.clock.Now().Add(t.opts.PollInterval).Sub(t.epoch)
+	until := t.epoch.Add(after.Truncate(t.opts.PollSlack))
 	for _, id := range ids {
 		if _, ok := t.touched[id]; !ok {
 			t.requested[id] = until
