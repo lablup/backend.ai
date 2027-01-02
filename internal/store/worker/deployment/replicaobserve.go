@@ -111,7 +111,7 @@ func (s *Store) recordReported(ctx context.Context, group deployment.ObservedGro
 		}
 		if err := s.q.RecordReportedReplicas(ctx, tx, sqlgen.RecordReportedReplicasParams{
 			RuntimeIds: deployment.ReportedReady(report), AskedAt: pgtype.Timestamptz{Time: group.At, Valid: true},
-			CallSeconds: s.applyCallTimeout.Seconds(), Observer: s.observer,
+			CallSeconds: s.applyCallTimeout.Seconds(), Observer: s.observer, Lease: s.observationLease, Holder: s.holder,
 			GroupKind: deployment.EnvironmentGroupObjectKind, GroupID: group.ID.UUID().String(),
 		}); err != nil {
 			return err

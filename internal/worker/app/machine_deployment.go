@@ -52,6 +52,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		ApplyBackoff: deployment.Backoff{Base: d.opts.Backoff.Base, Max: d.opts.Backoff.Max},
 		// The limit runEnvironmentGroups gives the apply Action.
 		ApplyCallTimeout: replicagroupmachine.DefaultCallTimeout,
+		ObservationLease: observedreplicagroupjob.Name, Holder: d.holder,
 	})
 	if err != nil {
 		return err

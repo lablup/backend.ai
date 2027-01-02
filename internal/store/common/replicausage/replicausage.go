@@ -21,6 +21,9 @@ type Filter struct {
 	ResourceGroup *entity.ResourceGroupID
 	// Only reads this group alone, even when it holds nothing; Except leaves a group out.
 	Only, Except uuid.NullUUID
+	// Placing is the group of the replica whose session is being placed: it holds one place
+	// less, which the session takes.
+	Placing uuid.NullUUID
 	// Approved, Revision and DeviceMemory replace the stored approval, approved revision and
 	// device memory of Only.
 	Approved     pgtype.Int4
@@ -95,7 +98,7 @@ func New() *Reader { return &Reader{q: sqlgen.New()} }
 // Groups returns what each group of the filter holds, in the transaction or pool db.
 func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group, error) {
 	rows, err := r.q.Groups(ctx, db, sqlgen.GroupsParams{
-		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, DeviceMemory: f.DeviceMemory, ExceptGroup: f.Except,
+		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, DeviceMemory: f.DeviceMemory, ExceptGroup: f.Except, PlacingGroup: f.Placing,
 		Surge: f.Surge, PreviousRevision: f.PreviousRevision, PreviousReplicas: f.PreviousReplicas, PreviousMemory: f.PreviousMemory,
 		OwnerID: nullable(f.Owner), ProjectID: nullable(f.Project), DomainID: nullable(f.Domain),
 		ResourceGroupID: nullable(f.ResourceGroup),

@@ -1620,15 +1620,15 @@ func (q *Queries) GroupStepFinishTerminating(ctx context.Context, db DBTX, arg G
 const groupStepTargets = `-- name: GroupStepTargets :many
 SELECT g.id, (g.current_revision_id IS NOT NULL)::bool AS has_current, g.desired_current_replica_count, g.desired_target_replica_count,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas, d.strategy, d.strategy_settings,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND NOT (g.desired_current_replica_count = 0 AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count))
     -- A lost replica of the current revision is not made again: the step counts it as gone.
-    AND g.desired_current_replica_count >= (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)
-    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
-    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
+    AND g.desired_current_replica_count >= (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
     -- A group an environment runs makes no session: a marked one, unless it ran as sessions
     -- and its environment has not accepted it yet, and one with no replica of a session left in
@@ -1694,6 +1694,8 @@ type GroupStepTargetsRow struct {
 	LiveCurrent                int32
 }
 
+// It counts the replicas of sessions alone: those an environment made after an apply with no
+// answer are not steps of the sessions.
 func (q *Queries) GroupStepTargets(ctx context.Context, db DBTX, arg GroupStepTargetsParams) ([]GroupStepTargetsRow, error) {
 	rows, err := db.Query(ctx, groupStepTargets,
 		arg.GroupKind,
@@ -3225,14 +3227,16 @@ func (q *Queries) PrepareTargets(ctx context.Context, db DBTX, arg PrepareTarget
 
 const recordReportedReplicas = `-- name: RecordReportedReplicas :exec
 WITH v AS (
-    SELECT to_jsonb($3::text[]) AS ids, $4::timestamptz AS asked,
-        $5::float8 * interval '1 second' AS call, $6::text AS observer
+    SELECT to_jsonb($5::text[]) AS ids, $6::timestamptz AS asked,
+        $7::float8 * interval '1 second' AS call, $8::text AS observer
 )
 UPDATE runtime_objects o
 SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked, 'reported_by', v.observer)
 FROM v
 WHERE o.external_kind = $1::text AND o.external_id = $2::text
     AND COALESCE(v.asked > (o.observed->>'reported_at')::timestamptz, true)
+    AND ($3::text = '' OR EXISTS (SELECT 1 FROM leases l
+        WHERE l.name = $4::text AND l.holder = $3::text AND l.expires_at > now()))
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
         OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
@@ -3242,6 +3246,8 @@ WHERE o.external_kind = $1::text AND o.external_id = $2::text
 type RecordReportedReplicasParams struct {
 	GroupKind   string
 	GroupID     string
+	Holder      string
+	Lease       string
 	RuntimeIds  []string
 	AskedAt     pgtype.Timestamptz
 	CallSeconds float64
@@ -3251,11 +3257,15 @@ type RecordReportedReplicasParams struct {
 // The replicas the last report of a marked group had as ready or unknown. reported_at is when
 // that report was asked: one asked before it is not written. A report that changes nothing is
 // written only as the first of its worker process, so that an earlier process cannot write an
-// older one after it, or as the first past a lowered number.
+// older one after it, or as the first past a lowered number. A report of a process that no longer
+// holds the lease of the observation is not written: the holder may have read the same list
+// later and written nothing. An empty holder skips the check.
 func (q *Queries) RecordReportedReplicas(ctx context.Context, db DBTX, arg RecordReportedReplicasParams) error {
 	_, err := db.Exec(ctx, recordReportedReplicas,
 		arg.GroupKind,
 		arg.GroupID,
+		arg.Holder,
+		arg.Lease,
 		arg.RuntimeIds,
 		arg.AskedAt,
 		arg.CallSeconds,

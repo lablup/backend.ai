@@ -540,3 +540,49 @@ func TestAnEarlierReplicaThatStaysDoesNotRefuseTheFixedRevision(t *testing.T) {
 		t.Errorf("held = %d replicas, %s cpu, want 1 and 1", total.Replicas, got)
 	}
 }
+
+// The session of a replica takes one place of its group: the other sessions and the replicas of
+// the environment still count against the limits.
+func TestAReplicaSessionTakesOnePlaceOfItsGroup(t *testing.T) {
+	cases := map[string]struct {
+		limit int
+		waits bool
+	}{
+		"the approved number fits the limit": {limit: 3},
+		"the approved number passes it":      {limit: 2, waits: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			e.AddAgent(agentA(), e.GroupA, 16)
+			e.LimitUser(e.GroupA, tc.limit)
+			g := addSessionless(e, 3, 1)
+			g.e.Tx(func(tx pgx.Tx) {
+				id := uuid.Must(uuid.NewV7())
+				e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+					VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
+					pgx.NamedArgs{"p1": id, "p2": g.deployment, "p3": g.group, "p4": g.revision, "p5": id.String()})
+			})
+			var waiting uuid.UUID
+			for _, state := range []string{"running", "pending"} {
+				session, _ := e.AddSession(e.GroupA, state)
+				replica := uuid.Must(uuid.NewV7())
+				e.Tx(func(tx pgx.Tx) {
+					e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+						VALUES (@p1, @p2, @p3, @p4, 'creating', now(), 'inactive')`,
+						pgx.NamedArgs{"p1": replica, "p2": g.deployment, "p3": g.group, "p4": g.revision})
+					e.Exec(tx, `UPDATE sessions SET replica_id = @p2, state = @p3 WHERE id = @p1`, pgx.NamedArgs{"p1": session, "p2": replica, "p3": state})
+				})
+				waiting = session
+			}
+			schedule(t, newStore(t, e), waiting)
+			if tc.waits {
+				wantWait(t, e, waiting, session.WaitSessionLimit)
+				return
+			}
+			if got := e.State(waiting); got == "pending" {
+				t.Error("the session waits within the approved number")
+			}
+		})
+	}
+}

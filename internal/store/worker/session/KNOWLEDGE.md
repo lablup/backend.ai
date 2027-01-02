@@ -75,5 +75,5 @@ The placement of sessions and the replica sessions of a deployment. Background a
 - The placement and the wait reasons add what `replicausage` computes to the sessions. One replica is one session.
 - A replica group under a replacement is judged with what the replaced revision holds and the surge of the new one.
 - `CheckReplicas` judges the number of a replica group by the queries of the placement. It takes the owner locks, then the scheduler lock.
-- The placement of a replica session leaves out what its own replica group holds, as the session takes that place while the sessions of the group are replaced.
+- The placement of a replica session leaves out one place of its own replica group (`Filter.Placing`), a place that no replica of the environment fills. What the other sessions and the replicas of the environment of the group hold still counts.
 - `CheckReplicas` compares what is held before and after, not the numbers: a lower number is judged when a resource grows.

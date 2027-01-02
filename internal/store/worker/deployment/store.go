@@ -129,6 +129,11 @@ type Options struct {
 	// ApplyBackoff is the backoff of the apply Action, the one its candidates are chosen with:
 	// a plan reads with it whether a refused increase is due again. Zero means 1s up to 5m.
 	ApplyBackoff deployment.Backoff
+	// ObservationLease is the lease of the job that observes the replica groups, and Holder the
+	// name of this server in it: a report written after the lease passed to another server is not
+	// kept. With an empty Holder the lease is not read.
+	ObservationLease string
+	Holder           string
 	// ApplyCallTimeout is the call timeout of the apply Action. After the number of an environment
 	// was lowered, its ready replicas end no session until a report asked past it. Zero means 10s.
 	ApplyCallTimeout time.Duration
@@ -164,6 +169,8 @@ type Store struct {
 	applyBackoff deployment.Backoff
 	// observer names this process in the reports it writes to the marks.
 	observer string
+	// observationLease and holder are Options.ObservationLease and Options.Holder.
+	observationLease, holder string
 	// applyCallTimeout is Options.ApplyCallTimeout.
 	applyCallTimeout time.Duration
 	// withdrawWait is Options.WithdrawWait.
@@ -234,6 +241,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck, applyBackoff: opts.ApplyBackoff,
 		allocations:  replicaallocation.New(),
 		withdrawWait: opts.WithdrawWait, applyCallTimeout: opts.ApplyCallTimeout, observer: observer.String(),
+		observationLease: opts.ObservationLease, holder: opts.Holder,
 	}, nil
 }
 
