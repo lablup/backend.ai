@@ -210,7 +210,7 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 | 감사 로그 | 모든 엔티티 | Manager DB | 있음 |
 | 상태 변경 기록 | 상태가 있는 모든 엔티티 | Manager DB | 있음 |
 | 기간별 사용량 | 도메인, 프로젝트, 사용자, 자원 그룹 | Manager DB | 있음. 코드의 선언은 아직 field |
-| 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집은 로컬 스택에서 켠 경우의 세션 CPU, 메모리, 네트워크, 디스크, 노드 CPU, 메모리, 파일시스템, 디스크, kernel 이 OTLP 로 보낸 지표만 있음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
+| 세션 지표, 노드 지표 | 세션과 deployment, agent | 지표 저장소 | 일부. 조회 API 는 있고 Kubernetes 의 수집은 로컬 스택에서 켠 경우의 세션 CPU, 메모리, 네트워크, 디스크, 노드 CPU, 메모리, 파일시스템, 디스크, kernel 이 OTLP 로 보낸 지표, dcgm-exporter 가 있는 노드의 GPU 지표만 있음([BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md)) |
 | 세션 로그 | 세션과 deployment | 로그 저장소. v1 에서 이관한 세션은 DB 의 저장된 출력 | 있음([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 | 노드 로그 | agent | 로그 저장소 | 예정([BEP-1103](../../proposals/BEP-1103-v2-logs.ko.md)) |
 

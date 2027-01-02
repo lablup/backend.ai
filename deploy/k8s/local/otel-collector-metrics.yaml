@@ -10,6 +10,15 @@
 # A kernel also sends its own metrics over OTLP/HTTP to the Service otel-collector-otlp. The Pod is
 # found by the address of the connection alone, and what the sender wrote of backendai_*, k8s.* and
 # bai_managed is deleted before that; the ids are then those of the Pod labels.
+# Each Collector also reads the dcgm-exporter Pods of its node (dcgm-exporter.yaml, or that of the
+# GPU Operator). Of their series it stores cuda_util and cuda_mem of each kernel, with the labels of
+# the cAdvisor series and the ids of the Pod the exporter names, and the utilization and memory of
+# each GPU with gpu, UUID, modelName and the ids of the node alone, in the units of the exporter
+# (percent, MiB), whatever the names and units of the exporter version. A GPU that sessions share
+# gives each of them the values of the whole GPU. A node with no dcgm-exporter gives neither.
+# The session series need an exporter that names the Pod of a DRA device: KUBERNETES_ENABLE_DRA=true,
+# its service account token mounted and get, list, watch of resourceslices. Without these, as in the
+# default install of the GPU Operator, the node series alone are stored.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -23,6 +32,11 @@ rules:
   # k8s_attributes/metrics), but RBAC cannot name it in a manifest.
   - apiGroups: [""]
     resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+  # Discovery of dcgm-exporter, in whatever namespace it is. The Collector watches the Pods of its
+  # node alone.
+  - apiGroups: [""]
+    resources: ["pods"]
     verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -160,6 +174,55 @@ data:
                 - source_labels: [interface]
                   regex: lo
                   action: drop
+      prometheus/dcgm:
+        config:
+          scrape_configs:
+            - job_name: dcgm-exporter
+              scrape_interval: 15s
+              scrape_timeout: 10s
+              body_size_limit: 16MB
+              honor_labels: false
+              # The dcgm-exporter Pods of this node, and the labels of the Node.
+              kubernetes_sd_configs:
+                - role: pod
+                  attach_metadata:
+                    node: true
+                  selectors:
+                    - role: pod
+                      field: spec.nodeName=${env:KUBE_NODE_NAME}
+                    - role: node
+                      field: metadata.name=${env:KUBE_NODE_NAME}
+              relabel_configs:
+                # The label of the GPU Operator, or that of the release manifest and the chart.
+                - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_label_app_kubernetes_io_name]
+                  regex: nvidia-dcgm-exporter;.*|.*;dcgm-exporter
+                  action: keep
+                # A kernel is never an exporter.
+                - source_labels: [__meta_kubernetes_namespace]
+                  regex: bai-kernel
+                  action: drop
+                - source_labels: [__meta_kubernetes_pod_phase]
+                  regex: Running
+                  action: keep
+                - source_labels: [__meta_kubernetes_pod_ip]
+                  regex: ([^:]+)
+                  target_label: __address__
+                  replacement: $$1:9400
+                - source_labels: [__meta_kubernetes_pod_ip]
+                  regex: (.*:.*)
+                  target_label: __address__
+                  replacement: "[$$1]:9400"
+                # Never empty, as in otel-collector-node-metrics.yaml.
+                - source_labels: [__meta_kubernetes_node_label_backend_ai_agent_id]
+                  target_label: bai_node_agent_id
+                  replacement: id=$$1
+                - source_labels: [__meta_kubernetes_node_label_backend_ai_resource_group_id]
+                  target_label: bai_node_resource_group_id
+                  replacement: id=$$1
+              metric_relabel_configs:
+                - source_labels: [__name__]
+                  regex: DCGM_FI_DEV_(GPU_UTIL(_RATIO)?|FB_(USED|FREE|RESERVED)(_BYTES)?)
+                  action: keep
     processors:
       # Drops every label the target gave but the two that name the Pod, backendai_* and
       # exported_backendai_* included. interface and device stay until transform/sum, which tells
@@ -294,6 +357,140 @@ data:
           # The store gets no resource attribute: no job, instance or bai_managed.
           - statements:
               - keep_keys(resource.attributes, [])
+      # The series of the scrape itself are not of a GPU.
+      filter/gpu:
+        error_mode: propagate
+        metrics:
+          metric:
+            - not IsMatch(metric.name, "^DCGM_FI_DEV_")
+      # dcgm-exporter 4.9.0 renamed the metrics and changed their units (a ratio, bytes). Every
+      # version gets here the names and units of 4.8.3: percent and MiB.
+      transform/gpu_units:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.value_double, datapoint.value_double * 100.0) where metric.name == "DCGM_FI_DEV_GPU_UTIL_RATIO"
+              - set(datapoint.value_double, datapoint.value_double / 1048576.0) where IsMatch(metric.name, "^DCGM_FI_DEV_FB_.*_BYTES$$")
+          # The descriptions differ between versions, and groupbyattrs merges metrics of one alone.
+          - statements:
+              - replace_pattern(metric.name, "_(RATIO|BYTES)$$", "")
+              - set(metric.description, "") where IsMatch(metric.name, "^DCGM_")
+      # The GPUs of kernel containers, as the exporter names them. Every label it gave is dropped but
+      # those that name the Pod and the GPU.
+      filter/gpu_kernel:
+        error_mode: propagate
+        metrics:
+          datapoint:
+            - datapoint.attributes["namespace"] != "bai-kernel" or datapoint.attributes["container"] != "kernel"
+      # The capacity of cuda_mem is the used, the free and the reserved memory: three metrics of one
+      # name, which groupbyattrs/pod makes one. part keeps them apart in transform/gpu_sum. gpu_seen
+      # and gpu_has_* count the GPUs of a kernel and those that give each metric.
+      transform/gpu_pod:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.attributes["part"], metric.name)
+          - statements:
+              - copy_metric(name="gpu_mem_capacity") where IsMatch(metric.name, "^DCGM_FI_DEV_FB_")
+              - copy_metric(name="gpu_seen") where IsMatch(metric.name, "^DCGM_")
+              - copy_metric(name="gpu_has_util") where metric.name == "DCGM_FI_DEV_GPU_UTIL"
+              - copy_metric(name="gpu_has_used") where metric.name == "DCGM_FI_DEV_FB_USED"
+              - copy_metric(name="gpu_has_free") where metric.name == "DCGM_FI_DEV_FB_FREE"
+          - statements:
+              - set(metric.description, "") where IsMatch(metric.name, "^gpu_")
+          - statements:
+              - keep_keys(resource.attributes, [])
+              - set(datapoint.attributes["k8s.pod.name"], datapoint.attributes["pod"])
+              - set(datapoint.attributes["k8s.namespace.name"], datapoint.attributes["namespace"])
+              - keep_keys(datapoint.attributes, ["k8s.pod.name", "k8s.namespace.name", "UUID", "GPU_I_ID", "part"])
+      # The GPUs of one kernel summed, one value a GPU or MIG instance. The capacity of cuda_util is
+      # 100 a GPU, and the memory of the exporter is in MiB.
+      transform/gpu_sum:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - aggregate_on_attributes("max", ["UUID", "GPU_I_ID", "part"]) where IsMatch(metric.name, "^(DCGM_|gpu_mem_|gpu_has_)")
+              - aggregate_on_attributes("max", ["UUID", "GPU_I_ID"]) where metric.name == "gpu_seen"
+          - statements:
+              - copy_metric(name="gpu_util_capacity") where metric.name == "DCGM_FI_DEV_GPU_UTIL"
+          - statements:
+              - set(datapoint.value_double, 100.0) where metric.name == "gpu_util_capacity"
+              - set(datapoint.value_double, 1.0) where IsMatch(metric.name, "^gpu_(seen$$|has_)")
+              - set(datapoint.value_double, datapoint.value_double * 1048576.0) where IsMatch(metric.name, "^(DCGM_FI_DEV_FB_|gpu_mem_capacity$$)")
+          - statements:
+              - aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^(DCGM_|gpu_)")
+          - statements:
+              - set(resource.attributes["gpus"], datapoint.value_double) where metric.name == "gpu_seen"
+              - set(resource.attributes["gpus_util"], datapoint.value_double) where metric.name == "gpu_has_util"
+              - set(resource.attributes["gpus_used"], datapoint.value_double) where metric.name == "gpu_has_used"
+              - set(resource.attributes["gpus_free"], datapoint.value_double) where metric.name == "gpu_has_free"
+      # A sum of a part of the GPUs of a kernel is not stored, and the capacity of cuda_mem needs
+      # the used and the free memory of each of them. A count no GPU gave is nil.
+      filter/gpu_partial:
+        error_mode: propagate
+        metrics:
+          datapoint:
+            - IsMatch(metric.name, "^(DCGM_FI_DEV_GPU_UTIL|gpu_util_capacity)$$") and resource.attributes["gpus_util"] != resource.attributes["gpus"]
+            - metric.name == "DCGM_FI_DEV_FB_USED" and resource.attributes["gpus_used"] != resource.attributes["gpus"]
+            - metric.name == "gpu_mem_capacity" and (resource.attributes["gpus_used"] != resource.attributes["gpus"] or resource.attributes["gpus_free"] != resource.attributes["gpus"])
+      metricsgeneration/gpu:
+        rules:
+          - name: gpu_util_pct
+            type: calculate
+            metric1: DCGM_FI_DEV_GPU_UTIL
+            metric2: gpu_util_capacity
+            operation: percent
+          - name: gpu_mem_pct
+            type: calculate
+            metric1: DCGM_FI_DEV_FB_USED
+            metric2: gpu_mem_capacity
+            operation: percent
+      filter/gpu_parts:
+        error_mode: propagate
+        metrics:
+          metric:
+            - IsMatch(metric.name, "^(DCGM_FI_DEV_FB_(FREE|RESERVED)|gpu_seen|gpu_has_.*)$$")
+      # transform/utilization then adds the ids and names the series, as for cAdvisor.
+      transform/gpu_utilization:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.attributes["container_metric_name"], "cuda_util") where IsMatch(metric.name, "^(DCGM_FI_DEV_GPU_UTIL|gpu_util_capacity|gpu_util_pct)$$")
+              - set(datapoint.attributes["container_metric_name"], "cuda_mem") where IsMatch(metric.name, "^(DCGM_FI_DEV_FB_USED|gpu_mem_capacity|gpu_mem_pct)$$")
+              - set(datapoint.attributes["value_type"], "current") where IsMatch(metric.name, "^(DCGM_FI_DEV_GPU_UTIL|DCGM_FI_DEV_FB_USED)$$")
+              - set(datapoint.attributes["value_type"], "capacity") where IsMatch(metric.name, "^(gpu_util_capacity|gpu_mem_capacity)$$")
+              - set(datapoint.attributes["value_type"], "pct") where IsMatch(metric.name, "^(gpu_util_pct|gpu_mem_pct)$$")
+      # One series a GPU: the exporter gives one a Pod that has the GPU, each with the values of the
+      # GPU, and one a MIG instance, which are summed. An exporter of --devices=g,i gives the series
+      # of the whole GPU too, which has the memory of the instances (read from its source, not seen
+      # on a GPU): the larger of it and their sum is taken. The other labels go, those of the Pod
+      # included.
+      transform/gpu_node:
+        error_mode: propagate
+        metric_statements:
+          - statements:
+              - set(datapoint.attributes["backendai_agent_id"], datapoint.attributes["bai_node_agent_id"])
+              - set(datapoint.attributes["backendai_resource_group_id"], datapoint.attributes["bai_node_resource_group_id"])
+              - replace_pattern(datapoint.attributes["backendai_agent_id"], "^id=", "")
+              - replace_pattern(datapoint.attributes["backendai_resource_group_id"], "^id=", "")
+              - delete_key(datapoint.attributes, "backendai_agent_id") where datapoint.attributes["backendai_agent_id"] == ""
+              - delete_key(datapoint.attributes, "backendai_resource_group_id") where datapoint.attributes["backendai_resource_group_id"] == ""
+          - statements:
+              - set(datapoint.attributes["mig"], "instance") where datapoint.attributes["GPU_I_ID"] != nil
+          - statements:
+              - aggregate_on_attributes("max", ["gpu", "UUID", "modelName", "GPU_I_ID", "mig", "backendai_agent_id", "backendai_resource_group_id"]) where IsMatch(metric.name, "^DCGM_")
+          - statements:
+              - aggregate_on_attributes("sum", ["gpu", "UUID", "modelName", "mig", "backendai_agent_id", "backendai_resource_group_id"]) where IsMatch(metric.name, "^DCGM_")
+          - statements:
+              - aggregate_on_attributes("max", ["gpu", "UUID", "modelName", "backendai_agent_id", "backendai_resource_group_id"]) where IsMatch(metric.name, "^DCGM_")
+          - statements:
+              - keep_keys(resource.attributes, [])
+      filter/gpu_node:
+        error_mode: propagate
+        metrics:
+          datapoint:
+            # A Node with no agent id label is not one of an agent.
+            - datapoint.attributes["backendai_agent_id"] == nil
       # What a kernel sends over OTLP. The resource and scope attributes go whole: the store gets
       # none, and k8s_attributes keeps an attribute that is there. The exporter writes every other
       # character than a letter or a digit as _ and cuts those before a metric name, and a histogram
@@ -384,6 +581,28 @@ data:
             - transform/cpu
             - metricsgeneration
             - transform/utilization
+          exporters: [routing/metrics]
+        metrics/gpu_kernel:
+          receivers: [prometheus/dcgm]
+          processors:
+            - memory_limiter
+            - filter/gpu
+            - transform/gpu_units
+            - filter/gpu_kernel
+            - transform/gpu_pod
+            - groupbyattrs/pod
+            - k8s_attributes/metrics
+            - filter/unmanaged
+            - transform/gpu_sum
+            - filter/gpu_partial
+            - metricsgeneration/gpu
+            - filter/gpu_parts
+            - transform/gpu_utilization
+            - transform/utilization
+          exporters: [routing/metrics]
+        metrics/gpu_node:
+          receivers: [prometheus/dcgm]
+          processors: [memory_limiter, filter/gpu, transform/gpu_units, transform/gpu_node, filter/gpu_node]
           exporters: [routing/metrics]
         metrics/otlp:
           receivers: [otlp/kernel]
