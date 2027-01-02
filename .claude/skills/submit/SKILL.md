@@ -124,8 +124,8 @@ No local checks run here. Checks follow the root `AGENTS.md` "Before committing"
    | A target realized only after the merge | Comment `/backport <version>` on the merged PR |
 
    - Valid versions are exactly the entries of `.github/maintained-versions.yml`; read that file
-     rather than guessing. A trailer naming anything else fails the backport job and backports
-     nothing, so get it right or leave the trailer out.
+     rather than guessing. A trailer naming anything else backports nothing, and no comment
+     reports it, so get it right or leave the trailer out.
    - Writing a `Backport:` trailer is a release decision: ask the user before adding one.
      With `--draft`, do not ask and leave the trailer out.
 

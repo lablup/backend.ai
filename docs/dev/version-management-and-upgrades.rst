@@ -35,9 +35,9 @@ Backporting
 ===========
 
 Every change lands on ``main`` first.
-When it is merged, the ``backport`` workflow cherry-picks it to each target
-release branch and opens a backport pull request there, so backporting is not
-a manual step.
+When it is merged, the ``lablup-hejo`` GitHub App cherry-picks it to each target
+release branch and opens a backport pull request there.  The cases left to a
+person are in `The backport pull request`_.
 
 Maintained versions
 -------------------
@@ -120,9 +120,9 @@ backported at all.
    Backport: 26.8, 26.4
 
 The versions may be separated by commas or spaces.
-A trailer that names a version outside the registry backports nothing and fails
-the job with a comment on the pull request, rather than quietly dropping that
-target; comment ``/backport <version>`` once the line is right.
+A trailer that names a version outside the registry backports nothing, and no
+comment on the pull request reports it; comment ``/backport <version>`` to
+request the backport again.
 
 Requesting a backport after the merge
 -------------------------------------
@@ -136,17 +136,28 @@ on it:
 
 The comment is accepted from the repository owners, members and collaborators,
 and only on a merged pull request.
-Any other case is answered with a comment stating the reason.
+Any other comment is not answered.  A version that is not maintained is answered
+with the reason.
 
 The backport pull request
 -------------------------
 
-The generated pull request keeps the original title, so its ``(#N)`` suffix
-stays as the link back to the pull request the change came from, and it is set
-to auto-merge.
-When the cherry-pick conflicts the workflow stops and leaves a comment on the
-original pull request: the conflict is resolved by hand rather than by
-overwriting the release branch.
+The App opens the pull request from a ``backport/<PR>-to-<version>`` branch.  It
+keeps the original commit title, so its ``(#N)`` suffix stays as the link back to
+the pull request the change came from, and carries the ``backport`` label and the
+labels of the original.
+
+An agent resolves the conflicts of the cherry-pick, and the ``## Conflicts``
+section of the description states the resolution of each file.  The pull request
+is a draft when a file is left unresolved or a check of the App fails.
+Auto-merge is not set, so a person merges it.
+
+The App opens no pull request in these cases:
+
+* None of the code files of the original carries over.  A comment on the original
+  pull request says so.
+* The original changes ``.github/workflows/``.  A comment on the original pull
+  request asks for a manual backport.
 
 
 Upgrading
