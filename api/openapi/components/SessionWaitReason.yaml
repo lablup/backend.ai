@@ -1,0 +1,13 @@
+SessionWaitReason:
+  description: Why a pending session waits.
+  properties:
+    kind:
+      $ref: '#/components/schemas/SessionWaitKind'
+      description: The kind of the wait.
+    message:
+      description: 'Description of the wait. `null` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.'
+      nullable: true
+      type: string
+  required:
+  - kind
+  type: object

@@ -4869,6 +4869,7 @@ type ComplexityRoot struct {
 		UpdatedAt            func(childComplexity int) int
 		UseSudo              func(childComplexity int) int
 		User                 func(childComplexity int) int
+		WaitReason           func(childComplexity int) int
 	}
 
 	SessionAggregate struct {
@@ -5132,6 +5133,11 @@ type ComplexityRoot struct {
 		MountPermission  func(childComplexity int) int
 		Subpath          func(childComplexity int) int
 		Vfolder          func(childComplexity int) int
+	}
+
+	SessionWaitReason struct {
+		Kind    func(childComplexity int) int
+		Message func(childComplexity int) int
 	}
 
 	StorageBackend struct {
@@ -30145,6 +30151,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.User(childComplexity), true
+	case "Session.waitReason":
+		if e.ComplexityRoot.Session.WaitReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.WaitReason(childComplexity), true
 
 	case "SessionAggregate.groups":
 		if e.ComplexityRoot.SessionAggregate.Groups == nil {
@@ -31131,6 +31143,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionTemplateVFolderMount.Vfolder(childComplexity), true
+
+	case "SessionWaitReason.kind":
+		if e.ComplexityRoot.SessionWaitReason.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionWaitReason.Kind(childComplexity), true
+	case "SessionWaitReason.message":
+		if e.ComplexityRoot.SessionWaitReason.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionWaitReason.Message(childComplexity), true
 
 	case "StorageBackend.createdAt":
 		if e.ComplexityRoot.StorageBackend.CreatedAt == nil {
@@ -67788,6 +67813,32 @@ input StopSessionAppInput {
 }
 
 """
+Added in 27.01.0. Why a pending session waits: ` + "`" + `DEPENDENCY` + "`" + ` (a session it waits for has not finished), ` + "`" + `DEPENDENCY_FAILED` + "`" + ` (that session cannot succeed), ` + "`" + `START_TIME` + "`" + ` (its requested start time has not come), ` + "`" + `SESSION_LIMIT` + "`" + ` (the number of concurrent sessions of a resource policy), ` + "`" + `RESOURCE_LIMIT` + "`" + ` (a resource limit of a resource policy) or ` + "`" + `NO_AGENT` + "`" + ` (no agent can take it).
+"""
+enum SessionWaitKind {
+  DEPENDENCY
+  DEPENDENCY_FAILED
+  START_TIME
+  SESSION_LIMIT
+  RESOURCE_LIMIT
+  NO_AGENT
+}
+
+"""
+Added in 27.01.0. Why a pending session waits.
+"""
+type SessionWaitReason {
+  """
+  The kind of the wait.
+  """
+  kind: SessionWaitKind!
+  """
+  Description of the wait. ` + "`" + `null` + "`" + ` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.
+  """
+  message: String
+}
+
+"""
 Added in 27.01.0. A request to run kernels. The api writes the row and ` + "`" + `desiredState` + "`" + `; the worker creates and deletes the kernels and changes ` + "`" + `state` + "`" + `.
 """
 type Session implements Node {
@@ -67867,6 +67918,10 @@ type Session implements Node {
   How the session ended.
   """
   result: SessionResult!
+  """
+  Added in 27.01.0. Why a ` + "`" + `PENDING` + "`" + ` session waits, as the scheduler last found. ` + "`" + `null` + "`" + ` for a session that is not ` + "`" + `PENDING` + "`" + ` and for one with no reason yet.
+  """
+  waitReason: SessionWaitReason
   """
   Time the session started running.
   """
@@ -81905,6 +81960,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_state(ctx, field)
 	case "result":
 		return ec.fieldContext_Session_result(ctx, field)
+	case "waitReason":
+		return ec.fieldContext_Session_waitReason(ctx, field)
 	case "startedAt":
 		return ec.fieldContext_Session_startedAt(ctx, field)
 	case "terminatedAt":
@@ -82493,6 +82550,16 @@ func (ec *executionContext) childFields_SessionTemplateVFolderMount(ctx context.
 		return ec.fieldContext_SessionTemplateVFolderMount_vfolder(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionTemplateVFolderMount", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionWaitReason(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_SessionWaitReason_kind(ctx, field)
+	case "message":
+		return ec.fieldContext_SessionWaitReason_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionWaitReason", field.Name)
 }
 
 func (ec *executionContext) childFields_StorageBackend(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

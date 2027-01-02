@@ -1334,6 +1334,38 @@ func (ec *executionContext) fieldContext_Session_result(_ context.Context, field
 	return graphql.NewScalarFieldContext("Session", field, false, false, "SessionResult")
 }
 
+func (ec *executionContext) _Session_waitReason(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Session_waitReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WaitReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SessionWaitReason) graphql.Marshaler {
+			return ec.marshalOSessionWaitReason2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionWaitReason(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Session_waitReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Session",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionWaitReason(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Session_startedAt(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3202,6 +3234,52 @@ func (ec *executionContext) _SessionScopeRef_id(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_SessionScopeRef_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionScopeRef", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _SessionWaitReason_kind(ctx context.Context, field graphql.CollectedField, obj *SessionWaitReason) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionWaitReason_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v SessionWaitKind) graphql.Marshaler {
+			return ec.marshalNSessionWaitKind2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionWaitKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionWaitReason_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionWaitReason", field, false, false, "SessionWaitKind")
+}
+
+func (ec *executionContext) _SessionWaitReason_message(ctx context.Context, field graphql.CollectedField, obj *SessionWaitReason) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionWaitReason_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionWaitReason_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionWaitReason", field, false, false, "String")
 }
 
 func (ec *executionContext) _UnschedulableReasonHint_requiredReduction(ctx context.Context, field graphql.CollectedField, obj *UnschedulableReasonHint) (ret graphql.Marshaler) {
@@ -6561,6 +6639,11 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "waitReason":
+			out.Values[i] = ec._Session_waitReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "startedAt":
 			out.Values[i] = ec._Session_startedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -7235,6 +7318,44 @@ func (ec *executionContext) _SessionScopeRef(ctx context.Context, sel ast.Select
 	return out
 }
 
+var sessionWaitReasonImplementors = []string{"SessionWaitReason"}
+
+func (ec *executionContext) _SessionWaitReason(ctx context.Context, sel ast.SelectionSet, obj *SessionWaitReason) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sessionWaitReasonImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SessionWaitReason")
+		case "kind":
+			out.Values[i] = ec._SessionWaitReason_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._SessionWaitReason_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var unschedulableReasonHintImplementors = []string{"UnschedulableReasonHint"}
 
 func (ec *executionContext) _UnschedulableReasonHint(ctx context.Context, sel ast.SelectionSet, obj *UnschedulableReasonHint) graphql.Marshaler {
@@ -7822,6 +7943,16 @@ func (ec *executionContext) marshalNSessionType2ᚕgithubᚗcomᚋlablupᚋbacke
 	}
 
 	return ret
+}
+
+func (ec *executionContext) unmarshalNSessionWaitKind2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionWaitKind(ctx context.Context, v any) (SessionWaitKind, error) {
+	var res SessionWaitKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSessionWaitKind2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionWaitKind(ctx context.Context, sel ast.SelectionSet, v SessionWaitKind) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNStartSessionAppInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStartSessionAppInput(ctx context.Context, v any) (StartSessionAppInput, error) {
@@ -8683,6 +8814,13 @@ func (ec *executionContext) unmarshalOSessionTypeEnumFilter2ᚖgithubᚗcomᚋla
 	}
 	res, err := ec.unmarshalInputSessionTypeEnumFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOSessionWaitReason2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionWaitReason(ctx context.Context, sel ast.SelectionSet, v *SessionWaitReason) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._SessionWaitReason(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOUnschedulableReasonHint2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnschedulableReasonHint(ctx context.Context, sel ast.SelectionSet, v *UnschedulableReasonHint) graphql.Marshaler {

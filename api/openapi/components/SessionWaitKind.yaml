@@ -1,0 +1,10 @@
+SessionWaitKind:
+  description: 'Why a pending session waits: `dependency` (a session it waits for has not finished), `dependency_failed` (that session cannot succeed), `start_time` (its requested start time has not come), `session_limit` (the number of concurrent sessions of a resource policy), `resource_limit` (a resource limit of a resource policy) or `no_agent` (no agent can take it).'
+  enum:
+  - dependency
+  - dependency_failed
+  - start_time
+  - session_limit
+  - resource_limit
+  - no_agent
+  type: string

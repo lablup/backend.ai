@@ -15,6 +15,14 @@ const (
 	WaitResourceLimit    WaitKind = "resource_limit"
 )
 
+// WaitReason is why a pending session waits, as the acting user may see it.
+type WaitReason struct {
+	Kind WaitKind
+	// Message is nil when the acting user may not read what it names: the session of a
+	// dependency, or a resource policy of a limit.
+	Message *string
+}
+
 // The messages of WaitNoAgent. They differ, so the classification of the scan deletes only the
 // reasons it wrote.
 const (

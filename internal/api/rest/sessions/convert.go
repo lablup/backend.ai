@@ -77,6 +77,13 @@ func (h *Handler) responses(ctx context.Context, ss []session.Session) ([]gen.Se
 	return out, nil
 }
 
+func waitReasonResponse(w *session.WaitReason) *gen.SessionWaitReason {
+	if w == nil {
+		return nil
+	}
+	return &gen.SessionWaitReason{Kind: gen.SessionWaitKind(w.Kind), Message: w.Message}
+}
+
 // idleCheckResponse converts an idle check result of a session.
 func idleCheckResponse(c idlechecker.SessionCheck) gen.SessionIdleCheck {
 	out := gen.SessionIdleCheck{
@@ -105,6 +112,7 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 		ResourceAllocation:  allocationResponse(d.Allocation),
 		RecipeChangedFields: recipeapi.ChangedFields(d.Recipe),
 		Apps:                appResponses(d.Apps),
+		WaitReason:          waitReasonResponse(d.WaitReason),
 	}
 	if s.UserID != nil {
 		id := s.UserID.UUID()
