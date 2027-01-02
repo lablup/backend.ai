@@ -1,6 +1,7 @@
 package deployment_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -18,6 +19,8 @@ import (
 type replacementConfig struct {
 	n, surge int32
 	revision int8
+	// unavailable is added to that of the model, for a change of the strategy.
+	unavailable int32
 }
 
 // replacementCall is a call to apply, with what it was planned with; number is below zero for
@@ -25,6 +28,7 @@ type replacementConfig struct {
 // set when sessions were left then.
 type replacementCall struct {
 	number, base, surge, unavailable, askedSurge, revision int8
+	askedUnavailable                                       int8
 	migrating                                              bool
 }
 
@@ -43,10 +47,9 @@ type replacementState struct {
 	// unavailable number.
 	surged         bool
 	envUnavailable int8
-	// shortened is set from a call with no surge, while one is asked, that reaches an environment
-	// that rolls, until every replica of one revision is ready: one replica may then be
-	// unavailable with none asked. A revert accepted and not reported yet leaves such a call.
-	shortened bool
+	// turned is set from an accepted change of revision until a report asked past it, and
+	// turnedPassed once the call timeout passed since.
+	turned, turnedPassed bool
 	// recorded are the ready ones in the records, which keep those gone from a report until the
 	// wait of the missing ones passed; reported and reportedFresh are those of the last report.
 	recorded, reported, reportedFresh int8
@@ -65,13 +68,15 @@ type replacementModel struct {
 	unavailable int32
 	// limits lets the usage limits refuse an increase.
 	limits bool
+	// settings are the rolling settings of each configuration.
+	settings *[3][]byte
 	// broken keeps the replicas of the environment of revision 0 from getting ready.
 	broken bool
 }
 
 func (m replacementModel) wanted(stage int8) (replacementConfig, deployment.GroupSteps) {
 	c := m.configs[stage]
-	steps := deployment.GroupSteps{MaxSurge: c.surge, MaxUnavailable: m.unavailable}
+	steps := deployment.GroupSteps{MaxSurge: c.surge, MaxUnavailable: m.unavailable + c.unavailable}
 	if steps.MaxSurge == 0 && steps.MaxUnavailable == 0 {
 		steps.MaxUnavailable = 1
 	}
@@ -84,8 +89,9 @@ func (m replacementModel) floor(s replacementState) int32 {
 	n, unavailable := m.configs[0].n, m.unavailable
 	for i := range min(s.stage+1, m.changes) + 1 {
 		n = min(n, m.configs[i].n)
-		if m.unavailable == 0 && m.configs[i].surge == 0 {
-			unavailable = 1
+		unavailable = max(unavailable, m.unavailable+m.configs[i].unavailable)
+		if m.unavailable+m.configs[i].unavailable == 0 && m.configs[i].surge == 0 {
+			unavailable = max(unavailable, 1)
 		}
 	}
 	return max(0, n-unavailable)
@@ -108,9 +114,13 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	current := revisionOf(0)
 	base := max(0, s.applied.revision)
 	want := deployment.AppliedGroup{Target: revisionOf(byte(revision)), Replicas: n, Approved: n, MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable}
-	// A revision replaces another one, the one the environment goes back from included, and one
-	// a call with no answer may have sent.
-	if (revision != 0 || s.revision != revision || refused && (s.sending >= 0 && s.sending != revision || s.reportedFresh < s.reported)) && n > 0 {
+	// What the worker knows of another revision: the sessions run revision 0, and then what it
+	// applied, sent and was reported.
+	other := s.reported - s.reportedFresh
+	if revision != s.revision {
+		other = s.reportedFresh
+	}
+	if (revision != 0 || s.applied.number >= 0 && s.applied.revision != revision || s.sending >= 0 && s.sending != revision || other > 0 || s.turned) && n > 0 {
 		want.Approved += steps.MaxSurge
 	}
 	postponement := deployment.Postponement{Surge: steps.MaxSurge, Sessions: sessions, Ready: readyOf(s, base), Current: &current}
@@ -125,7 +135,7 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	sent := deployment.MigrationSteps(want, deployment.SessionMigration{Sessions: sessions, Running: held, Steps: steps})
 	call := replacementCall{
 		number: int8(sent.Replicas), base: int8(n), surge: int8(sent.MaxSurge), unavailable: int8(sent.MaxUnavailable),
-		askedSurge: int8(steps.MaxSurge), revision: revision, migrating: sent.Asked != nil,
+		askedSurge: int8(steps.MaxSurge), askedUnavailable: int8(steps.MaxUnavailable), revision: revision, migrating: sent.Asked != nil,
 	}
 	if call == s.applied && s.highest < 0 {
 		return s, false
@@ -141,9 +151,6 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 // the worker learned that.
 func (m replacementModel) answer(s replacementState, taken, answered bool) replacementState {
 	if taken {
-		if s.call.surge == 0 && s.call.askedSurge > 0 && (s.revision != s.call.revision || s.fresh < s.ready) {
-			s.shortened = true
-		}
 		s.number, s.surged, s.envUnavailable = s.call.number, s.call.surge > 0, s.call.unavailable
 		// With two revisions, what was of the other one is of the one the environment runs now.
 		if s.revision != s.call.revision {
@@ -154,6 +161,9 @@ func (m replacementModel) answer(s replacementState, taken, answered bool) repla
 		s.fresh = min(s.fresh, s.ready)
 	}
 	if answered {
+		if s.applied.number >= 0 && s.applied.revision != s.call.revision || s.sending >= 0 && s.sending != s.call.revision {
+			s.turned, s.turnedPassed = true, false
+		}
 		s.applied, s.highest, s.sending = s.call, -1, -1
 	}
 	s.call = replacementCall{number: -1}
@@ -170,8 +180,7 @@ func (m replacementModel) replace(s replacementState) (replacementState, bool) {
 		Replicas: int32(s.applied.number), MaxSurge: int32(s.applied.surge), MaxUnavailable: int32(s.applied.unavailable),
 	}}
 	if s.applied.migrating {
-		_, steps := m.wanted(s.stage)
-		record.Applied.Asked = &deployment.GroupAsk{Replicas: int32(s.applied.base), MaxSurge: int32(s.applied.askedSurge), MaxUnavailable: steps.MaxUnavailable}
+		record.Applied.Asked = &deployment.GroupAsk{Replicas: int32(s.applied.base), MaxSurge: int32(s.applied.askedSurge), MaxUnavailable: int32(s.applied.askedUnavailable)}
 	}
 	revisions := []deploymententity.RevisionID{revisionOf(0), revisionOf(1)}
 	record.Applied.Target = revisions[s.applied.revision]
@@ -179,8 +188,8 @@ func (m replacementModel) replace(s replacementState) (replacementState, bool) {
 		record.Sending = &revisions[s.sending]
 	}
 	stop := int8(deployment.DueSessionReplacement{
-		Counts: deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: c.n},
-		Record: record, Unsettled: s.shrunk,
+		Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: c.n},
+		Settings: m.settings[s.stage], Record: record, Unsettled: s.shrunk,
 		Current: revisions[0], ReadyApplied: readyOf(s, s.applied.revision),
 		Ready: int32(min(s.recorded, s.reported)), Live: int32(s.serving), Serving: int32(s.serving),
 	}.Stop())
@@ -205,8 +214,8 @@ func revisionOf(n byte) deploymententity.RevisionID {
 func report(s replacementState) replacementState {
 	s.reported, s.reportedFresh = s.ready, s.fresh
 	s.recorded = max(s.recorded, s.ready)
-	if s.ready >= s.number && s.fresh == s.ready {
-		s.shortened = false
+	if s.turnedPassed {
+		s.turned, s.turnedPassed = false, false
 	}
 	if s.passed {
 		s.shrunk = false
@@ -277,6 +286,11 @@ func (m replacementModel) next(s replacementState, out []replacementState) []rep
 		t.passed = true
 		add(t)
 	}
+	if s.turned && !s.turnedPassed && s.call.number < 0 {
+		t := s
+		t.turnedPassed = true
+		add(t)
+	}
 	add(report(s))
 	// The missing ones stayed missing for the whole wait.
 	if s.recorded > s.reported {
@@ -295,7 +309,7 @@ func (m replacementModel) finish(s replacementState) bool {
 		if s.call.number >= 0 {
 			s = m.answer(s, true, true)
 		}
-		s.ending, s.passed = 0, true
+		s.ending, s.passed, s.turnedPassed = 0, true, s.turned
 		switch {
 		case !m.broken || s.revision != 0:
 			s.ready, s.fresh = s.number, s.number
@@ -341,6 +355,11 @@ func (m replacementModel) check(t *testing.T) bool {
 	t.Helper()
 	none := replacementCall{number: -1}
 	start := replacementState{serving: int8(m.configs[0].n), applied: replacementCall{number: -1, revision: -1}, highest: -1, call: none, sending: -1}
+	m.settings = &[3][]byte{}
+	for i := range m.settings {
+		_, steps := m.wanted(int8(i))
+		m.settings[i] = []byte(fmt.Sprintf(`{"max_surge": {"count": %d}, "max_unavailable": {"count": %d}}`, steps.MaxSurge, steps.MaxUnavailable))
+	}
 	seen := map[replacementState]struct{}{start: {}}
 	queue := []replacementState{start}
 	var buf []replacementState
@@ -348,12 +367,8 @@ func (m replacementModel) check(t *testing.T) bool {
 		s := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
 		// Once no session is left the rolling of the environment is that of any group it runs.
-		floor := m.floor(s)
-		if s.shortened {
-			floor--
-		}
-		if got := int32(s.serving + s.ready); got < floor && s.serving+s.ending > 0 {
-			t.Errorf("%+v: %d serve, less than %d: %+v", m, got, floor, s)
+		if got := int32(s.serving + s.ready); got < m.floor(s) && s.serving+s.ending > 0 {
+			t.Errorf("%+v: %d serve, less than %d: %+v", m, got, m.floor(s), s)
 			return false
 		}
 		if r, ok := m.replace(s); ok && !m.keeps(s, r) {
@@ -457,6 +472,24 @@ func TestTheReplacementKeepsTheReplicasThroughTwoChanges(t *testing.T) {
 								}
 							}
 						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// The number and the unavailable number of the strategy change during the replacement.
+func TestTheReplacementKeepsTheReplicasThroughAChangeOfTheStrategy(t *testing.T) {
+	t.Parallel()
+	const most = 4
+	for n := int32(1); n <= most; n++ {
+		for before := int32(1); before <= n; before++ {
+			for changedN := int32(1); changedN <= most; changedN++ {
+				for after := range min(changedN, before) + 1 {
+					m := replacementModel{configs: [3]replacementConfig{{n: n, unavailable: before}, {n: changedN, unavailable: after}}, changes: 1}
+					if !m.check(t) {
+						return
 					}
 				}
 			}

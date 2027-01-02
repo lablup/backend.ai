@@ -30,9 +30,13 @@ type HeldGroup struct {
 	Failed bool
 	// Others is set while a replica of another revision than the wanted target is reported.
 	Others bool
-	// ApplyingTarget is the revision of the last call to apply, whose answer may be missing; nil
-	// for none.
-	ApplyingTarget *deploymententity.RevisionID
+	// OthersApplied is set while a replica of another revision than the applied one is reported.
+	OthersApplied bool
+	// Sending is the target of the calls not accepted (EnvironmentGroupRecord.Sending).
+	Sending *deploymententity.RevisionID
+	// Turning is set while no report past the last change of revision is recorded
+	// (EnvironmentGroupRecord.Turning).
+	Turning bool
 	// Current is the current revision of the group; nil for none.
 	Current  *deploymententity.RevisionID
 	Strategy string
@@ -64,6 +68,11 @@ func (in HeldGroup) kept() AppliedGroup {
 	return out.WithinApproval()
 }
 
+// turned reports whether the environment may run replicas of another revision than applied.
+func (in HeldGroup) turned(applied deploymententity.RevisionID) bool {
+	return in.OthersApplied || in.Turning || in.Sending != nil && *in.Sending != applied
+}
+
 // PlanHeld returns the apply of a group whose increase was refused, false for a group that is
 // not applied: only a revision applied already runs on, with its approved number. A refused
 // increase never lowers the number the environment runs.
@@ -84,11 +93,11 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 	want := in.Wanted
 	want.Target = applied.Target
 	// A way back the environment took replaces replicas while those of the other one are reported.
-	// So may a call with another revision whose answer is missing.
-	unanswered := in.ApplyingTarget != nil && *in.ApplyingTarget != applied.Target
-	replacing := in.Current != nil && *in.Current != applied.Target || applied.Target == in.Wanted.Target && in.Others || unanswered
-	// The surge approved for that call is judged again with the applied revision.
-	if unanswered && out.Rejudge {
+	// So may a call with another revision, until a report past it says otherwise.
+	turned := in.turned(applied.Target)
+	replacing := in.Current != nil && *in.Current != applied.Target || applied.Target == in.Wanted.Target && in.Others || turned
+	// The surge approved for that revision is judged again with the applied one.
+	if turned && out.Rejudge {
 		stored = max(stored, min(in.Approved, applied.Replicas+in.ApprovedSurge))
 	}
 	kept, err := keptNumber(in, keptBounds{applied: unreduced, asked: want.Replicas, stored: stored, replacing: replacing})
@@ -99,7 +108,7 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 	want.Replicas, want.Approved = number, number
 	if replacing {
 		// A revision applied with no surge takes that of the strategy, within the approved number.
-		if unanswered {
+		if turned {
 			strategy, err := StepsOf(in.Strategy, in.Settings, number)
 			if err != nil {
 				return HeldApply{}, false, err
@@ -157,7 +166,7 @@ func PlanResumedRevert(in HeldGroup) (HeldApply, bool, error) {
 		in.ApprovedRevision == nil || *in.ApprovedRevision != target || in.Current == nil || *in.Current != target {
 		return HeldApply{}, false, nil
 	}
-	number := min(in.Wanted.Replicas, in.Approved)
+	number := min(in.Wanted.Replicas, in.Approved-in.ApprovedSurge)
 	steps, err := StepsOf(in.Strategy, in.Settings, number)
 	if err != nil {
 		return HeldApply{}, false, err
@@ -216,7 +225,7 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	}
 	out := *applied
 	out.Replicas, out.Approved, out.At = number, number, in.Wanted.At
-	replacing := in.Current != nil && *in.Current != applied.Target || same && in.Others
+	replacing := in.Current != nil && *in.Current != applied.Target || same && in.Others || in.turned(applied.Target)
 	if replacing && number > 0 {
 		out.Approved += out.MaxSurge
 	}

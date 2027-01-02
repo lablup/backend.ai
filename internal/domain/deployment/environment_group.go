@@ -83,6 +83,9 @@ type EnvironmentGroupRecord struct {
 	// Sending is the target of the calls begun since the last acceptance. A target other than the
 	// revision of the sessions is kept over one that is it, as the environment may have taken it.
 	Sending *deploymententity.RevisionID `json:"sending,omitempty"`
+	// TurnedAt is when a call was accepted while the environment had or may have taken another
+	// revision than its target. A call of the same target does not move it.
+	TurnedAt *time.Time `json:"turned_at,omitempty"`
 }
 
 // AppliedGroup is what a group was applied with.
@@ -233,12 +236,15 @@ type Replacing struct {
 	Current *deploymententity.RevisionID
 	// Others is set while a replica of another revision than Target is reported.
 	Others bool
+	// Turning is EnvironmentGroupRecord.Turning.
+	Turning bool
 }
 
 // Replaces reports whether applying in replaces replicas: a way back to the current revision
 // does too, from the moment the other one was sent until no replica of it is reported.
 func (r EnvironmentGroupRecord) Replaces(in Replacing) bool {
-	return in.Current != nil && *in.Current != in.Target || in.Others ||
+	return in.Current != nil && *in.Current != in.Target || in.Others || in.Turning ||
+		r.Sending != nil && *r.Sending != in.Target ||
 		r.Applied != nil && r.Applied.Target != in.Target ||
 		r.ApplyingTarget != nil && *r.ApplyingTarget != in.Target
 }
@@ -416,6 +422,22 @@ func (r EnvironmentGroupRecord) Accept(applied AppliedGroup, now time.Time) Envi
 	if applied.Replicas < r.Held() {
 		r.ShrunkAt = &now
 	}
+	if r.Applied != nil && r.Applied.Target != applied.Target || r.Sending != nil && *r.Sending != applied.Target {
+		r.TurnedAt = &now
+	}
 	r.Applied, r.Highest, r.Sending, r.HeldFailure = &applied, nil, nil, nil
+	return r
+}
+
+// Turning reports whether no report asked more than callTimeout after TurnedAt is recorded: the
+// replicas of the other revision may not be reported yet.
+func (r EnvironmentGroupRecord) Turning(callTimeout time.Duration) bool {
+	return r.TurnedAt != nil && (r.ReportedAt == nil || !r.ReportedAt.After(r.TurnedAt.Add(callTimeout)))
+}
+
+// Lost returns the mark after what the environment holds of the group may have been deleted at
+// now, so that it is applied again.
+func (r EnvironmentGroupRecord) Lost(now time.Time) EnvironmentGroupRecord {
+	r.ApplyingAt = now
 	return r
 }

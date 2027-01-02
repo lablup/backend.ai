@@ -407,7 +407,7 @@ func TestAGroupUnderAReplacementHoldsWhatItsSessionsDoNot(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	g := addSessionless(e, 4, 1)
 	next := g.addRevision(2, 2, 0)
-	// 2 sessions of the current revision and 2 replicas of the environment of the next one.
+	// 2 sessions of the current revision and 3 replicas of the environment of the next one.
 	sessions := []uuid.UUID{}
 	replicas := []uuid.UUID{}
 	e.Tx(func(tx pgx.Tx) {
@@ -427,6 +427,10 @@ func TestAGroupUnderAReplacementHoldsWhatItsSessionsDoNot(t *testing.T) {
 				VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
 				pgx.NamedArgs{"p1": runtime, "p2": g.deployment, "p3": g.group, "p4": next, "p5": runtime.String()})
 		}
+		third := uuid.Must(uuid.NewV7())
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
+			pgx.NamedArgs{"p1": third, "p2": g.deployment, "p3": g.group, "p4": next, "p5": third.String()})
 	})
 	for i := range replicas {
 		id, _ := e.AddSession(e.GroupA, "s"+strconv.Itoa(i))
@@ -449,8 +453,49 @@ func TestAGroupUnderAReplacementHoldsWhatItsSessionsDoNot(t *testing.T) {
 	check(2, "4")
 	// The replicas of sessions are ending and their sessions ended.
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `UPDATE replicas SET state = 'terminating' WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": replicas})
-		e.Exec(tx, `UPDATE sessions SET state = 'terminated' WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": sessions})
+		e.Exec(tx, `UPDATE replicas SET state = 'terminating', traffic = 'inactive' WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": replicas})
+		e.Exec(tx, `UPDATE sessions SET state = 'terminated', terminated_at = now() WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": sessions})
 	})
 	check(4, "8")
+}
+
+// A replica of the environment of the revision being replaced holds what that one asks: 1 of 8
+// cpu beside the 1 cpu of the surge, not the 1 cpu of the approved revision twice.
+func TestAReplicaOfTheRevisionReplacedHoldsWhatItAsksBesideTheSessions(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	g := addSessionless(e, 4, 8)
+	next := g.addRevision(2, 1, 0)
+	replicas := []uuid.UUID{}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE replica_groups SET target_revision_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": g.group, "p2": next})
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('replica_group_runtime', @p1::text, 'replica_group', @p2, 'applied', now(), jsonb_build_object(
+				'approved_revision_id', @p3::text, 'approved_surge', 1,
+				'previous', jsonb_build_object('revision_id', @p4::text, 'replicas', 3)))`,
+			pgx.NamedArgs{"p1": g.group.String(), "p2": g.group, "p3": next.String(), "p4": g.revision.String()})
+		for range 3 {
+			id := uuid.Must(uuid.NewV7())
+			replicas = append(replicas, id)
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+				VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active')`, pgx.NamedArgs{"p1": id, "p2": g.deployment, "p3": g.group, "p4": g.revision})
+		}
+		runtime := uuid.Must(uuid.NewV7())
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
+			pgx.NamedArgs{"p1": runtime, "p2": g.deployment, "p3": g.group, "p4": g.revision, "p5": runtime.String()})
+	})
+	for i := range replicas {
+		id, _ := e.AddSession(e.GroupA, "s"+strconv.Itoa(i))
+		e.Tx(func(tx pgx.Tx) {
+			e.Exec(tx, `UPDATE sessions SET replica_id = @p2, state = 'running' WHERE id = @p1`, pgx.NamedArgs{"p1": id, "p2": replicas[i]})
+		})
+	}
+	owner := entity.NewID[entity.UserKind](e.User)
+	total, err := replicausage.New().Total(t.Context(), e.Pool, replicausage.Filter{Owner: &owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cpuHeld(e); total.Replicas != 2 || got != "9" {
+		t.Errorf("held = %d replicas, %s cpu, want 2 and 9", total.Replicas, got)
+	}
 }

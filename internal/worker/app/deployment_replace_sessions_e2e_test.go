@@ -82,7 +82,7 @@ func (r *replacing) pass(ready bool) {
 		SELECT 'traffic_label', p.id::text, 'replica', p.id, 'not_receiving', now() - interval '1 hour', '{}' FROM replicas p
 		WHERE p.deployment_id = $1 AND p.state = 'terminating' AND p.runtime_id IS NULL
 		ON CONFLICT DO NOTHING`, r.d.id)
-	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now() WHERE desired_state = 'terminated'
+	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now(), terminated_at = now() WHERE desired_state = 'terminated'
 		AND replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
 	if ready {
 		r.groups.Settle()
@@ -199,7 +199,7 @@ func TestARejectedReplicaGroupKeepsItsSessions(t *testing.T) {
 	if r.marks(r.d.group) != 0 || r.approved(r.d.group) != 0 || r.unfinishedSessions() != 3 {
 		t.Fatalf("marks = %d, approved = %d, sessions = %d", r.marks(r.d.group), r.approved(r.d.group), r.unfinishedSessions())
 	}
-	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now() WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
+	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now(), terminated_at = now() WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
 	// The session path makes the sessions again.
 	r.settle(true, func() bool {
 		return r.count(`SELECT count(*) FROM sessions WHERE state = 'running' AND replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id) == 3
@@ -280,7 +280,7 @@ func TestSessionsAreMadeAgainAfterAnUnknownAnswer(t *testing.T) {
 	r := newReplacing(t, 3, surgeOne)
 	r.groups.err = errors.New("timeout")
 	r.settle(true, func() bool { return r.failures(r.d.group, deployment.CodeGroupUnreached) > 0 })
-	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now() WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
+	r.exec(`UPDATE sessions SET state = 'terminated', state_changed_at = now(), terminated_at = now() WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, r.d.id)
 	r.next(r.d, r.d.current, deployment.StrategyRolling, surgeOne)
 	r.settle(true, func() bool {
 		return r.count(`SELECT count(*) FROM sessions s JOIN replicas p ON p.id = s.replica_id

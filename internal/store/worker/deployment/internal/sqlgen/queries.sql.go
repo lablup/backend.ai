@@ -695,6 +695,8 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     o.observed, g.approved_replica_count,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state IN ('creating', 'running')
         AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id))::boolean AS others,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state IN ('creating', 'running')
+        AND r.revision_id::text <> o.observed->'applied'->>'target')::boolean AS others_applied,
     -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
     COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
         FROM deployment_group_components c
@@ -794,6 +796,7 @@ type EnvironmentGroupsRow struct {
 	Observed                   []byte
 	ApprovedReplicaCount       int32
 	Others                     bool
+	OthersApplied              bool
 	Dependencies               string
 	FailureCode                string
 	Deferred                   bool
@@ -849,6 +852,7 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.Observed,
 			&i.ApprovedReplicaCount,
 			&i.Others,
+			&i.OthersApplied,
 			&i.Dependencies,
 			&i.FailureCode,
 			&i.Deferred,
@@ -3209,7 +3213,9 @@ FROM v
 WHERE o.external_kind = $1::text AND o.external_id = $2::text
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)))
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false))
+        OR (v.asked > (o.observed->>'turned_at')::timestamptz + v.call
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + v.call, false)))
 `
 
 type RecordReportedReplicasParams struct {
@@ -3221,7 +3227,8 @@ type RecordReportedReplicasParams struct {
 }
 
 // The replicas the last report of a marked group had as ready or unknown, and when it was asked.
-// A report that changes nothing is written only when it is the first past a lowered number.
+// A report that changes nothing is written only when it is the first past a lowered number or a
+// change of revision.
 func (q *Queries) RecordReportedReplicas(ctx context.Context, db DBTX, arg RecordReportedReplicasParams) error {
 	_, err := db.Exec(ctx, recordReportedReplicas,
 		arg.GroupKind,
@@ -4239,7 +4246,7 @@ const sessionReplacementTargets = `-- name: SessionReplacementTargets :many
 SELECT g.id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
     (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group, d.strategy,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
-    g.desired_current_replica_count, g.desired_target_replica_count, g.current_revision_id, m.observed,
+    g.desired_current_replica_count, g.desired_target_replica_count, g.current_revision_id, m.observed, d.strategy_settings,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = m.observed->'applied'->>'target' AND COALESCE(m.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS ready_applied,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
@@ -4294,6 +4301,7 @@ type SessionReplacementTargetsRow struct {
 	DesiredTargetReplicaCount  int32
 	CurrentRevisionID          uuid.NullUUID
 	Observed                   []byte
+	StrategySettings           []byte
 	ReadyApplied               int32
 	Ready                      int32
 	Live                       int32
@@ -4331,6 +4339,7 @@ func (q *Queries) SessionReplacementTargets(ctx context.Context, db DBTX, arg Se
 			&i.DesiredTargetReplicaCount,
 			&i.CurrentRevisionID,
 			&i.Observed,
+			&i.StrategySettings,
 			&i.ReadyApplied,
 			&i.Ready,
 			&i.Live,

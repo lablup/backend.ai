@@ -114,3 +114,28 @@ func TestTheSessionsOfAFillingGroupStay(t *testing.T) {
 		}
 	}
 }
+
+// A number or a strategy that is not applied yet ends no more than it allows.
+func TestTheSessionsEndWithinTheNumberAndTheStrategyNow(t *testing.T) {
+	t.Parallel()
+	applied := deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{
+		Replicas: 0, MaxUnavailable: 5, Asked: &deployment.GroupAsk{Replicas: 10, MaxUnavailable: 5},
+	}}
+	for name, tc := range map[string]struct {
+		replicas int32
+		settings string
+		want     int32
+	}{
+		"as applied":          {replicas: 10, settings: `{"max_surge": {"count": 0}, "max_unavailable": {"percent": 0.5}}`, want: 5},
+		"a lower number":      {replicas: 2, settings: `{"max_surge": {"count": 0}, "max_unavailable": {"percent": 0.5}}`, want: 9},
+		"a stricter strategy": {replicas: 10, settings: `{"max_surge": {"count": 0}, "max_unavailable": {"percent": 0.1}}`, want: 1},
+	} {
+		due := deployment.DueSessionReplacement{
+			Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: tc.replicas},
+			Settings: []byte(tc.settings), Record: applied, Live: 10, Serving: 10,
+		}
+		if got := due.Stop(); got != tc.want {
+			t.Errorf("%s: stop = %d, want %d", name, got, tc.want)
+		}
+	}
+}

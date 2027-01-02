@@ -1465,6 +1465,8 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     o.observed, g.approved_replica_count,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state IN ('creating', 'running')
         AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id))::boolean AS others,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state IN ('creating', 'running')
+        AND r.revision_id::text <> o.observed->'applied'->>'target')::boolean AS others_applied,
     -- A new access token has a new id; the address is its URL. The hash alone leaves the query.
     COALESCE((SELECT md5(string_agg(concat_ws(':', e.id, e.access_token_id, f.id, f.url), ',' ORDER BY e.id, f.id))
         FROM deployment_group_components c
@@ -1681,7 +1683,7 @@ WHERE o.external_kind = @group_kind::text AND o.external_id = @external_id::text
 SELECT g.id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
     (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group, d.strategy,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
-    g.desired_current_replica_count, g.desired_target_replica_count, g.current_revision_id, m.observed,
+    g.desired_current_replica_count, g.desired_target_replica_count, g.current_revision_id, m.observed, d.strategy_settings,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = m.observed->'applied'->>'target' AND COALESCE(m.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS ready_applied,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
@@ -1723,7 +1725,8 @@ LIMIT @lim;
 
 -- name: RecordReportedReplicas :exec
 -- The replicas the last report of a marked group had as ready or unknown, and when it was asked.
--- A report that changes nothing is written only when it is the first past a lowered number.
+-- A report that changes nothing is written only when it is the first past a lowered number or a
+-- change of revision.
 WITH v AS (
     SELECT to_jsonb(sqlc.arg(runtime_ids)::text[]) AS ids, sqlc.arg(asked_at)::timestamptz AS asked,
         sqlc.arg(call_seconds)::float8 * interval '1 second' AS call
@@ -1734,4 +1737,6 @@ FROM v
 WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)));
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false))
+        OR (v.asked > (o.observed->>'turned_at')::timestamptz + v.call
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + v.call, false)));

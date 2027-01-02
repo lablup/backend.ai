@@ -147,6 +147,8 @@ func (r SessionReplacement) Stop() int32 {
 type DueSessionReplacement struct {
 	// Counts are what the number of replicas of the group is made from now.
 	Counts GroupCounts
+	// Settings are the settings of the strategy of the deployment now.
+	Settings []byte
 	// Record is the mark of the group.
 	Record EnvironmentGroupRecord
 	// Unsettled is set while replicas the environment removed may still be recorded as ready:
@@ -173,7 +175,8 @@ func (d DueSessionReplacement) rolling() bool {
 	return sending || other && d.ReadyApplied < applied.Replicas
 }
 
-// Stop is the number of replicas of sessions to end now. A number raised past the applied one
+// Stop is the number of replicas of sessions to end now, the smaller of what the applied steps
+// and those of the number and the strategy now end. A number raised past the applied one
 // waits for its apply, as the usage limits may refuse it. The replicas of the environment count
 // only up to the number it accepted, as those past it may be recorded late.
 func (d DueSessionReplacement) Stop() int32 {
@@ -194,9 +197,16 @@ func (d DueSessionReplacement) Stop() int32 {
 	if d.Unsettled {
 		ready = 0
 	}
-	return SessionReplacement{
+	now, err := StepsOf(d.Counts.Strategy, d.Settings, n)
+	if err != nil {
+		return 0
+	}
+	in := SessionReplacement{
 		Replicas: n,
 		Steps:    GroupSteps{MaxSurge: asked.MaxSurge, MaxUnavailable: asked.MaxUnavailable},
 		Ready:    ready, Rolling: d.rolling(), Live: d.Live, Serving: d.Serving,
-	}.Stop()
+	}
+	applies := in.Stop()
+	in.Steps = now
+	return min(applies, in.Stop())
 }

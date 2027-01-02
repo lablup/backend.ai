@@ -79,7 +79,7 @@ func heldGroup(r sqlgen.EnvironmentGroupsRow, w wantedGroup) deployment.HeldGrou
 	return deployment.HeldGroup{
 		Wanted: w.apply, Applied: w.record.Applied, ApprovedRevision: w.record.ApprovedRevision, Approved: r.ApprovedReplicaCount,
 		ApprovedSurge: w.record.ApprovedSurge, Failed: w.record.HeldFailure != nil,
-		Others: r.Others, ApplyingTarget: w.record.ApplyingTarget, Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
+		Others: r.Others, OthersApplied: r.OthersApplied, Sending: w.record.Sending, Turning: w.turning, Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
 		Sessions: r.SessionReplicas, Running: w.record.Held(),
 	}
 }

@@ -376,7 +376,7 @@ func TestARefusedRevertRunsTheCurrentRevisionWithTheKeptNumber(t *testing.T) {
 	next := e.replace(d.id, d.group, d.current, 0.5)
 	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == next })
 
-	e.exec(`UPDATE resource_policy_slots SET quantity = 6 WHERE resource_policy_id = $1`, policy)
+	e.exec(`UPDATE resource_policy_slots SET quantity = 4 WHERE resource_policy_id = $1`, policy)
 	e.exec(`UPDATE replica_groups SET target_revision_id = $2 WHERE id = $1`, d.group, d.current)
 	e.exec(`UPDATE deployments SET target_revision_id = $2, replica_count = 10, updated_at = now() WHERE id = $1`, d.id, d.current)
 	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == d.current })
@@ -447,7 +447,7 @@ func TestAnApprovedRevertIsSentAgainAfterItsCallFails(t *testing.T) {
 	next := e.replace(d.id, d.group, d.current, 0.5)
 	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == next })
 
-	e.exec(`UPDATE resource_policy_slots SET quantity = 6 WHERE resource_policy_id = $1`, policy)
+	e.exec(`UPDATE resource_policy_slots SET quantity = 4 WHERE resource_policy_id = $1`, policy)
 	e.groups.err = errors.New("unreachable")
 	e.exec(`UPDATE replica_groups SET target_revision_id = $2 WHERE id = $1`, d.group, d.current)
 	e.exec(`UPDATE deployments SET target_revision_id = $2, replica_count = 10, updated_at = now() WHERE id = $1`, d.id, d.current)
@@ -466,5 +466,36 @@ func TestAnApprovedRevertIsSentAgainAfterItsCallFails(t *testing.T) {
 	})
 	if e.approved(d.group) != 3 {
 		t.Errorf("approved = %d, want 3", e.approved(d.group))
+	}
+}
+
+// A way back after a call with no answer is applied with no surge when the limits refuse the
+// one: 1 replica of 4 cpu within 6, not 2.
+func TestAWayBackAfterAnUnansweredCallRunsWithoutTheRefusedSurge(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	policy := e.limitCPU(20)
+	e.exec(`UPDATE deployments SET replica_count = 1, strategy_settings = '{"max_surge": {"count": 1}, "max_unavailable": {"count": 0}}' WHERE id = $1`, d.id)
+	e.exec(`UPDATE deployment_revision_resource_slots s SET quantity = 4 FROM resource_slot_types t
+		WHERE t.id = s.resource_slot_type_id AND t.slot_name = 'cpu' AND s.deployment_revision_id = $1`, d.current)
+	e.settle(false, func() bool { return e.number(d.group) == 1 })
+	e.exec(`UPDATE resource_policy_slots SET quantity = 6 WHERE resource_policy_id = $1`, policy)
+	e.groups.err = errors.New("unreachable")
+	next := e.replace(d.id, d.group, d.current, 2)
+	const sent = `SELECT count(*) FROM runtime_objects WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text
+		AND observed->>'sending' = $2::text`
+	e.settle(false, func() bool { return e.count(sent, d.group.String(), next.String()) == 1 })
+
+	e.groups.err = nil
+	e.exec(`UPDATE replica_groups SET target_revision_id = $2 WHERE id = $1`, d.group, d.current)
+	e.exec(`UPDATE deployments SET target_revision_id = $2, updated_at = now() WHERE id = $1`, d.id, d.current)
+	e.expire(d.group)
+	e.settle(false, func() bool {
+		last := e.groups.applied[len(e.groups.applied)-1]
+		return last.Target.UUID() == d.current && last.MaxSurge == 0
+	})
+	if e.number(d.group) != 1 || e.approved(d.group) != 1 {
+		t.Errorf("number = %d, approved = %d, want 1", e.number(d.group), e.approved(d.group))
 	}
 }

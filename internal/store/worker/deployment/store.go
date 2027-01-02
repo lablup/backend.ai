@@ -81,9 +81,6 @@ const defaultApplyRecheck = time.Minute
 // defaultApplyCallTimeout is the default of Options.ApplyCallTimeout.
 const defaultApplyCallTimeout = 10 * time.Second
 
-// defaultWithdrawWait is the default of Options.WithdrawWait.
-const defaultWithdrawWait = 20 * time.Second
-
 // The defaults of Options.ApplyBackoff, those of the Machines of the worker.
 const (
 	defaultApplyBackoffBase = time.Second
@@ -133,7 +130,7 @@ type Options struct {
 	// was lowered, its ready replicas end no session until a report asked past it. Zero means 10s.
 	ApplyCallTimeout time.Duration
 	// WithdrawWait is how long after an unanswered call to apply a group of sessions a rejection
-	// deletes it: twice the call timeout. Zero means 20s.
+	// deletes it. Zero means twice ApplyCallTimeout.
 	WithdrawWait time.Duration
 }
 
@@ -204,7 +201,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		opts.ApplyCallTimeout = defaultApplyCallTimeout
 	}
 	if opts.WithdrawWait == 0 {
-		opts.WithdrawWait = defaultWithdrawWait
+		opts.WithdrawWait = 2 * opts.ApplyCallTimeout
 	}
 	if opts.AddressRecheck == 0 {
 		opts.AddressRecheck = defaultAddressRecheck

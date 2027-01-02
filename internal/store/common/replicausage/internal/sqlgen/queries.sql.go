@@ -64,8 +64,10 @@ running AS (
     SELECT r.id, r.replica_group_id AS group_id, r.revision_id, r.state,
         EXISTS (SELECT 1 FROM resource_allocations al WHERE al.replica_id = r.id AND al.freed_at IS NULL) AS recorded
     FROM scoped s
-    -- The replicas of the environment that replace sessions are not counted beside them.
-    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND NOT s.migrating
+    -- The replicas of the environment that replace sessions are not counted beside them, those of
+    -- another revision than the approved one are: they hold what that revision asks.
+    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+        AND (NOT s.migrating OR r.revision_id IS DISTINCT FROM s.revision_id)
 ),
 replacing AS (
     SELECT s.id AS group_id, s.previous_id AS revision_id FROM scoped s
@@ -101,9 +103,7 @@ asks AS (
 )
 SELECT s.id, s.owner_id, s.project_id, s.domain_id,
     COALESCE(s.resource_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS resource_group_id,
-    GREATEST(s.approved, (
-        SELECT count(*) FROM replicas r WHERE r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
-    ), (
+    GREATEST(s.approved, (SELECT count(*) FROM running n WHERE n.group_id = s.id), (
         SELECT GREATEST(max(CASE WHEN o.revision_id = s.previous_id AND s.previous_id = s.current_revision_id THEN s.previous_replicas ELSE 0 END), (
             SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.revision_id IS DISTINCT FROM s.revision_id
         ), s.approved - s.surge) + s.surge
