@@ -38,6 +38,18 @@ type envGroups struct {
 	scales int
 	reply  replicagroup.Reply
 	err    error
+	// reason is reported for every replica.
+	reason string
+}
+
+func (g *envGroups) Observe(ctx context.Context, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+	reports, err := g.MemoryReplicaGroups.Observe(ctx, groups)
+	for _, r := range reports {
+		for i := range r.Replicas {
+			r.Replicas[i].Reason = g.reason
+		}
+	}
+	return reports, err
 }
 
 func (g *envGroups) Apply(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
@@ -93,6 +105,9 @@ func newEnvHarness(t *testing.T, places bool) *envHarness {
 		t.Fatal(err)
 	}
 	if err := machine.RunEnvironments(h.store, router, replicagroupmachine.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := machine.RunReplacements(h.store); err != nil {
 		t.Fatal(err)
 	}
 	h.steps[1] = func() { runMachine(h, machine) }
@@ -332,23 +347,12 @@ func TestAMarkedGroupMakesNoSessionWhileItsEnvironmentIsNotRegistered(t *testing
 	}
 }
 
-func TestAGroupWithSessionReplicasAndOneOfAnotherEnvironmentKeepTheSessionPath(t *testing.T) {
-	for name, places := range map[string]bool{"session replicas": true, "environment places none": false} {
-		t.Run(name, func(t *testing.T) {
-			e := newEnvHarness(t, places)
-			var d deployed
-			if places {
-				d = e.newDeployed(deployment.StrategyRolling, `{}`, 1)
-				e.complete(d.current)
-				e.exec(`UPDATE deployments SET replica_count = 3 WHERE id = $1`, d.id)
-			} else {
-				d = e.fresh()
-			}
-			e.settle(false, func() bool { return e.sessions(d.id) >= 3 })
-			if len(e.groups.applied) != 0 || e.marks(d.group) != 0 {
-				t.Errorf("applies = %d, marks = %d, want none", len(e.groups.applied), e.marks(d.group))
-			}
-		})
+func TestAGroupOfAnEnvironmentThatPlacesNoneKeepsTheSessionPath(t *testing.T) {
+	e := newEnvHarness(t, false)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.sessions(d.id) >= 3 })
+	if len(e.groups.applied) != 0 || e.marks(d.group) != 0 {
+		t.Errorf("applies = %d, marks = %d, want none", len(e.groups.applied), e.marks(d.group))
 	}
 }
 

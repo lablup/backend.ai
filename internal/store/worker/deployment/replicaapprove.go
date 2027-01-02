@@ -79,7 +79,8 @@ func heldGroup(r sqlgen.EnvironmentGroupsRow, w wantedGroup) deployment.HeldGrou
 	return deployment.HeldGroup{
 		Wanted: w.apply, Applied: w.record.Applied, ApprovedRevision: w.record.ApprovedRevision, Approved: r.ApprovedReplicaCount,
 		ApprovedSurge: w.record.ApprovedSurge, Failed: w.record.HeldFailure != nil,
-		Others: r.Others, Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
+		Others: r.Others, ApplyingTarget: w.record.ApplyingTarget, Current: currentOf(r), Strategy: r.Strategy, Settings: r.StrategySettings,
+		Sessions: r.SessionReplicas, Running: w.record.Held(),
 	}
 }
 
@@ -106,8 +107,8 @@ func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldAppl
 	}
 	if r.FailureCode != deployment.CodeGroupLimit {
 		// It is not Held: a content that can be made now is judged and applied whole.
-		plan := deployment.PlanNumber(heldGroup(r, w), false)
-		return deployment.HeldApply{Apply: w.apply}, plan.Call || plan.Lower, nil
+		plan, err := numberPlan(r, w, false)
+		return deployment.HeldApply{Apply: w.apply}, plan.Call || plan.Lower, err
 	}
 	held, ok, err := limited(r, w)
 	return held, ok && !held.Rejudge, err
@@ -115,29 +116,68 @@ func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldAppl
 
 // asked returns what the next apply of a group uses before the usage limits are judged, false
 // when there is nothing to apply. While the group is deferred the request is not judged again
-// (deferred).
+// (deferred). A postponed revision defers nothing.
 func (s *Store) asked(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply, bool, error) {
+	var none deployment.HeldApply
+	steps, err := deployment.StepsOf(r.Strategy, r.StrategySettings, w.apply.Replicas)
+	if err != nil {
+		return none, false, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
+	}
+	wanted, postponed := deployment.Postponement{
+		Surge: steps.MaxSurge, Sessions: r.SessionReplicas, Ready: r.EnvironmentReady, Applied: w.record.Applied, Current: currentOf(r),
+	}.Postpone(w.apply)
+	w.apply = wanted
 	out := deployment.HeldApply{Apply: w.apply}
-	if r.Deferred {
+	if r.Deferred && r.FailureCode != deployment.CodeGroupReplacing {
 		held, ok, err := deferred(r, w)
 		if err != nil || !ok {
-			return deployment.HeldApply{}, false, err
+			return none, false, err
 		}
+		held.Postponed = postponed
 		if held.Held {
-			return held, s.due(w.record, held, w.apply.At), nil
+			due, err := s.dueSent(r, w.record, held)
+			return held, due, err
 		}
 		// A failed call of the number waits the recheck, as that of a held apply does.
 		return held, !s.failedRecently(w.record, w.apply.At), nil
 	}
+	out.Postponed = postponed
 	// The number and the approval may have to be set while the content stays the same.
-	plan := deployment.PlanNumber(heldGroup(r, w), false)
-	pending := (plan.Call || plan.Lower) && !s.failedRecently(w.record, w.apply.At)
-	return out, pending || s.due(w.record, out, w.apply.At), nil
+	plan, err := numberPlan(r, w, false)
+	if err != nil {
+		return none, false, err
+	}
+	if (plan.Call || plan.Lower) && !s.failedRecently(w.record, w.apply.At) {
+		return out, true, nil
+	}
+	due, err := s.dueSent(r, w.record, out)
+	return out, due, err
+}
+
+// numberPlan is deployment.PlanNumber of the group of r, with the call the sessions that ended or
+// started ask for (deployment.HeldGroup.PlanMoved).
+func numberPlan(r sqlgen.EnvironmentGroupsRow, w wantedGroup, waiting bool) (deployment.NumberPlan, error) {
+	group := heldGroup(r, w)
+	plan, err := group.PlanMoved(deployment.PlanNumber(group, waiting))
+	if err != nil {
+		return plan, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
+	}
+	return plan, nil
 }
 
 // failedRecently reports whether the last held call failed within the recheck.
 func (s *Store) failedRecently(record deployment.EnvironmentGroupRecord, now time.Time) bool {
 	return record.HeldFailure != nil && now.Sub(record.HeldFailure.At) < s.applyRecheck
+}
+
+// environmentSteps is apply as the environment of the group is sent it, with the places the
+// sessions not ended take left out.
+func environmentSteps(r sqlgen.EnvironmentGroupsRow, record deployment.EnvironmentGroupRecord, apply deployment.AppliedGroup) (deployment.AppliedGroup, error) {
+	steps, err := deployment.StepsOf(r.Strategy, r.StrategySettings, apply.Replicas)
+	if err != nil {
+		return apply, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
+	}
+	return deployment.MigrationSteps(apply, deployment.SessionMigration{Sessions: r.SessionReplicas, Running: record.Held(), Steps: steps}), nil
 }
 
 // due reports whether the apply of next has to be called now. A held apply whose call failed
@@ -147,4 +187,14 @@ func (s *Store) due(record deployment.EnvironmentGroupRecord, next deployment.He
 		return false
 	}
 	return record.Due(next.Apply, s.applyRecheck)
+}
+
+// dueSent is due of next as the environment of the group of r is sent it.
+func (s *Store) dueSent(r sqlgen.EnvironmentGroupsRow, record deployment.EnvironmentGroupRecord, next deployment.HeldApply) (bool, error) {
+	sent, err := environmentSteps(r, record, next.Apply)
+	if err != nil {
+		return false, err
+	}
+	next.Apply = sent
+	return s.due(record, next, sent.At), nil
 }

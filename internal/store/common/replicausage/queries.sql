@@ -8,6 +8,7 @@
 -- both revisions. A way back is a replacement too: while a replica of another revision than the
 -- approved one is starting or running, that revision counts the same way, the largest one of each
 -- slot when there are several.
+-- holding are the states of a session that counts against the limits.
 WITH held AS (
     SELECT id FROM replica_groups WHERE state <> 'terminated' AND approved_replica_count > 0
     UNION
@@ -15,8 +16,21 @@ WITH held AS (
     UNION
     SELECT sqlc.narg(only_group)::uuid
 ),
-scoped AS (
+-- The replicas of sessions of a group that have not ended, and those of them whose session counts
+-- against the limits of sessions.
+sessions_of AS (
+    SELECT h.id,
+        count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = ANY(@holding::text[])
+        )) AS holding
+    FROM held h
+    JOIN replicas r ON r.replica_group_id = h.id AND r.runtime_id IS NULL AND r.state <> 'terminated'
+    GROUP BY h.id
+),
+stored AS (
     SELECT g.id, d.owner_id, d.project_id, d.domain_id, d.resource_group_id,
+        (x.id IS NOT NULL)::boolean AS migrating,
+        COALESCE(x.holding, 0)::int AS holding,
         COALESCE(sqlc.narg(approved)::int, g.approved_replica_count) AS approved,
         COALESCE(sqlc.narg(revision)::uuid, (o.observed->>'approved_revision_id')::uuid, g.target_revision_id, g.current_revision_id) AS revision_id,
         COALESCE(sqlc.narg(device_memory)::bigint, (o.observed->>'approved_device_memory')::bigint, 0) AS device_memory,
@@ -28,6 +42,7 @@ scoped AS (
     FROM held h
     JOIN replica_groups g ON g.id = h.id
     JOIN deployments d ON d.id = g.deployment_id
+    LEFT JOIN sessions_of x ON x.id = g.id
     LEFT JOIN runtime_objects o ON o.external_kind = 'replica_group_runtime' AND o.external_id = g.id::text
     WHERE (sqlc.narg(only_group)::uuid IS NULL OR g.id = sqlc.narg(only_group)::uuid)
         AND (sqlc.narg(except_group)::uuid IS NULL OR g.id <> sqlc.narg(except_group)::uuid)
@@ -36,11 +51,21 @@ scoped AS (
         AND (sqlc.narg(domain_id)::uuid IS NULL OR d.domain_id = sqlc.narg(domain_id)::uuid)
         AND (sqlc.narg(resource_group_id)::uuid IS NULL OR d.resource_group_id = sqlc.narg(resource_group_id)::uuid)
 ),
+-- While its sessions are replaced, a group holds its number less what they hold. The sessions
+-- take the places of the revision being replaced; the surge of the new one is beside them.
+scoped AS (
+    SELECT s.id, s.owner_id, s.project_id, s.domain_id, s.resource_group_id, s.migrating,
+        GREATEST(s.approved - s.holding, 0)::int AS approved,
+        s.revision_id, s.device_memory, s.surge, s.current_revision_id, s.previous_id, s.previous_memory,
+        GREATEST(s.previous_replicas - s.holding, 0)::int AS previous_replicas
+    FROM stored s
+),
 running AS (
     SELECT r.id, r.replica_group_id AS group_id, r.revision_id, r.state,
         EXISTS (SELECT 1 FROM resource_allocations al WHERE al.replica_id = r.id AND al.freed_at IS NULL) AS recorded
     FROM scoped s
-    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    -- The replicas of the environment that replace sessions are not counted beside them.
+    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND NOT s.migrating
 ),
 -- The revisions being replaced: the current one the approved one takes the place of, and any
 -- other one with a replica that may still be scaled.

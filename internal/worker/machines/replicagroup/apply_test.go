@@ -27,6 +27,10 @@ func (s *applyStore) PlanApplies(context.Context, deployment.GroupState, []deplo
 	return s.plans, nil
 }
 
+func (s *applyStore) Withdrawable(context.Context, deployment.GroupApply) (bool, error) {
+	return true, nil
+}
+
 func (s *applyStore) RecordApplies(_ context.Context, _ deployment.GroupState, results []deployment.GroupApplyResult) ([]deployment.ReplicaGroupID, error) {
 	s.recorded = results
 	var done []deployment.ReplicaGroupID
@@ -39,9 +43,17 @@ func (s *applyStore) RecordApplies(_ context.Context, _ deployment.GroupState, r
 }
 
 type applyRuntime struct {
-	reply  replicagroup.Reply
-	err    error
-	scaled []int32
+	reply   replicagroup.Reply
+	err     error
+	scaled  []int32
+	deleted int
+	// deleteErr is what Delete returns.
+	deleteErr error
+}
+
+func (r *applyRuntime) Delete(context.Context, entity.ExecutionEnvironmentID, replicagroup.ReplicaGroupID) error {
+	r.deleted++
+	return r.deleteErr
 }
 
 func (r *applyRuntime) Apply(context.Context, entity.ExecutionEnvironmentID, replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
@@ -231,5 +243,48 @@ func TestASilentEnvironmentIsCalledOnceInABatch(t *testing.T) {
 		if !slices.Equal(store.applied, runtime.called) {
 			t.Errorf("recorded %v, want %v", store.applied, runtime.called)
 		}
+	}
+}
+
+func TestARejectedGroupOfSessionsIsWithdrawn(t *testing.T) {
+	t.Parallel()
+	rejected := replicagroup.Reply{Rejected: true, Code: "refused"}
+	cases := map[string]struct {
+		runtime      applyRuntime
+		withdrawable bool
+		deleted      int
+		withdrawn    bool
+	}{
+		"rejected":         {runtime: applyRuntime{reply: rejected}, withdrawable: true, deleted: 1, withdrawn: true},
+		"not withdrawable": {runtime: applyRuntime{reply: rejected}},
+		"delete failed":    {runtime: applyRuntime{reply: rejected, deleteErr: errors.New("down")}, withdrawable: true, deleted: 1},
+		"unknown answer":   {runtime: applyRuntime{err: errors.New("down")}, withdrawable: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			id := entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{1})
+			store := &applyStore{plans: deployment.GroupApplies{Applies: []deployment.GroupApply{{
+				Spec: replicagroup.ReplicaGroupSpec{Group: id}, Withdrawable: tc.withdrawable,
+			}}}}
+			m, err := replicagroupmachine.New(struct{ replicagroupmachine.Store }{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := m.RunEnvironments(store, &tc.runtime, replicagroupmachine.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range m.Actions() {
+				if a.Phase() != deployment.PhaseApply || a.State() != deployment.GroupReady {
+					continue
+				}
+				if _, err := a.Apply(t.Context(), []replicagroupmachine.Row{{ID: id.Runtime()}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(store.recorded) != 1 || store.recorded[0].Withdrawn != tc.withdrawn || tc.runtime.deleted != tc.deleted {
+				t.Errorf("records = %+v, deletions = %d", store.recorded, tc.runtime.deleted)
+			}
+		})
 	}
 }

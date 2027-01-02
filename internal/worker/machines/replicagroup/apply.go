@@ -20,6 +20,8 @@ import (
 type ApplyStore interface {
 	ApplyCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[groupKind]) ([]deployment.ReplicaGroupID, error)
 	PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID, leftOut []entity.ExecutionEnvironmentID) (deployment.GroupApplies, error)
+	// Withdrawable reports whether the group of apply may still be deleted.
+	Withdrawable(ctx context.Context, apply deployment.GroupApply) (bool, error)
 	RecordApplies(ctx context.Context, from deployment.GroupState, results []deployment.GroupApplyResult) ([]deployment.ReplicaGroupID, error)
 }
 
@@ -28,6 +30,7 @@ type ApplyStore interface {
 type Runtime interface {
 	Apply(ctx context.Context, env entity.ExecutionEnvironmentID, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error)
 	Scale(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
+	Delete(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID) error
 }
 
 // DefaultCallTimeout is the default of Options.CallTimeout.
@@ -161,6 +164,23 @@ func (a apply) call(ctx context.Context, p deployment.GroupApply) deployment.Gro
 	case reply.Rejected:
 		slog.WarnContext(ctx, "the execution environment refused the replica group", "replica_group", p.Spec.Group, "execution_environment", p.EnvironmentID, "code", reply.Code)
 		out.Code, out.Message = cmp.Or(reply.Code, deployment.CodeGroupRejected), cmp.Or(reply.Message, fmt.Sprintf("the replica group %s was refused", p.Spec.Group))
+		out.Withdrawn = a.withdraw(ctx, p)
 	}
 	return out
+}
+
+// withdraw deletes what a rejected group of sessions may have left in its environment, and
+// reports whether its mark can go.
+func (a apply) withdraw(ctx context.Context, p deployment.GroupApply) bool {
+	if !p.Withdrawable {
+		return false
+	}
+	if ok, err := a.store.Withdrawable(ctx, p); err != nil || !ok {
+		return false
+	}
+	if err := a.runtime.Delete(ctx, p.EnvironmentID, p.Spec.Group); err != nil {
+		slog.WarnContext(ctx, "delete the rejected replica group failed", "replica_group", p.Spec.Group, "execution_environment", p.EnvironmentID)
+		return false
+	}
+	return true
 }

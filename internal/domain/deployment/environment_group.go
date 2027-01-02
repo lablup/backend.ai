@@ -38,6 +38,8 @@ const (
 	CodeGroupRejected = "replica_group_rejected"
 	// CodeGroupUnreached is a call to the environment that failed.
 	CodeGroupUnreached = "replica_group_unreached"
+	// CodeGroupReplacing is a new revision that waits until the sessions are replaced.
+	CodeGroupReplacing = "replica_group_replacing"
 )
 
 // EnvironmentGroupRecord is the JSON of the observed column of the mark. It holds no secret.
@@ -63,6 +65,24 @@ type EnvironmentGroupRecord struct {
 	HeldFailure *HeldFailure `json:"held_failure,omitempty"`
 	// DeleteRequestedAt is when the first deletion was asked.
 	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
+	// Unanswered is set, while nothing is applied, once a call to apply began whose answer may
+	// be missing: the environment may still accept it.
+	Unanswered bool `json:"unanswered,omitempty"`
+	// Highest is the highest number of replicas of the calls begun since the last acceptance:
+	// the environment may run as many.
+	Highest *int32 `json:"highest,omitempty"`
+	// ShrunkAt is when the number of the environment was last lowered: the replicas it removed
+	// may be recorded as ready for a while.
+	ShrunkAt *time.Time `json:"shrunk_at,omitempty"`
+	// Reported are the runtime ids of the replicas the last report had as ready or unknown. A
+	// replica recorded as ready that is not among them ends no session.
+	Reported []string `json:"reported,omitempty"`
+	// ReportedAt is when the report of Reported was asked. It is written with a changed Reported,
+	// and for the first report that is past a lowered number.
+	ReportedAt *time.Time `json:"reported_at,omitempty"`
+	// Sending is the target of the calls begun since the last acceptance. A target other than the
+	// revision of the sessions is kept over one that is it, as the environment may have taken it.
+	Sending *deploymententity.RevisionID `json:"sending,omitempty"`
 }
 
 // AppliedGroup is what a group was applied with.
@@ -78,8 +98,11 @@ type AppliedGroup struct {
 	Approved int32 `json:"approved,omitempty"`
 	// Dependencies marks the access tokens and the addresses of the components the deployment
 	// depends on, a hash of the ids of their rows and the URLs; empty with none.
-	Dependencies string    `json:"dependencies,omitempty"`
-	At           time.Time `json:"at"`
+	Dependencies string `json:"dependencies,omitempty"`
+	// Asked is what the group asks for while replicas of sessions are replaced, when Replicas,
+	// MaxSurge and MaxUnavailable are less than it (MigrationSteps); nil otherwise.
+	Asked *GroupAsk `json:"asked,omitempty"`
+	At    time.Time `json:"at"`
 }
 
 // GroupCounts are what the number of replicas of a group an environment runs is made from.
@@ -127,7 +150,7 @@ func StepsOf(strategy string, settings []byte, n int32) (GroupSteps, error) {
 // Due reports whether a group applied with a is applied again: something changed or recheck has
 // passed since.
 func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
-	return !a.Same(want) || a.Approved != want.Approved || want.At.Sub(a.At) >= recheck
+	return !a.Same(want) || a.Approved != want.Approved || !a.Asked.equal(want.Asked) || want.At.Sub(a.At) >= recheck
 }
 
 // WithinApproval returns a with a surge of at most what its approved number holds beside the
@@ -167,7 +190,7 @@ func (r EnvironmentGroupRecord) ApprovedMemory(target deploymententity.RevisionI
 // or of what it depends on is judged again within their backoff, and the number of an applied
 // group can still be set within what is approved.
 func JudgedGroupCodes() []string {
-	return []string{CodeGroupLimit, CodeGroupWaiting, CodeGroupRefused, CodeGroupDesignatedAgents, CodeGroupCluster}
+	return []string{CodeGroupLimit, CodeGroupWaiting, CodeGroupRefused, CodeGroupDesignatedAgents, CodeGroupCluster, CodeGroupReplacing}
 }
 
 // ReplicaCheck is a number of replicas a group asks to hold against the usage limits.
@@ -253,6 +276,12 @@ type GroupApply struct {
 	// NumberOnly is set when the number of Applied alone is set in the environment, and Spec
 	// names the group alone.
 	NumberOnly bool
+	// Withdrawable is set for a group with replicas of sessions that its environment has not
+	// accepted and that no unanswered call may still make: a rejection hands it back to the
+	// sessions.
+	Withdrawable bool
+	// PlannedAt is the ApplyingAt of the mark this apply was planned with.
+	PlannedAt time.Time
 }
 
 // GroupApplies are the groups to apply, those a rule refused, whose failure row is written, and
@@ -268,6 +297,8 @@ type GroupApplies struct {
 type GroupApplyResult struct {
 	Apply         GroupApply
 	Code, Message string
+	// Withdrawn is set for a rejected group whose environment holds nothing of it any more.
+	Withdrawn bool
 }
 
 // DueGroupDeletion is a marked group that ended, or has no revision to run, and whose
@@ -318,4 +349,73 @@ func (d DueGroupDeletion) Kept(r EnvironmentGroupRecord, result GroupDeletionRes
 		r.DeleteRequestedAt = &now
 	}
 	return r, EnvironmentGroupDeleting
+}
+
+// Held is the highest number of replicas the environment accepted or may have taken.
+func (r EnvironmentGroupRecord) Held() int32 {
+	var out int32
+	if r.Applied != nil {
+		out = r.Applied.Replicas
+	}
+	if r.Highest != nil {
+		out = max(out, *r.Highest)
+	}
+	return out
+}
+
+// Settled reports whether the last report is past the call that lowered the number: one asked
+// more than callTimeout after it.
+func (r EnvironmentGroupRecord) Settled(callTimeout time.Duration) bool {
+	return r.ShrunkAt == nil || r.ReportedAt != nil && r.ReportedAt.After(r.ShrunkAt.Add(callTimeout))
+}
+
+// BegunApply is a call to apply that begins.
+type BegunApply struct {
+	Environment entity.ExecutionEnvironmentID
+	// Apply is what the call sends.
+	Apply AppliedGroup
+	// Current is the current revision of the group, nil for none.
+	Current *deploymententity.RevisionID
+	// HasSessions is set for a group with replicas of sessions, and WithdrawWait is how long
+	// after an unanswered call the environment may still take it.
+	HasSessions  bool
+	WithdrawWait time.Duration
+}
+
+// Begin returns the mark as the call of b begins, and whether a rejection of it may withdraw the
+// group: its environment has accepted nothing and no earlier unanswered call can still be taken.
+// A group applied again after its deletion was asked is not being deleted any more.
+func (r EnvironmentGroupRecord) Begin(b BegunApply) (EnvironmentGroupRecord, bool) {
+	at := b.Apply.At
+	withdrawable := b.HasSessions && r.Applied == nil && (!r.Unanswered || at.Sub(r.ApplyingAt) >= b.WithdrawWait)
+	r.Unanswered = r.Applied == nil
+	if b.Apply.Replicas < r.Held() {
+		r.ShrunkAt = &at
+	}
+	high := b.Apply.Replicas
+	if r.Highest != nil {
+		high = max(high, *r.Highest)
+	}
+	r.Highest = &high
+	if r.Sending == nil || b.Current == nil || b.Apply.Target != *b.Current {
+		r.Sending = &b.Apply.Target
+	}
+	r.EnvironmentID, r.ApplyingAt, r.DeleteRequestedAt = b.Environment, at, nil
+	r.ApplyingTarget = &b.Apply.Target
+	return r, withdrawable
+}
+
+// Unaccepted reports whether the environment has accepted nothing of the group and no call began
+// after the one planned at plannedAt.
+func (r EnvironmentGroupRecord) Unaccepted(plannedAt time.Time) bool {
+	return r.Applied == nil && r.ApplyingAt.Equal(plannedAt)
+}
+
+// Accept returns the mark once the environment accepted applied at now.
+func (r EnvironmentGroupRecord) Accept(applied AppliedGroup, now time.Time) EnvironmentGroupRecord {
+	if applied.Replicas < r.Held() {
+		r.ShrunkAt = &now
+	}
+	r.Applied, r.Highest, r.Sending, r.HeldFailure = &applied, nil, nil, nil
+	return r
 }

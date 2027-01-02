@@ -92,6 +92,9 @@ func runEnvironmentGroups(w *reconcile.Worker, groups *replicagroupmachine.Machi
 		return nil
 	}
 	router := environment.NewReplicaGroupRouter(d.runtimes)
+	if err := groups.RunReplacements(d.store); err != nil {
+		return err
+	}
 	// The deletion confirms a group once twice the time an apply may take has passed, so both take
 	// the same limit.
 	timeout := replicagroupmachine.DefaultCallTimeout

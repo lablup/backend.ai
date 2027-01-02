@@ -20,32 +20,52 @@ WITH held AS (
     UNION
     SELECT $1::uuid
 ),
-scoped AS (
+sessions_of AS (
+    SELECT h.id,
+        count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = ANY($2::text[])
+        )) AS holding
+    FROM held h
+    JOIN replicas r ON r.replica_group_id = h.id AND r.runtime_id IS NULL AND r.state <> 'terminated'
+    GROUP BY h.id
+),
+stored AS (
     SELECT g.id, d.owner_id, d.project_id, d.domain_id, d.resource_group_id,
-        COALESCE($2::int, g.approved_replica_count) AS approved,
-        COALESCE($3::uuid, (o.observed->>'approved_revision_id')::uuid, g.target_revision_id, g.current_revision_id) AS revision_id,
-        COALESCE($4::bigint, (o.observed->>'approved_device_memory')::bigint, 0) AS device_memory,
-        COALESCE($5::int, (o.observed->>'approved_surge')::int, 0) AS surge,
+        (x.id IS NOT NULL)::boolean AS migrating,
+        COALESCE(x.holding, 0)::int AS holding,
+        COALESCE($3::int, g.approved_replica_count) AS approved,
+        COALESCE($4::uuid, (o.observed->>'approved_revision_id')::uuid, g.target_revision_id, g.current_revision_id) AS revision_id,
+        COALESCE($5::bigint, (o.observed->>'approved_device_memory')::bigint, 0) AS device_memory,
+        COALESCE($6::int, (o.observed->>'approved_surge')::int, 0) AS surge,
         g.current_revision_id,
-        COALESCE($6::uuid, (o.observed->'previous'->>'revision_id')::uuid) AS previous_id,
-        COALESCE($7::int, (o.observed->'previous'->>'replicas')::int, 0) AS previous_replicas,
-        COALESCE($8::bigint, (o.observed->'previous'->>'device_memory')::bigint, 0) AS previous_memory
+        COALESCE($7::uuid, (o.observed->'previous'->>'revision_id')::uuid) AS previous_id,
+        COALESCE($8::int, (o.observed->'previous'->>'replicas')::int, 0) AS previous_replicas,
+        COALESCE($9::bigint, (o.observed->'previous'->>'device_memory')::bigint, 0) AS previous_memory
     FROM held h
     JOIN replica_groups g ON g.id = h.id
     JOIN deployments d ON d.id = g.deployment_id
+    LEFT JOIN sessions_of x ON x.id = g.id
     LEFT JOIN runtime_objects o ON o.external_kind = 'replica_group_runtime' AND o.external_id = g.id::text
     WHERE ($1::uuid IS NULL OR g.id = $1::uuid)
-        AND ($9::uuid IS NULL OR g.id <> $9::uuid)
-        AND ($10::uuid IS NULL OR d.owner_id = $10::uuid)
-        AND ($11::uuid IS NULL OR d.project_id = $11::uuid)
-        AND ($12::uuid IS NULL OR d.domain_id = $12::uuid)
-        AND ($13::uuid IS NULL OR d.resource_group_id = $13::uuid)
+        AND ($10::uuid IS NULL OR g.id <> $10::uuid)
+        AND ($11::uuid IS NULL OR d.owner_id = $11::uuid)
+        AND ($12::uuid IS NULL OR d.project_id = $12::uuid)
+        AND ($13::uuid IS NULL OR d.domain_id = $13::uuid)
+        AND ($14::uuid IS NULL OR d.resource_group_id = $14::uuid)
+),
+scoped AS (
+    SELECT s.id, s.owner_id, s.project_id, s.domain_id, s.resource_group_id, s.migrating,
+        GREATEST(s.approved - s.holding, 0)::int AS approved,
+        s.revision_id, s.device_memory, s.surge, s.current_revision_id, s.previous_id, s.previous_memory,
+        GREATEST(s.previous_replicas - s.holding, 0)::int AS previous_replicas
+    FROM stored s
 ),
 running AS (
     SELECT r.id, r.replica_group_id AS group_id, r.revision_id, r.state,
         EXISTS (SELECT 1 FROM resource_allocations al WHERE al.replica_id = r.id AND al.freed_at IS NULL) AS recorded
     FROM scoped s
-    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    -- The replicas of the environment that replace sessions are not counted beside them.
+    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND NOT s.migrating
 ),
 replacing AS (
     SELECT s.id AS group_id, s.previous_id AS revision_id FROM scoped s
@@ -135,6 +155,7 @@ ORDER BY s.id, t.slot_name
 
 type GroupsParams struct {
 	OnlyGroup        uuid.NullUUID
+	Holding          []string
 	Approved         pgtype.Int4
 	Revision         uuid.NullUUID
 	DeviceMemory     pgtype.Int8
@@ -170,6 +191,11 @@ type GroupsRow struct {
 // both revisions. A way back is a replacement too: while a replica of another revision than the
 // approved one is starting or running, that revision counts the same way, the largest one of each
 // slot when there are several.
+// holding are the states of a session that counts against the limits.
+// The replicas of sessions of a group that have not ended, and those of them whose session counts
+// against the limits of sessions.
+// While its sessions are replaced, a group holds its number less what they hold. The sessions
+// take the places of the revision being replaced; the surge of the new one is beside them.
 // The revisions being replaced: the current one the approved one takes the place of, and any
 // other one with a replica that may still be scaled.
 // The revisions each group counts, listed first so that each is read by its id.
@@ -178,6 +204,7 @@ type GroupsRow struct {
 func (q *Queries) Groups(ctx context.Context, db DBTX, arg GroupsParams) ([]GroupsRow, error) {
 	rows, err := db.Query(ctx, groups,
 		arg.OnlyGroup,
+		arg.Holding,
 		arg.Approved,
 		arg.Revision,
 		arg.DeviceMemory,

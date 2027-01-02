@@ -99,6 +99,7 @@ func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group,
 		Surge: f.Surge, PreviousRevision: f.PreviousRevision, PreviousReplicas: f.PreviousReplicas, PreviousMemory: f.PreviousMemory,
 		OwnerID: nullable(f.Owner), ProjectID: nullable(f.Project), DomainID: nullable(f.Domain),
 		ResourceGroupID: nullable(f.ResourceGroup),
+		Holding:         HoldingStates(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read what the replicas hold: %w", err)
@@ -123,6 +124,13 @@ func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group,
 		last.Slots = append(last.Slots, Slot{ID: row.SlotID, Name: row.SlotName, Quantity: q})
 	}
 	return out, nil
+}
+
+// HoldingStates are the states of a session that counts against the limits of a policy: those of
+// session.HoldingStates, which this package may not import. A test of store/worker/session holds
+// the two equal.
+func HoldingStates() []string {
+	return []string{"reserved", "preparing", "creating", "running", "stopping", "terminating"}
 }
 
 // Total returns the sum of what the groups of the filter hold.

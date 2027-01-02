@@ -173,11 +173,11 @@ func TestARefusedRevertIsJudgedWithTheCurrentRevision(t *testing.T) {
 	t.Parallel()
 	a, b := newRevision(), newRevision()
 	held := deployment.HeldApply{Apply: deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5}, Held: true}
-	got, ok := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: a, Replicas: 4}, a), held)
-	if !ok || got.Apply.Target != a || got.Apply.Approved != 3 || !got.Rejudge || !got.Held {
+	got, ok, err := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: a, Replicas: 4}, a), held)
+	if err != nil || !ok || got.Apply.Target != a || got.Apply.Approved != 3 || !got.Rejudge || !got.Held {
 		t.Errorf("revert = %+v, %v, want 3 of the current revision", got, ok)
 	}
-	if _, ok := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: b}, a), held); ok {
+	if _, ok, _ := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: b}, a), held); ok {
 		t.Error("a request of another revision reverts")
 	}
 }
@@ -367,8 +367,15 @@ func TestARefusedRevertSendsNoSurge(t *testing.T) {
 	t.Parallel()
 	a, b := newRevision(), newRevision()
 	held := deployment.HeldApply{Apply: deployment.AppliedGroup{Target: b, Replicas: 3, Approved: 5, MaxSurge: 2}, Held: true}
-	got, ok := deployment.PlanRevert(rolling(deployment.AppliedGroup{Target: a, Replicas: 4}, a), held)
-	if !ok || got.Apply.MaxSurge != 0 || got.Apply.MaxUnavailable != 1 {
+	way := rolling(deployment.AppliedGroup{Target: a, Replicas: 4}, a)
+	way.Settings, way.Approved = []byte(`{"max_surge": {"count": 2}}`), 5
+	kept, ok, err := deployment.PlanRevert(way, held)
+	if err != nil || !ok || kept.Apply.MaxSurge != 2 || kept.Apply.Approved != 5 {
+		t.Errorf("revert = %+v, %v, %v, want the approved surge of 2", kept.Apply, ok, err)
+	}
+	// Only the number is sent when the limits refuse the surge.
+	got := kept.WithoutSurge()
+	if got.Apply.MaxSurge != 0 || got.Apply.MaxUnavailable < 1 || got.Apply.Approved != 3 {
 		t.Errorf("revert = %+v, %v, want no surge", got.Apply, ok)
 	}
 	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 10, Approved: 10, MaxSurge: 3}, a)
@@ -482,5 +489,49 @@ func TestARefusedIncreaseDuringARevertKeepsItsSurge(t *testing.T) {
 	got, ok, err := deployment.PlanHeld(in)
 	if err != nil || !ok || got.Apply.Replicas != 1 || got.Apply.Approved != 2 || got.Apply.MaxSurge != 1 {
 		t.Errorf("held = %+v, %v, %v, want 1 replica with a surge of 1 and 2 approved", got.Apply, ok, err)
+	}
+}
+
+// A replica of a deployment of one keeps serving when an increase is refused while the answer of
+// a call with another revision is missing.
+func TestARefusedIncreaseWithAnUnansweredRevisionKeepsItsSurge(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	in := rolling(deployment.AppliedGroup{Target: b, Replicas: 2}, a)
+	in.Settings = []byte(`{"max_surge": {"count": 1}, "max_unavailable": {"count": 0}}`)
+	in.Applied = &deployment.AppliedGroup{Target: a, Replicas: 1, Approved: 1}
+	in.Approved, in.ApprovedRevision, in.ApprovedSurge, in.ApplyingTarget = 2, &b, 1, &b
+	got, ok, err := deployment.PlanHeld(in)
+	if err != nil || !ok || got.Apply.Replicas != 1 || got.Apply.MaxSurge != 1 || got.Apply.MaxUnavailable != 0 || got.Apply.Approved != 2 || !got.Rejudge {
+		t.Errorf("held = %+v, %v, %v, want 1 replica with a surge of 1", got, ok, err)
+	}
+}
+
+// A way back with a raised and refused number keeps the surge the approved number holds.
+func TestARevertOfOneReplicaKeepsItsSurge(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	in := rolling(deployment.AppliedGroup{Target: a, Replicas: 2}, a)
+	in.Settings, in.Approved, in.ApprovedRevision = []byte(`{"max_surge": {"count": 1}, "max_unavailable": {"count": 0}}`), 2, &b
+	held := deployment.HeldApply{Apply: deployment.AppliedGroup{Target: b, Replicas: 1, Approved: 2, MaxSurge: 1}, Held: true}
+	got, ok, err := deployment.PlanRevert(in, held)
+	if err != nil || !ok || got.Apply.Target != a || got.Apply.MaxSurge != 1 || got.Apply.MaxUnavailable != 0 || got.Apply.Approved != 2 {
+		t.Errorf("revert = %+v, %v, %v, want a surge of 1", got.Apply, ok, err)
+	}
+}
+
+// A way back keeps the device memory of the revision it leaves, also when judged again.
+func TestAReplacementLeftBehindKeepsItsDeviceMemory(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	record := deployment.EnvironmentGroupRecord{ApprovedRevision: &b, ApprovedDeviceMemory: 24}
+	in := deployment.Replacement{Current: &a, Target: a, Replicas: 3, Approved: 4, Record: record}
+	left := deployment.ReplacedApproval(in)
+	if left == nil || left.Revision != b || left.DeviceMemory != 24 || left.Replicas != 0 {
+		t.Fatalf("left = %+v, want the memory of the revision left", left)
+	}
+	in.Record = deployment.EnvironmentGroupRecord{ApprovedRevision: &a, ApprovedDeviceMemory: 80, Previous: left}
+	if again := deployment.ReplacedApproval(in); again == nil || again.Revision != b || again.DeviceMemory != 24 {
+		t.Errorf("again = %+v, want it kept", again)
 	}
 }

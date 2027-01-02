@@ -7,6 +7,14 @@
 // replicas (terminating ones included). Each slot holds the larger of the approved number times
 // the request of the approved revision (the mark of the group, else the target, else the current
 // revision) and the requests of the observed replicas by their own revisions. A group with no
-// approval and no replica holds nothing. The package runs in the transaction of the caller,
-// locks nothing and decides no permission.
+// approval and no replica holds nothing.
+//
+// While a replica of another revision is replaced, also on a way back, each slot also compares
+// that revision at max(observed, approved number less its surge) plus the surge of the approved
+// one.
+//
+// While a group has unfinished replicas of sessions (its environment replaces them), it holds its
+// approved number less those whose session is in a holding state, which the session limits count,
+// and its sessionless replicas are not counted beside them. The package runs in the transaction of
+// the caller, locks nothing and decides no permission.
 package replicausage

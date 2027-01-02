@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -321,4 +322,135 @@ func TestTheAllocationsOfTheReplicasAreSummed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The session of a replica takes the place its own replica group holds while the sessions of
+// the group are replaced.
+func TestAReplicaSessionIsPlacedInThePlaceOfItsGroup(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.LimitUser(e.GroupA, 1)
+	g := addSessionless(e, 1, 1)
+	replica := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+			VALUES (@p1, @p2, @p3, @p4, 'creating', now(), 'inactive')`,
+			pgx.NamedArgs{"p1": replica, "p2": g.deployment, "p3": g.group, "p4": g.revision})
+	})
+	waiting, _ := e.AddSession(e.GroupA, "waiting")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET replica_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": waiting, "p2": replica})
+	})
+	schedule(t, newStore(t, e), waiting)
+	if got := e.State(waiting); got == "pending" {
+		t.Error("the session of the replica waits on the place of its own group")
+	}
+}
+
+// A way back counts the devices of the revision it leaves with their own memory: 3 replicas of
+// a revision of 2 devices of 24 hold 144, not 2 devices of the 80 of the current one.
+func TestAWayBackCountsTheDeviceMemoryOfTheRevisionItLeaves(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	cuda := e.NewSlot("cuda.mem")
+	policy := e.Policy(100)
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO resource_policy_slots (resource_policy_id, resource_slot_type_id, limit_type, quantity) VALUES (@p1, @p2, 'total', 100), (@p1, @p3, 'total', 300)`,
+			pgx.NamedArgs{"p1": policy, "p2": e.Slot, "p3": cuda})
+	})
+	e.SetUserPolicy(policy)
+	g := addSessionless(e, 0, 1)
+	first, second := g.addRevision(2, 1, 1), g.addRevision(3, 1, 2)
+	g.run(first)
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE replica_groups SET approved_replica_count = 4, target_revision_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": g.group, "p2": second})
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('replica_group_runtime', @p1::text, 'replica_group', @p2, 'applied', now(), jsonb_build_object(
+				'approved_revision_id', @p3::text, 'approved_device_memory', 24, 'approved_surge', 1,
+				'previous', jsonb_build_object('revision_id', @p4::text, 'replicas', 3, 'device_memory', 80)))`,
+			pgx.NamedArgs{"p1": g.group.String(), "p2": g.group, "p3": second.String(), "p4": first.String()})
+		for range 3 {
+			id := uuid.Must(uuid.NewV7())
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+				VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
+				pgx.NamedArgs{"p1": id, "p2": g.deployment, "p3": g.group, "p4": second, "p5": id.String()})
+		}
+	})
+	back := func(previous *deployment.PreviousApproval) string {
+		var reason string
+		err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) (err error) {
+			reason, err = workersession.NewReplicaSessions().CheckReplicas(t.Context(), tx, deployment.ReplicaCheck{
+				Group: entity.NewID[deployment.ReplicaGroupKind](g.group), Owner: entity.NewID[entity.UserKind](e.User),
+				Project: entity.NewID[entity.ProjectKind](e.Project), Domain: entity.NewID[entity.DomainKind](e.Domain),
+				ResourceGroup: entity.NewID[entity.ResourceGroupKind](e.GroupA),
+				Target:        entity.NewFieldID[deploymententity.RevisionKind](first), Approved: 3, DeviceMemory: 80,
+				Previous: previous,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reason
+	}
+	if got := back(nil); !strings.Contains(got, "cuda.mem") {
+		t.Errorf("without the memory of the revision left = %q, want a refusal of cuda.mem", got)
+	}
+	left := &deployment.PreviousApproval{Revision: entity.NewFieldID[deploymententity.RevisionKind](second), DeviceMemory: 24}
+	if got := back(left); got != "" {
+		t.Errorf("the way back: %s", got)
+	}
+}
+
+// A group under a replacement whose sessions are replaced holds its number less what the
+// sessions hold; once they ended, its whole number.
+func TestAGroupUnderAReplacementHoldsWhatItsSessionsDoNot(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	g := addSessionless(e, 4, 1)
+	next := g.addRevision(2, 2, 0)
+	// 2 sessions of the current revision and 2 replicas of the environment of the next one.
+	sessions := []uuid.UUID{}
+	replicas := []uuid.UUID{}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE replica_groups SET target_revision_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": g.group, "p2": next})
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('replica_group_runtime', @p1::text, 'replica_group', @p2, 'applied', now(), jsonb_build_object(
+				'approved_revision_id', @p3::text, 'approved_surge', 1,
+				'previous', jsonb_build_object('revision_id', @p4::text, 'replicas', 3)))`,
+			pgx.NamedArgs{"p1": g.group.String(), "p2": g.group, "p3": next.String(), "p4": g.revision.String()})
+		for range 2 {
+			id := uuid.Must(uuid.NewV7())
+			replicas = append(replicas, id)
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+				VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active')`, pgx.NamedArgs{"p1": id, "p2": g.deployment, "p3": g.group, "p4": g.revision})
+			runtime := uuid.Must(uuid.NewV7())
+			e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+				VALUES (@p1, @p2, @p3, @p4, 'running', now(), 'active', @p5)`,
+				pgx.NamedArgs{"p1": runtime, "p2": g.deployment, "p3": g.group, "p4": next, "p5": runtime.String()})
+		}
+	})
+	for i := range replicas {
+		id, _ := e.AddSession(e.GroupA, "s"+strconv.Itoa(i))
+		sessions = append(sessions, id)
+		e.Tx(func(tx pgx.Tx) {
+			e.Exec(tx, `UPDATE sessions SET replica_id = @p2, state = 'running' WHERE id = @p1`, pgx.NamedArgs{"p1": id, "p2": replicas[i]})
+		})
+	}
+	check := func(wantReplicas int64, wantCPU string) {
+		t.Helper()
+		owner := entity.NewID[entity.UserKind](e.User)
+		total, err := replicausage.New().Total(t.Context(), e.Pool, replicausage.Filter{Owner: &owner})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cpuHeld(e); total.Replicas != wantReplicas || got != wantCPU {
+			t.Errorf("held = %d replicas, %s cpu, want %d and %s", total.Replicas, got, wantReplicas, wantCPU)
+		}
+	}
+	check(2, "4")
+	// The replicas of sessions are ending and their sessions ended.
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE replicas SET state = 'terminating' WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": replicas})
+		e.Exec(tx, `UPDATE sessions SET state = 'terminated' WHERE id = ANY(@p1)`, pgx.NamedArgs{"p1": sessions})
+	})
+	check(4, "8")
 }

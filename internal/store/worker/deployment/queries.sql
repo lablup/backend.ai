@@ -546,7 +546,9 @@ WHERE g.state = 'deploying' AND d.state NOT IN ('rolling_back', 'terminating', '
                 AND CAST(m.observed->>'applying_at' AS timestamptz) <= CAST(m.observed->'applied'->>'at' AS timestamptz)
                 AND m.observed->>'delete_requested_at' IS NULL)
             AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = COALESCE(g.target_revision_id, g.current_revision_id)) >= COALESCE(d.desired_replica_count, d.replica_count)
-            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id)))
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id IS DISTINCT FROM COALESCE(g.target_revision_id, g.current_revision_id))
+            -- And no replica of a session is left, a terminating one included.
+            AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated'))
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
@@ -708,10 +710,23 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text)
+    -- A group an environment runs makes no session: a marked one, unless it ran as sessions
+    -- and its environment has not accepted it yet, and one with no replica of a session left in
+    -- an environment that places its replicas. One that ran as sessions stays with them after an
+    -- apply that failed.
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
+        AND (m.observed->'applied' IS NOT NULL
+            OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
-        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
+        AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+            OR NOT COALESCE((
+                SELECT h.result = 'failure' FROM transition_history h
+                WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1), false))
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
@@ -767,28 +782,39 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
     AND g.session_group_id IS NOT NULL
-    -- A group an environment runs makes no session: a marked one, and one with no session
-    -- replica in an environment that places its replicas.
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text)
+    -- A group an environment runs makes no session: a marked one, unless it ran as sessions
+    -- and its environment has not accepted it yet, and one with no replica of a session left in
+    -- an environment that places its replicas. One that ran as sessions stays with them after an
+    -- apply that failed.
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text
+        AND (m.observed->'applied' IS NOT NULL
+            OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
-        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
+        AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+            OR NOT COALESCE((
+                SELECT h.result = 'failure' FROM transition_history h
+                WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1), false))
     )
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
-        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
+        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
             CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
-                THEN LEAST(g.desired_current_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)) ELSE g.desired_current_replica_count END)
+                THEN LEAST(g.desired_current_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)) ELSE g.desired_current_replica_count END)
         -- While the target revision is unfilled the replicas of the current one stay.
-        OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) >
+        OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) >
             GREATEST(g.desired_current_replica_count,
                 CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
-                    THEN LEAST((SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id), COALESCE(d.desired_replica_count, d.replica_count)) ELSE 0 END))
-        OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
+                    THEN LEAST((SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id), COALESCE(d.desired_replica_count, d.replica_count)) ELSE 0 END))
+        OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
             CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))))
-                THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
+                THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
         -- A replica that did not declare the ports of its revision is replaced.
-        OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+        OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
             AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
@@ -814,12 +840,12 @@ LIMIT @lim;
 SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_id,
     g.desired_current_replica_count, g.desired_target_replica_count, g.session_group_id,
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id)::int AS serving_current,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id)::int AS serving_current,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
         AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_current,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
         AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_serving_current,
-    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
     -- A revision gets no replica until its content is complete, and a model revision also has its ports.
     EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))) AS current_unfilled,
     EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND (NOT v.content_complete OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))) AS target_unfilled,
@@ -1426,8 +1452,8 @@ SELECT EXISTS (
 );
 
 -- name: EnvironmentGroups :many
--- The replica groups of a state that an environment runs: the marked ones, and those with no
--- session replica in an environment that places its replicas. A revision of the group whose
+-- The replica groups of a state that an environment runs or takes over: the marked ones, and
+-- those of an environment that places its replicas with no replica of a session left or ready. A revision of the group whose
 -- content is not complete, or whose ports are not filled, waits. A failure within its backoff
 -- delays the group. deferred is set when what the group asks is not judged again yet.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
@@ -1448,7 +1474,12 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
         WHERE c.deployment_id = g.deployment_id), '')::text AS dependencies,
     COALESCE(l.error_code, '')::text AS failure_code,
     -- A change after the judgement is judged at once.
-    COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred
+    COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
+        AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
+        AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -1475,9 +1506,11 @@ LEFT JOIN LATERAL (
 ) l ON true
 WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
+    -- A group that runs as sessions is taken while it is ready and replaces no revision.
     AND (o.id IS NOT NULL OR (
         rg.execution_environment_id = ANY(@environments::uuid[])
-        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+        AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
+            OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL))))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM deployment_revisions v
@@ -1641,3 +1674,64 @@ FROM runtime_objects o
 JOIN replica_groups g ON o.target_type = 'replica_group' AND g.id = o.target_id
 WHERE o.external_kind = @group_kind::text AND o.external_id = @external_id::text AND (g.state IN ('terminating', 'terminated')
         OR (g.state = 'ready' AND g.current_revision_id IS NULL AND g.target_revision_id IS NULL));
+
+-- name: SessionReplacementTargets :many
+-- The replica groups of a state whose environment accepted them and that still have a replica
+-- of a session to end.
+SELECT g.id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
+    (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group, d.strategy,
+    COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
+    g.desired_current_replica_count, g.desired_target_replica_count, g.current_revision_id, m.observed,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
+        AND r.revision_id::text = m.observed->'applied'->>'target' AND COALESCE(m.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS ready_applied,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
+        AND COALESCE(m.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS ready,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running'))::int AS live,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state = 'running' AND r.traffic = 'active')::int AS serving
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+JOIN runtime_objects m ON m.external_kind = @group_kind::text AND m.external_id = g.id::text
+WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
+    AND m.observed->'applied' IS NOT NULL
+    AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state IN ('creating', 'running'))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'replace_sessions')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: SessionReplicaVictims :many
+-- The replicas of sessions to end, those that do not serve first, the oldest first.
+SELECT r.id
+FROM replicas r
+WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running') AND r.runtime_id IS NULL
+ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
+LIMIT @lim;
+
+-- name: RecordReportedReplicas :exec
+-- The replicas the last report of a marked group had as ready or unknown, and when it was asked.
+-- A report that changes nothing is written only when it is the first past a lowered number.
+WITH v AS (
+    SELECT to_jsonb(sqlc.arg(runtime_ids)::text[]) AS ids, sqlc.arg(asked_at)::timestamptz AS asked,
+        sqlc.arg(call_seconds)::float8 * interval '1 second' AS call
+)
+UPDATE runtime_objects o
+SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked)
+FROM v
+WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
+    AND (o.observed->'reported' IS DISTINCT FROM v.ids
+        OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)));

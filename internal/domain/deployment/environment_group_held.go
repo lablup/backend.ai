@@ -11,6 +11,8 @@ type HeldApply struct {
 	Held bool
 	// Rejudge is set when the revision to apply has to be judged before it is applied.
 	Rejudge bool
+	// Postponed is set when the new revision waits for the sessions to end (Postponement).
+	Postponed bool
 }
 
 // HeldGroup is what the apply of a group under a refusal is computed from.
@@ -28,20 +30,49 @@ type HeldGroup struct {
 	Failed bool
 	// Others is set while a replica of another revision than the wanted target is reported.
 	Others bool
+	// ApplyingTarget is the revision of the last call to apply, whose answer may be missing; nil
+	// for none.
+	ApplyingTarget *deploymententity.RevisionID
 	// Current is the current revision of the group; nil for none.
 	Current  *deploymententity.RevisionID
 	Strategy string
 	Settings []byte
+	// Sessions is the number of replicas of sessions that have not ended, Running the number the
+	// environment may run already.
+	Sessions, Running int32
+}
+
+// stepsMoved reports whether the number the environment is to run differs from the applied one
+// because sessions ended or started.
+func (in HeldGroup) stepsMoved() (bool, error) {
+	applied := in.Applied
+	if applied == nil || applied.Asked == nil {
+		return false, nil
+	}
+	asked := applied.Unreduced()
+	steps, err := StepsOf(in.Strategy, in.Settings, asked.Replicas)
+	if err != nil {
+		return false, err
+	}
+	return MigrationNumber(asked.Replicas, steps.MaxSurge, in.Sessions, in.Running) != applied.Replicas, nil
+}
+
+// kept is the applied request, asked again at the time of the wanted one with the stored approval.
+func (in HeldGroup) kept() AppliedGroup {
+	out := in.Applied.Unreduced()
+	out.Approved, out.At = in.Approved, in.Wanted.At
+	return out.WithinApproval()
 }
 
 // PlanHeld returns the apply of a group whose increase was refused, false for a group that is
 // not applied: only a revision applied already runs on, with its approved number. A refused
 // increase never lowers the number the environment runs.
 func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
-	applied := in.Applied
-	if applied == nil || in.Approved < 1 {
+	if in.Applied == nil || in.Approved < 1 {
 		return HeldApply{}, false, nil
 	}
+	unreduced := in.Applied.Unreduced()
+	applied := &unreduced
 	out := HeldApply{Held: true}
 	stored := in.Approved
 	if in.ApprovedRevision == nil || *in.ApprovedRevision != applied.Target {
@@ -53,14 +84,28 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 	want := in.Wanted
 	want.Target = applied.Target
 	// A way back the environment took replaces replicas while those of the other one are reported.
-	replacing := in.Current != nil && *in.Current != applied.Target || applied.Target == in.Wanted.Target && in.Others
-	kept, err := keptNumber(in, keptBounds{asked: want.Replicas, stored: stored, replacing: replacing})
+	// So may a call with another revision whose answer is missing.
+	unanswered := in.ApplyingTarget != nil && *in.ApplyingTarget != applied.Target
+	replacing := in.Current != nil && *in.Current != applied.Target || applied.Target == in.Wanted.Target && in.Others || unanswered
+	// The surge approved for that call is judged again with the applied revision.
+	if unanswered && out.Rejudge {
+		stored = max(stored, min(in.Approved, applied.Replicas+in.ApprovedSurge))
+	}
+	kept, err := keptNumber(in, keptBounds{applied: unreduced, asked: want.Replicas, stored: stored, replacing: replacing})
 	if err != nil {
 		return HeldApply{}, false, err
 	}
 	number, steps := kept.number, kept.steps
 	want.Replicas, want.Approved = number, number
 	if replacing {
+		// A revision applied with no surge takes that of the strategy, within the approved number.
+		if unanswered {
+			strategy, err := StepsOf(in.Strategy, in.Settings, number)
+			if err != nil {
+				return HeldApply{}, false, err
+			}
+			steps = strategy
+		}
 		// The surge stays within the approved number.
 		if steps.MaxSurge > stored-number {
 			steps.MaxSurge = max(stored-number, 0)
@@ -78,14 +123,29 @@ func PlanHeld(in HeldGroup) (HeldApply, bool, error) {
 // PlanRevert returns the apply of a group whose refused request goes back to its current
 // revision: the number held keeps with that revision, which is judged before it is applied.
 // false for any other request.
-func PlanRevert(in HeldGroup, held HeldApply) (HeldApply, bool) {
+func PlanRevert(in HeldGroup, held HeldApply) (HeldApply, bool, error) {
 	if in.Current == nil || *in.Current != in.Wanted.Target || held.Apply.Target == in.Wanted.Target {
-		return HeldApply{}, false
+		return HeldApply{}, false, nil
+	}
+	number := held.Apply.Replicas
+	steps, err := StepsOf(in.Strategy, in.Settings, number)
+	if err != nil {
+		return HeldApply{}, false, err
 	}
 	out := held
-	out.Apply.Target, out.Apply.Approved, out.Rejudge = in.Wanted.Target, held.Apply.Replicas, true
+	out.Apply.Target, out.Rejudge = in.Wanted.Target, true
+	out.Apply.MaxSurge, out.Apply.MaxUnavailable = steps.MaxSurge, steps.MaxUnavailable
+	// The part of the approved number for a surge stays one; no number past it is sent.
+	out.Apply.Approved = max(number, min(in.Approved, number+steps.MaxSurge))
 	out.Apply = out.Apply.WithinApproval()
-	return out, true
+	return out, true, nil
+}
+
+// WithoutSurge is h approved for its replicas alone, for a surge the usage limits refused.
+func (h HeldApply) WithoutSurge() HeldApply {
+	h.Apply.Approved = h.Apply.Replicas
+	h.Apply = h.Apply.WithinApproval()
+	return h
 }
 
 // PlanResumedRevert returns the apply of a revert approved under a refusal that the environment
@@ -129,10 +189,12 @@ type NumberPlan struct {
 // number of the applied revision is sent again when more was approved or the last call failed, also
 // while the target is another revision when that approval is of the applied one.
 func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
-	applied := in.Applied
-	if applied == nil {
+	if in.Applied == nil {
 		return NumberPlan{}
 	}
+	// The places of the sessions are no lower number of the user.
+	unreduced := in.Applied.Unreduced()
+	applied := &unreduced
 	// With no approval kept the applied number stands. An approval of another revision says how
 	// low the applied one went alone.
 	own := in.ApprovedRevision != nil && *in.ApprovedRevision == applied.Target
@@ -165,8 +227,27 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	return plan
 }
 
+// PlanMoved returns plan with a call too when the sessions leave another number to the environment
+// than it was applied with. Such a call alone keeps the approved number.
+func (in HeldGroup) PlanMoved(plan NumberPlan) (NumberPlan, error) {
+	if plan.Call {
+		return plan, nil
+	}
+	moved, err := in.stepsMoved()
+	if err != nil || !moved {
+		return plan, err
+	}
+	if !plan.Lower {
+		plan.Apply = in.kept()
+	}
+	plan.Call, plan.Lower = true, false
+	return plan, nil
+}
+
 // keptBounds are what limits the number of a held apply.
 type keptBounds struct {
+	// applied is what the environment accepted, unreduced.
+	applied       AppliedGroup
 	asked, stored int32
 	replacing     bool
 }
@@ -182,7 +263,7 @@ type keptSteps struct {
 // record an answer. A stored number below the applied one is an approved decrease: then, and for
 // a decrease, it is the largest number that fits stored with its surge.
 func keptNumber(in HeldGroup, bounds keptBounds) (keptSteps, error) {
-	applied := in.Applied
+	applied := bounds.applied
 	stay := keptSteps{number: applied.Replicas, steps: GroupSteps{MaxSurge: applied.MaxSurge, MaxUnavailable: applied.MaxUnavailable}}
 	increase := applied.Approved <= bounds.stored && bounds.asked >= applied.Replicas
 	if increase && applied.Approved == bounds.stored {
@@ -222,10 +303,20 @@ type Replacement struct {
 // ReplacedApproval is what is held of the current revision while the target replaces it, nil
 // when it does not, with at most the replicas approved now. A current revision approved last
 // holds the stored number without its surge; after another replacement of the same current
-// revision, what was kept then.
+// revision, what was kept then. A way back to the current revision keeps the device memory of the
+// revision it leaves, with no number of its own.
 func ReplacedApproval(in Replacement) *PreviousApproval {
 	current, record := in.Current, in.Record
-	if current == nil || *current == in.Target {
+	if current == nil {
+		return nil
+	}
+	if *current == in.Target {
+		if record.ApprovedRevision != nil && *record.ApprovedRevision != in.Target {
+			return &PreviousApproval{Revision: *record.ApprovedRevision, DeviceMemory: record.ApprovedDeviceMemory}
+		}
+		if record.Previous != nil && record.Previous.Revision != in.Target {
+			return record.Previous
+		}
 		return nil
 	}
 	if record.ApprovedRevision != nil && *record.ApprovedRevision == *current {

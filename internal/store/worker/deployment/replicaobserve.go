@@ -65,6 +65,11 @@ func (s *Store) RecordObservation(ctx context.Context, group deployment.Observed
 			return result, err
 		}
 	}
+	// Before the replicas are recorded, so that one gone from the report is not counted while
+	// the wait of the missing ones runs.
+	if err := s.recordReported(ctx, group, report); err != nil {
+		return result, fmt.Errorf("record the report of the replica group %s: %w", group.ID, err)
+	}
 	reported := make([]string, 0, len(report.Replicas))
 	for _, r := range report.Replicas {
 		reported = append(reported, r.ID)
@@ -87,6 +92,20 @@ func (s *Store) RecordObservation(ctx context.Context, group deployment.Observed
 		s.notify(groupType(), replicaType(), deploymentType(), deploymentGroupType())
 	}
 	return result, errors.Join(failed...)
+}
+
+// recordReported keeps in the mark the ready replicas of report. It holds the group, as an apply
+// reads the mark and writes it back whole under that lock.
+func (s *Store) recordReported(ctx context.Context, group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := s.q.LockGroup(ctx, tx, group.ID.UUID()); err != nil {
+			return fmt.Errorf("lock the replica group: %w", err)
+		}
+		return s.q.RecordReportedReplicas(ctx, tx, sqlgen.RecordReportedReplicasParams{
+			RuntimeIds: deployment.ReportedReady(report), AskedAt: pgtype.Timestamptz{Time: group.At, Valid: true},
+			CallSeconds: s.applyCallTimeout.Seconds(), GroupKind: deployment.EnvironmentGroupObjectKind, GroupID: group.ID.UUID().String(),
+		})
+	})
 }
 
 // missingFrom are the replicas that have not ended and the report does not have.
