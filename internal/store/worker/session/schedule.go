@@ -432,27 +432,31 @@ func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, e
 func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (bool, error) {
 	holding := holdingStates()
 	scope := pol.ScopeID.UUID()
-	var exceeded bool
+	var got sqlgen.UserExceedsRow
 	var err error
 	switch pol.Scope {
 	case scopeUser:
 		id := entity.NewID[entity.UserKind](scope)
-		exceeded, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
+		got, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
 	case scopeProject:
-		exceeded, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
+		var row sqlgen.ProjectExceedsRow
+		row, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
 			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
+		got = sqlgen.UserExceedsRow(row)
 	case scopeDomain:
-		exceeded, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
+		var row sqlgen.DomainExceedsRow
+		row, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
 			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
+		got = sqlgen.UserExceedsRow(row)
 	default:
 		return false, fmt.Errorf("unknown scope %q of a resource policy", pol.Scope)
 	}
 	if err != nil {
 		return false, fmt.Errorf("check the %s resource policy %s: %w", pol.Scope, pol.PolicyID, err)
 	}
-	return exceeded, nil
+	return got.SessionsExceeded || got.SlotName != "", nil
 }
 
 // holdingStates are the states of a session that counts against the limits of a policy.

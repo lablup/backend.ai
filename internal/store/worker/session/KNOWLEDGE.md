@@ -3,7 +3,7 @@ name: worker-store-session
 type: design-rationale
 description: "Scheduler advisory lock and placement, creation of replica sessions"
 scope: internal/store/worker/session
-keywords: [placement, advisory lock, ReplicaSessions, CheckPolicies, resource_opts]
+keywords: [wait reason, placement, advisory lock, ReplicaSessions, CheckPolicies, resource_opts]
 sources:
   - internal/store/worker/session
 generated:
@@ -24,6 +24,15 @@ The placement of sessions and the replica sessions of a deployment. Background a
 
 - A session is placed once every session it depends on has terminated in success. A dependency that ended otherwise, or whose result is never recorded as success (a session that is not a batch), keeps it `pending` until the user cancels it. Apply reads the condition again after the lock, since a candidate list may be stale.
 - The retention sweep keeps a finished session that a pending or stopped session depends on: the `session_dependencies` row is deleted with it, and the waiting session would start. A stopped session is included, since one stopped before it started becomes pending again.
+
+## A pending session keeps why it waits
+
+- `session_wait_reasons` holds the last reason the worker found. The sessions that the conditions of `ScheduleCandidates` leave out never reach Apply, so the end of the scan classifies them in one statement (`RecordWaitReasons`). The conditions are written twice, there and in `ScheduleCandidates`: change both.
+- The statement writes only a reason that differs, so its message holds no value that changes every cycle (the current usage, the time left). Otherwise every scan writes every row.
+- The reasons only the placement finds (a slot limit, an agent rejected for its architecture or designation) stay when the classification finds no reason; the ones it finds itself are deleted.
+- A limit of concurrent sessions is written by that statement from Apply too, so both write the same message.
+- The write never waits for a session row: a session or dependency another transaction holds is skipped, and the row is written by a later scan. Apply locks its sessions `FOR UPDATE` under the scheduler lock, and waiting there could deadlock with it. The state is read again under the lock, so a session that started gets no reason.
+- A failure of the write is logged and the scheduling goes on.
 
 ## A replica session follows the rules of the API
 
