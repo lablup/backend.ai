@@ -190,6 +190,7 @@ func TestARepairFollowsTheChangedScopeAndPurgeDeletesThePolicy(t *testing.T) {
 func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 	e := newEnv(t, nil)
 	e.start(t)
+	awaitBasePolicies(t, e)
 	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
 	n := e.rt.Networks()
 	if _, err := n.Apply(t.Context(), request(id, project, network.AllowedProject)); err != nil {
@@ -199,7 +200,6 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 		r, err := n.Observe(t.Context(), []string{id.String()})
 		return err == nil && r[0].State == network.ObservedCreated
 	})
-	awaitBasePolicies(t, e)
 	// once the cache holds the policy, a repair makes no request
 	eventually(t, "a repair of an unchanged network writes nothing", func() bool {
 		before := e.creates()
