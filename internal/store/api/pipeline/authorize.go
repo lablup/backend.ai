@@ -169,12 +169,13 @@ func (c *call) allowedCandidates(ctx context.Context, in Candidates) ([]entity.R
 
 // decideSecond is decide of the second type of a query.
 func decideSecond(ctx context.Context, c *call, a SecondAuthorizer) (*Readable, error) {
+	// A check-only read runs no statement, so Second is not asked either: all of it is allowed.
+	if checktx.IsTx(c.tx) {
+		return &Readable{All: true}, nil
+	}
 	second, err := a.Second(ctx, c.tx)
 	if err != nil || second == nil {
 		return nil, err
-	}
-	if checktx.IsTx(c.tx) {
-		return &Readable{All: true}, nil
 	}
 	if second.Requirement.Operation().Permission != rbac.PermissionRead {
 		return nil, auditError("an authorized query is a READ")

@@ -156,8 +156,6 @@ type scopeRead struct {
 	s    *Store
 	req  sessionlog.Request
 	kind sessionpage.Kind
-	// sessionless are the deployments Second listed.
-	sessionless []entity.DeploymentID
 }
 
 func (r *scopeRead) Requirement() rbac.Requirement {
@@ -178,24 +176,19 @@ func (r *scopeRead) Candidates() pipeline.Candidates {
 	}
 }
 
-// Second decides the deployments of the scope whose replicas run without a session.
-func (r *scopeRead) Second(ctx context.Context, tx pgx.Tx) (*pipeline.Second, error) {
+// Second decides the deployments of the scope: the READ of deployments in the scope, else the
+// deployments with replicas without a session the acting user may read. It is decided also for a
+// scope with no such deployment, as the series or lines of one that is gone are still stored.
+func (r *scopeRead) Second(context.Context, pgx.Tx) (*pipeline.Second, error) {
 	scope := sessionpage.Scope{Kind: r.kind, ID: r.req.Scope.ID, Since: r.req.Since, Until: r.req.Until}
-	ids, err := r.s.sessions.SessionlessDeployments(ctx, tx, scope, r.req.MaxScanned+1)
-	if err != nil || len(ids) == 0 {
-		return nil, err
-	}
-	if len(ids) > r.req.MaxScanned {
-		return nil, sessionlog.Invalid(fmt.Sprintf(
-			"the scope has over %d deployments: query a smaller scope", r.req.MaxScanned))
-	}
-	r.sessionless = ids
 	op := sessionlog.NewReadOperation(sessionlog.ScopeDeployment)
 	return &pipeline.Second{
 		Requirement: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op}, Scopes: []entity.RuntimeID{r.req.Scope.Runtime()}},
 		Candidates: pipeline.Candidates{
-			Op: rbac.BulkOp{Operation: op}, Pages: &sessionpage.List{IDs: ids},
-			PageSize: r.s.page, MaxAllowed: len(ids), MaxDecided: r.req.MaxScanned,
+			Op: rbac.BulkOp{Operation: op}, Pages: r.s.sessions.DeploymentPages(scope, r.req.MaxScanned+1),
+			PageSize: r.s.page, MaxAllowed: r.req.MaxSessions, MaxDecided: r.req.MaxScanned,
+			OverDecided: sessionlog.Invalid(fmt.Sprintf(
+				"the scope has over %d deployments: query a smaller scope", r.req.MaxScanned)),
 		},
 	}, nil
 }
@@ -210,12 +203,11 @@ func (r *scopeRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Reada
 		return decision{}, err
 	}
 	grant := sessionlog.Grant{Partial: !readable.All, Sessions: sessions}
-	switch second := readable.Second; {
-	case second == nil:
-	case !second.All:
-		grant.Deployments, grant.Hidden = sessionpage.Split(r.sessionless, second.IDs)
-	case grant.Partial:
-		grant.Deployments = r.sessionless
+	if second := readable.Second; second != nil && !second.All {
+		grant.PartialDeployments = true
+		if grant.Deployments, err = sessionpage.DeploymentIDs(second.IDs); err != nil {
+			return decision{}, err
+		}
 	}
 	return r.s.decided(ctx, tx, grant)
 }

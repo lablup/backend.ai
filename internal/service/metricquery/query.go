@@ -322,8 +322,6 @@ func matchType(op metric.Operator) labels.MatchType {
 		return labels.MatchNotEqual
 	case metric.Regexp:
 		return labels.MatchRegexp
-	case metric.NotRegexp:
-		return labels.MatchNotRegexp
 	}
 	return labels.MatchEqual
 }

@@ -53,7 +53,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - `Authorize` decides the permission of a query of an outside store, whose rows this database does not hold. The user is the acting user of the context and there is no audit entry.
 - The decision and `Read` run in one `REPEATABLE READ READ ONLY` transaction on the read target.
 - `Requirement` is one READ (one entity, a scope, `MonitorReadRequirement`). `References()` is not read.
-- A `SecondAuthorizer` adds the decision of a second entity type in the same transaction; `Read` gets it in `Readable.Second`, nil when `Second` returns none.
+- A `SecondAuthorizer` adds the decision of a second entity type in the same transaction; `Read` gets it in `Readable.Second`, nil when `Second` returns none (under `checktx`, `Second` is not called and the whole is allowed).
 - When the `Requirement` is rejected, a `CandidateAuthorizer` gets the candidates `Gate.Bulk` allows. `Read` runs for an empty list too. For a query with no candidates a rejection is an error.
 - Over `MaxDecided` the call is `InvalidInput` (`OverDecided` when set). Over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over.
 - `CandidatePager` keeps its own position and returns each candidate once over all the pages.
@@ -147,7 +147,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 `checktx.With(ctx)` (package `pipeline/checktx`) is the context of a read that checks its input and runs no statement.
 
 - The reads that open a transaction with `readTx` or `streamTx` (`ReadStream`) open none under it, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`.
-- `Read`, `ReadStream` and `Authorize` make no gate decision under it (a `ScopeRequirement` grants its scopes, and `Authorize` allows the whole query).
+- `Read`, `ReadStream` and `Authorize` make no gate decision under it (a `ScopeRequirement` grants its scopes, and `Authorize` allows the whole query, the second type of a `SecondAuthorizer` too, without calling `Second`).
 - The gate of `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadNestedReadable`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
 - A write (`writeTx`) fails with `checktx.Err()` before its body.
 - The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first.

@@ -35140,12 +35140,14 @@ components:
           description: The text of the line.
           type: string
         kernel_id:
-          description: UUID of the kernel.
+          description: UUID of the kernel, null for a line of a replica without a session.
           format: uuid
+          nullable: true
           type: string
         session_id:
-          description: UUID of the session.
+          description: UUID of the session, null for a line of a replica without a session.
           format: uuid
+          nullable: true
           type: string
         stream:
           $ref: '#/components/schemas/SessionLogStream'
@@ -35155,8 +35157,6 @@ components:
           format: date-time
           type: string
       required:
-        - session_id
-        - kernel_id
         - body
       type: object
     SessionLogConnection:

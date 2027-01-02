@@ -8,20 +8,26 @@
 //   - session, deployment: the READ of that entity.
 //   - user, project, domain: the READ of sessions in the scope reads the label of the scope; with
 //     the READ of some of its sessions only, the ids of those sessions are a condition too; with
-//     none it is not refused: the condition is the nil UUID, so the answer holds no series.
+//     none it is not refused, and with no readable deployment without a session the answer holds
+//     no series.
 //   - agent, resource group, global: a superadmin and a monitor. Only these add
 //     `backendai_project_id!=""`, so the series of a node are not counted twice.
 //
-// A replica without a session has series with its deployment id as `backendai_workload_id` and no
-// session id; their permission is the READ of the deployment. A deployment scope holds them by
-// `backendai_deployment_id`, as the series of its session replicas. In a user, project or domain
-// scope with such a deployment the conditions are:
+// A replica without a session has series with its deployment id as
+// `backendai_sessionless_deployment_id` and no session id; their permission is the READ of the
+// deployment. A deployment scope holds them by `backendai_deployment_id`, as the series of its
+// session replicas. A user, project or domain scope decides the deployments beside the sessions,
+// also when it has none left, and adds beside the label of the scope (S and D are the readable
+// ids; `x=~"S|"` also matches a series with no x):
 //
-//   - every session and deployment: the label of the scope alone.
-//   - every session, not every deployment: the hidden workload ids excluded, and with no readable
-//     deployment `backendai_session_id!=""`.
-//   - some sessions, no deployment: the session ids.
-//   - no session, some deployments: the deployment ids on `backendai_workload_id`.
-//   - some of both: the session ids or none on `backendai_session_id`, and the ids of both or none
-//     on `backendai_workload_id`, so that series recorded before the workload label stay.
+//	sessions  deployments  conditions
+//	every     every        none
+//	every     some         sessionless=~"D|"
+//	every     none         session!=""
+//	some      every        session=~"S|"
+//	some      some         session=~"S|", sessionless=~"D|"
+//	some      none         session=~"S"
+//	none      every        session="", sessionless!=""
+//	none      some         sessionless=~"D"
+//	none      none         session=~the nil UUID
 package sessionmetric

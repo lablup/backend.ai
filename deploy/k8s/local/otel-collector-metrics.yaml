@@ -221,6 +221,7 @@ data:
               - set(datapoint.attributes["backendai_revision_id"], resource.attributes["backendai_revision_id"])
               # The replicas without a session differ by their Pod alone.
               - set(datapoint.attributes["backendai_runtime_id"], resource.attributes["k8s.pod.uid"]) where resource.attributes["backendai_session_id"] == nil
+              - set(datapoint.attributes["backendai_sessionless_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_session_id"] == nil and resource.attributes["backendai_deployment_id"] != nil
               # None while the node has no label.
               - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
           - statements:
@@ -279,6 +280,7 @@ data:
               - set(datapoint.attributes["backendai_revision_id"], resource.attributes["backendai_revision_id"])
               # The replicas without a session differ by their Pod alone.
               - set(datapoint.attributes["backendai_runtime_id"], resource.attributes["k8s.pod.uid"]) where resource.attributes["backendai_session_id"] == nil
+              - set(datapoint.attributes["backendai_sessionless_deployment_id"], resource.attributes["backendai_deployment_id"]) where resource.attributes["backendai_session_id"] == nil and resource.attributes["backendai_deployment_id"] != nil
               - set(datapoint.attributes["backendai_agent_id"], resource.attributes["backendai_agent_id"]) where resource.attributes["backendai_agent_id"] != nil
           - statements:
               - keep_keys(resource.attributes, [])

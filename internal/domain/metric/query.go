@@ -15,8 +15,6 @@ const (
 	Equal    Operator = "="
 	NotEqual Operator = "!="
 	Regexp   Operator = "=~"
-	// NotRegexp also matches a series with no such label.
-	NotRegexp Operator = "!~"
 )
 
 // Condition limits one label of the series a query reads.

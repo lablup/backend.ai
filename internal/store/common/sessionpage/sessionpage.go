@@ -174,29 +174,52 @@ func (l Lister) SessionlessDeployments(ctx context.Context, tx pgx.Tx, scope Sco
 	return ids, nil
 }
 
-// List is the pages of a list read before. It is a pipeline.CandidatePager.
-type List struct{ IDs []entity.DeploymentID }
+// DeploymentPages are the pages of SessionlessDeployments of one scope. The list is read at the
+// first page, at most most of it. It is a pipeline.CandidatePager.
+type DeploymentPages struct {
+	l      Lister
+	scope  Scope
+	most   int
+	listed bool
+	rest   []entity.DeploymentID
+}
+
+// DeploymentPages returns the pages of at most most SessionlessDeployments of scope.
+func (l Lister) DeploymentPages(scope Scope, most int) *DeploymentPages {
+	return &DeploymentPages{l: l, scope: scope, most: most}
+}
 
 // Next returns at most limit ids after those returned before.
-func (l *List) Next(_ context.Context, _ pgx.Tx, limit int) ([]entity.RuntimeID, error) {
-	n := min(limit, len(l.IDs))
+func (p *DeploymentPages) Next(ctx context.Context, tx pgx.Tx, limit int) ([]entity.RuntimeID, error) {
+	if !p.listed {
+		ids, err := p.l.SessionlessDeployments(ctx, tx, p.scope, p.most)
+		if err != nil {
+			return nil, err
+		}
+		p.rest, p.listed = ids, true
+	}
+	n := min(limit, len(p.rest))
 	var out []entity.RuntimeID
-	for _, id := range l.IDs[:n] {
+	for _, id := range p.rest[:n] {
 		out = append(out, id.Runtime())
 	}
-	l.IDs = l.IDs[n:]
+	p.rest = p.rest[n:]
 	return out, nil
 }
 
-// Split divides all into those among readable and the rest, each in the order of all.
-func Split(all []entity.DeploymentID, readable []entity.RuntimeID) ([]entity.DeploymentID, []entity.DeploymentID) {
-	var in, out []entity.DeploymentID
-	for _, id := range all {
-		if slices.Contains(readable, id.Runtime()) {
-			in = append(in, id)
-		} else {
-			out = append(out, id)
+// DeploymentIDs returns the deployment ids of ids in the order of their bytes.
+func DeploymentIDs(ids []entity.RuntimeID) ([]entity.DeploymentID, error) {
+	var out []entity.DeploymentID
+	for _, rt := range ids {
+		id, err := entity.As[entity.DeploymentKind](rt)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, id)
 	}
-	return in, out
+	slices.SortFunc(out, func(a, b entity.DeploymentID) int {
+		x, y := a.UUID(), b.UUID()
+		return bytes.Compare(x[:], y[:])
+	})
+	return out, nil
 }
