@@ -470,6 +470,8 @@ func TestApplyAppAddressRejects(t *testing.T) {
 func TestAnObjectThatIsNotOursIsLeft(t *testing.T) {
 	e := newAddressEnv(t)
 	e.start(t)
+	// Its writes are not those of the address.
+	awaitBasePolicies(t, e.env)
 	address := testAddress()
 	name := "rg-" + address.Groups[0].ID.String()
 	other := &corev1.Service{ObjectMeta: objectMeta(name, nil), Spec: corev1.ServiceSpec{Selector: map[string]string{"app": "other"}}}
