@@ -5,7 +5,8 @@
 // Runtime.ReplicaGroups runs a replica group as the Deployment `rg-<replica group id>`: Apply
 // writes its Pod template, Scale its number of replicas through the `scale` subresource and Delete
 // deletes it. Observe reports the group from the cached Deployment, ReplicaSets, replica Pods and
-// their ResourceClaims. A cluster of several containers and auto scaling are rejected, and, with
+// their ResourceClaims. ConfirmAbsentGroup and ConfirmAbsentReplicas read the kube API instead,
+// before an absence ends a group or a replica. A cluster of several containers and auto scaling are rejected, and, with
 // Options.EntrypointImage, a Target not applied yet with no startup script and no image command.
 //
 // A revision has a Secret when it has secret environ or a bootstrap script, and a
@@ -129,8 +130,9 @@
 // Pods from Options.GatewayNamespace), `bai-replica-gateway` (ingress to the replica Pods from
 // it alone) and `bai-collector` (ingress to both from the Pods of Options.CollectorPodLabels in
 // Options.CollectorNamespace, on every port), and each network has `np-<network id>`, which allows the kernel Pods
-// with the same network label, and for the allowed scope `project` the kernel Pods of the same
-// project. CreateKernel and the Apply of a replica group ensure the four namespace policies
+// with the same network label, and for the allowed scope `project` the kernel and replica Pods of
+// the same project. A replica Pod is in no network, so no network lets another Pod connect to it.
+// CreateKernel and the Apply of a replica group ensure the four namespace policies
 // before they make the Pods, the maintenance routine ensures them again. Networks.Apply creates the Service and the policy of a network and
 // restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
 // than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseSession deletes it with the PodGroup. A policy is compared with the
@@ -201,8 +203,9 @@
 // the annotation `backend.ai/app-ports`: a backend whose number is taken gets the next free one,
 // and a number given stays when other backends are added or left out. A Service with no record is
 // numbered as one made anew. A route finds the port of its backend in the record, and is an error
-// to retry until each Service has it. The Service of a replica group selects the Pods LabelReplica
-// labelled as receiving. Every rule of the HTTPRoute has no request timeout and removes the header
+// to retry until each Service has it. The Service of a replica group selects the ready Pods of the
+// group that have the receiving label: LabelReplica puts it on the Pod of a session replica and the
+// Pod template of the Deployment has it. Every rule of the HTTPRoute has no request timeout and removes the header
 // of the component token, and the CORS of the origins of the WebUI is a rule of its own with an
 // `Origin` header match. An object with the name that Backend.AI did not make is a rejection and is
 // not deleted. The spec of an object is compared with the wanted one, so a change made in the

@@ -12,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -734,6 +735,56 @@ func TestLabelReplica(t *testing.T) {
 		if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
 			t.Errorf("CreateKernel on the labelled Pod = %+v, %v", reply, err)
 		}
+	}
+}
+
+// While a group moves to a Deployment, its Service takes the Pods of the sessions that receive
+// requests and the replica Pods, and only the ready ones of each.
+func TestTheServiceOfAGroupSelectsSessionAndReplicaPods(t *testing.T) {
+	e := newAddressEnv(t)
+	e.client.PrependReactor("update", "deployments", serveScale(e.client))
+	address := testAddress()
+	e.apply(t, address)
+	group := address.Groups[0]
+
+	sessionPod := func(receiving ...bool) map[string]string {
+		req := newKernel(e.dir.add("node-a"))
+		prepareAndCreate(t, e.env, req)
+		for _, r := range receiving {
+			e.label(t, appaddress.Replica{Kernel: req.Name, Group: group.ID, Receiving: r})
+		}
+		pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pod.Labels
+	}
+	spec := newReplicaSpec()
+	spec.Group = entity.NewID[replicagroup.ReplicaGroupKind](group.ID)
+	spec.Revisions[0].Container.Ports = []int32{8000}
+	applyGroup(t, e.env, spec)
+	replica := deploymentOf(t, e.env, spec.Group).Spec.Template
+
+	svc := e.service(t, group)
+	if svc.Spec.PublishNotReadyAddresses {
+		t.Error("the Service takes Pods that are not ready")
+	}
+	selector := labels.SelectorFromSet(svc.Spec.Selector)
+	for name, c := range map[string]struct {
+		pod  map[string]string
+		want bool
+	}{
+		"a receiving session Pod":   {sessionPod(true), true},
+		"a replica Pod":             {replica.Labels, true},
+		"a draining session Pod":    {sessionPod(true, false), false},
+		"a session Pod of no group": {sessionPod(), false},
+	} {
+		if got := selector.Matches(labels.Set(c.pod)); got != c.want {
+			t.Errorf("%s: selected = %v, want %v", name, got, c.want)
+		}
+	}
+	if ports := replica.Spec.Containers[0].Ports; len(ports) == 0 || ports[0].Name != kubernetes.ServicePortName {
+		t.Errorf("ports of a replica = %+v, want the name the Service sends to", ports)
 	}
 }
 

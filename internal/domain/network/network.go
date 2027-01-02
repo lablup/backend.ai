@@ -24,7 +24,7 @@ const (
 	// AllowedIsolated accepts the connections of the members of the network.
 	AllowedIsolated AllowedScope = "isolated"
 	// AllowedProject accepts the connections of the members of the network and of the other kernels
-	// of its project.
+	// and replicas of its project.
 	AllowedProject AllowedScope = "project"
 )
 

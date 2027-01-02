@@ -18,7 +18,7 @@ type Networks struct{ rt *Runtime }
 // Apply creates or restores the headless Service `n-<network id>` that resolves the names of the
 // Pods which name it as their subdomain, ready or not, and the NetworkPolicy `np-<network id>`
 // that lets the Pods of the network connect to each other (and, for the scope project, the
-// kernel Pods of its project). An object the cache holds as wanted costs no request. A runtime
+// kernel and replica Pods of its project). An object the cache holds as wanted costs no request. A runtime
 // with the network isolation off makes no policy. A Service of the name that Backend.AI did not
 // make is rejected.
 func (n *Networks) Apply(ctx context.Context, req network.Request) (network.Reply, error) {

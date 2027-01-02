@@ -40,6 +40,11 @@ func (*ReplicaGroups) ConfirmAbsentReplicas(_ context.Context, _ replicagroup.Re
 	return ids, nil
 }
 
+// ConfirmAbsentGroup reports the group as absent.
+func (*ReplicaGroups) ConfirmAbsentGroup(context.Context, replicagroup.ReplicaGroupID) (bool, error) {
+	return true, nil
+}
+
 func unsupportedReplicaGroup() replicagroup.Reply {
 	return replicagroup.Reply{
 		Rejected: true, Code: "replica_group_unsupported", Message: "the fake environment does not support replica groups",

@@ -100,7 +100,9 @@ func sortedByID(backends []appaddress.Backend) []appaddress.Backend {
 	})
 }
 
-// groupService is the Service of a replica group, which selects the Pods that receive requests.
+// groupService is the Service of a replica group, which selects the ready Pods that receive
+// requests: the Pods of the sessions that LabelReplica labelled so, and the replica Pods of its
+// Deployment, whose template has the label. Both kinds run while a group moves to a Deployment.
 func groupService(group replicagroup.ReplicaGroupID) appServiceOf {
 	id := group.String()
 	return appServiceOf{

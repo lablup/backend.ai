@@ -24138,7 +24138,7 @@ func (e ModelCardAccessLevel) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
+// Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels and the replicas of its project). A change reaches the cluster at the next repair poll, one minute at most.
 type NetworkAllowedScope string
 
 const (

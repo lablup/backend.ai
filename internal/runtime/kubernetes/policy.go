@@ -110,7 +110,7 @@ func (r *Runtime) gatewayIngress() []networkingv1.NetworkPolicyIngressRule {
 }
 
 // networkPolicy is the NetworkPolicy of a network: its Pods accept the connections of the Pods of
-// the network, and for the scope project of the other kernel Pods of its project.
+// the network, and for the scope project of the other kernel and replica Pods of its project.
 func (r *Runtime) networkPolicy(req network.Request) (*networkingv1.NetworkPolicy, error) {
 	switch req.AllowedScope {
 	case network.AllowedIsolated, "":
@@ -124,13 +124,16 @@ func (r *Runtime) networkPolicy(req network.Request) (*networkingv1.NetworkPolic
 	return nil, rejected(CodeInvalid, fmt.Sprintf("the allowed scope %q of the network is not isolated or project", string(req.AllowedScope)))
 }
 
-// policyOfNetwork is the NetworkPolicy of the network id; a project id adds the kernel Pods of
-// that project as peers.
+// policyOfNetwork is the NetworkPolicy of the network id; a project id adds the kernel and
+// replica Pods of that project as peers.
 func (r *Runtime) policyOfNetwork(id, project string) (*networkingv1.NetworkPolicy, error) {
 	peers := []networkingv1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{LabelNetwork: id}}}}
 	if project != "" {
 		peers = append(peers, networkingv1.NetworkPolicyPeer{PodSelector: &metav1.LabelSelector{
-			MatchLabels: map[string]string{LabelManaged: "true", LabelKind: KindPod, LabelProject: project},
+			MatchLabels: map[string]string{LabelManaged: "true", LabelProject: project},
+			MatchExpressions: []metav1.LabelSelectorRequirement{{
+				Key: LabelKind, Operator: metav1.LabelSelectorOpIn, Values: []string{KindPod, KindReplica},
+			}},
 		}})
 	}
 	pods := kernelPods()
