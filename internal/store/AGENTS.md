@@ -14,6 +14,7 @@ The layout and the design background are in `KNOWLEDGE.md`.
 
 - `api` and `worker` do not import each other, and `common` imports neither.
 - Entity code lives only in `api/<entity>` and `worker/<entity>`; entity packages do not import each other.
+- Except: test files and test-support packages may import another entity's `<entity>test` or `<entity>storetest`.
 - The API server (`internal/api`, `internal/manager`, `store/api`) reaches the database only through `pipeline`.
 - Do not pass an operation as a function-typed field, function argument or function literal.
 - Except: arguments of functions outside the module (`pgx.BeginFunc`) and non-operation helpers (`db.Replay`'s clock).

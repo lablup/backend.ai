@@ -47,7 +47,7 @@ The steps of each function:
 | `Authorize` | acting user → READ check → tx (read target) → decision of the requirement (a rejection decides each candidate) → body. No audit entry |
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
-| `WriteAsWorker`, `WriteAsLogin` | The two entries with no gate are in [AGENTS.md](AGENTS.md) |
+| `WriteAsWorker`, `WriteAsLogin` | The two entries of a write with no permission decision are in [AGENTS.md](AGENTS.md) |
 
 - A rejection by the guard leaves no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
 - A bulk write with no item returns an empty result and records nothing; a bulk read with no item is `InvalidInput`. An item named twice is `InvalidInput` before the gate and records nothing.
@@ -95,7 +95,7 @@ type Writer[T any] interface {
 | `ScopeRequirement` | `Scope`. Every scope. One scope that `Op` does not pass rejects all. No scope is `InvalidInput` |
 | `RelationRequirement` | `Relation`. Every end of a relation, at least one; a repeated end counts once |
 | `MembershipRequirement` | `Membership`. The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
-| `FieldRequirement` | Read only. READ of every owner. One rejected owner falls back to the global READ of the field rows, and a zero `Global` has no fallback. A caller that passes neither gets `InvalidInput` whether the owner exists or not |
+| `FieldRequirement` | `Single` on every owner, else `Global`. Read only. READ of every owner. One rejected owner falls back to the global READ of the field rows, and a zero `Global` has no fallback. A caller that passes neither gets `InvalidInput` whether the owner exists or not |
 | `FieldOwnerRequirement` | The bit on the owner of a field row named by id alone. `FieldOwnerResolver` reads the owners before the gate. A missing row and a rejected owner are the same `InvalidInput`. With `Read` set, a caller that may read every rejected owner gets `Forbidden`, which tells that the row exists (the issue and the purge of an ingress access token, the add, the update and the release of an ingress frontend, the create of an ingress of a deployment). An operation with `SelfOnly` passes only the owner itself and a superadmin (metric charts). A writer with `OwnRowsOnly` passes only the owner itself, and a missing row and another owner are the same `Forbidden`, recorded as a rejection (the reveal of the API key of a chat connection) |
 | `FieldOwnerCandidatesRequirement` | Read only. `Bulk`. The bit on any one candidate owner of a field row that has several, or else the global READ of the field rows. `FieldOwnerResolver` reads the candidates before the gate. A caller that passes neither gets `InvalidInput` whether the row exists or not; one that passes the global READ gets the `NotFound` of a missing row |
 | `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
@@ -151,7 +151,7 @@ A read-only requirement (`FieldRequirement`, `FieldOwnerCandidatesRequirement`, 
 - A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project. A member named twice counts once; a join with no member returns nothing after the gate.
 - The membership sync of a login (`useridentity`) runs in the transaction of the login and cannot call `Join` or `Leave`, which each open their own. `Roster.Enroll` writes what `Join` writes and `Roster.Withdraw` what `Leave` writes.
 - The query of the sync keeps what `Admit` keeps (a general, ready project of the domain of the user) and touches only the memberships marked with its instance.
-- The queries that write `role_user_relations` for a membership are in `pipeline/queries.sql` and `roster.go` calls them: the graph rows are `graph.Writer`'s, the roles are the roster's.
+- Do not put a query that writes `role_user_relations` for a membership anywhere but `pipeline/queries.sql`; `roster.go` and `membership.go` call them. `graph.Writer` writes the graph rows.
 
 | `Roster` method | Use |
 |---|---|
