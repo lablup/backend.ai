@@ -44,7 +44,9 @@
 //     any project, depends on it. It goes with its kernels and their runtime object records
 //     (kind `kernel`). The sessions and kernels of a batch are at most Options.DeleteBatch,
 //     except one session with more. The sessions are locked before their kernels, both in the
-//     order of the ids, and the condition is read again under the locks. An ended session with
+//     order of the ids, and the condition is read again under the locks. A session another
+//     transaction holds is skipped, so that the delete never waits for a session, and deleted by
+//     a later run. An ended session with
 //     an ingress no release was asked for is released, and deleted by a later call. The usage
 //     records, the transition history and the audit logs stay.
 //   - DeleteSessionsCandidates returns the projects DeleteSessions would change.

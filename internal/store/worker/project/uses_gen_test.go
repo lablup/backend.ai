@@ -52,6 +52,7 @@ func TestMain(m *testing.M) {
 		"scheduling_profiles 3ea857946cdb60fb57a1173c35053bdb1d98675308672272945d784a5a435797",
 		"scope_bindings 629940047e30ebf2ae219c6bd23b43803a612347279f85fbbc480ca847c9833f",
 		"session_apps b9f4b4aa0157f175d7902ffc6e8caec0d67b490b70486e497a286cc197b50dc4",
+		"session_dependencies 5c3ae00570e5f66c5fefd8097b3f41b00d50e0c74822dab2bda583dfb27ddcbf",
 		"session_groups a643d4e02af53d95647a131de274cd55bb7530d07f6a69e76967b640dcba6950",
 		"session_templates 7f427086bed51182a70c94c741464bd346ac14e24f4fec9d4584221b7ba6433a",
 		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",

@@ -558,6 +558,9 @@ LIMIT @lim;
 -- address or app Service is not closed, while the release of an ended kernel is not recorded,
 -- while the fair share observation has a kernel of it to record (ObserveTerminated of the fair
 -- share store) and while a pending or stopped session depends on it.
+-- A session another transaction holds is skipped and deleted by a later run: the delete of a
+-- deployment updates the sessions of its replicas (ON DELETE SET NULL) in the order of the
+-- replicas, and waiting here in the order of the ids could deadlock with it.
 SELECT s.id
 FROM sessions s
 WHERE s.project_id = @project_id
@@ -579,7 +582,7 @@ WHERE s.project_id = @project_id
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY s.id
 LIMIT @lim
-FOR UPDATE OF s;
+FOR UPDATE OF s SKIP LOCKED;
 
 -- name: CountEndedSessionKernels :many
 SELECT k.session_id, count(*)::int AS kernel_count

@@ -1241,7 +1241,7 @@ WHERE s.project_id = $1
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = s.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY s.id
 LIMIT $2
-FOR UPDATE OF s
+FOR UPDATE OF s SKIP LOCKED
 `
 
 type LockEndedSessionsParams struct {
@@ -1254,6 +1254,9 @@ type LockEndedSessionsParams struct {
 // address or app Service is not closed, while the release of an ended kernel is not recorded,
 // while the fair share observation has a kernel of it to record (ObserveTerminated of the fair
 // share store) and while a pending or stopped session depends on it.
+// A session another transaction holds is skipped and deleted by a later run: the delete of a
+// deployment updates the sessions of its replicas (ON DELETE SET NULL) in the order of the
+// replicas, and waiting here in the order of the ids could deadlock with it.
 func (q *Queries) LockEndedSessions(ctx context.Context, db DBTX, arg LockEndedSessionsParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, lockEndedSessions, arg.ProjectID, arg.Lim)
 	if err != nil {
