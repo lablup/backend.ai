@@ -602,7 +602,7 @@ func TestCheckStaged(t *testing.T) {
 		{"unstaged partner does not count", map[string]string{"doc.md": "# A\n\n## B\n"},
 			map[string]string{"doc.ko.md": "# 가\n\n## 나\n"},
 			"doc.ko.md: headings differ from doc.md: [(1, 1)] and [(1, 1), (2, 1)]\ndoc.md: changed without doc.ko.md\n"},
-		{"long AGENTS.md", map[string]string{"AGENTS.md": strings.Repeat("rule\n", 201)},
+		{"long AGENTS.md", map[string]string{"AGENTS.md": strings.Repeat("- x\n", 201)},
 			map[string]string{"AGENTS.md": "rule\n"}, "AGENTS.md:1: 201 lines, limit 200\n"},
 		{"nothing staged", nil, map[string]string{"old.md": "We refuse.\n"}, ""},
 	}
