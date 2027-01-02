@@ -208,3 +208,21 @@ func TestAnAcceptanceAfterCallsOfTwoRevisionsTurnsTheGroup(t *testing.T) {
 		t.Errorf("accepted: mixed = %v, turned at %v, stop = %d", mark.Mixed, mark.TurnedAt, got)
 	}
 }
+
+// With no surge and no ready replica of the new revision the environment may wait for the places
+// of the sessions, so the unavailable number of them ends.
+func TestSessionsEndWithNoSurgeWhileTheNewRevisionIsNotReady(t *testing.T) {
+	t.Parallel()
+	current := newRevision()
+	due := deployment.DueSessionReplacement{
+		Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: 3},
+		Settings: []byte(`{"max_surge": {"count": 0}, "max_unavailable": {"count": 1}}`),
+		Record: deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{
+			Target: newRevision(), Replicas: 1, MaxUnavailable: 1, Asked: &deployment.GroupAsk{Replicas: 3, MaxUnavailable: 1},
+		}},
+		Current: current, Live: 3, Serving: 3,
+	}
+	if got := due.Stop(); got != 1 {
+		t.Errorf("stop = %d, want 1", got)
+	}
+}

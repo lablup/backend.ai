@@ -75,8 +75,9 @@ type replacementModel struct {
 	limits bool
 	// settings are the rolling settings of each configuration.
 	settings *[3][]byte
-	// broken keeps the replicas of the environment of revision 0 from getting ready.
-	broken bool
+	// broken keeps the replicas of the environment of revision 0 from getting ready, stuck
+	// those of the other one until the events that end well (finish).
+	broken, stuck bool
 }
 
 func (m replacementModel) wanted(stage int8) (replacementConfig, deployment.GroupSteps) {
@@ -274,7 +275,7 @@ func (m replacementModel) makeWay(s replacementState) (replacementState, bool) {
 	switch {
 	case s.fresh >= s.ready:
 	case s.surged:
-		if !m.broken || s.revision != 0 {
+		if m.gets(s.revision) {
 			s.fresh++
 			return s, true
 		}
@@ -283,6 +284,11 @@ func (m replacementModel) makeWay(s replacementState) (replacementState, bool) {
 		return s, true
 	}
 	return s, false
+}
+
+// gets reports whether a replica of the environment of revision gets ready.
+func (m replacementModel) gets(revision int8) bool {
+	return (!m.broken || revision != 0) && (!m.stuck || revision == 0)
 }
 
 // next are the states one event after s.
@@ -319,7 +325,7 @@ func (m replacementModel) next(s replacementState, out []replacementState) []rep
 		e.ending--
 		add(e)
 	}
-	if s.ready < s.number && (!m.broken || s.revision != 0) {
+	if s.ready < s.number && m.gets(s.revision) {
 		r := s
 		r.ready++
 		r.fresh++
@@ -496,6 +502,11 @@ func TestTheReplacementKeepsTheReplicasThroughANewRevision(t *testing.T) {
 								}
 								// A revision that never gets ready is replaced by the next one.
 								m.broken = back != 0
+								if !m.check(t) {
+									return
+								}
+								// The new revision never gets ready.
+								m.broken, m.stuck = false, true
 								if !m.check(t) {
 									return
 								}
