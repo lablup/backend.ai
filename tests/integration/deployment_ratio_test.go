@@ -41,7 +41,7 @@ func TestDeploymentSetRatio(t *testing.T) {
 				checked := deploymentTarget{s.Call(PhaseScenario), protocol, made.id}
 				checked.activate(t, added)
 				group := checked.waitTargetGroupReady(t)
-				frontend := frontendAPI{c: setup, protocol: ProtocolREST}
+				frontend := frontendAPI{c: s.Call(PhaseScenario), protocol: protocol}
 				awaitMovedFrontend(t, frontend, made.frontendID)
 				before := countAnswers(t, address, made.subdomain, ratioSamplesBefore)
 				if before[first.body] != ratioSamplesBefore {
