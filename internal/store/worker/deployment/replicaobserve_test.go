@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/store/common/replicaallocation"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -48,5 +49,24 @@ func TestOnlyTheReplicasAReportChangesAreRecorded(t *testing.T) {
 	}
 	if want := []string{"unready", "new", "gone"}; !slices.Equal(got, want) {
 		t.Errorf("changed = %v, want %v", got, want)
+	}
+}
+
+func TestNothingToHoldIsNoAllocationToRecord(t *testing.T) {
+	t.Parallel()
+	if got := holdingOf(&replicaallocation.Placement{}); got.allocation != nil {
+		t.Errorf("allocation = %+v, want none", got.allocation)
+	}
+	slots := &replicaallocation.Placement{Slots: []replicaallocation.Slot{{Name: "cpu", Quantity: "1"}}}
+	if got := holdingOf(slots); got.allocation != slots {
+		t.Errorf("allocation = %+v, want the slots", got.allocation)
+	}
+	// With nothing to record, a ready replica that has no allocation is not written again.
+	row := sqlgen.ObservedReplicaRow{State: string(deployment.ReplicaRunning), Traffic: string(deployment.TrafficActive),
+		StartedAt: pgtype.Timestamptz{Valid: true}}
+	report := &replicagroup.ReplicaReport{State: replicagroup.ReplicaReady}
+	want, _ := valuesOf(report)
+	if differs(row, report, write{want: want, allocation: holdingOf(&replicaallocation.Placement{}).allocation != nil}) {
+		t.Error("the replica differs")
 	}
 }

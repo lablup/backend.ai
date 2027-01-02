@@ -70,6 +70,7 @@ func groupOn(n byte, env entity.ExecutionEnvironmentID) deployment.ObservedGroup
 	return deployment.ObservedGroup{ID: entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{n}), EnvironmentID: env}
 }
 
+// The call timeout is over as soon as a call starts, so the test waits for no real time.
 func TestAnEnvironmentThatFailsOrDoesNotAnswerHoldsNoOtherBack(t *testing.T) {
 	t.Parallel()
 	failing, silent, healthy := environmentOf(1), environmentOf(2), environmentOf(3)
@@ -78,7 +79,7 @@ func TestAnEnvironmentThatFailsOrDoesNotAnswerHoldsNoOtherBack(t *testing.T) {
 	var asked []entity.ExecutionEnvironmentID
 	job, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
 		Store: s, Groups: groups{failing: failing, silent: silent, asked: &asked}, Runtimes: loaded(true), Clock: reconcile.SystemClock{},
-	}, observedreplicagroupjob.Options{CallTimeout: time.Millisecond, Batch: 2})
+	}, observedreplicagroupjob.Options{CallTimeout: time.Nanosecond, Batch: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestAnEnvironmentThatFailsOrDoesNotAnswerHoldsNoOtherBack(t *testing.T) {
 	var recorded []deployment.ReplicaGroupID
 	for _, g := range s.recorded {
 		recorded = append(recorded, g.ID)
-		if g.AbsentWait != 2*time.Millisecond {
+		if g.AbsentWait != 2*time.Nanosecond {
 			t.Errorf("absent wait = %s, want twice the call timeout", g.AbsentWait)
 		}
 	}
