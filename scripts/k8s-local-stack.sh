@@ -1949,7 +1949,8 @@ smoke_otlp_metrics() {
 		backendai_domain_id: .["backend.ai/domain-id"], backendai_project_id: .["backend.ai/project-id"],
 		backendai_user_id: .["backend.ai/user-id"], backendai_resource_group_id: .["backend.ai/resource-group-id"],
 		backendai_deployment_id: (.["backend.ai/deployment-id"] // "undefined"),
-		backendai_session_id: .["backend.ai/session-id"], backendai_kernel_id: .["backend.ai/kernel-id"]}]' <<<"$labels")
+		backendai_session_id: .["backend.ai/session-id"], backendai_kernel_id: .["backend.ai/kernel-id"],
+		backendai_workload_id: .["backend.ai/session-id"]}]' <<<"$labels")
 	# Every series of the run: the one of the reserved name would be among them.
 	match="match[]={run=\"$run\"}"
 	got='[]'
