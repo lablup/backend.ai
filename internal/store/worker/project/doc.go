@@ -33,6 +33,9 @@
 //     transaction, and deleted by a later call. It deletes no runtime object of an environment:
 //     `worker/periodic/releasedfrontend` does.
 //   - DeleteDeploymentsCandidates returns the projects DeleteDeployments would change.
+//   - RequestChildren and DeleteDeployments write the completion row of their phase for a
+//     project whose last row of the phase is a failure, once all of its transactions committed.
+//     A call that returns an error after a commit wakes the project Machine.
 //   - Purge locks the purging rows of the batch, then reads which still have children, so a
 //     child committed while it waited for the lock is seen. It deletes the others one by
 //     one with row.Purge, which tears down their permission graph nodes.

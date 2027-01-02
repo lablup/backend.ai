@@ -13,6 +13,8 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/project/internal/sqlgen"
 )
 
+const deleteDeploymentsPhase = "delete_deployments"
+
 // DeleteDeploymentsCandidates returns at most limit purging projects that have something
 // DeleteDeployments would change and whose last failure row of the phase delete_deployments,
 // after the last state change, is not within the backoff of base, at most maximum.
@@ -29,37 +31,69 @@ func (s *Store) DeleteDeploymentsCandidates(ctx context.Context, base, maximum t
 // DeleteDeployments deletes the ended deployments and then the ended deployment groups of each
 // purging project of ids, Options.DeleteBatch a transaction until none is left, asks to release
 // the addresses of the ended deployments no release was asked for and returns the projects
-// where anything changed. A deployment released here is deleted by a later call.
+// where anything changed. A deployment released here is deleted by a later call. A project that
+// succeeds after a failure gets the completion row of the phase. A call that fails after a
+// commit wakes the project Machine, since the error drops the results.
 func (s *Store) DeleteDeployments(ctx context.Context, ids []entity.ProjectID) ([]entity.ProjectID, error) {
 	var changed []entity.ProjectID
+	committed := 0
 	for _, id := range ids {
-		deployments, err := drain(ctx, func() (int, error) { return s.deleteDeploymentBatch(ctx, id) })
+		n, err := s.deleteEndedChildren(ctx, id)
+		committed += n
+		if err == nil {
+			err = s.completePhase(ctx, id, deleteDeploymentsPhase)
+		}
 		if err != nil {
+			if committed > 0 {
+				s.deps.Wake.Notify(entity.ProjectKind{}.Type())
+			}
 			return nil, err
 		}
-		groups, err := drain(ctx, func() (int, error) { return s.deleteGroupBatch(ctx, id) })
-		if err != nil {
-			return nil, err
-		}
-		released, err := s.releaseDeployments(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if deployments+groups+released > 0 {
+		if n > 0 {
 			changed = append(changed, id)
 		}
 	}
 	return changed, nil
 }
 
-// drain runs batch until it deletes nothing or ctx ends, and returns how many were deleted.
-func drain(ctx context.Context, batch func() (int, error)) (int, error) {
+// deleteEndedChildren runs one project and returns how many rows it committed a change of,
+// with an error too.
+func (s *Store) deleteEndedChildren(ctx context.Context, id entity.ProjectID) (int, error) {
+	deployments, err := s.deleteEndedDeployments(ctx, id)
+	if err != nil {
+		return deployments, err
+	}
+	groups, err := s.deleteEndedGroups(ctx, id)
+	if err != nil {
+		return deployments + groups, err
+	}
+	released, err := s.releaseDeployments(ctx, id)
+	return deployments + groups + released, err
+}
+
+// deleteEndedDeployments deletes batches until one deletes nothing or ctx ends.
+func (s *Store) deleteEndedDeployments(ctx context.Context, id entity.ProjectID) (int, error) {
 	total := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
-		n, err := batch()
+		n, err := s.deleteDeploymentBatch(ctx, id)
+		if err != nil || n == 0 {
+			return total, err
+		}
+		total += n
+	}
+}
+
+// deleteEndedGroups is deleteEndedDeployments for the deployment groups.
+func (s *Store) deleteEndedGroups(ctx context.Context, id entity.ProjectID) (int, error) {
+	total := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		n, err := s.deleteGroupBatch(ctx, id)
 		if err != nil || n == 0 {
 			return total, err
 		}
@@ -169,7 +203,7 @@ func (s *Store) releaseDeployments(ctx context.Context, project entity.ProjectID
 	for _, id := range list {
 		ok, err := s.releaseDeployment(ctx, project, id)
 		if err != nil {
-			return 0, err
+			return n, err
 		}
 		if ok {
 			n++
