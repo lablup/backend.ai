@@ -105,11 +105,13 @@ type ingressGatewayGroup struct {
 // ingressGatewayGroupOfDomain returns the id of the ingress gateway group of the wildcard domain.
 func ingressGatewayGroupOfDomain(t *testing.T, c Caller, domain string) string {
 	t.Helper()
-	return findIngressGatewayGroup(t, c, func(g ingressGatewayGroup) bool { return g.WildcardDomain == domain }).ID
+	want := fmt.Sprintf("wildcard domain %q", domain)
+	return findIngressGatewayGroup(t, c, want, func(g ingressGatewayGroup) bool { return g.WildcardDomain == domain }).ID
 }
 
-// findIngressGatewayGroup returns the first ingress gateway group that matches.
-func findIngressGatewayGroup(t *testing.T, c Caller, match func(ingressGatewayGroup) bool) ingressGatewayGroup {
+// findIngressGatewayGroup returns the first ingress gateway group that matches. want tells what is
+// looked for in the failure.
+func findIngressGatewayGroup(t *testing.T, c Caller, want string, match func(ingressGatewayGroup) bool) ingressGatewayGroup {
 	t.Helper()
 	const pageSize = 100
 	for offset := 0; ; offset += pageSize {
@@ -127,7 +129,7 @@ func findIngressGatewayGroup(t *testing.T, c Caller, match func(ingressGatewayGr
 			}
 		}
 		if offset+pageSize >= page.TotalCount {
-			t.Fatalf("no ingress gateway group matches among %d", page.TotalCount)
+			t.Fatalf("no ingress gateway group has the %s among %d", want, page.TotalCount)
 		}
 	}
 }

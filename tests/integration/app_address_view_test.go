@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -52,7 +53,7 @@ func TestAppAddressView(t *testing.T) {
 					t.Fatalf("ingress frontends of the deployment = %+v, want 1", views)
 				}
 				got := views[0]
-				groupName := findIngressGatewayGroup(t, setup, func(g ingressGatewayGroup) bool { return g.ID == group }).Name
+				groupName := findIngressGatewayGroup(t, setup, fmt.Sprintf("id %q", group), func(g ingressGatewayGroup) bool { return g.ID == group }).Name
 				want := frontendView{
 					ID: made.frontendID, EntityType: "deployment", EntityID: made.id, TargetPort: addressAppPort,
 					GroupID: group, GroupName: groupName, Purpose: addressPurposePublic,
