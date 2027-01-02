@@ -15,6 +15,7 @@ sources:
   - internal/store/api/session/compute.go
   - internal/store/api/session/compute_gpu.go
   - internal/store/api/session/read.go
+  - internal/store/api/session/waitreason.go
   - internal/store/api/session/field_read.go
   - internal/store/api/session/search.go
   - internal/store/api/session/kernelgroup_filter.go
@@ -74,6 +75,8 @@ The create, reads and app requests of sessions on the API server. Background acr
 - The kernel list of a session reads the kernels a rerun ended too, and keeps only the current kernels when the query has no condition on `state` (`SelectKernels`).
 - `BulkGetKernels` and `BulkGetKernelGroups` read kernels and kernel groups by id. They find the owner session inside the transaction with `rbac.BulkFieldOwners` and `FieldOwners` and gate on the READ of that session. An id of another user's session and an id that does not exist are the same failure. The `Kernel` and `KernelGroup` node loaders and the REST `GetKernel` use them.
 - The session reads of `resource_allocations` and `kernel_devices` go through kernel ids. A row of a replica has no kernel id and is in no session.
+- The reason of a wait is part of `Detail`, so every session response holds it. `Details` reads it only for a `pending` session, as a row may stay after the session left `pending`. The stored message names what holds the session, so reading it is gated: a dependency message needs the READ of `depends_on` (a NULL one is hidden), and a limit message the READ of every policy of `limit_scope` that applies to the session, as the policy that set the limit is not stored. No applicable policy hides it too. The store decides both for all sessions of one read, so GraphQL and REST give one answer and a list adds no decision per session.
+- The limit message holds the policy value as of when the reason was written, and the decision uses the policies that apply now. Right after a policy is replaced or a resource group connection is removed, until the reason is written again, a caller who reads the current policies may see the value of the former one.
 
 ## A GPU slot is counted in device memory
 

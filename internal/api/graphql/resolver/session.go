@@ -83,6 +83,7 @@ func sessionNode(s session.Session, d session.Detail) *gen.Session {
 		RecipeSource:         d.Recipe,
 		RecipeChangedFields:  recipeapi.ChangedFields(d.Recipe),
 		Apps:                 sessionAppNodes(d.Apps),
+		WaitReason:           sessionWaitReasonNode(d.WaitReason),
 	}
 	if s.NetworkType != nil {
 		t := gen.SessionNetworkType(strings.ToUpper(string(*s.NetworkType)))
@@ -104,6 +105,13 @@ func sessionNode(s session.Session, d session.Detail) *gen.Session {
 		out.Batch = b
 	}
 	return out
+}
+
+func sessionWaitReasonNode(w *session.WaitReason) *gen.SessionWaitReason {
+	if w == nil {
+		return nil
+	}
+	return &gen.SessionWaitReason{Kind: gen.SessionWaitKind(strings.ToUpper(string(w.Kind))), Message: w.Message}
 }
 
 func clusterModeNode(m session.ClusterMode) gen.ClusterMode {

@@ -1716,6 +1716,120 @@ func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []
 	return items, nil
 }
 
+const listSessionLimitPolicies = `-- name: ListSessionLimitPolicies :many
+WITH t AS (
+    SELECT s.id, s.user_id, s.project_id, s.resource_group_id, p.domain_id, w.limit_scope
+    FROM session_wait_reasons w
+    JOIN sessions s ON s.id = w.session_id
+    JOIN projects p ON p.id = s.project_id
+    WHERE w.session_id = ANY($1::uuid[])
+)
+SELECT t.id AS session_id, rp.id AS policy_id
+FROM t
+JOIN users u ON u.id = t.user_id
+JOIN resource_policies rp ON rp.id = u.resource_policy_id
+WHERE t.limit_scope = 'user'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN user_resource_group_assignments a ON a.user_id = t.user_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'user'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN projects p ON p.id = t.project_id
+JOIN resource_policies rp ON rp.id = p.resource_policy_id
+WHERE t.limit_scope = 'project'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN project_resource_group_assignments a ON a.project_id = t.project_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'project'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN domains d ON d.id = t.domain_id
+JOIN resource_policies rp ON rp.id = d.resource_policy_id
+WHERE t.limit_scope = 'domain'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN domain_resource_group_assignments a ON a.domain_id = t.domain_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'domain'
+`
+
+type ListSessionLimitPoliciesRow struct {
+	SessionID uuid.UUID
+	PolicyID  entity.ResourcePolicyID
+}
+
+// The resource policies of the scope of the limit each session waits for: the one of the owner,
+// the project or the domain for every resource group and the one of its connection to the
+// resource group of the session. It is the set of ApplicablePolicies of the worker store.
+func (q *Queries) ListSessionLimitPolicies(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionLimitPoliciesRow, error) {
+	rows, err := db.Query(ctx, listSessionLimitPolicies, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionLimitPoliciesRow{}
+	for rows.Next() {
+		var i ListSessionLimitPoliciesRow
+		if err := rows.Scan(&i.SessionID, &i.PolicyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionWaitReasons = `-- name: ListSessionWaitReasons :many
+SELECT w.session_id, w.kind, w.message, w.depends_on
+FROM session_wait_reasons w
+JOIN sessions s ON s.id = w.session_id
+WHERE w.session_id = ANY($1::uuid[]) AND s.state = 'pending'
+`
+
+type ListSessionWaitReasonsRow struct {
+	SessionID entity.SessionID
+	Kind      string
+	Message   string
+	DependsOn *entity.SessionID
+}
+
+// Why each pending session of the ids waits. A row a session left behind when it left pending
+// is not read.
+func (q *Queries) ListSessionWaitReasons(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionWaitReasonsRow, error) {
+	rows, err := db.Query(ctx, listSessionWaitReasons, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionWaitReasonsRow{}
+	for rows.Next() {
+		var i ListSessionWaitReasonsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.Kind,
+			&i.Message,
+			&i.DependsOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsableResourceGroups = `-- name: ListUsableResourceGroups :many
 SELECT rg.id
 FROM resource_groups rg

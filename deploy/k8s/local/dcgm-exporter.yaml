@@ -1,0 +1,120 @@
+# dcgm-exporter of the local stack (BEP-1097), applied with BAI_K8S_GPU_METRICS=1: one Pod on every
+# node of the label nvidia.com/gpu.present=true (GPU Feature Discovery sets it, or an operator by
+# hand) that serves the metrics of its GPUs to the Collector (otel-collector-metrics.yaml). It needs
+# the NVIDIA container runtime as the default runtime of the node, and the Kubernetes DRA driver
+# gpu.nvidia.com for the Pods of the GPUs. A cluster of the GPU Operator has its own: do not apply.
+# The one of the GPU Operator names no Pod of a DRA device as installed (the session series need
+# KUBERNETES_ENABLE_DRA=true, the service account token mounted and get, list, watch of
+# resourceslices, as here); its node series are stored.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dcgm-exporter
+  namespace: bai-metrics
+---
+# What dcgm-exporter reads to name the Pod of a DRA device: the ResourceSlices. It takes the names
+# of the Pod from the kubelet, but --kubernetes-enable-dra starts an informer of the Pods of the
+# node too, which logs an error while it cannot list them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: bai-dcgm-exporter
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["resource.k8s.io"]
+    resources: ["resourceslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: bai-dcgm-exporter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: bai-dcgm-exporter
+subjects:
+  - kind: ServiceAccount
+    name: dcgm-exporter
+    namespace: bai-metrics
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dcgm-exporter
+  namespace: bai-metrics
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dcgm-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dcgm-exporter
+    spec:
+      serviceAccountName: dcgm-exporter
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      # Every GPU node, the tainted ones too.
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: dcgm-exporter
+          image: nvcr.io/nvidia/k8s/dcgm-exporter:4.6.0-4.8.3-distroless
+          args:
+            - --kubernetes
+            - --kubernetes-enable-dra
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: metrics
+              containerPort: 9400
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              # For the profiling metrics of the default counters.
+              add: ["SYS_ADMIN"]
+              drop: ["ALL"]
+          volumeMounts:
+            - name: pod-resources
+              mountPath: /var/lib/kubelet/pod-resources
+              readOnly: true
+      volumes:
+        - name: pod-resources
+          hostPath:
+            path: /var/lib/kubelet/pod-resources
+            type: Directory
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dcgm-exporter
+  namespace: bai-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dcgm-exporter
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: bai-logs
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 9400

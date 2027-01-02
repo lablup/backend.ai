@@ -439,6 +439,36 @@ func (e SessionType) Valid() bool {
 	}
 }
 
+// Defines values for SessionWaitKind.
+const (
+	Dependency       SessionWaitKind = "dependency"
+	DependencyFailed SessionWaitKind = "dependency_failed"
+	NoAgent          SessionWaitKind = "no_agent"
+	ResourceLimit    SessionWaitKind = "resource_limit"
+	SessionLimit     SessionWaitKind = "session_limit"
+	StartTime        SessionWaitKind = "start_time"
+)
+
+// Valid indicates whether the value is a known member of the SessionWaitKind enum.
+func (e SessionWaitKind) Valid() bool {
+	switch e {
+	case Dependency:
+		return true
+	case DependencyFailed:
+		return true
+	case NoAgent:
+		return true
+	case ResourceLimit:
+		return true
+	case SessionLimit:
+		return true
+	case StartTime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VFolderMountPermission.
 const (
 	None      VFolderMountPermission = "none"
@@ -1850,6 +1880,9 @@ type Session struct {
 
 	// UserId UUID of the user.
 	UserId *openapi_types.UUID `json:"user_id"`
+
+	// WaitReason Why a `pending` session waits, as the scheduler last found. `null` for a session that is not `pending` and for one with no reason yet.
+	WaitReason *SessionWaitReason `json:"wait_reason"`
 }
 
 // SessionAggregate The answer of the session aggregate.
@@ -2398,6 +2431,18 @@ type SessionTypeEnumFilter struct {
 
 	// NotIn At least one value.
 	NotIn *[]SessionType `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// SessionWaitKind Why a pending session waits: `dependency` (a session it waits for has not finished), `dependency_failed` (that session cannot succeed), `start_time` (its requested start time has not come), `session_limit` (the number of concurrent sessions of a resource policy), `resource_limit` (a resource limit of a resource policy) or `no_agent` (no agent can take it).
+type SessionWaitKind string
+
+// SessionWaitReason Why a pending session waits.
+type SessionWaitReason struct {
+	// Kind Why a pending session waits: `dependency` (a session it waits for has not finished), `dependency_failed` (that session cannot succeed), `start_time` (its requested start time has not come), `session_limit` (the number of concurrent sessions of a resource policy), `resource_limit` (a resource limit of a resource policy) or `no_agent` (no agent can take it).
+	Kind SessionWaitKind `json:"kind"`
+
+	// Message Description of the wait. `null` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.
+	Message *string `json:"message"`
 }
 
 // StartSessionAppInput Input for starting an app of a session. The names and values of `arguments` and `environ` together are at most 65536 bytes.
