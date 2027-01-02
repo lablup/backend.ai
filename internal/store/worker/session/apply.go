@@ -225,6 +225,11 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 	for _, id := range moved {
 		a.changes.States = append(a.changes.States, a.sessionChange(id))
 	}
+	if a.t.From == session.StatePending {
+		if err := a.s.q.DeleteWaitReasons(ctx, a.tx, sessionUUIDs(moved)); err != nil {
+			return nil, fmt.Errorf("delete the wait reasons: %w", err)
+		}
+	}
 	if a.t.To.Finished() {
 		if err := a.releaseNetworks(ctx, moved); err != nil {
 			return nil, err

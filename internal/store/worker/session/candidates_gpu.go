@@ -50,10 +50,12 @@ func (c scheduleCursor) before(o scheduleCursor) bool {
 // maxSchedulePages of them. A scan that stops at that bound goes on from there the next time,
 // after the first page, so every session is reached.
 //
+// At its end it records why the pending sessions it leaves out wait.
+//
 // It reads with no snapshot: a session that changes its place between two pages is returned once,
 // and one wrongly returned waits in the placement, which checks again under the lock of the agent.
 func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc session.Scan) ([]entity.SessionID, error) {
-	var out []entity.SessionID
+	var out, noRoomFor []entity.SessionID
 	var next *scheduleCursor
 	scan := gpuScan{q: s.q, devices: s.devices, agentPage: s.agentPage, db: s.pool, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
 	params := scheduleParams(t, sc)
@@ -68,7 +70,10 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 			return nil, err
 		}
 		for _, r := range rows {
-			if fits[r.ID] && len(out) < int(params.Lim) && !slices.Contains(out, r.ID) {
+			switch {
+			case !fits[r.ID]:
+				noRoomFor = append(noRoomFor, r.ID)
+			case len(out) < int(params.Lim) && !slices.Contains(out, r.ID):
 				out = append(out, r.ID)
 			}
 		}
@@ -87,6 +92,9 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 		params.AfterCreatedAt.Time, params.AfterCreatedAt.Valid = last.createdAt, true
 	}
 	s.resume.Store(next)
+	if err := s.recordScanWaits(ctx, scanWaits{noRoom: noRoomFor, limit: sc.Limit}); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

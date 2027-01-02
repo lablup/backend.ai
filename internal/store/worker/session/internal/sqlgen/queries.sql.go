@@ -1041,6 +1041,16 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 	return items, nil
 }
 
+const deleteWaitReasons = `-- name: DeleteWaitReasons :exec
+DELETE FROM session_wait_reasons WHERE session_id = ANY($1::uuid[])
+`
+
+// The sessions of ids left pending.
+func (q *Queries) DeleteWaitReasons(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteWaitReasons, ids)
+	return err
+}
+
 const dependenciesSucceeded = `-- name: DependenciesSucceeded :many
 SELECT s.id
 FROM sessions s
@@ -1078,14 +1088,15 @@ const domainExceeds = `-- name: DomainExceeds :one
 WITH asg AS (
     SELECT unnest($5::uuid[]) AS kernel_id
 )
-SELECT (
-    (p.max_concurrent_sessions IS NOT NULL AND (
+SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = $1)
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)
-    OR EXISTS (
-        SELECT 1
+    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
+FROM resource_policies p
+LEFT JOIN LATERAL (
+        SELECT st.slot_name, trim_scale(COALESCE(ps.quantity, 0))::text AS quantity
         FROM (
             SELECT al.resource_slot_type_id,
                 sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
@@ -1096,6 +1107,7 @@ SELECT (
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
+        JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
             ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
         WHERE CASE
@@ -1111,9 +1123,9 @@ SELECT (
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
-    )
-)::bool AS exceeded
-FROM resource_policies p
+        ORDER BY st.slot_name
+        LIMIT 1
+) b ON true
 WHERE p.id = $4
 `
 
@@ -1125,12 +1137,19 @@ type DomainExceedsParams struct {
 	KernelIds       []uuid.UUID
 }
 
+type DomainExceedsRow struct {
+	SessionsExceeded bool
+	SlotName         string
+	Quantity         string
+}
+
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
-// the limits of the policy: the number of concurrent sessions and the total of each slot. The
+// the limits of the policy: the number of concurrent sessions, and the first slot in the order
+// of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
-func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsParams) (bool, error) {
+func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsParams) (DomainExceedsRow, error) {
 	row := db.QueryRow(ctx, domainExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
@@ -1138,9 +1157,9 @@ func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsP
 		arg.PolicyID,
 		arg.KernelIds,
 	)
-	var exceeded bool
-	err := row.Scan(&exceeded)
-	return exceeded, err
+	var i DomainExceedsRow
+	err := row.Scan(&i.SessionsExceeded, &i.SlotName, &i.Quantity)
+	return i, err
 }
 
 const endKernels = `-- name: EndKernels :many
@@ -3480,14 +3499,15 @@ const projectExceeds = `-- name: ProjectExceeds :one
 WITH asg AS (
     SELECT unnest($5::uuid[]) AS kernel_id
 )
-SELECT (
-    (p.max_concurrent_sessions IS NOT NULL AND (
+SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id = $1
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)
-    OR EXISTS (
-        SELECT 1
+    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
+FROM resource_policies p
+LEFT JOIN LATERAL (
+        SELECT st.slot_name, trim_scale(COALESCE(ps.quantity, 0))::text AS quantity
         FROM (
             SELECT al.resource_slot_type_id,
                 sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
@@ -3498,6 +3518,7 @@ SELECT (
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
+        JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
             ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
         WHERE CASE
@@ -3513,9 +3534,9 @@ SELECT (
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
-    )
-)::bool AS exceeded
-FROM resource_policies p
+        ORDER BY st.slot_name
+        LIMIT 1
+) b ON true
 WHERE p.id = $4
 `
 
@@ -3527,12 +3548,19 @@ type ProjectExceedsParams struct {
 	KernelIds       []uuid.UUID
 }
 
+type ProjectExceedsRow struct {
+	SessionsExceeded bool
+	SlotName         string
+	Quantity         string
+}
+
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
-// the limits of the policy: the number of concurrent sessions and the total of each slot. The
+// the limits of the policy: the number of concurrent sessions, and the first slot in the order
+// of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
-func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceedsParams) (bool, error) {
+func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceedsParams) (ProjectExceedsRow, error) {
 	row := db.QueryRow(ctx, projectExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
@@ -3540,9 +3568,9 @@ func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceed
 		arg.PolicyID,
 		arg.KernelIds,
 	)
-	var exceeded bool
-	err := row.Scan(&exceeded)
-	return exceeded, err
+	var i ProjectExceedsRow
+	err := row.Scan(&i.SessionsExceeded, &i.SlotName, &i.Quantity)
+	return i, err
 }
 
 const recordKernelDevices = `-- name: RecordKernelDevices :many
@@ -3642,6 +3670,180 @@ func (q *Queries) RecordUserDirectories(ctx context.Context, db DBTX, arg Record
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordWaitReasons = `-- name: RecordWaitReasons :exec
+WITH held AS (
+    SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
+    FROM sessions hs
+    JOIN projects hp ON hp.id = hs.project_id
+    WHERE hs.state = ANY($1::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+),
+by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
+by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
+by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY project_id),
+by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
+by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
+by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id),
+verdicts AS MATERIALIZED (
+    SELECT s.id, s.tier, s.created_at,
+        CASE
+            WHEN dep.id IS NOT NULL THEN CASE WHEN dep.ended THEN 'dependency_failed' ELSE 'dependency' END
+            WHEN s.requested_starts_at > now() THEN 'start_time'
+            WHEN lim.scope IS NOT NULL THEN 'session_limit'
+            WHEN NOT EXISTS (
+        SELECT 1
+        FROM agents ag
+        WHERE ag.resource_group_id = s.resource_group_id AND ag.schedulable
+            AND agent_label_selected(ag.resource_group_id, ag.execution_environment_id, ag.node_label_value)
+            AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.target_type = 'agent' AND o.target_id = ag.id AND o.observed_state = 'alive')
+            AND (
+                s.cluster_mode <> 'single-node'
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM (
+                        SELECT al.resource_slot_type_id,
+                            sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN 0 ELSE al.requested END) AS demand
+                        FROM kernels k
+                        JOIN kernel_groups g ON g.id = k.kernel_group_id
+                        JOIN resource_allocations al ON al.kernel_id = k.id AND al.freed_at IS NULL
+                        JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
+                        WHERE k.session_id = s.id AND k.is_current
+                        GROUP BY al.resource_slot_type_id
+                    ) d
+                    LEFT JOIN agent_resources r ON r.agent_id = ag.id AND r.resource_slot_type_id = d.resource_slot_type_id
+                    WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
+                )
+            )
+            ) THEN 'no_agent'
+        END::text AS kind,
+        CASE
+            WHEN dep.id IS NOT NULL AND dep.ended THEN format('The session "%s" (%s) it depends on ended without success.', dep.name, dep.id)
+            WHEN dep.id IS NOT NULL THEN format('Waiting for the session "%s" (%s) it depends on to succeed.', dep.name, dep.id)
+            WHEN s.requested_starts_at > now() THEN format('Waiting for the requested start time %s.', to_char(s.requested_starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+            WHEN lim.scope IS NOT NULL THEN format('The %s is at the limit of %s concurrent sessions%s.', lim.scope, lim.most, CASE WHEN lim.per_group THEN ' for this resource group' ELSE '' END)
+            ELSE $2::text
+        END::text AS message,
+        dep.id AS depends_on,
+        CASE WHEN dep.id IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now()) THEN lim.scope END AS limit_scope
+    FROM sessions s
+    JOIN projects sp ON sp.id = s.project_id
+    LEFT JOIN LATERAL (
+        SELECT ds.id, COALESCE(ds.name, '') AS name, ds.state IN ('terminated', 'cancelled') AS ended
+        FROM session_dependencies d
+        JOIN sessions ds ON ds.id = d.depends_on
+        WHERE d.session_id = s.id AND (ds.state <> 'terminated' OR ds.result <> 'success')
+        ORDER BY ds.state IN ('terminated', 'cancelled') DESC, ds.id
+        LIMIT 1
+    ) dep ON true
+    LEFT JOIN LATERAL (
+        SELECT l.scope, l.per_group, l.most
+        FROM (
+            SELECT 1 AS ord, 'user'::text AS scope, false AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM users u
+            JOIN resource_policies p ON p.id = u.resource_policy_id
+            LEFT JOIN by_user c ON c.scope_id = u.id
+            WHERE u.id = s.user_id
+            UNION ALL
+            SELECT 2 AS ord, 'user'::text AS scope, true AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM user_resource_group_assignments a
+            JOIN resource_policies p ON p.id = a.resource_policy_id
+            LEFT JOIN by_user_group c ON c.scope_id = a.user_id AND c.resource_group_id = a.resource_group_id
+            WHERE a.user_id = s.user_id AND a.resource_group_id = s.resource_group_id
+            UNION ALL
+            SELECT 3 AS ord, 'project'::text AS scope, false AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM resource_policies p
+            LEFT JOIN by_project c ON c.scope_id = sp.id
+            WHERE p.id = sp.resource_policy_id
+            UNION ALL
+            SELECT 4 AS ord, 'project'::text AS scope, true AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM project_resource_group_assignments a
+            JOIN resource_policies p ON p.id = a.resource_policy_id
+            LEFT JOIN by_project_group c ON c.scope_id = a.project_id AND c.resource_group_id = a.resource_group_id
+            WHERE a.project_id = sp.id AND a.resource_group_id = s.resource_group_id
+            UNION ALL
+            SELECT 5 AS ord, 'domain'::text AS scope, false AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM domains d
+            JOIN resource_policies p ON p.id = d.resource_policy_id
+            LEFT JOIN by_domain c ON c.scope_id = d.id
+            WHERE d.id = sp.domain_id
+            UNION ALL
+            SELECT 6 AS ord, 'domain'::text AS scope, true AS per_group, p.max_concurrent_sessions AS most, COALESCE(c.n, 0) AS n
+            FROM domain_resource_group_assignments a
+            JOIN resource_policies p ON p.id = a.resource_policy_id
+            LEFT JOIN by_domain_group c ON c.scope_id = a.domain_id AND c.resource_group_id = a.resource_group_id
+            WHERE a.domain_id = sp.domain_id AND a.resource_group_id = s.resource_group_id
+        ) l
+        WHERE l.most IS NOT NULL AND l.n >= l.most
+        ORDER BY l.ord
+        LIMIT 1
+    ) lim ON true
+    WHERE s.state = 'pending' AND s.desired_state = 'running' AND s.force_requested_at IS NULL
+        AND ($3::uuid IS NULL OR s.id = $3::uuid)
+),
+changed AS (
+    SELECT v.id, v.kind, v.message, v.depends_on, v.limit_scope
+    FROM verdicts v
+    LEFT JOIN session_wait_reasons w ON w.session_id = v.id
+    WHERE (v.kind IS NOT NULL AND (w.kind, w.message, w.depends_on, w.limit_scope)
+            IS DISTINCT FROM (v.kind, v.message, v.depends_on, v.limit_scope))
+        OR (v.kind IS NULL AND (w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit')
+            OR (w.kind = 'no_agent' AND w.message = $2::text)))
+    ORDER BY v.tier DESC, v.created_at, v.id
+    LIMIT $4
+),
+held_dependencies AS (
+    SELECT ds.id
+    FROM sessions ds
+    WHERE ds.id IN (SELECT c.depends_on FROM changed c)
+    FOR KEY SHARE SKIP LOCKED
+),
+locked AS (
+    SELECT s.id
+    FROM sessions s
+    WHERE s.id IN (SELECT c.id FROM changed c) AND s.state = 'pending' AND s.desired_state = 'running'
+    FOR NO KEY UPDATE SKIP LOCKED
+),
+cleared AS (
+    DELETE FROM session_wait_reasons w
+    USING changed c
+    JOIN locked l ON l.id = c.id
+    WHERE w.session_id = c.id AND c.kind IS NULL
+)
+INSERT INTO session_wait_reasons (session_id, kind, message, depends_on, limit_scope, updated_at)
+SELECT c.id, c.kind, c.message, c.depends_on, c.limit_scope, now()
+FROM changed c
+JOIN locked l ON l.id = c.id
+WHERE c.kind IS NOT NULL AND (c.depends_on IS NULL OR c.depends_on IN (SELECT h.id FROM held_dependencies h))
+ON CONFLICT (session_id) DO UPDATE
+SET kind = excluded.kind, message = excluded.message, depends_on = excluded.depends_on,
+    limit_scope = excluded.limit_scope, updated_at = excluded.updated_at
+`
+
+type RecordWaitReasonsParams struct {
+	Holding           []string
+	NoCapacityMessage string
+	OnlyID            uuid.NullUUID
+	Lim               int32
+}
+
+// Classifies the pending sessions that the conditions of ScheduleCandidates leave out, the backoff
+// apart, and writes the reason of at most @lim of those whose reason changed, in the order of the
+// scan; only_id restricts it to one session. The first of these holds: a dependency that ended
+// without success, a dependency that has not ended, the requested start time, the limit of
+// concurrent sessions, no agent with free capacity. A session none of them holds loses a reason of
+// the first four kinds, and a no_agent reason with the message of this statement; a no_agent reason
+// of the placement or of the GPU scan has another message and stays. The session and the
+// dependency are locked, one another transaction holds is skipped, and a session that left pending
+// is not written.
+func (q *Queries) RecordWaitReasons(ctx context.Context, db DBTX, arg RecordWaitReasonsParams) error {
+	_, err := db.Exec(ctx, recordWaitReasons,
+		arg.Holding,
+		arg.NoCapacityMessage,
+		arg.OnlyID,
+		arg.Lim,
+	)
+	return err
 }
 
 const registerKernelObjects = `-- name: RegisterKernelObjects :exec
@@ -4756,14 +4958,15 @@ const userExceeds = `-- name: UserExceeds :one
 WITH asg AS (
     SELECT unnest($5::uuid[]) AS kernel_id
 )
-SELECT (
-    (p.max_concurrent_sessions IS NOT NULL AND (
+SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.user_id = $1
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)
-    OR EXISTS (
-        SELECT 1
+    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
+FROM resource_policies p
+LEFT JOIN LATERAL (
+        SELECT st.slot_name, trim_scale(COALESCE(ps.quantity, 0))::text AS quantity
         FROM (
             SELECT al.resource_slot_type_id,
                 sum(CASE WHEN g.cuda_devices > 0 AND t.slot_name = 'cuda.mem' THEN g.cuda_devices * k.device_memory ELSE al.requested END) AS demand
@@ -4774,6 +4977,7 @@ SELECT (
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
         ) d
+        JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
             ON ps.resource_policy_id = p.id AND ps.resource_slot_type_id = d.resource_slot_type_id AND ps.limit_type = 'total'
         WHERE CASE
@@ -4789,9 +4993,9 @@ SELECT (
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
-    )
-)::bool AS exceeded
-FROM resource_policies p
+        ORDER BY st.slot_name
+        LIMIT 1
+) b ON true
 WHERE p.id = $4
 `
 
@@ -4803,12 +5007,19 @@ type UserExceedsParams struct {
 	KernelIds       []uuid.UUID
 }
 
+type UserExceedsRow struct {
+	SessionsExceeded bool
+	SlotName         string
+	Quantity         string
+}
+
 // Whether the sessions of the scope that hold resources, with the session to schedule, go past
-// the limits of the policy: the number of concurrent sessions and the total of each slot. The
+// the limits of the policy: the number of concurrent sessions, and the first slot in the order
+// of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
 // when it is not. The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
-func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParams) (bool, error) {
+func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParams) (UserExceedsRow, error) {
 	row := db.QueryRow(ctx, userExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
@@ -4816,9 +5027,9 @@ func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParam
 		arg.PolicyID,
 		arg.KernelIds,
 	)
-	var exceeded bool
-	err := row.Scan(&exceeded)
-	return exceeded, err
+	var i UserExceedsRow
+	err := row.Scan(&i.SessionsExceeded, &i.SlotName, &i.Quantity)
+	return i, err
 }
 
 const waitReasons = `-- name: WaitReasons :many
@@ -4854,4 +5065,49 @@ func (q *Queries) WaitReasons(ctx context.Context, db DBTX, sessionIds []uuid.UU
 		return nil, err
 	}
 	return items, nil
+}
+
+const writeWaitReason = `-- name: WriteWaitReason :exec
+WITH changed AS (
+    SELECT t.id
+    FROM unnest($4::uuid[]) AS t(id)
+    LEFT JOIN session_wait_reasons w ON w.session_id = t.id
+    WHERE (w.kind, w.message, w.depends_on, w.limit_scope)
+        IS DISTINCT FROM ($1::text, $2::text, NULL::uuid, $3::text)
+    LIMIT $5
+),
+locked AS (
+    SELECT s.id
+    FROM sessions s
+    WHERE s.id IN (SELECT c.id FROM changed c) AND s.state = 'pending' AND s.desired_state = 'running'
+    FOR NO KEY UPDATE SKIP LOCKED
+)
+INSERT INTO session_wait_reasons (session_id, kind, message, limit_scope, updated_at)
+SELECT l.id, $1::text, $2::text, $3::text, now()
+FROM locked l
+ON CONFLICT (session_id) DO UPDATE
+SET kind = excluded.kind, message = excluded.message, depends_on = NULL,
+    limit_scope = excluded.limit_scope, updated_at = excluded.updated_at
+`
+
+type WriteWaitReasonParams struct {
+	Kind       string
+	Message    string
+	LimitScope pgtype.Text
+	Ids        []uuid.UUID
+	Lim        int32
+}
+
+// Writes the reason the placement or the GPU scan found for at most @lim of the sessions of ids
+// whose reason differs. A session another transaction holds is skipped, and one that left pending
+// is not written.
+func (q *Queries) WriteWaitReason(ctx context.Context, db DBTX, arg WriteWaitReasonParams) error {
+	_, err := db.Exec(ctx, writeWaitReason,
+		arg.Kind,
+		arg.Message,
+		arg.LimitScope,
+		arg.Ids,
+		arg.Lim,
+	)
+	return err
 }
