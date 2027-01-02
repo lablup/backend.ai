@@ -13,8 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessionlogapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
 
@@ -102,7 +102,7 @@ func input(b queryBody) sessionlog.Input {
 	}
 	if b.replicas != nil {
 		for _, id := range *b.replicas {
-			out.Replicas = append(out.Replicas, entity.NewID[deploymententity.ReplicaKind](id))
+			out.Replicas = append(out.Replicas, entity.NewID[replicagroup.ReplicaKind](id))
 		}
 	}
 	if b.stream != nil {

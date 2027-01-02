@@ -15,8 +15,8 @@ import (
 	sessionlogsrest "github.com/lablup/backend.ai/internal/api/rest/sessionlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
 
@@ -162,7 +162,7 @@ func TestALineOfAReplicaWithoutASessionHasNullIDs(t *testing.T) {
 }
 
 func TestSearchConvertsTheReplicas(t *testing.T) {
-	replica := entity.NewID[deploymententity.ReplicaKind](uuid.MustParse(kernelID))
+	replica := entity.NewID[replicagroup.ReplicaKind](uuid.MustParse(kernelID))
 	runner := &fakeRunner{result: sessionlog.Result{Lines: []sessionlog.Line{{Body: "a", ReplicaID: replica}, {Body: "b"}}}}
 	rec := post(t, runner, adminPath, `{"replica_ids":["`+kernelID+`"]}`)
 	for _, want := range []string{`"replica_id":"` + kernelID + `"`, `"replica_id":null`} {
@@ -170,7 +170,7 @@ func TestSearchConvertsTheReplicas(t *testing.T) {
 			t.Errorf("status %d, want %s: %s", rec.Code, want, rec.Body)
 		}
 	}
-	if !reflect.DeepEqual(runner.input.Replicas, []deploymententity.ReplicaID{replica}) {
+	if !reflect.DeepEqual(runner.input.Replicas, []replicagroup.ReplicaID{replica}) {
 		t.Errorf("replicas = %v", runner.input.Replicas)
 	}
 	runner.calls = 0

@@ -15,12 +15,12 @@ import (
 )
 
 const logLineReplicas = `-- name: LogLineReplicas :many
-SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id
+SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id, r.deployment_id
 FROM replicas r
 WHERE r.replica_group_id = ANY($1::uuid[]) AND r.runtime_id = ANY($2::text[])
   AND (r.replica_group_id, r.runtime_id) IN (SELECT unnest($1::uuid[]), unnest($2::text[]))
 UNION ALL
-SELECT r.id, s.id, r.replica_group_id, r.runtime_id
+SELECT r.id, s.id, r.replica_group_id, r.runtime_id, r.deployment_id
 FROM sessions s
 JOIN replicas r ON r.id = s.replica_id
 WHERE s.id = ANY($3::uuid[])
@@ -37,6 +37,7 @@ type LogLineReplicasRow struct {
 	SessionID      uuid.NullUUID
 	ReplicaGroupID uuid.UUID
 	RuntimeID      pgtype.Text
+	DeploymentID   entity.DeploymentID
 }
 
 // The replicas recorded by the pairs of group_ids and runtime_ids, and those of the sessions of
@@ -55,6 +56,7 @@ func (q *Queries) LogLineReplicas(ctx context.Context, db DBTX, arg LogLineRepli
 			&i.SessionID,
 			&i.ReplicaGroupID,
 			&i.RuntimeID,
+			&i.DeploymentID,
 		); err != nil {
 			return nil, err
 		}

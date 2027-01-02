@@ -10,9 +10,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
 
@@ -187,18 +187,18 @@ func TestConditionsNarrowToTheReplicas(t *testing.T) {
 
 func TestACursorIsOfItsReplicas(t *testing.T) {
 	scope := sessionlog.Scope{Kind: sessionlog.ScopeDeployment, ID: uuid.Must(uuid.NewV7())}
-	a := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
-	b := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
-	in := sessionlog.Input{Replicas: []deploymententity.ReplicaID{a, b}}
+	a := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
+	b := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
+	in := sessionlog.Input{Replicas: []replicagroup.ReplicaID{a, b}}
 	cursor, err := sessionlog.EncodeCursor(scope, in, sessionlog.CursorState{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := sessionlog.Input{Replicas: []deploymententity.ReplicaID{b, a, b}, Cursor: cursor}
+	same := sessionlog.Input{Replicas: []replicagroup.ReplicaID{b, a, b}, Cursor: cursor}
 	if _, err := sessionlog.DecodeCursor(scope, same); err != nil {
 		t.Errorf("the same replicas: %v", err)
 	}
-	for _, replicas := range [][]deploymententity.ReplicaID{nil, {a}} {
+	for _, replicas := range [][]replicagroup.ReplicaID{nil, {a}} {
 		if _, err := sessionlog.DecodeCursor(scope, sessionlog.Input{Replicas: replicas, Cursor: cursor}); err == nil {
 			t.Errorf("replicas %v: no error", replicas)
 		}

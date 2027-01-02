@@ -20,9 +20,10 @@
 //   - The global scope is for a superadmin and a monitor.
 //   - With replicas in the request, the decision also reads what tells their lines
 //     (Grant.Replicas). It decides no permission on them: they only narrow the query.
-//   - ReplicasOfLines reads the replicas of the lines of a page in one statement, with no
-//     permission decision (pipeline.ReadPublic on the primary): its keys come from lines the
-//     query read.
+//   - ReplicasOfLines reads the replicas of the lines of a page in one statement, in a
+//     transaction that decides the request again with pipeline.Authorize, as AuthorizeSessionLogs
+//     does. A refused decision is its error; a scope that narrows leaves out the replicas of what
+//     is no longer readable.
 //   - The data sources are every registered one of the signal log, as a node keeps only its
 //     current link: the store of an earlier run of a session is not recorded. None is an empty
 //     list, not an error.

@@ -40,12 +40,12 @@ ORDER BY r.id;
 -- The replicas recorded by the pairs of group_ids and runtime_ids, and those of the sessions of
 -- session_ids. The two ANY conditions read the unique index of the pair, which the IN matches.
 -- name: LogLineReplicas :many
-SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id
+SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id, r.deployment_id
 FROM replicas r
 WHERE r.replica_group_id = ANY(@group_ids::uuid[]) AND r.runtime_id = ANY(@runtime_ids::text[])
   AND (r.replica_group_id, r.runtime_id) IN (SELECT unnest(@group_ids::uuid[]), unnest(@runtime_ids::text[]))
 UNION ALL
-SELECT r.id, s.id, r.replica_group_id, r.runtime_id
+SELECT r.id, s.id, r.replica_group_id, r.runtime_id, r.deployment_id
 FROM sessions s
 JOIN replicas r ON r.id = s.replica_id
 WHERE s.id = ANY(@session_ids::uuid[]);

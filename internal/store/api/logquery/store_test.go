@@ -17,7 +17,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
@@ -497,8 +496,8 @@ func TestStoredOutputs(t *testing.T) {
 func TestReplicasOfQueriesAndLines(t *testing.T) {
 	e := newEnv(t)
 	deployment, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	replica := func(runtime *string) deploymententity.ReplicaID {
-		id := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
+	replica := func(runtime *string) replicagroup.ReplicaID {
+		id := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
 		e.exec(`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
 			VALUES ($1, $2, $3, gen_random_uuid(), 'running', now(), 'active', $4)`, id.UUID(), deployment, group, runtime)
 		return id
@@ -509,15 +508,15 @@ func TestReplicasOfQueriesAndLines(t *testing.T) {
 	e.exec(`UPDATE sessions SET replica_id = $2 WHERE id = $1`, session.UUID(), served.UUID())
 	other := e.session(e.owner, times{})
 
-	unknown := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
+	unknown := entity.NewID[replicagroup.ReplicaKind](uuid.Must(uuid.NewV7()))
 	req := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeGlobal},
-		Replicas: []deploymententity.ReplicaID{sessionless, served, pending, unknown}}
+		Replicas: []replicagroup.ReplicaID{sessionless, served, pending, unknown}}
 	got, err := e.authorize(as(e.admin, rbac.Superadmin), req)
 	if err != nil || got.Grant.Replicas == nil || !slices.Equal(got.Grant.Replicas.Sessions, []entity.SessionID{session}) ||
 		!slices.Equal(got.Grant.Replicas.RuntimeIDs, []string{pod}) {
 		t.Fatalf("targets = %+v, %v", got.Grant.Replicas, err)
 	}
-	req.Replicas = []deploymententity.ReplicaID{unknown}
+	req.Replicas = []replicagroup.ReplicaID{unknown}
 	got, err = e.authorize(as(e.admin, rbac.Superadmin), req)
 	if err != nil || got.Grant.Replicas == nil || !got.Grant.Replicas.None() {
 		t.Fatalf("unknown = %+v, %v", got.Grant.Replicas, err)
@@ -525,15 +524,39 @@ func TestReplicasOfQueriesAndLines(t *testing.T) {
 
 	key := sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](group), RuntimeID: pod}
 	elsewhere := sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](uuid.Must(uuid.NewV7())), RuntimeID: pod}
-	found, err := e.store.ReplicasOfLines(as(e.owner, rbac.User), sessionlog.LineKeys{
-		Sessions: []entity.SessionID{session, other}, Pods: []sessionlog.PodKey{key, elsewhere},
-	})
+	keys := sessionlog.LineKeys{Sessions: []entity.SessionID{session, other}, Pods: []sessionlog.PodKey{key, elsewhere}}
+	global := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeGlobal}}
+	found, err := e.store.ReplicasOfLines(as(e.admin, rbac.Superadmin), global, keys)
 	if err != nil || len(found.Sessions) != 1 || found.Sessions[session] != served ||
 		len(found.Pods) != 1 || found.Pods[key] != sessionless {
 		t.Fatalf("found = %+v, %v", found, err)
 	}
-	found, err = e.store.ReplicasOfLines(as(e.owner, rbac.User), sessionlog.LineKeys{Pods: []sessionlog.PodKey{key}})
+	found, err = e.store.ReplicasOfLines(as(e.admin, rbac.Superadmin), global, sessionlog.LineKeys{Pods: []sessionlog.PodKey{key}})
 	if err != nil || found.Pods[key] != sessionless {
 		t.Fatalf("pods only = %+v, %v", found, err)
+	}
+
+	// A refused decision reads nothing.
+	for kind, code := range map[sessionlog.ScopeKind]string{
+		sessionlog.ScopeGlobal:     "session-log_read_forbidden",
+		sessionlog.ScopeSession:    "session_read_forbidden",
+		sessionlog.ScopeDeployment: "deployment_read_forbidden",
+	} {
+		req := sessionlog.Request{Scope: sessionlog.Scope{Kind: kind, ID: session.UUID()}}
+		_, err := e.store.ReplicasOfLines(as(e.outsider, rbac.User), req, keys)
+		wantCode(t, err, code)
+	}
+	// A scope that narrows leaves out what is not readable: here one session of the project is,
+	// and no deployment.
+	e.share(e.member, session)
+	scoped := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: e.project.UUID()},
+		MaxSessions: 200, MaxScanned: 10000}
+	found, err = e.store.ReplicasOfLines(as(e.member, rbac.User), scoped, keys)
+	if err != nil || len(found.Sessions) != 1 || found.Sessions[session] != served || len(found.Pods) != 0 {
+		t.Fatalf("some sessions = %+v, %v", found, err)
+	}
+	found, err = e.store.ReplicasOfLines(as(e.outsider, rbac.User), scoped, keys)
+	if err != nil || len(found.Sessions) != 0 || len(found.Pods) != 0 {
+		t.Fatalf("nothing readable = %+v, %v", found, err)
 	}
 }

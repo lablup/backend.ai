@@ -44,9 +44,9 @@ type Authorizer interface {
 // ReplicaReader reads the replicas of the lines of a page. The store of the log queries
 // implements it.
 type ReplicaReader interface {
-	// ReplicasOfLines returns the replicas of keys with one statement. It makes no permission
-	// decision: keys are those of lines the query already read.
-	ReplicasOfLines(ctx context.Context, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error)
+	// ReplicasOfLines decides req for the acting user as AuthorizeSessionLogs does and returns,
+	// read by one statement in the transaction of the decision, the replicas of keys.
+	ReplicasOfLines(ctx context.Context, req sessionlog.Request, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error)
 }
 
 // LogStore queries the log store of a data source. A call holds no database connection.
@@ -200,11 +200,12 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 		return none, logquery.Busy(kind)
 	}
 	defer s.running.leave(user.ID)
-	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, sessionlog.Request{
+	req := sessionlog.Request{
 		Scope: scope, Since: in.Filter.Since, Until: in.Filter.Until, Kernels: in.Filter.Kernels,
 		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
 		MaxStoredBytes: s.options.MaxStoredBytes, Replicas: replicas,
-	})
+	}
+	d, err := s.deps.Authorizer.AuthorizeSessionLogs(ctx, req)
 	if err != nil {
 		return none, err
 	}
@@ -221,7 +222,7 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 		if err != nil {
 			return none, err
 		}
-		return s.withReplicas(ctx, res)
+		return s.withReplicas(ctx, req, res)
 	}
 	if state.Stored != nil {
 		return none, invalidCursor()
@@ -268,12 +269,12 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if err != nil {
 		return none, err
 	}
-	return s.withReplicas(ctx, res)
+	return s.withReplicas(ctx, req, res)
 }
 
 // withReplicas sets the replica of each line of the page, reading the replicas of the whole page
 // at once.
-func (s *Sessions) withReplicas(ctx context.Context, res sessionlog.Result) (sessionlog.Result, error) {
+func (s *Sessions) withReplicas(ctx context.Context, req sessionlog.Request, res sessionlog.Result) (sessionlog.Result, error) {
 	var keys sessionlog.LineKeys
 	for _, l := range res.Lines {
 		switch {
@@ -287,7 +288,7 @@ func (s *Sessions) withReplicas(ctx context.Context, res sessionlog.Result) (ses
 	if len(keys.Sessions) == 0 && len(keys.Pods) == 0 {
 		return res, nil
 	}
-	found, err := s.deps.Replicas.ReplicasOfLines(ctx, keys)
+	found, err := s.deps.Replicas.ReplicasOfLines(ctx, req, keys)
 	if err != nil {
 		return sessionlog.Result{}, err
 	}

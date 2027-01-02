@@ -34,11 +34,14 @@ type fakeAuthorizer struct {
 type fakeReplicas struct {
 	found sessionlog.LineReplicas
 	reads []sessionlog.LineKeys
+	// requests are the ones each read decided.
+	requests []sessionlog.Request
+	err      error
 }
 
-func (f *fakeReplicas) ReplicasOfLines(_ context.Context, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error) {
-	f.reads = append(f.reads, keys)
-	return f.found, nil
+func (f *fakeReplicas) ReplicasOfLines(_ context.Context, req sessionlog.Request, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error) {
+	f.requests, f.reads = append(f.requests, req), append(f.reads, keys)
+	return f.found, f.err
 }
 
 func (a *fakeAuthorizer) AuthorizeSessionLogs(_ context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {

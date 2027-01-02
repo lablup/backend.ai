@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -60,7 +59,7 @@ type Input struct {
 	Filter logquery.Filter
 	// Replicas limit the lines to those of these replicas, every line when empty. The permission
 	// decision reads what tells their lines (Grant.Replicas).
-	Replicas []deploymententity.ReplicaID
+	Replicas []replicagroup.ReplicaID
 	// Order is logquery.OldestFirst when empty.
 	Order logquery.Order
 	// Limit is the most lines of a page, nil for the default of the server.
@@ -124,7 +123,7 @@ type Line struct {
 	Stream logquery.Stream
 	Body   string
 	// ReplicaID is zero for a line of no replica and of a replica that is not recorded.
-	ReplicaID deploymententity.ReplicaID
+	ReplicaID replicagroup.ReplicaID
 	// Pod tells the replica of a line of a replica without a session, zero for any other line.
 	Pod PodKey
 	// Cursor reads on after this line.
@@ -146,8 +145,8 @@ type LineKeys struct {
 
 // LineReplicas are the replicas of LineKeys. A key of no recorded replica is not in them.
 type LineReplicas struct {
-	Sessions map[entity.SessionID]deploymententity.ReplicaID
-	Pods     map[PodKey]deploymententity.ReplicaID
+	Sessions map[entity.SessionID]replicagroup.ReplicaID
+	Pods     map[PodKey]replicagroup.ReplicaID
 }
 
 // ReplicaTargets are what tells the lines of the replicas a query names: the sessions of those
@@ -194,7 +193,7 @@ type Request struct {
 	// Kernels are those of the input, empty for the default of the scope.
 	Kernels []entity.KernelID
 	// Replicas are those of the input.
-	Replicas []deploymententity.ReplicaID
+	Replicas []replicagroup.ReplicaID
 	// MaxSessions stops the list of the sessions a user reads one by one at MaxSessions+1.
 	MaxSessions int
 	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions

@@ -11,8 +11,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionlogapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
 
@@ -53,7 +53,7 @@ func (a sessionLogArgs) input() sessionlog.Input {
 		in.Filter.Kernels = append(in.Filter.Kernels, entity.NewFieldID[entity.KernelKind](id))
 	}
 	for _, id := range a.replicaIDs {
-		in.Replicas = append(in.Replicas, entity.NewID[deploymententity.ReplicaKind](id))
+		in.Replicas = append(in.Replicas, entity.NewID[replicagroup.ReplicaKind](id))
 	}
 	if a.stream != nil {
 		in.Filter.Stream = logquery.Stream(strings.ToLower(string(*a.stream)))
