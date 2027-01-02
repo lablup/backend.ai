@@ -215,6 +215,16 @@ func TestTheLimitCountsTheIDsOfTheCondition(t *testing.T) {
 	}
 }
 
+// A user that reads no session and every deployment adds no condition on the session label, so a
+// query with its own matcher on it is not refused.
+func TestNoReadableSessionTakesASessionMatcher(t *testing.T) {
+	m := &fakeMetrics{}
+	s := newService(t, sessionmetric.Grant{Partial: true}, m, metricqueryservice.Options{})
+	if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up{backendai_session_id!=""}`}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNodeScopesLeaveOutNodeSeries(t *testing.T) {
 	want := `backendai_project_id!=""`
 	for _, kind := range []sessionmetric.ScopeKind{sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal} {
