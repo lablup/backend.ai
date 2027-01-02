@@ -175,3 +175,26 @@ func wantCode(t *testing.T, err error, want string) {
 		t.Fatalf("err = %v, want the error code %s", err, want)
 	}
 }
+
+// In the scope of a session the replicas narrow the default of the main kernels, they do not
+// replace it.
+func TestReplicasKeepTheMainKernelDefaultOfASessionScope(t *testing.T) {
+	f := newReplicaLines()
+	session := entity.NewID[entity.SessionKind](sessionScope().ID)
+	main := entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
+	f.authorizer.decided.Grant.Defaults = &sessionlog.SessionDefaults{MainKernels: []entity.KernelID{main}, CreatedAt: start()}
+	f.authorizer.decided.Grant.Replicas = &sessionlog.ReplicaTargets{Sessions: []entity.SessionID{session}}
+	if _, err := f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), sessionScope(),
+		sessionlog.Input{Replicas: []deploymententity.ReplicaID{f.ofSession}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range f.logs.queries {
+		last := q.Conditions[len(q.Conditions)-1]
+		if !slices.Equal(q.Filter.Kernels, []entity.KernelID{main}) || !slices.Equal(last.Values, []string{session.String()}) {
+			t.Errorf("query = %+v", q)
+		}
+	}
+	if len(f.logs.queries) == 0 {
+		t.Fatal("no store was queried")
+	}
+}
