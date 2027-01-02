@@ -566,6 +566,36 @@ func TestFixture(t *testing.T) {
 	}
 }
 
+// TestCodeStructureChangeInvalidatesCache: a run does not reuse the result cached under other code
+// structure data, which golangci-lint does not see by itself.
+func TestCodeStructureChangeInvalidatesCache(t *testing.T) {
+	t.Setenv("GOLANGCI_LINT_CACHE", t.TempDir())
+	root := t.TempDir()
+	rules, err := os.ReadFile("../../.golangci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, ".golangci.yml", string(rules))
+	writeFile(t, root, "go.mod", "module github.com/lablup/backend.ai\n\ngo 1.27\n")
+	writeFile(t, root, "internal/a/x.go", useSrc(internalPath+"b", "A"))
+	writeFile(t, root, "internal/b/x.go", "package p\n\nconst N = 1\n")
+
+	const data = `title: {en: a, ko: a}
+layer: shared
+boxes:
+  - {id: a, label: {en: a, ko: a}, packages: [a]%s}
+  - {id: b, label: {en: a, ko: a}, packages: [b]}
+`
+	writeFile(t, root, "docs/architecture/code/all.yaml", fmt.Sprintf(data, ""))
+	if got, want := lint(t, root), []string{"internal/a/x.go:3:bai"}; !slices.Equal(got, want) {
+		t.Fatalf("without the line: got %v, want %v", got, want)
+	}
+	writeFile(t, root, "docs/architecture/code/all.yaml", fmt.Sprintf(data, ", imports: [b]"))
+	if got := lint(t, root); len(got) != 0 {
+		t.Fatalf("with the line: got %v, want no issue", got)
+	}
+}
+
 // lint runs `run` in dir and returns "<file>:<line>:<linter>" per issue.
 func lint(t *testing.T, dir string) []string {
 	t.Helper()
