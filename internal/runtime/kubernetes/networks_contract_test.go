@@ -49,6 +49,7 @@ func TestNetworksContract(t *testing.T) {
 	contracttest.Networks(t, func(t *testing.T) contracttest.NetworkEnvironment {
 		e := newEnv(t, nil)
 		e.start(t)
+		awaitBasePolicies(t, e)
 		return contracttest.NetworkEnvironment{
 			Runtime:  e.rt.Networks(),
 			Unsynced: newEnv(t, nil).rt.Networks(),

@@ -72,7 +72,7 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 	if err := s.q.SetAgentEnvironment(ctx, tx, sqlgen.SetAgentEnvironmentParams{ID: cur.ID, EnvironmentID: &env, NodeLabelValue: text(to.label)}); err != nil {
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
-	res.AgentID, res.ResourceGroupID = cur.ID, cur.ResourceGroupID
+	res.AgentID, res.ResourceGroupID, res.Schedulable = cur.ID, cur.ResourceGroupID, cur.Schedulable
 	if to.group == nil || cur.ResourceGroupID == *to.group {
 		return res, nil
 	}
