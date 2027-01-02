@@ -99,17 +99,19 @@ func (s *SessionRouter) Observe(ctx context.Context, targets []session.KernelTar
 	return reports, err
 }
 
-// ConfirmAbsent asks the environments of the targets, as Observe does, which of their kernels
-// they hold nothing of. A kernel whose environment cannot answer is left out. It fails when a
-// call failed and no environment answered.
-func (s *SessionRouter) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]string, error) {
-	groups := make(map[string]*group[string], len(targets))
-	var order []*group[string]
+// ConfirmAbsent has the environments of the targets read their kernels, as Observe asks them,
+// within Options.ConfirmTimeout. A kernel whose environment did not read it is left out. It
+// fails when a call failed and no environment answered.
+func (s *SessionRouter) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]session.KernelAbsence, error) {
+	groups := make(map[string]*group[session.KernelAbsence], len(targets))
+	var order []*group[session.KernelAbsence]
 	for _, t := range targets {
 		g := groupFor(groups, &order, t.EnvironmentID)
 		g.names = append(g.names, t.Name)
 	}
-	return observeGroups(ctx, s.reg, order, func(e *entry, names []string) ([]string, error) {
+	ctx, cancel := s.reg.confirming(ctx)
+	defer cancel()
+	return observeGroups(ctx, s.reg, order, func(e *entry, names []string) ([]session.KernelAbsence, error) {
 		return e.env.Kernels().ConfirmAbsent(ctx, names)
 	})
 }

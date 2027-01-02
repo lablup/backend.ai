@@ -236,6 +236,24 @@ func TestAFailedCallIsRecordedAsAnError(t *testing.T) {
 	}
 }
 
+// What a delete that failed left may be missing from a cache that is behind: its network is not
+// recorded as deleted.
+func TestANetworkWhoseDeleteFailedIsNotObserved(t *testing.T) {
+	id := newNetwork()
+	s := &fakeStore{reqs: []network.Request{{ID: id}}}
+	rt := &fakeRuntime{err: errors.New("unreachable"), reports: []network.Report{{Name: id.UUID().String(), State: network.ObservedAbsent}}}
+	m, err := networkmachine.New(s, rt, networkmachine.Options{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := actionOf(t, m, network.PhasePurgeObject).Apply(context.Background(), rows(network.StatePurging, network.DesiredPurged, id)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(rt.asked) != 0 {
+		t.Fatalf("observed %v after the delete failed", rt.asked)
+	}
+}
+
 func actionOf(t *testing.T, m *networkmachine.Machine, phase string) reconcile.Action[network.State, network.DesiredState] {
 	t.Helper()
 	for _, a := range m.Actions() {

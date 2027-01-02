@@ -319,23 +319,21 @@ func (k *Kernels) State(name string) session.ObservedState {
 	return cur.state
 }
 
-// ConfirmAbsent returns the names of the kernels Observe reports absent.
-func (k *Kernels) ConfirmAbsent(ctx context.Context, names []string) ([]string, error) {
+// ConfirmAbsent reads each kernel as Observe does.
+func (k *Kernels) ConfirmAbsent(ctx context.Context, names []string) ([]session.KernelAbsence, error) {
 	reports, err := k.Observe(ctx, names)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, r := range reports {
-		if r.State == session.ObservedAbsent {
-			out = append(out, r.Name)
-		}
+	out := make([]session.KernelAbsence, len(reports))
+	for i, r := range reports {
+		out[i] = session.KernelAbsence{Name: r.Name, Absent: r.State == session.ObservedAbsent}
 	}
 	return out, nil
 }
 
-// ConfirmAbsent returns the names of the kernels of targets that are absent.
-func (k TargetedKernels) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]string, error) {
+// ConfirmAbsent reads each kernel of targets.
+func (k TargetedKernels) ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]session.KernelAbsence, error) {
 	names := make([]string, len(targets))
 	for i, t := range targets {
 		names[i] = t.Name

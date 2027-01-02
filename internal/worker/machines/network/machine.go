@@ -264,9 +264,12 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 			}
 		case network.PhasePurgeObject:
 			if err := a.rt.Delete(ctx, target); err != nil {
+				// What the delete left may be missing from a cache that is behind, so no
+				// report is recorded.
 				ans.Err = err.Error()
+			} else {
+				targets = append(targets, target)
 			}
-			targets = append(targets, target)
 		default:
 			// A repair records no report, so a network in ready stays there. An error or a
 			// rejection is a failure row with its code, which the failure backoff spaces out.

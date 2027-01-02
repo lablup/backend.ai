@@ -58,10 +58,9 @@ type Runtime interface {
 	// of has the state absent. A kernel the runtime cannot answer for (its environment is not
 	// ready) is left out of the answer, and is not absent.
 	Observe(ctx context.Context, targets []session.KernelTarget) ([]session.KernelReport, error)
-	// ConfirmAbsent returns the names of the kernels of targets the runtime holds nothing of, as
-	// read from the runtime itself and not from a cache, which may be behind. A kernel it cannot
-	// read is left out.
-	ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]string, error)
+	// ConfirmAbsent reads each kernel of targets from the runtime itself and not from a cache,
+	// which may be behind, within a time limit. A kernel it cannot read in that time is left out.
+	ConfirmAbsent(ctx context.Context, targets []session.KernelTarget) ([]session.KernelAbsence, error)
 }
 
 // DefaultWaitTimeout is how long a session may stay in preparing or creating before `fail`

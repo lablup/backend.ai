@@ -127,13 +127,15 @@ type fakeRuntime struct {
 	// the read that tells.
 	held       []string
 	confirmErr error
+	// unread are the kernels the runtime cannot read.
+	unread []string
 }
 
-func (r *fakeRuntime) ConfirmAbsent(_ context.Context, targets []session.KernelTarget) ([]string, error) {
-	var out []string
+func (r *fakeRuntime) ConfirmAbsent(_ context.Context, targets []session.KernelTarget) ([]session.KernelAbsence, error) {
+	var out []session.KernelAbsence
 	for _, t := range targets {
-		if !slices.Contains(r.held, t.Name) {
-			out = append(out, t.Name)
+		if !slices.Contains(r.unread, t.Name) {
+			out = append(out, session.KernelAbsence{Name: t.Name, Absent: !slices.Contains(r.held, t.Name)})
 		}
 	}
 	return out, r.confirmErr
@@ -455,14 +457,51 @@ func TestAnAbsentRunningKernelIsTerminatedOnlyWhenTheRuntimeConfirmsIt(t *testin
 				if a.State() != state || a.Phase() != session.PhaseObserve {
 					continue
 				}
-				_, err := a.Apply(context.Background(), rows)
-				if (err != nil) != c.err {
-					t.Fatalf("%s %s: Apply error = %v", state, c.name, err)
+				got, err := a.Apply(context.Background(), rows)
+				if err != nil {
+					t.Fatalf("%s %s: Apply: %v", state, c.name, err)
+				}
+				if (got[0].Kind == reconcile.Wait) != c.err {
+					t.Fatalf("%s %s: result %s", state, c.name, got[0].Kind)
 				}
 				if len(s.reports) != c.recorded {
 					t.Fatalf("%s %s: recorded %+v, want %d reports", state, c.name, s.reports, c.recorded)
 				}
 			}
+		}
+	}
+}
+
+// A kernel that cannot be read waits alone: the ones of its batch that ended are committed, with
+// no error, which would say that nothing was.
+func TestAKernelThatCannotBeReadWaitsAndTheOthersOfItsBatchAreApplied(t *testing.T) {
+	gone, unread := newKernel(), newKernel()
+	s := &fakeStore{changed: []entity.KernelID{gone}, targets: []session.KernelTarget{{Name: gone.String()}, {Name: unread.String()}}}
+	rt := &fakeRuntime{unread: []string{unread.String()}, reports: []session.KernelReport{
+		{Name: gone.String(), State: session.ObservedAbsent, At: time.Now()},
+		{Name: unread.String(), State: session.ObservedAbsent, At: time.Now()},
+	}}
+	set, err := sessionmachine.Actions(s, rt)
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	rows := []sessionmachine.KernelRow{
+		{ID: entity.RuntimeID{Type: kernelType(), UUID: gone.UUID()}, State: session.KernelRunning},
+		{ID: entity.RuntimeID{Type: kernelType(), UUID: unread.UUID()}, State: session.KernelRunning},
+	}
+	for _, a := range set.Kernels {
+		if a.State() != session.KernelRunning || a.Phase() != session.PhaseObserve {
+			continue
+		}
+		got, err := a.Apply(context.Background(), rows)
+		if err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if got[0].Kind != reconcile.Applied || got[1].Kind != reconcile.Wait {
+			t.Fatalf("results = %v, want applied and wait", got)
+		}
+		if len(s.reports) != 1 || s.reports[0].Name != gone.String() {
+			t.Fatalf("recorded %+v, want the kernel that ended alone", s.reports)
 		}
 	}
 }

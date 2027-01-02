@@ -36,9 +36,9 @@ type KernelRuntime interface {
 	// Observe returns the report of each kernel of names; a kernel the runtime does not know has
 	// the state absent.
 	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
-	// ConfirmAbsent returns the names of the kernels of names the runtime holds nothing of, read
-	// from the environment itself and not from a cache.
-	ConfirmAbsent(ctx context.Context, names []string) ([]string, error)
+	// ConfirmAbsent reads each kernel of names from the environment itself and not from a
+	// cache. A kernel it cannot read before ctx ends is left out; it fails when it read none.
+	ConfirmAbsent(ctx context.Context, names []string) ([]session.KernelAbsence, error)
 	// ObserveHealth returns the health of each kernel of names that has a health check; a kernel
 	// with none, or that the runtime does not know, is left out.
 	ObserveHealth(ctx context.Context, names []string) ([]session.KernelHealthReport, error)
@@ -212,6 +212,9 @@ type Options struct {
 	// leaves its kernels out logs a warning, as when the cluster does not answer. Zero turns the
 	// warning off.
 	UnsyncedWarnAfter time.Duration
+	// ConfirmTimeout is how long a router waits for the reads that confirm an absence, so that
+	// an environment that does not answer holds up no other. Zero sets no limit.
+	ConfirmTimeout time.Duration
 }
 
 // Validate checks the options.
@@ -221,6 +224,9 @@ func (o Options) Validate() error {
 	}
 	if o.UnsyncedWarnAfter < 0 {
 		return fmt.Errorf("environment unsynced warning time must not be negative: %s", o.UnsyncedWarnAfter)
+	}
+	if o.ConfirmTimeout < 0 {
+		return fmt.Errorf("environment confirm timeout must not be negative: %s", o.ConfirmTimeout)
 	}
 	return nil
 }
@@ -514,4 +520,13 @@ func (e *entry) do(ctx context.Context, call func() error) error {
 	}
 	defer func() { <-e.slots }()
 	return call()
+}
+
+// confirming is the context of the reads that confirm an absence, ended after
+// Options.ConfirmTimeout.
+func (r *Registry) confirming(ctx context.Context) (context.Context, context.CancelFunc) {
+	if r.opts.ConfirmTimeout <= 0 {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, r.opts.ConfirmTimeout)
 }

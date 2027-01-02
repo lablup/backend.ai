@@ -37,12 +37,16 @@ func TestConfirmAbsentReadsTheClusterAndNotTheCache(t *testing.T) {
 		t.Fatalf("Observe = %+v, %v, want absent from the cache that is behind", reports, err)
 	}
 	got, err := e.rt.Kernels().ConfirmAbsent(t.Context(), []string{"made-later", "never-made"})
-	if err != nil || !slices.Equal(got, []string{"never-made"}) {
-		t.Fatalf("ConfirmAbsent = %v, %v, want never-made alone", got, err)
+	if want := []session.KernelAbsence{{Name: "made-later"}, {Name: "never-made", Absent: true}}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("ConfirmAbsent = %v, %v, want %v", got, err, want)
 	}
 	e.client.PrependReactor("list", "pods", failWith(errors.New("the cluster does not answer")))
-	if got, err := e.rt.Kernels().ConfirmAbsent(t.Context(), []string{"never-made"}); err == nil {
+	e.client.ClearActions()
+	if got, err := e.rt.Kernels().ConfirmAbsent(t.Context(), []string{"never-made", "made-later"}); err == nil {
 		t.Fatalf("ConfirmAbsent = %v with the read failing, want an error", got)
+	}
+	if n := len(e.client.Actions()); n != 1 {
+		t.Fatalf("%d requests to a cluster that does not answer, want one", n)
 	}
 }
 
