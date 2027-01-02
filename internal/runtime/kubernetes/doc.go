@@ -111,11 +111,12 @@
 // output or a JSON value that does not end: an API server that loses the node answers success.
 //
 // Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
-// `bai-kernel-deny` (no ingress to the kernel Pods) and `bai-kernel-gateway` (ingress from
-// Options.GatewayNamespace), and each network has `np-<network id>`, which allows the kernel Pods
+// `bai-kernel-deny` (no ingress to the kernel Pods), `bai-kernel-gateway` (ingress to the kernel
+// Pods from Options.GatewayNamespace) and `bai-replica-gateway` (ingress to the replica Pods from
+// it alone), and each network has `np-<network id>`, which allows the kernel Pods
 // with the same network label, and for the allowed scope `project` the kernel Pods of the same
-// project. CreateKernel ensures the two namespace policies before it makes the Pod, the watch
-// routine ensures them again. Networks.Apply creates the Service and the policy of a network and
+// project. CreateKernel and the Apply of a replica group ensure the three namespace policies
+// before they make the Pods, the watch routine ensures them again. Networks.Apply creates the Service and the policy of a network and
 // restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
 // than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
 // cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
