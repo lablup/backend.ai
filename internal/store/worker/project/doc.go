@@ -34,7 +34,21 @@
 //     transaction, and deleted by a later call. It deletes no runtime object of an environment:
 //     `worker/periodic/releasedfrontend` does.
 //   - DeleteDeploymentsCandidates returns the projects DeleteDeployments would change.
-//   - RequestChildren and DeleteDeployments write the completion row of their phase for a
+//   - DeleteSessions deletes, in the same batches and with the same condition on the project,
+//     the ended sessions of a purging project, then the session groups no session and no replica
+//     group names, then its session templates, each with its permission graph node. A
+//     terminated or cancelled session is deleted once it has no ingress and no app Service
+//     registered (kind `session_app_service`), no terminated kernel of it waits for its release
+//     to be recorded (`kernels.released_at`), the fair share observation has no kernel of it to
+//     record (ObserveTerminated of the fair share store) and no pending or stopped session, of
+//     any project, depends on it. It goes with its kernels and their runtime object records
+//     (kind `kernel`). The sessions and kernels of a batch are at most Options.DeleteBatch,
+//     except one session with more. The sessions are locked before their kernels, both in the
+//     order of the ids, and the condition is read again under the locks. An ended session with
+//     an ingress no release was asked for is released, and deleted by a later call. The usage
+//     records, the transition history and the audit logs stay.
+//   - DeleteSessionsCandidates returns the projects DeleteSessions would change.
+//   - RequestChildren, DeleteDeployments and DeleteSessions write the completion row of their phase for a
 //     project whose last row of the phase is a failure, once all of its transactions committed.
 //     A call that returns an error after a commit wakes the project Machine.
 //   - Purge locks the purging rows of the batch, then reads which still have children, so a
