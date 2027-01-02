@@ -9,18 +9,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
 // ingressURLs returns the URL of each ingress of the deployments of ids that has one. Of the
 // frontends of one ingress it is that of the rule of the public address
 // (ingressfrontend.PublicAddressOf): the authenticated group first, never a releasing one.
-func (s *Store) ingressURLs(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+func ingressURLs(ctx context.Context, db sqlgen.DBTX, addresses *ingressaddress.Reader, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	out := map[uuid.UUID]string{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	frontends, err := s.addresses.Frontends(ctx, db, ids)
+	frontends, err := addresses.Frontends(ctx, db, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the addresses of the dependencies: %w", err)
 	}

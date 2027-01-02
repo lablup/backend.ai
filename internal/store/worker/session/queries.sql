@@ -2011,15 +2011,6 @@ FROM device_model_names
 WHERE device_model_id = @device_model_id
 ORDER BY driver, model_name;
 
--- name: HasReplicaDependencies :one
--- Whether the deployment is a component that depends on another one.
-SELECT EXISTS (
-    SELECT 1
-    FROM deployment_group_components c
-    JOIN deployment_group_dependencies d ON d.component_id = c.id
-    WHERE c.deployment_id = @deployment_id
-) AS found;
-
 -- name: GetReplicaDeviceMemory :one
 -- The memory of the smallest GPU of the agents of the resource group, of the device model when
 -- one is asked for; 0 when there is none.
@@ -2028,3 +2019,44 @@ FROM agent_devices d
 JOIN agents a ON a.id = d.agent_id
 WHERE a.resource_group_id = @resource_group_id AND d.gone_at IS NULL
     AND (sqlc.narg(device_model_id)::uuid IS NULL OR d.device_model_id = sqlc.narg(device_model_id)::uuid);
+
+-- name: ListReplicaDependencies :many
+-- The names of the components the deployment depends on, empty for one that is gone.
+SELECT COALESCE(t.name, '')::text AS name
+FROM deployment_group_components c
+JOIN deployment_group_dependencies d ON d.component_id = c.id
+LEFT JOIN deployment_group_components t ON t.id = d.depends_on_component_id
+WHERE c.deployment_id = @deployment_id
+ORDER BY 1;
+
+-- name: RecordRevisionUserDirectories :many
+-- As RecordUserDirectories, for the `.local` vfolders of projects a revision mounts. It returns the rows it made.
+INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
+SELECT DISTINCT x.id, @user_id::uuid, 'creating'
+FROM unnest(@vfolder_ids::uuid[]) AS x(id)
+ON CONFLICT (vfolder_id, user_id) DO NOTHING
+RETURNING id;
+
+-- name: ListRevisionUserDirectories :many
+-- The user directories of the user in the vfolders, with the reason of a failed one as UserDirectoryFailedReasons.
+SELECT d.vfolder_id, d.state, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+FROM vfolder_user_directories d
+LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+WHERE d.user_id = @user_id::uuid AND d.vfolder_id = ANY(@vfolder_ids::uuid[])
+ORDER BY d.vfolder_id;
+
+-- name: ResetRevisionUserDirectories :many
+-- As ResetUserDirectories, for the vfolders a revision mounts.
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.user_id = @user_id::uuid AND d.state = 'failed' AND COALESCE(d.failure_code, '') <> ALL(@final_codes::text[])
+        AND d.vfolder_id = ANY(@vfolder_ids::uuid[])
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', failure_code = NULL, updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'failed'
+RETURNING d.id;

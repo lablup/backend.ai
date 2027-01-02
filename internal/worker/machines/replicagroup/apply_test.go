@@ -61,8 +61,12 @@ func TestApplyResults(t *testing.T) {
 		kind    reconcile.ResultKind
 		code    string
 		scaled  int
+		held    bool
 	}{
 		{name: "accepted", kind: reconcile.Applied, scaled: 1},
+		// The content is not applied: the apply of the runtime would reject it.
+		{name: "number alone", held: true, runtime: applyRuntime{reply: replicagroup.Reply{Rejected: true, Code: "refused"}},
+			kind: reconcile.Applied, scaled: 1},
 		{name: "rejected", runtime: applyRuntime{reply: replicagroup.Reply{Rejected: true, Code: "refused"}}, kind: reconcile.Retry, code: "refused"},
 		{name: "error", runtime: applyRuntime{err: errors.New("token=secret")}, kind: reconcile.Retry, code: deployment.CodeGroupUnreached},
 	}
@@ -71,7 +75,7 @@ func TestApplyResults(t *testing.T) {
 			t.Parallel()
 			id := entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{1})
 			store := &applyStore{plans: deployment.GroupApplies{Applies: []deployment.GroupApply{{
-				Spec: replicagroup.ReplicaGroupSpec{Group: id}, Applied: deployment.AppliedGroup{Replicas: 2},
+				Spec: replicagroup.ReplicaGroupSpec{Group: id}, Applied: deployment.AppliedGroup{Replicas: 2}, Held: tc.held, NumberOnly: tc.held,
 			}}}}
 			m, err := replicagroupmachine.New(struct{ replicagroupmachine.Store }{})
 			if err != nil {

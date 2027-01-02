@@ -113,6 +113,9 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 ## Replica groups an environment runs
 
 - A group of an environment that places its replicas is marked in `runtime_objects` (`replica_group_runtime`). A marked group gets no session, whether or not the environment is known now.
+- The mark of an applied group keeps a hash of the ids and times of the token and address rows of its dependencies, never a value, so a new token or address is applied before the recheck.
+- An applied group whose target content is rejected or waits still gets its number for the same target, by `Scale` alone, so that it can always be scaled down. While rejected the number does not go up; while it waits it goes up too, within what the usage limits approve. When both judgements reject it, one failure row holds the code of the content and both reasons.
+- A revision other than the target that is rejected or waits is left out of the apply: the Kubernetes runtime keeps the Secret of a revision a Pod or a ReplicaSet uses.
 - A deployment with a marked group is not purged: the environment may still hold the group.
 - The mark of an ended group goes after a deletion, a second one once twice the call timeout passed, and an absent report, so that an apply that arrived late is deleted too.
 - The apply plans, calls and records one group at a time. The wait of the deletion (twice the call timeout) holds only when `applying_at` of the mark is the time right before its call.
@@ -129,7 +132,7 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.
 - Before a group is applied, its replica number is judged against the usage limits and stored in `replica_groups.approved_replica_count`. It includes the surge of a replacement; the environment gets the number without it. A refusal keeps the stored number. It is 0 once the group is terminating or forced to end.
 - The usage limits compare what is held before and after. A lower number is judged too when the revision raises a resource.
-- The backoff of a rejection holds while `updated_at` of the deployment is not later than that of the last rejection row. A request with another number or revision is judged at once.
+- A request is not judged again within the backoff of a failure row: after a rejection of the usage limits the applied revision goes on with its approved number, and after a rejected or waiting content only a decrease is applied. A change of `updated_at` of the deployment, or of a token or an address of what it depends on, after a judgement (usage limits or content) is judged at once.
 - A group never applied gets no mark when it is rejected.
 - While a revision replaces another, what is compared also covers the larger of the approved and observed amounts of the current revision plus the surge of the new one. It counts while the group keeps that current revision.
 - A rejected increase never lowers the number the environment runs: the applied revision keeps being applied with its applied number and surge.
@@ -139,7 +142,7 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
   - A revert that was approved and whose call failed is applied again after the recheck with the stored number and no new judgement, during the backoff of the rejection too.
   - When the approved revision is not the applied one, the applied number is judged again first.
   - A kept number below the approved one lowers the approved one. A decrease during a replacement lowers what is counted of the replaced revision too.
-- An apply under a rejection records no completion of the phase. A failed call writes no failure row, so the reason and the attempts of the rejection stay. The mark keeps its code and message, the next rejection row carries them, and the call is made again after the recheck.
+- An apply of a part of the request (held) records no completion of the phase. A failed call writes no failure row, so the reason and the attempts of the judgement stay. The mark keeps its code and message, the next judgement row carries them, and the call is made again after the recheck.
 - A rejected plan with nothing new to send calls nothing before the recheck.
 - The `cuda.mem` of whole devices is `cuda_devices` times the device memory the mark recorded at the approval. A replica with allocation records counts those.
 - Removing the mark of a deleted environment sets the approved number to 0.

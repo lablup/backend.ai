@@ -45,7 +45,10 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 
 ## 환경이 실행하는 group 의 container 내용
 
-- `ReplicaSessions.Container` 는 세션 replica 와 같은 규칙으로 내용을 만들고 아무것도 쓰지 않습니다. 대기 중 세션 한도는 세션이 없으므로 검사하지 않습니다.
+- `ReplicaContents.Container` 는 세션 replica 와 같은 규칙으로 내용을 만들고 세션은 만들지 않습니다. 쓰는 것은 사용자 디렉터리뿐입니다. 대기 중 세션 한도는 세션이 없으므로 검사하지 않습니다.
+- 의존 배포의 주소와 토큰은 세션의 kernel 과 같은 reader 하나가 읽습니다. 값이 없는 component 는 `deployment.MissingComponents` 가 정합니다.
+- 의존 배포의 주소와 토큰은 첫 적용부터 모두 넣습니다. 하나라도 모르면 적용을 미룹니다. 환경이 적용된 리비전에 새 이름을 더하는 적용을 거부하기 때문입니다.
+- 실패한 사용자 디렉터리는 별도 code 가 아니라 대기의 사유입니다. code 가 하나인 사유는 history 에서 합쳐져 backoff 가 커지고, 디렉터리도 그 간격으로 다시 요청합니다.
 - 사용자 환경 변수는 모두 `SecretEnv` 입니다.
 - 장치 전체를 요청하는 경우 node 가 정해지지 않았으므로 자원 그룹의 model 에 맞는 가장 작은 장치의 메모리를 조건으로 넣습니다.
 - 장치 전체 요청이 아닌 `cuda.mem` 0 은 GPU 요청이 아닙니다. scheduler 가 세션을 읽는 것과 같이 replica 의 내용에 GPU 조건을 두지 않습니다.

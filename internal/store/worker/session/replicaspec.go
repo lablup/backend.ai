@@ -17,45 +17,6 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
-// Container returns the content of the container of a replica of the deployment, made by the
-// rules of the session of a replica. A replica group an environment runs takes it. It writes
-// nothing. The environment variables of the user are all secrets.
-func (r *ReplicaSessions) Container(ctx context.Context, tx pgx.Tx, deploymentID entity.DeploymentID, in deployment.ReplicaSession) (deployment.ContainerResult, error) {
-	c, err := r.settle(ctx, tx, in, admitContent)
-	if err != nil || c.refusal != "" {
-		return deployment.ContainerResult{Refusal: c.refusal}, err
-	}
-	main := c.plan.MainGroup()
-	places, err := r.mountPlaces(ctx, tx, main.Mounts)
-	if err != nil {
-		return deployment.ContainerResult{}, err
-	}
-	waiting, err := r.needsPreparation(ctx, tx, deploymentID, places)
-	if err != nil || waiting != "" {
-		return deployment.ContainerResult{Waiting: waiting}, err
-	}
-	return r.containerSpec(ctx, tx, containerSource{in: in, settled: c, main: main, places: places})
-}
-
-// needsPreparation says why a revision cannot be applied yet: it needs the directory of the
-// owner in a vfolder or the address of a deployment it depends on, which the worker does not
-// prepare for an environment. It is empty when it needs neither.
-func (r *ReplicaSessions) needsPreparation(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, places map[entity.VFolderID]sqlgen.ListReplicaMountPlacesRow) (string, error) {
-	for _, p := range places {
-		if p.UserDirectory {
-			return "the revision mounts the directory of the owner, which is not prepared yet", nil
-		}
-	}
-	depends, err := r.q.HasReplicaDependencies(ctx, tx, id)
-	if err != nil {
-		return "", fmt.Errorf("read the dependencies of the deployment: %w", err)
-	}
-	if depends {
-		return "the deployment depends on another one, whose address is not prepared yet", nil
-	}
-	return "", nil
-}
-
 func (r *ReplicaSessions) mountPlaces(ctx context.Context, tx pgx.Tx, mounts []session.MountInput) (map[entity.VFolderID]sqlgen.ListReplicaMountPlacesRow, error) {
 	if len(mounts) == 0 {
 		return nil, nil
@@ -190,13 +151,19 @@ func (r *ReplicaSessions) deviceRequest(ctx context.Context, tx pgx.Tx, group en
 	return out, nil
 }
 
+// containerMount makes the mount of a kernel request of the session (KernelSpecs): the
+// directory of the owner for a `.local` vfolder of a project that is not personal.
 func containerMount(m session.MountInput, place sqlgen.ListReplicaMountPlacesRow) container.Mount {
 	subpath := ""
 	if m.Subpath != nil {
 		subpath = *m.Subpath
 	}
+	kind := container.MountVFolder
+	if place.UserDirectory {
+		kind = container.MountUserDirectory
+	}
 	return container.Mount{
 		VFolderID: m.VFolderID, VolumeID: place.StorageVolumeID, VolumePath: place.RelativePath.String, Subpath: subpath,
-		Destination: m.Destination(), Permission: deref(m.Permission, session.DefaultMountPermission), Kind: container.MountVFolder,
+		Destination: m.Destination(), Permission: deref(m.Permission, session.DefaultMountPermission), Kind: kind,
 	}
 }

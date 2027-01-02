@@ -91,8 +91,9 @@ func limited(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply
 	return held, ok, nil
 }
 
-// deferred is the apply of a group while the backoff of a refusal lasts, false when there is
-// none: a revert approved already, else the applied revision with no judgement.
+// deferred is the apply of a group while the backoff of a judgement lasts, false when there is
+// none: a revert approved already, else after the usage limits the applied revision with no
+// judgement, and after another judgement the asked number when it is a decrease.
 func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply, bool, error) {
 	resumed, ok, err := deployment.PlanResumedRevert(heldGroup(r, w))
 	if err != nil {
@@ -101,23 +102,33 @@ func deferred(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldAppl
 	if ok {
 		return resumed, true, nil
 	}
+	if r.FailureCode != deployment.CodeGroupLimit {
+		// It is not Held: a content that can be made now is judged and applied whole.
+		return deployment.HeldApply{Apply: w.apply}, w.record.Applied.Rescales(w.apply, false), nil
+	}
 	held, ok, err := limited(r, w)
 	return held, ok && !held.Rejudge, err
 }
 
 // asked returns what the next apply of a group uses before the usage limits are judged, false
-// when there is nothing to apply. While the backoff of a refusal lasts and the deployment did not
-// change, the request is not judged again.
+// when there is nothing to apply. While the group is deferred the request is not judged again: a
+// revert approved already goes on, and else after the usage limits the approved number of the
+// applied revision, after another judgement a decrease of it.
 func (s *Store) asked(r sqlgen.EnvironmentGroupsRow, w wantedGroup) (deployment.HeldApply, bool, error) {
 	out := deployment.HeldApply{Apply: w.apply}
-	if r.LimitDeferred {
+	if r.Deferred {
 		held, ok, err := deferred(r, w)
-		if err != nil || !ok {
+		if err != nil {
 			return deployment.HeldApply{}, false, err
+		}
+		if !ok {
+			return deployment.HeldApply{}, false, nil
 		}
 		out = held
 	}
-	return out, s.due(w.record, out, w.apply.At), nil
+	// A failed call of a decrease waits the recheck, as that of a held apply does.
+	waits := deployment.HeldApply{Apply: out.Apply, Held: out.Held || r.Deferred}
+	return out, s.due(w.record, waits, w.apply.At), nil
 }
 
 // due reports whether the apply of next has to be called now. A held apply whose call failed

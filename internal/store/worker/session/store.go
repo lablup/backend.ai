@@ -84,11 +84,11 @@ type Store struct {
 	// resume is where the next scan of the sessions to schedule goes on after the first page, nil
 	// when the last one reached its end or filled its limit.
 	resume atomic.Pointer[scheduleCursor]
-	// token decrypts the access tokens of the deployment group dependencies.
-	token *secretcol.Column
 	// addresses reads the public URLs of the dependencies of the components, and what a frontend
 	// is written from.
 	addresses *ingressaddress.Reader
+	// components reads the variables of the components and decrypts their access tokens.
+	components componentReader
 	// addressTimeout and addressRecheck are those of Options.
 	addressTimeout, addressRecheck time.Duration
 	// releaseGrace is Options.ReleaseGrace.
@@ -123,7 +123,9 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, usage: replicausage.New(), devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New(),
+	q, addresses := sqlgen.New(), ingressaddress.New()
+	components := componentReader{q: q, token: token, addresses: addresses}
+	return &Store{pool: pool, q: q, components: components, history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, usage: replicausage.New(), devices: devicecount.New(), agentPage: o.AgentPage, addresses: addresses,
 		addressTimeout: o.AddressTimeout, addressRecheck: o.AddressRecheck, releaseGrace: o.ReleaseGrace}, nil
 }
 

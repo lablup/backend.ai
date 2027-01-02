@@ -100,6 +100,22 @@ func PlanResumedRevert(in HeldGroup) (HeldApply, bool, error) {
 	return HeldApply{Apply: want, Held: true}, true, nil
 }
 
+// PlanNumber returns the apply of a group whose content cannot be made: the number asked for
+// alone, on the content applied already (AppliedGroup.Rescales). false when the number stays.
+// While the group replaces a revision, the surge of the applied content is approved with the
+// number. An increase is still to be judged against the usage limits.
+func PlanNumber(in HeldGroup, waiting bool) (HeldApply, bool) {
+	if !in.Applied.Rescales(in.Wanted, waiting) {
+		return HeldApply{}, false
+	}
+	out := *in.Applied
+	out.Replicas, out.Approved, out.At = in.Wanted.Replicas, in.Wanted.Replicas, in.Wanted.At
+	if in.Current != nil && *in.Current != out.Target && out.Replicas > 0 {
+		out.Approved += out.MaxSurge
+	}
+	return HeldApply{Apply: out, Held: true}, true
+}
+
 // keptBounds are what limits the number of a held apply.
 type keptBounds struct {
 	asked, stored int32

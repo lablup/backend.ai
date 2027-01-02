@@ -62,7 +62,10 @@ The placement of sessions and the replica sessions of a deployment. Background a
 
 ## The container content of a group an environment runs
 
-- `ReplicaSessions.Container` makes the content by the rules of a session replica and writes nothing. The limits of the pending sessions are not checked: there is no session.
+- `ReplicaContents.Container` makes the content by the rules of a session replica and makes no session: it writes the user directories alone. The limits of the pending sessions are not checked: there is no session.
+- One reader reads the address and the token of the dependencies for the kernels of a session and for a replica group. `deployment.MissingComponents` tells which components have none.
+- The address and the token of every dependency are applied from the first time, so a revision with one unknown waits: the environment rejects a name added to an applied revision.
+- A failed user directory is a reason of the wait and not a code of its own: reasons of one code merge in the history, so the backoff grows and the directory is requested again by it.
 - The environment variables of the user are all `SecretEnv`.
 - A request of whole devices has no node yet, so it takes the memory of the smallest device of the resource group that fits the model.
 - A `cuda.mem` of 0 with no whole device is no GPU request, so the content of the replica has no GPU condition, as the scheduler takes a session.

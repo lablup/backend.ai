@@ -21,7 +21,7 @@ func TestADeferredRefusalJudgesNoOtherRevision(t *testing.T) {
 	w.record.ApprovedRevision = &next
 	w.record.Applied = &deployment.AppliedGroup{Target: old, Replicas: 2, Approved: 2}
 	s := &Store{applyRecheck: time.Minute}
-	_, due, err := s.asked(sqlgen.EnvironmentGroupsRow{ApprovedReplicaCount: 10, LimitDeferred: true}, w)
+	_, due, err := s.asked(sqlgen.EnvironmentGroupsRow{ApprovedReplicaCount: 10, Deferred: true, FailureCode: deployment.CodeGroupLimit}, w)
 	if err != nil || due {
 		t.Errorf("asked = %v, %v, want nothing while the refusal backs off", due, err)
 	}
@@ -65,5 +65,32 @@ func TestTheDeviceMemoryOfAnApprovalStays(t *testing.T) {
 				t.Errorf("memory = %d, want %d", got.memory, tc.want)
 			}
 		})
+	}
+}
+
+func TestADeferredContentRefusalSendsADecreaseAlone(t *testing.T) {
+	target := entity.NewFieldID[deploymententity.RevisionKind](uuid.Must(uuid.NewV7()))
+	now := time.Now()
+	s := &Store{applyRecheck: time.Minute}
+	for _, code := range []string{deployment.CodeGroupWaiting, deployment.CodeGroupRefused} {
+		for _, tc := range []struct {
+			name   string
+			asked  int32
+			failed *deployment.HeldFailure
+			due    bool
+		}{
+			{name: "a decrease", asked: 1, due: true},
+			{name: "the same number", asked: 2},
+			{name: "an increase", asked: 3},
+			{name: "a decrease right after a failed call", asked: 1, failed: &deployment.HeldFailure{At: now}},
+		} {
+			w := wantedGroup{apply: deployment.AppliedGroup{Target: target, Replicas: tc.asked, Approved: tc.asked, At: now}}
+			w.record.Applied = &deployment.AppliedGroup{Target: target, Replicas: 2, Approved: 2, At: now}
+			w.record.HeldFailure = tc.failed
+			_, due, err := s.asked(sqlgen.EnvironmentGroupsRow{ApprovedReplicaCount: 2, Deferred: true, FailureCode: code}, w)
+			if err != nil || due != tc.due {
+				t.Errorf("%s, %s: due = %v, %v, want %v", code, tc.name, due, err, tc.due)
+			}
+		}
 	}
 }

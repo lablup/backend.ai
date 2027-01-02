@@ -37,7 +37,11 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	sessions := workersession.NewReplicaSessions()
 	collab := workerdeployment.Collaborators{Sessions: sessions}
 	if d.environments != nil {
-		collab.Contents, collab.Environments = sessions, d.environments
+		contents, err := workersession.NewReplicaContents(sessions, d.secrets)
+		if err != nil {
+			return err
+		}
+		collab.Contents, collab.Environments = contents, d.environments
 	}
 	metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
 	if err != nil {

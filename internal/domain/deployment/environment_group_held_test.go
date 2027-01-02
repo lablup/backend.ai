@@ -230,3 +230,62 @@ func TestAReplacementKeepsWhatWasApprovedOfTheCurrentRevision(t *testing.T) {
 		t.Errorf("previous with no replacement = %+v, want none", got)
 	}
 }
+
+func TestPlanNumber(t *testing.T) {
+	target, other := newRevision(), newRevision()
+	applied := &deployment.AppliedGroup{Target: target, MaxSurge: 2, MaxUnavailable: 1, Replicas: 4, Approved: 4, Dependencies: "applied"}
+	for _, tc := range []struct {
+		name            string
+		applied         *deployment.AppliedGroup
+		target, current deploymententity.RevisionID
+		asked           int32
+		waiting, ok     bool
+		approved        int32
+	}{
+		{name: "a decrease of a refused content", applied: applied, target: target, current: target, asked: 3, ok: true, approved: 3},
+		{name: "a decrease to none", applied: applied, target: target, current: other, ok: true},
+		{name: "no increase of a refused content", applied: applied, target: target, current: target, asked: 5},
+		{name: "an increase of a waiting content", applied: applied, target: target, current: target, asked: 5, waiting: true, ok: true, approved: 5},
+		{name: "the applied surge is approved while replacing", applied: applied, target: target, current: other, asked: 3, ok: true, approved: 5},
+		{name: "the same number", applied: applied, target: target, current: target, asked: 4, waiting: true},
+		{name: "another target", applied: applied, target: other, current: target, asked: 3, waiting: true},
+		{name: "never applied", target: target, current: target, asked: 3, waiting: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := deployment.PlanNumber(deployment.HeldGroup{
+				Wanted:  deployment.AppliedGroup{Target: tc.target, MaxSurge: 1, Replicas: tc.asked, Dependencies: "changed"},
+				Applied: tc.applied, Current: &tc.current,
+			}, tc.waiting)
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+			if !ok {
+				return
+			}
+			a := got.Apply
+			if !got.Held || a.Replicas != tc.asked || a.Approved != tc.approved || a.MaxSurge != 2 || a.Dependencies != "applied" {
+				t.Errorf("apply = %+v, want %d replicas, approved %d of the applied content", a, tc.asked, tc.approved)
+			}
+		})
+	}
+}
+
+func TestApprovedMemory(t *testing.T) {
+	approved, other := newRevision(), newRevision()
+	record := deployment.EnvironmentGroupRecord{ApprovedRevision: &approved, ApprovedDeviceMemory: 40}
+	for _, tc := range []struct {
+		name   string
+		record deployment.EnvironmentGroupRecord
+		target deploymententity.RevisionID
+		memory int64
+		ok     bool
+	}{
+		{name: "the approved revision", record: record, target: approved, memory: 40, ok: true},
+		{name: "another revision", record: record, target: other},
+		{name: "nothing approved", target: approved},
+	} {
+		if memory, ok := tc.record.ApprovedMemory(tc.target); memory != tc.memory || ok != tc.ok {
+			t.Errorf("%s: %d, %v, want %d, %v", tc.name, memory, ok, tc.memory, tc.ok)
+		}
+	}
+}
