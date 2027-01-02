@@ -107,8 +107,11 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
     - Key: `golangci-lint-<os>-<hash>-<commit>`, restore key `golangci-lint-<os>-<hash>-`.
     - `<hash>` is two hashes: `.golangci.yml` without `linters.exclusions` (`go run ./tools/lintcachekey`), then the files
       `tools/lint/**`, `tools/internal/codemap/**`, `docs/architecture/code/**`, `go.mod` and `go.sum`.
-    - golangci-lint (v2.15.0) saves the issues of a package before it applies `linters.exclusions`, so a change to them reuses the cache.
-    - golangci-lint's own key (v2.15.0) has its version with the hash of the code structure data, `linters.settings`, the build tags, `go.mod` and the files of the package and its imports. It does not see the code of the analyzers.
+    - golangci-lint (v2.16.0) saves a package's issues before `linters.exclusions`: a change to them reuses the cache.
+    - golangci-lint's own key (v2.16.0) has these, and does not see the code of the analyzers:
+      - its version with the hash of the code structure data;
+      - `linters.settings`, the build tags, `GOOS`, `GOARCH`, `CGO_ENABLED` and `go.mod`;
+      - the files of the package and its imports.
     - A repository package that `tools/lint` newly imports goes in the hash.
     - The entries the run did not use are deleted before the save (`age-go-cache.sh`, `tools/gocache`).
 - Read the Docs skips the docs build on `v2`: the root `.readthedocs.yaml` exits `183` in `build.commands`, which cancels the build (BAI-1162 restores it).
