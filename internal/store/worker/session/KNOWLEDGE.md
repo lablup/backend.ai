@@ -33,6 +33,7 @@ The placement of sessions and the replica sessions of a deployment. Background a
 - A limit of concurrent sessions is written by that statement from Apply too, so both write the same message.
 - The write never waits for a session row: a session or dependency another transaction holds is skipped, and the row is written by a later scan. Apply locks its sessions `FOR UPDATE` under the scheduler lock, and waiting there could deadlock with it. The state is read again under the lock, so a session that started gets no reason.
 - A failure of the write is logged and the scheduling goes on.
+- A session that leaves `pending` loses its row in the transaction of the move: every move is `MoveSessions`, which `applying.move` and `placing.run` call. A new caller deletes the row too.
 
 ## A replica session follows the rules of the API
 

@@ -23,6 +23,11 @@
 // page twice the one before; the agents themselves are found in one query. A session that waits for the total of a slot in a policy stays a candidate. The
 // scheduling algorithm, the reservation that waits and the preemption are not here.
 //
+// The store records why a pending session waits (`session_wait_reasons`, one row per session,
+// `session.WaitKind`): the scan of the sessions to schedule for those it leaves out, and Apply
+// for those the placement leaves pending. A row is written only when the reason differs, and a
+// session that leaves pending loses it.
+//
 // ReplicaSessions makes and ends the sessions of the replicas of a deployment in the transaction
 // of the caller (`workerdeployment.Sessions`; the package does not import it). It plans with the
 // `domain/session` functions the API server's create uses and writes the session, its kernel

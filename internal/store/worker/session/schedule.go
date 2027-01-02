@@ -33,14 +33,17 @@ const (
 const scheduleLockName = "session_schedule"
 
 // noRoom ends the transaction of one session's placement without a change: the session waits.
-type noRoom struct{}
+type noRoom struct {
+	// cause is why, nil when the session waits with no reason to record.
+	cause *waitCause
+}
 
 func (noRoom) Error() string { return "the session waits for a limit or for room on an agent" }
 
 // schedule places the sessions: the pending ones in the order of the tier, then the creation
 // time, one after another, since each placement changes the free quantity the next reads. A
 // session that goes past a limit of its policies, or that no agent of its resource group has
-// room for, waits and nothing is written for it. The sessions that are placed move to preparing,
+// room for, waits and only its wait reason is written. The sessions that are placed move to preparing,
 // with their kernels, which have an agent and their quantity reserved on it.
 func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) (session.Outcome, error) {
 	slices.SortFunc(rows, func(l, r sqlgen.LockSessionsRow) int {
@@ -68,25 +71,33 @@ func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) 
 // place reserves the quantity of the kernels of the session on the agents, gives them to the
 // kernels and moves the session, in a savepoint that is rolled back when the session waits, so
 // the next session counts this one against the limits. It reports whether the session was
-// placed.
+// placed. The wait reason of a session that waits is written after the rollback.
 func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool, error) {
 	var moved []uuid.UUID
+	p := placing{q: a.s.q, devices: a.s.devices, agentPage: a.s.agentPage, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
 	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
-		p := placing{q: a.s.q, devices: a.s.devices, agentPage: a.s.agentPage, tx: sub, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
-		var ok bool
-		var err error
-		moved, ok, err = p.run(ctx)
+		inner := p
+		inner.tx = sub
+		got, err := inner.run(ctx)
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return noRoom{}
+		if !got.placed {
+			return noRoom{cause: got.cause}
 		}
+		moved = got.kernels
 		return nil
 	})
-	switch err.(type) {
+	switch e := err.(type) {
 	case nil:
 	case noRoom:
+		if e.cause == nil {
+			return false, nil
+		}
+		p.tx = a.tx
+		if err := p.recordPlacementWait(ctx, *e.cause); err != nil {
+			return false, fmt.Errorf("place the session %s: %w", row.ID, err)
+		}
 		return false, nil
 	default:
 		return false, fmt.Errorf("place the session %s: %w", row.ID, err)
@@ -116,13 +127,21 @@ type placing struct {
 	to      session.State
 }
 
+// placement is what placing.run did.
+type placement struct {
+	kernels []uuid.UUID
+	placed  bool
+	// cause is why the session waits, nil when it was placed or has no reason to record.
+	cause *waitCause
+}
+
 // run finds the agents, checks the limits, reserves and assigns. The limits are checked after
 // the agents are found, since the quantity of whole devices is the memory of the chosen devices. It returns the kernels it
-// assigned, and false with nothing written when the session waits.
-func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
+// assigned, or nothing written and the cause when the session waits.
+func (p placing) run(ctx context.Context) (placement, error) {
 	ks, err := p.q.SessionKernels(ctx, p.tx, []uuid.UUID{p.row.ID.UUID()})
 	if err != nil {
-		return nil, false, fmt.Errorf("read the kernels: %w", err)
+		return placement{}, fmt.Errorf("read the kernels: %w", err)
 	}
 	var kernels []uuid.UUID
 	for _, k := range ks {
@@ -131,42 +150,51 @@ func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 		}
 	}
 	if len(kernels) == 0 {
-		return nil, false, nil
+		return placement{}, nil
 	}
 	if p.gpu, err = p.gpuRequests(ctx, kernels); err != nil {
-		return nil, false, err
+		return placement{}, err
 	}
 	agents, ok, err := p.agents(ctx, kernels)
-	if err != nil || !ok {
-		return nil, false, err
+	if err != nil {
+		return placement{}, err
 	}
-	within, err := p.withinLimits(ctx, kernels)
-	if err != nil || !within {
-		return nil, false, err
+	if !ok {
+		return placement{cause: &waitCause{kind: session.WaitNoAgent}}, nil
+	}
+	over, err := p.overLimit(ctx, kernels)
+	if err != nil || over != nil {
+		return placement{cause: over}, err
 	}
 	if p.row.ClusterMode == string(session.SingleNode) {
 		reserved, err := p.reserve(ctx, kernels, agents)
-		if err != nil || !reserved {
-			return nil, false, err
+		if err != nil {
+			return placement{}, err
+		}
+		if !reserved {
+			return placement{cause: &waitCause{kind: session.WaitNoAgent}}, nil
 		}
 	}
 	assigned, err := p.q.AssignKernels(ctx, p.tx, sqlgen.AssignKernelsParams{KernelIds: kernels, AgentIds: agents})
 	if err != nil {
-		return nil, false, fmt.Errorf("assign the kernels: %w", err)
+		return placement{}, fmt.Errorf("assign the kernels: %w", err)
 	}
 	if len(assigned) != len(kernels) {
-		return nil, false, fmt.Errorf("assigned %d of %d kernels", len(assigned), len(kernels))
+		return placement{}, fmt.Errorf("assigned %d of %d kernels", len(assigned), len(kernels))
 	}
 	moved, err := p.q.MoveSessions(ctx, p.tx, sqlgen.MoveSessionsParams{
 		ToState: string(p.to), Ids: []uuid.UUID{p.row.ID.UUID()}, FromState: string(p.from), DesiredState: string(p.desired),
 	})
 	if err != nil {
-		return nil, false, fmt.Errorf("move the session: %w", err)
+		return placement{}, fmt.Errorf("move the session: %w", err)
 	}
 	if len(moved) != 1 {
-		return nil, false, nil
+		return placement{}, nil
 	}
-	return assigned, true, nil
+	if err := p.q.DeleteWaitReasons(ctx, p.tx, []uuid.UUID{p.row.ID.UUID()}); err != nil {
+		return placement{}, fmt.Errorf("delete the wait reason: %w", err)
+	}
+	return placement{kernels: assigned, placed: true}, nil
 }
 
 // reserve reserves the allocations of the kernels on the agents. It reports false when an agent
@@ -402,61 +430,66 @@ func asksGPU(r gpufit.Request) bool {
 	return r.Devices > 0 || (r.Memory != nil && r.Memory.Sign() > 0)
 }
 
-// withinLimits reports whether the session, with the sessions that hold resources, stays within
-// the limits of every resource policy that applies to it: the policy of its user, its project
-// and its domain, for every resource group together and for its resource group.
-func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, error) {
+// overLimit returns the first limit the session, with the sessions that hold resources, goes
+// past, nil when it stays within every resource policy that applies to it: the policy of its user,
+// its project and its domain, for every resource group together and for its resource group.
+func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause, error) {
 	policies, err := p.q.ApplicablePolicies(ctx, p.tx, sqlgen.ApplicablePoliciesParams{
 		UserID: nullUUID(p.row.UserID), ResourceGroupID: p.row.ResourceGroupID, ProjectID: p.row.ProjectID,
 	})
 	if err != nil {
-		return false, fmt.Errorf("read the resource policies: %w", err)
+		return nil, fmt.Errorf("read the resource policies: %w", err)
 	}
 	for _, pol := range policies {
 		rg := uuid.NullUUID{}
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: p.row.ResourceGroupID.UUID(), Valid: true}
 		}
-		exceeded, err := p.exceeds(ctx, pol, rg, kernels)
+		got, err := p.exceeds(ctx, pol, rg, kernels)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		if exceeded {
-			return false, nil
+		if got.SessionsExceeded {
+			return &waitCause{kind: session.WaitSessionLimit}, nil
+		}
+		if got.SlotName != "" {
+			return &waitCause{kind: session.WaitResourceLimit, limit: session.ResourceLimit{
+				Scope: pol.Scope, PerGroup: pol.PerGroup, Slot: got.SlotName, Quantity: got.Quantity,
+			}}, nil
 		}
 	}
-	return true, nil
+	return nil, nil
 }
 
 // exceeds checks one policy against the kernels.
-func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (bool, error) {
+func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (sqlgen.UserExceedsRow, error) {
 	holding := holdingStates()
 	scope := pol.ScopeID.UUID()
-	var got sqlgen.UserExceedsRow
+	var out sqlgen.UserExceedsRow
 	var err error
 	switch pol.Scope {
 	case scopeUser:
 		id := entity.NewID[entity.UserKind](scope)
-		got, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
+		out, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
 	case scopeProject:
 		var row sqlgen.ProjectExceedsRow
 		row, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
 			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
-		got = sqlgen.UserExceedsRow(row)
+		out = sqlgen.UserExceedsRow(row)
 	case scopeDomain:
 		var row sqlgen.DomainExceedsRow
 		row, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
 			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
 		})
-		got = sqlgen.UserExceedsRow(row)
+		out = sqlgen.UserExceedsRow(row)
 	default:
-		return false, fmt.Errorf("unknown scope %q of a resource policy", pol.Scope)
+		return sqlgen.UserExceedsRow{}, fmt.Errorf("unknown scope %q of a resource policy", pol.Scope)
 	}
 	if err != nil {
-		return false, fmt.Errorf("check the %s resource policy %s: %w", pol.Scope, pol.PolicyID, err)
+		return sqlgen.UserExceedsRow{}, fmt.Errorf("check the %s resource policy %s: %w", pol.Scope, pol.PolicyID, err)
 	}
-	return got.SessionsExceeded || got.SlotName != "", nil
+	return out, nil
 }
 
 // holdingStates are the states of a session that counts against the limits of a policy.

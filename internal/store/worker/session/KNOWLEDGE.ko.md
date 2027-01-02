@@ -19,6 +19,7 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - 동시 세션 수 한도는 Apply 에서도 같은 문장으로 기록하여 설명이 같다.
 - 기록은 세션 row 를 기다리지 않는다. 다른 트랜잭션이 잠근 세션이나 의존 세션은 건너뛰고 다음 스캔이 기록한다. Apply 는 scheduler lock 아래에서 세션을 `FOR UPDATE` 로 잠그므로, 기다리면 교착할 수 있다. 잠근 후 상태를 다시 읽으므로 시작한 세션에는 사유가 남지 않는다.
 - 기록이 실패하면 로그를 남기고 스케줄은 계속한다.
+- `pending` 을 벗어나는 세션의 row 는 이동하는 트랜잭션에서 삭제한다. 모든 이동은 `MoveSessions` 이고 `applying.move` 와 `placing.run` 이 호출한다. 호출하는 곳을 더하면 row 삭제도 함께 한다.
 
 ## replica session 은 API 의 규칙을 따른다
 
