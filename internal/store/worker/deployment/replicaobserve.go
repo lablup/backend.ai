@@ -350,11 +350,11 @@ func (s *Store) readReport(ctx context.Context, o observation, result *deploymen
 	if !p.revisionFound || !agent.Valid || want.state == deployment.ReplicaTerminated || (o.row != nil && o.row.Allocated) {
 		return p, nil
 	}
-	var unknown string
-	p.allocation, unknown, err = s.allocationOf(ctx, o.report, agent.UUID, p.wantsGPU)
-	if unknown != "" {
-		problem(deployment.ObservationUnknownDevice, unknown)
+	held, err := s.allocationOf(ctx, o.report, agent.UUID, p.wantsGPU)
+	if held.unknownDevice != "" {
+		problem(deployment.ObservationUnknownDevice, held.unknownDevice)
 	}
+	p.allocation = held.allocation
 	return p, err
 }
 
@@ -494,27 +494,33 @@ func (s *Store) recordReadiness(ctx context.Context, tx pgx.Tx, id deployment.Re
 	return nil
 }
 
+// holding is what a replica holds, nil while the devices of a revision that asks for a GPU are
+// not known; unknownDevice names a reported device the agent has no record of.
+type holding struct {
+	allocation    *replicaallocation.Placement
+	unknownDevice string
+}
+
 // allocationOf is what a replica on the agent holds: the quantities its revision asks for and
-// the GPU devices it got. It is nil while the devices of a revision that asks for a GPU are not
-// known; unknown names a reported device the agent has no record of.
-func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaReport, agent uuid.UUID, wantsGPU bool) (out *replicaallocation.Placement, unknown string, err error) {
+// the GPU devices it got.
+func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaReport, agent uuid.UUID, wantsGPU bool) (holding, error) {
 	var devices []container.AllocatedDevice
 	if got := report.Allocation; got != nil {
 		devices = got.Devices
 	}
 	if wantsGPU && len(devices) == 0 {
-		return nil, "", nil
+		return holding{}, nil
 	}
-	out = &replicaallocation.Placement{}
+	out := &replicaallocation.Placement{}
 	memory := new(big.Int)
 	for _, d := range devices {
 		device, known, err := db.Optional(s.q.ObservedDevice(ctx, s.pool, sqlgen.ObservedDeviceParams{
 			AgentID: agent, Driver: d.Driver, Pool: d.Pool, DeviceName: d.Name}))
 		if err != nil {
-			return nil, "", fmt.Errorf("find the device of the replica: %w", err)
+			return holding{}, fmt.Errorf("find the device of the replica: %w", err)
 		}
 		if !known {
-			return nil, d.Name, nil
+			return holding{unknownDevice: d.Name}, nil
 		}
 		taken := device.Memory
 		if d.SharedMemory != nil {
@@ -522,14 +528,14 @@ func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaRe
 		}
 		n, ok := new(big.Int).SetString(taken, 10)
 		if !ok {
-			return nil, "", fmt.Errorf("the memory %q of the device %s is not a number", taken, d.Name)
+			return holding{}, fmt.Errorf("the memory %q of the device %s is not a number", taken, d.Name)
 		}
 		memory.Add(memory, n)
 		out.Devices = append(out.Devices, replicaallocation.Device{AgentDeviceID: device.ID, Memory: taken})
 	}
 	slots, err := s.q.ObservedRevisionSlots(ctx, s.pool, report.Revision.UUID())
 	if err != nil {
-		return nil, "", fmt.Errorf("read the resources of the revision: %w", err)
+		return holding{}, fmt.Errorf("read the resources of the revision: %w", err)
 	}
 	for _, slot := range slots {
 		if slot.SlotName != gpuMemorySlot {
@@ -539,7 +545,7 @@ func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaRe
 	if len(out.Devices) > 0 {
 		out.Slots = append(out.Slots, replicaallocation.Slot{Name: gpuMemorySlot, Quantity: memory.String()})
 	}
-	return out, "", nil
+	return holding{allocation: out}, nil
 }
 
 // allocate records what the replica holds, when that is known.

@@ -144,8 +144,9 @@ func TestAReplicaEndsOnceItIsMissingForTheWholeWait(t *testing.T) {
 		{after: 0, missing: []string{"a"}},
 		{after: 29 * time.Second, missing: []string{"a"}},
 		{after: 30 * time.Second, missing: []string{"a"}, gone: true},
-		// Seen again, it is counted from the start.
-		{after: 31 * time.Second},
+		// Seen again, it is counted from the start after this pass; the store ends only the
+		// ones the report of the pass does not have either.
+		{after: 31 * time.Second, gone: true},
 		{after: 32 * time.Second, missing: []string{"a"}},
 		{after: 61 * time.Second, missing: []string{"a"}},
 		{after: 62 * time.Second, missing: []string{"a"}, gone: true},
