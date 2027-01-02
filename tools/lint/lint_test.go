@@ -358,6 +358,7 @@ func fixtureFiles() map[string]string {
 		"internal/api/validate/a.go":         anySrc,
 		"internal/api/validate/sub/a.go":     markDevflow(anySrc, 3, 5),
 		"tools/anyuse/a.go":                  anySrc,
+		"cmd/anyuse/a.go":                    markDevflow(anySrc, 3, 5),
 
 		// devflow: packagevar, in a test file too; the embed cases are below.
 		"internal/service/packagevar/v.go":      markDevflow(varSrc, 7),
