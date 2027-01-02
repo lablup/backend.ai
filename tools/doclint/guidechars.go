@@ -20,10 +20,20 @@ func fenceLinePattern() *regexp.Regexp {
 // block ends at a fence of the same character, at least as long, with no text after it.
 func unfencedLines(text string) map[int]string {
 	fence := fenceLinePattern()
+	return linesOutsideFences(text, fence, fence)
+}
+
+// linesOutsideFences is unfencedLines with its own pattern for an opening line, whose first
+// group is the fence. The text of an opening line before the fence stays a line.
+func linesOutsideFences(text string, opening, fence *regexp.Regexp) map[int]string {
 	lines := map[int]string{}
 	open := ""
 	for i, line := range kdoc.SplitLines(text) {
-		match := fence.FindStringSubmatch(line)
+		pattern := fence
+		if open == "" {
+			pattern = opening
+		}
+		match := pattern.FindStringSubmatch(line)
 		switch {
 		case open != "":
 			if match != nil && strings.HasPrefix(match[1], open) && strings.TrimSpace(match[2]) == "" {
@@ -31,6 +41,9 @@ func unfencedLines(text string) map[int]string {
 			}
 		case match != nil && (match[1][0] != '`' || !strings.Contains(match[2], "`")):
 			open = match[1]
+			if before := line[:pattern.FindStringSubmatchIndex(line)[2]]; strings.TrimSpace(before) != "" {
+				lines[i+1] = before
+			}
 		default:
 			lines[i+1] = line
 		}

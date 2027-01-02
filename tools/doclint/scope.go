@@ -24,6 +24,8 @@ type scope struct {
 	files  []string
 	// worktree compares the working tree with HEAD. files then narrows the run.
 	worktree bool
+	// head is what a --worktree run compares with: HEAD, or the empty tree before a commit.
+	head string
 	// allowOneSide turns a change to one document of a pair into a review line.
 	allowOneSide bool
 	// specFile is the spec file, for the messages.
@@ -85,7 +87,8 @@ func newScope(root, specPath, base string, args []string) (*scope, error) {
 	return sc, nil
 }
 
-// followSymlink returns the target of rel when a symlink is on its path, else rel.
+// followSymlink returns the target of rel when a symlink on its path leads to another file
+// under the root, else rel.
 func followSymlink(root, rel string) (string, error) {
 	target, err := filepath.EvalSymlinks(filepath.Join(root, rel))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -100,7 +103,7 @@ func followSymlink(root, rel string) (string, error) {
 	}
 	result, err := filepath.Rel(realRoot, target)
 	if err != nil || result == ".." || strings.HasPrefix(result, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("%s is outside the root", rel)
+		return rel, nil // The words check reads a target outside the root through the link.
 	}
 	return result, nil
 }
@@ -117,7 +120,7 @@ func (s *scope) diffRange() string {
 		return "--cached"
 	}
 	if s.worktree {
-		return "HEAD"
+		return s.head
 	}
 	return s.base + "...HEAD"
 }

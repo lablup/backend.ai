@@ -189,6 +189,12 @@ func TestRuleReader(t *testing.T) {
 			[]rule{{1, "the link img ref at ."}}},
 		{"table", "| a | b \\| c | `d|e` |\n|---|:-:|---|\n| f |\n", []rule{
 			{1, "a"}, {1, "b \ue000 c"}, {1, "`d\ue000e`"}, {3, "f"}}},
+		{"code block on a list marker", "- ```bash\n  ls\n  ```\n1. ~~~sh\n   ls\n   ~~~\nafter\n", []rule{{7, "after"}}},
+		{"nested list marker with a code block", "- a\n  - ```\n    x\n    ```\n\n    more\n", []rule{{1, "a"}, {6, "more"}}},
+		{"a fence with a marker does not close", "```\n- ```\nx\n```\nafter\n", []rule{{5, "after"}}},
+		{"link definitions", "[a]: http://x.test \"t\"\n[b]: <u> (t)\n[주의]: 긴 글 입니다\n", []rule{{3, "[주의]: 긴 글 입니다"}}},
+		{"text after a quote in a list item", "- item\n\n  > quoted\n\n    more\n", []rule{{1, "item"}, {3, "quoted"}, {5, "more"}}},
+		{"code after a quote outside a list", "- item\n\n> quoted\n\n    code\n", []rule{{1, "item"}, {3, "quoted"}}},
 		{"table without leading pipes", "a | b\n--|--\nc | d\n", []rule{{1, "a"}, {1, "b"}, {3, "c"}, {3, "d"}}},
 	}
 	for _, tt := range tests {
@@ -232,6 +238,29 @@ func TestRuleCharsWorktreeFiles(t *testing.T) {
 	}
 	if _, set := os.LookupEnv(indexVariable); set {
 		t.Errorf("%s is left set", indexVariable)
+	}
+}
+
+func TestSymlinkOutsideRoot(t *testing.T) {
+	root := newRegistryRepo(t, docsSpec+wordsTail)
+	target := filepath.Join(t.TempDir(), "out.md")
+	if err := os.WriteFile(target, []byte("We refuse it.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	if out, failed := runCheck(t, root, "link.md"); !failed || out != refused("link.md", 1) {
+		t.Errorf("failed=%v out=%q", failed, out)
+	}
+}
+
+func TestWorktreeWithoutCommit(t *testing.T) {
+	root := newRegistryRepo(t, rulesSpec)
+	writeFile(t, root, "AGENTS.md", "- "+strings.Repeat("a", 121)+"\n")
+	want := fmt.Sprintf(overRule, 1, 121)
+	if out, failed := runCheck(t, root, "--worktree"); !failed || out != want {
+		t.Errorf("failed=%v out=%q, want %q", failed, out, want)
 	}
 }
 

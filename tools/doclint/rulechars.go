@@ -172,7 +172,7 @@ type ruleReader struct {
 	generated                                  *spec.GeneratedBlock
 	quote, item, heading, underline, thematic  *regexp.Regexp
 	definition, divider, link, reference, auto *regexp.Regexp
-	address, codeSpan                          *regexp.Regexp
+	address, codeSpan, opening, fence          *regexp.Regexp
 }
 
 func newRuleReader(generated *spec.GeneratedBlock) ruleReader {
@@ -184,13 +184,17 @@ func newRuleReader(generated *spec.GeneratedBlock) ruleReader {
 		underline: regexp.MustCompile(`^ {0,3}(?:=+|-+) *$`),
 		thematic:  regexp.MustCompile(`^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$`),
 		// A footnote ([^1]: ...) is text.
-		definition: regexp.MustCompile(`^ {0,3}\[[^\]^][^\]]*\]:\s*\S+`),
+		// Nothing but a title follows the address of a link definition.
+		definition: regexp.MustCompile(`^ {0,3}\[[^\]^][^\]]*\]:\s*(?:<[^<>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*$`),
 		divider:    regexp.MustCompile(`^\s*:?-+:?\s*(?:\|\s*(?::?-+:?)?\s*)+$`),
 		link:       regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((?:<[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'))?\)`),
 		reference:  regexp.MustCompile(`!?\[([^\[\]]*)\]\[[^\[\]]*\]`),
 		auto:       regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9+.-]+:[^<>\s]*>`),
 		address:    regexp.MustCompile(`https?://[^\s<>"` + "`" + `]*[^\s<>"` + "`" + `.,;:!?)\]]`),
 		codeSpan:   codeSpanPattern(),
+		// A code block may open on the line of a list marker.
+		opening: regexp.MustCompile("^\\s*(?:(?:[-*+]|\\d{1,9}[.)])\\s+(?:\\[[ xX]\\]\\s+)?)*(`{3,}|~{3,})(.*)$"),
+		fence:   fenceLinePattern(),
 	}
 }
 
@@ -243,6 +247,8 @@ type ruleParser struct {
 	listed bool
 	// offsets are the content columns of the enclosing list items.
 	offsets []int
+	// outer holds the offsets around the open quote.
+	outer   []int
 	depth   int
 	blank   bool
 	table   bool
@@ -251,11 +257,13 @@ type ruleParser struct {
 
 func (r ruleReader) read(text string) ruleDocument {
 	lines, chars := r.withoutGenerated(text)
-	depths := make([]int, len(lines))
+	// margins are the columns of the quote markers.
+	depths, margins := make([]int, len(lines)), make([]int, len(lines))
 	for i, line := range lines {
 		line = strings.ReplaceAll(line, "\t", "    ")
 		marker := r.quote.FindString(line)
 		depths[i], lines[i] = strings.Count(marker, ">"), line[len(marker):]
+		margins[i] = len(marker) - len(strings.TrimLeft(marker, " "))
 	}
 	if len(lines) > 0 && lines[0] == "---" {
 		for i := 1; i < len(lines); i++ {
@@ -265,7 +273,7 @@ func (r ruleReader) read(text string) ruleDocument {
 			}
 		}
 	}
-	unfenced := unfencedLines(strings.Join(lines, "\n"))
+	unfenced := linesOutsideFences(strings.Join(lines, "\n"), r.opening, r.fence)
 	p := &ruleParser{reader: r, blank: true}
 	for i := range lines {
 		line, ok := unfenced[i+1]
@@ -274,6 +282,7 @@ func (r ruleReader) read(text string) ruleDocument {
 			p.table = false
 			continue
 		}
+		p.enterQuote(depths[i], margins[i])
 		p.add(i+1, depths[i], line)
 	}
 	p.close()
@@ -301,6 +310,18 @@ func (p *ruleParser) stripComments(line string) string {
 		}
 		kept.WriteString(line[:at])
 		line, p.comment = line[at+len("<!--"):], true
+	}
+}
+
+// enterQuote sets the list items apart on entering a quote, whose indentation is its own, and
+// takes them back on leaving it.
+func (p *ruleParser) enterQuote(depth, margin int) {
+	switch {
+	case p.depth == 0 && depth > 0:
+		p.popOffsets(margin)
+		p.outer, p.offsets = p.offsets, nil
+	case p.depth > 0 && depth == 0:
+		p.offsets = p.outer
 	}
 }
 

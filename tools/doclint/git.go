@@ -83,6 +83,15 @@ func gitObjects(root string, names []string) ([]string, error) {
 	return contents, nil
 }
 
+// worktreeHead returns HEAD, or the empty tree in a repository without a commit.
+func worktreeHead(root string) (string, error) {
+	if _, err := git(root, "rev-parse", "-q", "--verify", "HEAD^{commit}"); err == nil {
+		return "HEAD", nil
+	}
+	out, err := git(root, "hash-object", "-t", "tree", "--stdin")
+	return strings.TrimSpace(out), err
+}
+
 // useWorktreeIndex points git at a copy of the index that also lists the untracked files, with
 // no content (add --intent-to-add), so that a diff against HEAD covers them and finds renames.
 // The returned function restores the environment.

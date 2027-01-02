@@ -22,7 +22,7 @@
 // With --base, a check covers the documents changed since the ref, and the words check and the
 // line limit of guide-chars the lines added since it. --staged does the same for the staged
 // changes. --worktree does the same for the working tree, untracked files included, against
-// HEAD. With files, a check covers those files; with --worktree and files it covers those files
+// HEAD, or the empty tree before the first commit. With files, a check covers those files; with --worktree and files it covers those files
 // only, and the line checks the lines added to them. A symlink given as a file stands for its
 // target. With none of these, it covers all.
 //
@@ -123,6 +123,9 @@ func run(args []string, stdin io.Reader, stdout io.Writer) (failed bool, err err
 			return false, err
 		}
 		defer restore()
+		if sc.head, err = worktreeHead(sc.root); err != nil {
+			return false, err
+		}
 	}
 	sc.allowOneSide = *allowOneSide
 	var selected []check
