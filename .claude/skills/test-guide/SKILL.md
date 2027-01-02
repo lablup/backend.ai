@@ -159,13 +159,15 @@ An API scenario runs one WebUI scenario against a running server through the API
 | `INTEGRATION_ENDPOINT` | Server address without `/api`. Unset skips the test |
 | `INTEGRATION_TOKEN` | Token of a superadmin. Unset with an endpoint fails the test |
 | `INTEGRATION_USER_TOKEN` | Token of a plain user (`BAI_LOCAL_VIEWER_TOKEN` of `env` on the local stack). Unset skips the tests that use it |
-| `INTEGRATION_ADDRESS_CA` | Path of the PEM file of the CA of the public addresses. Unset skips the tests that call an address |
+| `INTEGRATION_ADDRESS_CA` | Path of the PEM file of the CA of the addresses. Unset skips the tests that call an address |
 | `INTEGRATION_ADDRESS_A_DOMAIN`, `INTEGRATION_ADDRESS_A_PORT` | Wildcard domain of a set of public addresses, and the port on `127.0.0.1` that reaches it. Unset skips the tests that use the set |
 | `INTEGRATION_ADDRESS_B_DOMAIN`, `INTEGRATION_ADDRESS_B_PORT` | The same of another set |
+| `INTEGRATION_ADDRESS_AUTH_DOMAIN`, `INTEGRATION_ADDRESS_AUTH_PORT` | The same of a set of addresses of an authenticated ingress gateway group |
 | `INTEGRATION_PROJECT`, `INTEGRATION_RESOURCE_GROUP` | Names, default `default` |
 | `INTEGRATION_IMAGE` | Image name, default `bai-local-kernel-bai-local:1` (`<cluster>` in `bai-local-kernel-<cluster>:1`) |
 
-On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`. Each `BAI_LOCAL_ADDRESS_<name>` of `env` (`CA`, `A_DOMAIN`, `A_PORT`, `B_DOMAIN`, `B_PORT`) is the value of `INTEGRATION_ADDRESS_<name>`.
+On the local stack (`scripts/k8s-local-stack.sh up`) the address is that of `env` without `/api/v2`, and the token is `BAI_LOCAL_TOKEN`.
+Each `BAI_LOCAL_ADDRESS_<name>` of `env` (`CA`, `A_DOMAIN`, `A_PORT`, `B_DOMAIN`, `B_PORT`, `AUTH_DOMAIN`, `AUTH_PORT`) is the value of `INTEGRATION_ADDRESS_<name>`.
 
 #### Scenario line
 
