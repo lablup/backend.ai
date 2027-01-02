@@ -3009,6 +3009,34 @@ func (q *Queries) ReplicaSessions(ctx context.Context, db DBTX, replicaIds []uui
 	return items, nil
 }
 
+const resourceGroupCapabilities = `-- name: ResourceGroupCapabilities :many
+SELECT e.capabilities
+FROM resource_groups g
+JOIN execution_environments e ON e.id = g.execution_environment_id
+WHERE g.id = $1 AND e.capabilities IS NOT NULL
+`
+
+// What the execution environment of the resource group can do, when the worker recorded it.
+func (q *Queries) ResourceGroupCapabilities(ctx context.Context, db DBTX, resourceGroupID entity.ResourceGroupID) ([][]byte, error) {
+	rows, err := db.Query(ctx, resourceGroupCapabilities, resourceGroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var capabilities []byte
+		if err := rows.Scan(&capabilities); err != nil {
+			return nil, err
+		}
+		items = append(items, capabilities)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resourceGroupIsActive = `-- name: ResourceGroupIsActive :one
 SELECT g.is_active
 FROM resource_groups g

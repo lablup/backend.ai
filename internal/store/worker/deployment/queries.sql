@@ -721,7 +721,7 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
-        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@unbuilt::uuid[]))
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
@@ -797,7 +797,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
-        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@unbuilt::uuid[]))
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
@@ -1491,7 +1491,7 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY(@judged_codes::text[])), false)::boolean AS deferred,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
-    COALESCE(rg.execution_environment_id = ANY(@unbuilt::uuid[]), false)::boolean AS environment_unbuilt,
+    COALESCE(rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[]), false)::boolean AS environment_unbuilt,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
         AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
@@ -1527,7 +1527,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
             OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL)))
         -- One of an environment with no runtime is taken to write why it does not start.
-        OR (rg.execution_environment_id = ANY(@unbuilt::uuid[])
+        OR (rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL(@built::uuid[])
             AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
@@ -1537,6 +1537,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
+    -- The environment of the mark, or else of the resource group.
+    AND (sqlc.narg(environment)::text IS NULL
+        OR COALESCE(o.observed->>'execution_environment_id', rg.execution_environment_id::text) = sqlc.narg(environment)::text)
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
@@ -1544,6 +1547,10 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY(@judged_codes::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
 LIMIT @lim;
+
+-- name: EnvironmentIDs :many
+-- The execution environments, to read the groups to apply of each.
+SELECT id FROM execution_environments ORDER BY id;
 
 -- name: EndedEnvironmentGroups :many
 -- The marked replica groups that ended or end, or that have no revision to run (a first
@@ -1743,9 +1750,7 @@ LIMIT @lim;
 -- The replicas the last report of a marked group had as ready or unknown. reported_at is when
 -- that report was asked: one asked before it is not written. A report that changes nothing is
 -- written only as the first of its worker process, so that an earlier process cannot write an
--- older one after it, or as the first past a lowered number. A report of a process that no longer
--- holds the lease of the observation is not written: the holder may have read the same list
--- later and written nothing. An empty holder skips the check.
+-- older one after it, or as the first past a lowered number.
 WITH v AS (
     SELECT to_jsonb(sqlc.arg(runtime_ids)::text[]) AS ids, sqlc.arg(asked_at)::timestamptz AS asked,
         sqlc.arg(call_seconds)::float8 * interval '1 second' AS call, sqlc.arg(observer)::text AS observer
@@ -1755,12 +1760,18 @@ SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at'
 FROM v
 WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
     AND COALESCE(v.asked > (o.observed->>'reported_at')::timestamptz, true)
-    AND (sqlc.arg(holder)::text = '' OR EXISTS (SELECT 1 FROM leases l
-        WHERE l.name = sqlc.arg(lease)::text AND l.holder = sqlc.arg(holder)::text AND l.expires_at > now()))
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
         OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
             AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)));
+
+-- name: LockObservationLease :one
+-- The row of the lease of the observation while this holder holds it with this term and it has
+-- not expired. The shared lock keeps it from being acquired by another holder until the write
+-- commits.
+SELECT term FROM leases
+WHERE name = @name AND holder = @holder AND term = @term AND expires_at > now()
+FOR SHARE;
 
 -- name: TurnPending :many
 -- The mark of the group when a report asked at asked_at is the first past its change of

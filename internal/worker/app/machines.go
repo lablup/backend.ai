@@ -47,8 +47,6 @@ type machineDeps struct {
 	// wake marks the Machine of another type to run after the commit of a write.
 	wake *wakeup.Notifier
 	opts reconcile.Options
-	// holder names this server in the leases.
-	holder string
 	// sessionWait is the wait timeout of the session Machine; zero takes its default.
 	sessionWait time.Duration
 	// releaseGrace is how long the release of a kernel that ended on its own waits while a log

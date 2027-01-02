@@ -74,7 +74,11 @@ running AS (
 ),
 taken_places AS (
     SELECT s.id, CASE WHEN s.id = $15::uuid AND s.migrating
-        AND s.approved > (SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.seated) THEN 1 ELSE 0 END AS taken
+        AND s.approved > (SELECT count(*) FROM running n WHERE n.group_id = s.id AND n.seated)
+            -- Those of the approved revision fill places too, which running does not list.
+            + (SELECT count(*) FROM replicas e WHERE e.replica_group_id = s.id AND e.runtime_id IS NOT NULL
+                AND e.state <> 'terminated' AND e.revision_id IS NOT DISTINCT FROM s.revision_id)
+        THEN 1 ELSE 0 END AS taken
     FROM scoped s
 ),
 replacing AS (

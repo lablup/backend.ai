@@ -58,6 +58,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | An entity store writes the successes and the failures of a batch with one `history.Writer.Record` in the transaction of the transition. `store/worker/history` (`reconcile.FailureStore`) records only the failures the loop finds: a Step that did not commit or returned a wrong result | review |
 | A write does not check the lease term. The lock of the row with `state = From` applies a transition once | review, tests |
 | Exception: `ReportFromEnvironment` of `store/worker/agent` reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder | review, tests |
+| Exception: `RecordObservation` of `store/worker/deployment` reads it so before it writes the ready replicas of a report, and leaves them out under another term or holder | tests |
 | A placement locks each agent it picked `FOR SHARE` before it reserves on it, and reads its resource group, `schedulable` and whether the group selects its node label value again | tests |
 | A change of the resource group of an agent holds the row lock of the agent before it reads, in a later statement, the sessions on it | tests |
 | `ReportFromEnvironment` locks the environment `FOR KEY SHARE` and then the group it puts the agent in `FOR SHARE`, only while the group belongs to the environment | tests |
@@ -67,7 +68,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | The first cluster of a resource group moves no route and pends the frontends of the group (`ingressclaim.Writer.PendResourceGroup`) | tests |
 | A session create locks the ingress gateway groups of its list `FOR SHARE` before its resource group. A write that locks a resource group stronger than `FOR SHARE` does not then wait for an ingress gateway group | review |
 | A device report locks the device models of the device rows it writes `FOR KEY SHARE` in the order of their ids, before it locks an agent, capacity or device row, and reads them again after the lock | tests |
-| `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
+| `store/worker/lease` writes the `leases` table, and the reads of it outside are the checks of `ReportFromEnvironment` and `RecordObservation` | review, tests |
 
 ### Worker store packages
 

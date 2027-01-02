@@ -796,6 +796,7 @@ const (
 	ErrorLogsUserID                                                    Col[entity.UserID]                             = "error_logs.user_id"
 	ExecutionEnvironmentsAPIAddress                                    Col[string]                                    = "execution_environments.api_address"
 	ExecutionEnvironmentsCaBundle                                      Col[string]                                    = "execution_environments.ca_bundle"
+	ExecutionEnvironmentsCapabilities                                  Col[[]byte]                                    = "execution_environments.capabilities"
 	ExecutionEnvironmentsClusterDomain                                 Col[string]                                    = "execution_environments.cluster_domain"
 	ExecutionEnvironmentsCreatedAt                                     Col[time.Time]                                 = "execution_environments.created_at"
 	ExecutionEnvironmentsCredentialID                                  Col[entity.CredentialID]                       = "execution_environments.credential_id"

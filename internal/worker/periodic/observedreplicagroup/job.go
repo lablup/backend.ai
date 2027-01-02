@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
 
@@ -93,7 +94,18 @@ type Job struct {
 	// missing. It is kept in memory only: after a restart or a change of the lease it is counted
 	// again. Only the routine of the job reads and writes it.
 	missing map[deployment.ReplicaGroupID]map[string]time.Time
+	// lease is the lease the job runs under.
+	lease worker.Lease
 }
+
+// Under returns a job of the same store and options that runs under lease, with nothing
+// counted as missing.
+func (j *Job) Under(lease worker.Lease) *Job {
+	return &Job{deps: j.deps, opts: j.opts, lease: lease, missing: map[deployment.ReplicaGroupID]map[string]time.Time{}}
+}
+
+// Interval is the time between two passes.
+func (j *Job) Interval() time.Duration { return j.opts.Interval }
 
 // pass is what one pass gathers.
 type pass struct {
@@ -215,6 +227,7 @@ func (j *Job) observe(ctx context.Context, p pass, groups []deployment.ObservedG
 			failed = append(failed, err)
 		}
 		g.AbsentWait, g.EndedWindow, g.Gone = 2*j.opts.CallTimeout, j.opts.EndedWindow, gone
+		g.Lease = j.lease
 		result, err := j.deps.Store.RecordObservation(ctx, g, reports[i])
 		if err != nil {
 			failed = append(failed, err)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
@@ -15,6 +16,13 @@ import (
 // (`store/worker/executionenvironment`).
 type Source interface {
 	List(ctx context.Context) ([]executionenvironment.Registration, error)
+}
+
+// CapabilitiesRecorder records what an environment can do for the api, which reads it when it
+// takes a request. The store implements it (`store/worker/executionenvironment`).
+type CapabilitiesRecorder interface {
+	// RecordCapabilities writes it when it differs from what is recorded.
+	RecordCapabilities(ctx context.Context, id entity.ExecutionEnvironmentID, c executionenvironment.Capabilities) error
 }
 
 // LeasePruner deletes the leases of the environments that no longer exist. The lease store
@@ -30,6 +38,9 @@ type SyncOptions struct {
 	Interval time.Duration
 	// Leases deletes the lease rows of removed environments after each read. Nil keeps them.
 	Leases LeasePruner
+	// Capabilities takes the capabilities of a runtime once after it was built, and again after
+	// a write that failed. Nil records none.
+	Capabilities CapabilitiesRecorder
 	// FirstRead is called once, after the first read that filled the registry, so that work
 	// that left out everything before it does not wait for its poll. Nil calls nothing.
 	FirstRead func()
@@ -92,10 +103,31 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	if first && s.opts.FirstRead != nil {
 		s.opts.FirstRead()
 	}
+	if s.opts.Capabilities != nil {
+		err = errors.Join(err, s.reg.recordCapabilities(ctx, s.opts.Capabilities))
+	}
 	if s.opts.Leases != nil {
 		if _, pruneErr := s.opts.Leases.DeleteRemovedEnvironmentLeases(ctx, executionenvironment.LeasePrefix); pruneErr != nil {
 			err = errors.Join(err, pruneErr)
 		}
 	}
 	return err
+}
+
+// recordCapabilities writes the capabilities of each runtime not recorded yet. A server writes
+// at most once for a build, so two servers of different versions do not write in turns at every
+// read.
+func (r *Registry) recordCapabilities(ctx context.Context, rec CapabilitiesRecorder) error {
+	var errs []error
+	for id, e := range r.snapshot() {
+		if !e.built() || e.recorded.Load() {
+			continue
+		}
+		if err := rec.RecordCapabilities(ctx, id, e.env.Capabilities()); err != nil {
+			errs = append(errs, fmt.Errorf("record the capabilities of the execution environment %s: %w", e.label(), err))
+			continue
+		}
+		e.recorded.Store(true)
+	}
+	return errors.Join(errs...)
 }

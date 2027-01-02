@@ -797,3 +797,10 @@ SELECT EXISTS (
         AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
         AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
 ) AS found;
+
+-- name: ResourceGroupCapabilities :many
+-- What the execution environment of the resource group can do, when the worker recorded it.
+SELECT e.capabilities
+FROM resource_groups g
+JOIN execution_environments e ON e.id = g.execution_environment_id
+WHERE g.id = @resource_group_id AND e.capabilities IS NOT NULL;

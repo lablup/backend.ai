@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
@@ -528,26 +529,23 @@ func TestTheStepOfSessionsDoesNotCountTheReplicasOfTheEnvironment(t *testing.T) 
 	}
 }
 
-// A report of a server that no longer holds the lease of the observation is not kept.
+// A report of a job that no longer holds the lease of the observation, by its holder or its
+// term, is not kept.
 func TestAReportPastTheLeaseOfTheObservationIsNotKept(t *testing.T) {
 	r := newReplacing(t, 3, surgeOne)
 	r.pass(true)
 	r.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'holder', 2, now() + interval '1 hour')`, observedreplicagroupjob.Name)
-	observeAs := func(holder string) {
+	observeUnder := func(holder string, term int64) {
 		t.Helper()
-		sessions := workersession.NewReplicaSessions()
-		store, err := workerdeployment.New(r.pool, r.wake, workerdeployment.Collaborators{Sessions: sessions, Contents: testContents(t), Environments: r.reg},
-			workerdeployment.Options{ObservationLease: observedreplicagroupjob.Name, Holder: holder})
-		if err != nil {
-			t.Fatal(err)
-		}
+		lease := worker.Lease{Name: observedreplicagroupjob.Name, Holder: holder, Term: term}
+		// A job of its own is a new observer, whose first report is written.
 		job, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
-			Store: store, Groups: environment.NewReplicaGroupRouter(r.reg), Runtimes: r.reg, Clock: reconcile.SystemClock{},
+			Store: r.observationStore(), Groups: environment.NewReplicaGroupRouter(r.reg), Runtimes: r.reg, Clock: reconcile.SystemClock{},
 		}, observedreplicagroupjob.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := job.Once(r.ctx); err != nil {
+		if err := job.Under(lease).Once(r.ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -556,12 +554,25 @@ func TestAReportPastTheLeaseOfTheObservationIsNotKept(t *testing.T) {
 			WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, r.d.group.String())
 	}
 	before := by()
-	observeAs("earlier")
+	observeUnder("earlier", 2)
+	observeUnder("holder", 1)
 	if got := by(); got != before {
 		t.Errorf("reported_by = %q after a report past the lease, want %q", got, before)
 	}
-	observeAs("holder")
+	observeUnder("holder", 2)
 	if got := by(); got == before {
 		t.Error("the report of the holder is not kept")
 	}
+}
+
+// observationStore is a store of another server process.
+func (r *replacing) observationStore() *workerdeployment.Store {
+	r.t.Helper()
+	store, err := workerdeployment.New(r.pool, r.wake, workerdeployment.Collaborators{
+		Sessions: workersession.NewReplicaSessions(), Contents: testContents(r.t), Environments: r.reg,
+	}, workerdeployment.Options{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return store
 }

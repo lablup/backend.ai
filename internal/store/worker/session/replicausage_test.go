@@ -347,6 +347,29 @@ func TestAReplicaSessionIsPlacedInThePlaceOfItsGroup(t *testing.T) {
 	}
 }
 
+// A replica of the environment of the same revision fills the place: the session of a replica
+// has none left to take.
+func TestAReplicaSessionHasNoPlaceThatAReplicaOfTheEnvironmentFills(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	e.LimitUser(e.GroupA, 1)
+	g := addSessionless(e, 1, 1)
+	replica, running := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES (@p1, @p2, @p3, @p4, 'creating', now(), 'inactive', NULL), (@p5, @p2, @p3, @p4, 'running', now(), 'active', @p6)`,
+			pgx.NamedArgs{"p1": replica, "p2": g.deployment, "p3": g.group, "p4": g.revision, "p5": running, "p6": running.String()})
+	})
+	waiting, _ := e.AddSession(e.GroupA, "waiting")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET replica_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": waiting, "p2": replica})
+	})
+	schedule(t, newStore(t, e), waiting)
+	if got := e.State(waiting); got != "pending" {
+		t.Errorf("state = %s, want pending: the place is filled", got)
+	}
+}
+
 // A way back counts the devices of the revision it leaves with their own memory: 3 replicas of
 // a revision of 2 devices of 24 hold 144, not 2 devices of the 80 of the current one.
 func TestAWayBackCountsTheDeviceMemoryOfTheRevisionItLeaves(t *testing.T) {

@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 		"entity_membership_fields ccd8ed3c1c9e6106774620af606574160f6960b68c436b95cedb5602c3f7cf3d",
 		"entity_memberships 35fb0958520ef9e1b242df1368cec2ddc64abe10030b568d3141f96c9c3153d8",
 		"entity_shares 2c9f98fbf6e05a44c605fb73f509252006e12d617317a1ea29d73bdf747dc8e3",
-		"execution_environments 565b63f09758657e85323d53f5b975f8baf068bbfda7b2be750f20c34707ddfc",
+		"execution_environments 191dcee9824b555edc37e19306a900da1a421211cb9d9e009db847894d1c2954",
 		"global_entities 39c82ea01e8a2c0c5931bbba9b505af8ec0dbf6ed2f60105fde93ef80a11440c",
 		"images 581f8c421bc72487e8b6b9c2d2e8a8092603b54aa027cfc16171598d55604389",
 		"ingress_backends 885fecdd15277edf76938f7fdf37dce327c0dea98c11f5f3bedbaeec735cfea1",

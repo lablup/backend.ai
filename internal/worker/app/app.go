@@ -497,7 +497,6 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		pool:          pool,
 		wake:          wake,
 		opts:          c.machine,
-		holder:        c.reconcile.Holder,
 		sessionWait:   c.sessionWait,
 		releaseGrace:  c.releaseGrace,
 		networkCreate: c.networkCreate,

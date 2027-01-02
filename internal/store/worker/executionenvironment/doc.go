@@ -5,4 +5,5 @@
 // settings. A row whose device attributes are not an object of strings
 // is listed with `Unavailable` set. A credential
 // that is not ready is left out. The secret stays in the worker; the API never reads it.
+// RecordCapabilities writes what an environment can do, which the api store reads.
 package workerexecutionenvironment

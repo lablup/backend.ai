@@ -5,36 +5,30 @@ import (
 	"fmt"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
-// PlacingEnvironments returns the built environments that place their replicas, in order, and
-// false before the registered environments were read once.
-func (r *Registry) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) {
+// ReplicaEnvironments returns the built environments and those of them that place their
+// replicas, each in order, from one view of the registry, and false before the registered
+// environments were read once.
+func (r *Registry) ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool) {
 	if !r.loaded.Load() {
-		return nil, false
+		return executionenvironment.ReplicaEnvironments{}, false
 	}
-	out := []entity.ExecutionEnvironmentID{}
-	for id, e := range r.snapshot() {
-		if e.built() && e.env.Capabilities().PlacesReplicas {
-			out = append(out, id)
-		}
-	}
-	sortIDs(out)
-	return out, true
-}
-
-// UnbuiltEnvironments returns the registered environments with no runtime, in order. Whether
-// one places its replicas is not known.
-func (r *Registry) UnbuiltEnvironments() []entity.ExecutionEnvironmentID {
-	out := []entity.ExecutionEnvironmentID{}
+	out := executionenvironment.ReplicaEnvironments{Placing: []entity.ExecutionEnvironmentID{}, Built: []entity.ExecutionEnvironmentID{}}
 	for id, e := range r.snapshot() {
 		if !e.built() {
-			out = append(out, id)
+			continue
+		}
+		out.Built = append(out.Built, id)
+		if e.env.Capabilities().PlacesReplicas {
+			out.Placing = append(out.Placing, id)
 		}
 	}
-	sortIDs(out)
-	return out
+	sortIDs(out.Placing)
+	sortIDs(out.Built)
+	return out, true
 }
 
 // ReplicaGroupRouter is the replica group Runtime of the worker: it sends each call to the

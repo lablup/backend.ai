@@ -242,7 +242,9 @@ type entry struct {
 	env Environment
 	// unbuilt is the reason a placeholder has no runtime.
 	unbuilt string
-	slots   chan struct{}
+	// recorded is set once the capabilities of env are recorded.
+	recorded atomic.Bool
+	slots    chan struct{}
 	// unsyncedSince is the time of the first Observe that found the environment not synced, in
 	// Unix nanoseconds, zero while it is synced.
 	unsyncedSince atomic.Int64

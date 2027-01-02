@@ -709,7 +709,7 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     COALESCE(l.backing_off AND NOT (l.changed AND COALESCE(l.error_code, '') = ANY($1::text[])), false)::boolean AS deferred,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')::int AS session_replicas,
     EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL) AS has_session_replicas,
-    COALESCE(rg.execution_environment_id = ANY($2::uuid[]), false)::boolean AS environment_unbuilt,
+    COALESCE(rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL($2::uuid[]), false)::boolean AS environment_unbuilt,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NOT NULL AND r.state = 'running' AND r.traffic = 'active'
         AND r.revision_id::text = COALESCE(o.observed->'applied'->>'target', g.current_revision_id::text)
         AND COALESCE(o.observed->'reported', '[]'::jsonb) ? r.runtime_id)::int AS environment_ready
@@ -745,7 +745,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $7::text AND d.desired_sta
         AND (NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL AND r.state <> 'terminated')
             OR (g.state = 'ready' AND d.state = 'ready' AND g.target_revision_id IS NULL AND d.target_replica_group_id IS NULL)))
         -- One of an environment with no runtime is taken to write why it does not start.
-        OR (rg.execution_environment_id = ANY($2::uuid[])
+        OR (rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL($2::uuid[])
             AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
@@ -755,24 +755,28 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $7::text AND d.desired_sta
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
-    AND ($9::uuid[] IS NULL OR g.id = ANY($9::uuid[]))
-    AND ($10::uuid IS NULL OR g.id > $10::uuid)
-    AND ($11::uuid[] IS NULL OR NOT g.id = ANY($11::uuid[]))
+    -- The environment of the mark, or else of the resource group.
+    AND ($9::text IS NULL
+        OR COALESCE(o.observed->>'execution_environment_id', rg.execution_environment_id::text) = $9::text)
+    AND ($10::uuid[] IS NULL OR g.id = ANY($10::uuid[]))
+    AND ($11::uuid IS NULL OR g.id > $11::uuid)
+    AND ($12::uuid[] IS NULL OR NOT g.id = ANY($12::uuid[]))
     -- A judgement within its backoff keeps an applied group: its number can still be set.
     AND (NOT COALESCE(l.backing_off, false) OR (l.error_code = ANY($1::text[]) AND (l.changed OR o.observed->'applied' IS NOT NULL)))
 ORDER BY g.id
-LIMIT $12
+LIMIT $13
 `
 
 type EnvironmentGroupsParams struct {
 	JudgedCodes  []string
-	Unbuilt      []uuid.UUID
+	Built        []uuid.UUID
 	GroupKind    string
 	BaseSeconds  float64
 	MaxExponent  int32
 	MaxSeconds   float64
 	FromState    string
 	Environments []uuid.UUID
+	Environment  pgtype.Text
 	Ids          []uuid.UUID
 	After        uuid.NullUUID
 	Skip         []uuid.UUID
@@ -819,13 +823,14 @@ type EnvironmentGroupsRow struct {
 func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg EnvironmentGroupsParams) ([]EnvironmentGroupsRow, error) {
 	rows, err := db.Query(ctx, environmentGroups,
 		arg.JudgedCodes,
-		arg.Unbuilt,
+		arg.Built,
 		arg.GroupKind,
 		arg.BaseSeconds,
 		arg.MaxExponent,
 		arg.MaxSeconds,
 		arg.FromState,
 		arg.Environments,
+		arg.Environment,
 		arg.Ids,
 		arg.After,
 		arg.Skip,
@@ -872,6 +877,31 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const environmentIDs = `-- name: EnvironmentIDs :many
+SELECT id FROM execution_environments ORDER BY id
+`
+
+// The execution environments, to read the groups to apply of each.
+func (q *Queries) EnvironmentIDs(ctx context.Context, db DBTX) ([]entity.ExecutionEnvironmentID, error) {
+	rows, err := db.Query(ctx, environmentIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ExecutionEnvironmentID{}
+	for rows.Next() {
+		var id entity.ExecutionEnvironmentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1191,7 +1221,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
-        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($3::uuid[]))
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL($3::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($4::uuid[]))
@@ -1244,7 +1274,7 @@ LIMIT $11
 type GroupScaleTargetsParams struct {
 	FromState    string
 	GroupKind    string
-	Unbuilt      []uuid.UUID
+	Built        []uuid.UUID
 	Environments []uuid.UUID
 	Ids          []uuid.UUID
 	After        uuid.NullUUID
@@ -1259,7 +1289,7 @@ func (q *Queries) GroupScaleTargets(ctx context.Context, db DBTX, arg GroupScale
 	rows, err := db.Query(ctx, groupScaleTargets,
 		arg.FromState,
 		arg.GroupKind,
-		arg.Unbuilt,
+		arg.Built,
 		arg.Environments,
 		arg.Ids,
 		arg.After,
@@ -1639,7 +1669,7 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
             OR NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     -- Nor does a group with no replica of a session recorded whose environment has no runtime.
     AND NOT (
-        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($2::uuid[]))
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id IS NOT NULL AND rg.execution_environment_id <> ALL($2::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL))
     AND NOT (
         EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($3::uuid[]))
@@ -1673,7 +1703,7 @@ LIMIT $9
 
 type GroupStepTargetsParams struct {
 	GroupKind    string
-	Unbuilt      []uuid.UUID
+	Built        []uuid.UUID
 	Environments []uuid.UUID
 	Ids          []uuid.UUID
 	Skip         []uuid.UUID
@@ -1699,7 +1729,7 @@ type GroupStepTargetsRow struct {
 func (q *Queries) GroupStepTargets(ctx context.Context, db DBTX, arg GroupStepTargetsParams) ([]GroupStepTargetsRow, error) {
 	rows, err := db.Query(ctx, groupStepTargets,
 		arg.GroupKind,
-		arg.Unbuilt,
+		arg.Built,
 		arg.Environments,
 		arg.Ids,
 		arg.Skip,
@@ -2434,6 +2464,28 @@ func (q *Queries) LockGroup(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockObservationLease = `-- name: LockObservationLease :one
+SELECT term FROM leases
+WHERE name = $1 AND holder = $2 AND term = $3 AND expires_at > now()
+FOR SHARE
+`
+
+type LockObservationLeaseParams struct {
+	Name   string
+	Holder string
+	Term   int64
+}
+
+// The row of the lease of the observation while this holder holds it with this term and it has
+// not expired. The shared lock keeps it from being acquired by another holder until the write
+// commits.
+func (q *Queries) LockObservationLease(ctx context.Context, db DBTX, arg LockObservationLeaseParams) (int64, error) {
+	row := db.QueryRow(ctx, lockObservationLease, arg.Name, arg.Holder, arg.Term)
+	var term int64
+	err := row.Scan(&term)
+	return term, err
 }
 
 const lockObservedGroup = `-- name: LockObservedGroup :one
@@ -3227,16 +3279,14 @@ func (q *Queries) PrepareTargets(ctx context.Context, db DBTX, arg PrepareTarget
 
 const recordReportedReplicas = `-- name: RecordReportedReplicas :exec
 WITH v AS (
-    SELECT to_jsonb($5::text[]) AS ids, $6::timestamptz AS asked,
-        $7::float8 * interval '1 second' AS call, $8::text AS observer
+    SELECT to_jsonb($3::text[]) AS ids, $4::timestamptz AS asked,
+        $5::float8 * interval '1 second' AS call, $6::text AS observer
 )
 UPDATE runtime_objects o
 SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked, 'reported_by', v.observer)
 FROM v
 WHERE o.external_kind = $1::text AND o.external_id = $2::text
     AND COALESCE(v.asked > (o.observed->>'reported_at')::timestamptz, true)
-    AND ($3::text = '' OR EXISTS (SELECT 1 FROM leases l
-        WHERE l.name = $4::text AND l.holder = $3::text AND l.expires_at > now()))
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
         OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
@@ -3246,8 +3296,6 @@ WHERE o.external_kind = $1::text AND o.external_id = $2::text
 type RecordReportedReplicasParams struct {
 	GroupKind   string
 	GroupID     string
-	Holder      string
-	Lease       string
 	RuntimeIds  []string
 	AskedAt     pgtype.Timestamptz
 	CallSeconds float64
@@ -3257,15 +3305,11 @@ type RecordReportedReplicasParams struct {
 // The replicas the last report of a marked group had as ready or unknown. reported_at is when
 // that report was asked: one asked before it is not written. A report that changes nothing is
 // written only as the first of its worker process, so that an earlier process cannot write an
-// older one after it, or as the first past a lowered number. A report of a process that no longer
-// holds the lease of the observation is not written: the holder may have read the same list
-// later and written nothing. An empty holder skips the check.
+// older one after it, or as the first past a lowered number.
 func (q *Queries) RecordReportedReplicas(ctx context.Context, db DBTX, arg RecordReportedReplicasParams) error {
 	_, err := db.Exec(ctx, recordReportedReplicas,
 		arg.GroupKind,
 		arg.GroupID,
-		arg.Holder,
-		arg.Lease,
 		arg.RuntimeIds,
 		arg.AskedAt,
 		arg.CallSeconds,

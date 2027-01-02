@@ -9,11 +9,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -51,12 +53,12 @@ type ReplicaContents interface {
 	CheckReplicas(ctx context.Context, tx pgx.Tx, in deployment.ReplicaCheck) (string, error)
 }
 
-// Environments tells which execution environments place their replicas, false while the
-// registered ones are not read yet, and which registered ones have no runtime, as the
-// connection to them could not be made; `environment.Registry` implements it.
+// Environments says which execution environments are built and which of them place their
+// replicas; `environment.Registry` implements it.
 type Environments interface {
-	PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
-	UnbuiltEnvironments() []entity.ExecutionEnvironmentID
+	// ReplicaEnvironments returns them from one view, and false before the registered
+	// environments were read once.
+	ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool)
 }
 
 // Metrics reads the value of a metric preset for a deployment.
@@ -129,11 +131,6 @@ type Options struct {
 	// ApplyBackoff is the backoff of the apply Action, the one its candidates are chosen with:
 	// a plan reads with it whether a refused increase is due again. Zero means 1s up to 5m.
 	ApplyBackoff deployment.Backoff
-	// ObservationLease is the lease of the job that observes the replica groups, and Holder the
-	// name of this server in it: a report written after the lease passed to another server is not
-	// kept. With an empty Holder the lease is not read.
-	ObservationLease string
-	Holder           string
 	// ApplyCallTimeout is the call timeout of the apply Action. After the number of an environment
 	// was lowered, its ready replicas end no session until a report asked past it. Zero means 10s.
 	ApplyCallTimeout time.Duration
@@ -169,8 +166,6 @@ type Store struct {
 	applyBackoff deployment.Backoff
 	// observer names this process in the reports it writes to the marks.
 	observer string
-	// observationLease and holder are Options.ObservationLease and Options.Holder.
-	observationLease, holder string
 	// applyCallTimeout is Options.ApplyCallTimeout.
 	applyCallTimeout time.Duration
 	// withdrawWait is Options.WithdrawWait.
@@ -241,7 +236,6 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck, applyBackoff: opts.ApplyBackoff,
 		allocations:  replicaallocation.New(),
 		withdrawWait: opts.WithdrawWait, applyCallTimeout: opts.ApplyCallTimeout, observer: observer.String(),
-		observationLease: opts.ObservationLease, holder: opts.Holder,
 	}, nil
 }
 
@@ -259,6 +253,8 @@ type scan struct {
 	lim  int32
 	// after starts a scan past this id, for a query that is read in pages.
 	after uuid.NullUUID
+	// environment keeps the groups of one execution environment.
+	environment pgtype.Text
 }
 
 func candidates(ids []uuid.UUID, skip []uuid.UUID, b deployment.Backoff, limit int) scan {

@@ -147,6 +147,7 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 		return nil, err
 	}
 	e.sync.Leases = leases
+	e.sync.Capabilities = source
 	syncer, err := environment.NewSyncer(source, e.registry, reconcile.SystemClock{}, e.sync)
 	if err != nil {
 		return nil, err

@@ -464,18 +464,21 @@ func TestTheReplacementKeepsTheReplicasThroughAChange(t *testing.T) {
 	t.Parallel()
 	const most = 4
 	for n := int32(1); n <= most; n++ {
-		for surge := range n + 1 {
-			for unavailable := range n + 1 {
-				for changedN := int32(0); changedN <= most; changedN++ {
-					for changedSurge := range changedN + 1 {
-						m := replacementModel{configs: [3]replacementConfig{{n: n, surge: surge}, {n: changedN, surge: changedSurge}}, changes: 1, unavailable: unavailable}
-						if !m.check(t) {
-							return
+		t.Run(fmt.Sprintf("%d replicas", n), func(t *testing.T) {
+			t.Parallel()
+			for surge := range n + 1 {
+				for unavailable := range n + 1 {
+					for changedN := int32(0); changedN <= most; changedN++ {
+						for changedSurge := range changedN + 1 {
+							m := replacementModel{configs: [3]replacementConfig{{n: n, surge: surge}, {n: changedN, surge: changedSurge}}, changes: 1, unavailable: unavailable}
+							if !m.check(t) {
+								return
+							}
 						}
 					}
 				}
 			}
-		}
+		})
 	}
 }
 
@@ -486,36 +489,39 @@ func TestTheReplacementKeepsTheReplicasThroughANewRevision(t *testing.T) {
 	const most = 3
 	surges := func(n int32) []int32 { return slices.Compact([]int32{0, min(1, n)}) }
 	for n := int32(1); n <= most; n++ {
-		for _, surge := range surges(n) {
-			for unavailable := range min(n, 1) + 1 {
-				for _, secondSurge := range surges(n) {
-					for third := int32(1); third <= most; third++ {
-						for _, thirdSurge := range surges(third) {
-							for _, back := range []int8{1, 0} {
-								m := replacementModel{configs: [3]replacementConfig{
-									{n: n, surge: surge},
-									{n: n, surge: secondSurge, revision: 1},
-									{n: third, surge: thirdSurge, revision: back},
-								}, changes: 2, unavailable: unavailable, limits: true}
-								if !m.check(t) {
-									return
-								}
-								// A revision that never gets ready is replaced by the next one.
-								m.broken = back != 0
-								if !m.check(t) {
-									return
-								}
-								// The new revision never gets ready.
-								m.broken, m.stuck = false, true
-								if !m.check(t) {
-									return
+		t.Run(fmt.Sprintf("%d replicas", n), func(t *testing.T) {
+			t.Parallel()
+			for _, surge := range surges(n) {
+				for unavailable := range min(n, 1) + 1 {
+					for _, secondSurge := range surges(n) {
+						for third := int32(1); third <= most; third++ {
+							for _, thirdSurge := range surges(third) {
+								for _, back := range []int8{1, 0} {
+									m := replacementModel{configs: [3]replacementConfig{
+										{n: n, surge: surge},
+										{n: n, surge: secondSurge, revision: 1},
+										{n: third, surge: thirdSurge, revision: back},
+									}, changes: 2, unavailable: unavailable, limits: true}
+									if !m.check(t) {
+										return
+									}
+									// A revision that never gets ready is replaced by the next one.
+									m.broken = back != 0
+									if !m.check(t) {
+										return
+									}
+									// The new revision never gets ready.
+									m.broken, m.stuck = false, true
+									if !m.check(t) {
+										return
+									}
 								}
 							}
 						}
 					}
 				}
 			}
-		}
+		})
 	}
 }
 
@@ -525,25 +531,28 @@ func TestTheReplacementKeepsTheReplicasThroughTwoChanges(t *testing.T) {
 	const most = 3
 	surges := func(n int32) []int32 { return slices.Compact([]int32{0, min(1, n), n}) }
 	for n := int32(1); n <= most; n++ {
-		for surge := range n + 1 {
-			for unavailable := range min(n, 2) + 1 {
-				for second := int32(0); second <= most; second++ {
-					for third := int32(0); third <= most; third++ {
-						if (second-n)*(third-second) >= 0 {
-							continue
-						}
-						for _, secondSurge := range surges(second) {
-							for _, thirdSurge := range surges(third) {
-								m := replacementModel{configs: [3]replacementConfig{{n: n, surge: surge}, {n: second, surge: secondSurge}, {n: third, surge: thirdSurge}}, changes: 2, unavailable: unavailable}
-								if !m.check(t) {
-									return
+		t.Run(fmt.Sprintf("%d replicas", n), func(t *testing.T) {
+			t.Parallel()
+			for surge := range n + 1 {
+				for unavailable := range min(n, 2) + 1 {
+					for second := int32(0); second <= most; second++ {
+						for third := int32(0); third <= most; third++ {
+							if (second-n)*(third-second) >= 0 {
+								continue
+							}
+							for _, secondSurge := range surges(second) {
+								for _, thirdSurge := range surges(third) {
+									m := replacementModel{configs: [3]replacementConfig{{n: n, surge: surge}, {n: second, surge: secondSurge}, {n: third, surge: thirdSurge}}, changes: 2, unavailable: unavailable}
+									if !m.check(t) {
+										return
+									}
 								}
 							}
 						}
 					}
 				}
 			}
-		}
+		})
 	}
 }
 
@@ -552,15 +561,18 @@ func TestTheReplacementKeepsTheReplicasThroughAChangeOfTheStrategy(t *testing.T)
 	t.Parallel()
 	const most = 4
 	for n := int32(1); n <= most; n++ {
-		for before := int32(1); before <= n; before++ {
-			for changedN := int32(1); changedN <= most; changedN++ {
-				for after := range min(changedN, before) + 1 {
-					m := replacementModel{configs: [3]replacementConfig{{n: n, unavailable: before}, {n: changedN, unavailable: after}}, changes: 1}
-					if !m.check(t) {
-						return
+		t.Run(fmt.Sprintf("%d replicas", n), func(t *testing.T) {
+			t.Parallel()
+			for before := int32(1); before <= n; before++ {
+				for changedN := int32(1); changedN <= most; changedN++ {
+					for after := range min(changedN, before) + 1 {
+						m := replacementModel{configs: [3]replacementConfig{{n: n, unavailable: before}, {n: changedN, unavailable: after}}, changes: 1}
+						if !m.check(t) {
+							return
+						}
 					}
 				}
 			}
-		}
+		})
 	}
 }

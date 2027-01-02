@@ -1,9 +1,13 @@
 package app
 
 import (
+	"context"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	domainworker "github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/routine"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
@@ -52,7 +56,6 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		ApplyBackoff: deployment.Backoff{Base: d.opts.Backoff.Base, Max: d.opts.Backoff.Max},
 		// The limit runEnvironmentGroups gives the apply Action.
 		ApplyCallTimeout: replicagroupmachine.DefaultCallTimeout,
-		ObservationLease: observedreplicagroupjob.Name, Holder: d.holder,
 	})
 	if err != nil {
 		return err
@@ -119,5 +122,10 @@ func runEnvironmentGroups(w *reconcile.Worker, groups *replicagroupmachine.Machi
 	if err != nil {
 		return err
 	}
-	return w.RegisterRoutine(observedreplicagroupjob.Name, observed)
+	// A leased set of one name, as its job writes under the term of the lease.
+	return w.RegisterLeasedSet(reconcile.LeasedSet{
+		Name: "observed replica groups", Interval: observed.Interval(),
+		Names: func(context.Context) ([]string, error) { return []string{observedreplicagroupjob.Name}, nil },
+		Job:   func(l domainworker.Lease) routine.Routine { return observed.Under(l) },
+	})
 }

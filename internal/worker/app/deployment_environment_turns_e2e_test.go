@@ -64,7 +64,7 @@ func TestAnEnvironmentWithNoRuntimeStartsNoNewReplicaGroup(t *testing.T) {
 	}
 
 	running := e.newDeployed(deployment.StrategyRolling, `{}`, 2)
-	e.complete(running.current)
+	e.copyContent(fresh.current, running.current)
 	e.exec(`UPDATE deployments SET replica_count = 3 WHERE id = $1`, running.id)
 	e.exec(`UPDATE replica_groups SET desired_current_replica_count = 3 WHERE id = $1`, running.group)
 	e.settle(false, func() bool { return replicas(running.group) == 3 })
@@ -89,9 +89,9 @@ type twoPlacing struct {
 	ids []entity.ExecutionEnvironmentID
 }
 
-func (p twoPlacing) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool) { return p.ids, true }
-
-func (twoPlacing) UnbuiltEnvironments() []entity.ExecutionEnvironmentID { return nil }
+func (p twoPlacing) ReplicaEnvironments() (executionenvironment.ReplicaEnvironments, bool) {
+	return executionenvironment.ReplicaEnvironments{Placing: p.ids, Built: p.ids}, true
+}
 
 // An environment that does not answer holds the groups of a call that ran out of time, which
 // stay candidates: they leave room for those of another environment.
@@ -134,6 +134,44 @@ func TestTheGroupsOfOneEnvironmentLeaveRoomForThoseOfAnother(t *testing.T) {
 	}
 	if !slices.Equal(plans.Held, first[1:2]) || len(plans.Applies) != 1 || plans.Applies[0].Spec.Group != second {
 		t.Errorf("held = %v, applies = %+v, want the group of the other environment alone applied", plans.Held, plans.Applies)
+	}
+}
+
+// With more environments than the limit, each of them is picked in some call.
+func TestEveryEnvironmentGetsATurn(t *testing.T) {
+	var ids []entity.ExecutionEnvironmentID
+	for range 3 {
+		ids = append(ids, entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())))
+	}
+	h := newHarnessCollab(t, workerdeployment.Collaborators{
+		Sessions: fakeSessions{}, Contents: limitContents{workersession.NewReplicaSessions()}, Environments: twoPlacing{ids: ids},
+	})
+	profile := h.scan(`SELECT scheduling_profile_id FROM resource_groups WHERE id = $1`, h.rg)
+	want := map[deployment.ReplicaGroupID]bool{}
+	for _, id := range ids {
+		h.exec(`INSERT INTO execution_environments (id, name, kind) VALUES ($1, $2, 'fake')`, id, "env"+tail())
+		rg := h.scan(`INSERT INTO resource_groups (name, scheduling_profile_id, execution_environment_id) VALUES ($1, $2, $3) RETURNING id`,
+			"rg"+tail(), profile, id)
+		d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+		h.exec(`UPDATE deployments SET replica_count = 1, resource_group_id = $2 WHERE id = $1`, d.id, rg)
+		h.exec(`UPDATE replica_groups SET current_revision_id = $2, desired_current_replica_count = 1 WHERE id = $1`, d.group, d.current)
+		want[entity.NewID[deployment.ReplicaGroupKind](d.group)] = true
+	}
+	// A start at random leaves one out of 60 calls with a chance below 1e-10.
+	for range 60 {
+		got, err := h.store.ApplyCandidates(h.ctx, deployment.GroupReady, deployment.Scan[deployment.ReplicaGroupKind]{
+			Backoff: deployment.Backoff{Base: time.Second, Max: time.Minute}, Limit: 1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("candidates = %v, want one", got)
+		}
+		delete(want, got[0])
+	}
+	if len(want) != 0 {
+		t.Errorf("never picked: %v", want)
 	}
 }
 
@@ -180,4 +218,24 @@ func TestTheFirstReadOfTheEnvironmentsWakesTheReplicaGroups(t *testing.T) {
 			return
 		}
 	}
+}
+
+// An environment given to the resource group and not read yet starts nothing, and a resource
+// group with no environment keeps starting sessions.
+func TestAnEnvironmentNotReadYetStartsNothing(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	id := e.scan(`INSERT INTO execution_environments (name, kind) VALUES ('later', 'fake') RETURNING id`)
+	e.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, e.rg, id)
+	fresh := e.fresh()
+	e.settle(false, func() bool { return e.failures(fresh.group, deployment.CodeGroupUnreached) > 0 })
+	e.rounds(3)
+	if n := e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1`, fresh.id); n != 0 {
+		t.Errorf("%d replicas, want none", n)
+	}
+	e.exec(`UPDATE resource_groups SET execution_environment_id = NULL WHERE id = $1`, e.rg)
+	e.expire(fresh.group)
+	e.settle(false, func() bool {
+		return e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND runtime_id IS NULL`, fresh.id) == 3
+	})
 }

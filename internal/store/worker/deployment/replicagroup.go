@@ -1,11 +1,13 @@
 package workerdeployment
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -23,25 +25,25 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
-// placing returns the execution environments that place their replicas, false while they are not
-// read yet. Without environments there is none.
-func (s *Store) placing() ([]uuid.UUID, bool) {
-	if s.collab.Environments == nil {
-		return []uuid.UUID{}, true
-	}
-	ids, loaded := s.collab.Environments.PlacingEnvironments()
-	return uuidsOf(ids), loaded
+// replicaEnvironments are the ids of executionenvironment.ReplicaEnvironments as the queries
+// take them.
+type replicaEnvironments struct {
+	placing []uuid.UUID
+	// built is null when every environment is taken as built.
+	built []uuid.UUID
 }
 
-// unbuilt returns the execution environments with no runtime.
-func (s *Store) unbuilt() []uuid.UUID {
+// environments returns the environments of one view, false while they are not read yet. Without
+// a registry none places replicas and every one is taken as built.
+func (s *Store) environments() (replicaEnvironments, bool) {
 	if s.collab.Environments == nil {
-		return []uuid.UUID{}
+		return replicaEnvironments{placing: []uuid.UUID{}}, true
 	}
-	return uuidsOf(s.collab.Environments.UnbuiltEnvironments())
+	got, loaded := s.collab.Environments.ReplicaEnvironments()
+	return replicaEnvironments{placing: uuidsOf(got.Placing), built: uuidsOf(got.Built)}, loaded
 }
 
-// notStarted reports whether the group of r is of an environment with no runtime and has run
+// notStarted reports whether the group of r is of an environment with no runtime here and has run
 // neither as sessions nor in an environment: it starts as neither.
 func notStarted(r sqlgen.EnvironmentGroupsRow) bool {
 	return r.EnvironmentUnbuilt && r.Observed == nil && !r.HasSessionReplicas
@@ -49,37 +51,74 @@ func notStarted(r sqlgen.EnvironmentGroupsRow) bool {
 
 // ApplyCandidates returns at most limit replica groups in from whose environment has to be
 // applied: something changed or Options.ApplyRecheck has passed. The environments take turns,
-// so that the groups of one that does not answer leave room for those of the others.
+// so that the groups of one that does not answer leave room for those of the others. With more
+// than one environment each is read apart, from one picked at random, up to its limit.
 func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
-	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
+	if _, loaded := s.environments(); !loaded || s.collab.Contents == nil {
 		return nil, nil
 	}
-	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
+	ids, err := s.q.EnvironmentIDs(ctx, s.pool)
+	if err != nil {
+		return nil, fmt.Errorf("read the execution environments: %w", err)
+	}
+	// One read of every group while there is one environment.
+	parts := []pgtype.Text{{}}
+	if len(ids) > 1 {
+		start := rand.IntN(len(ids))
+		parts = parts[:0]
+		for _, id := range slices.Concat(ids[start:], ids[:start]) {
+			parts = append(parts, pgtype.Text{String: id.String(), Valid: true})
+		}
+	}
 	var due turns
+	for _, part := range parts {
+		// Each further environment gets no turn once as many as the limit have a group.
+		if len(due.order) >= in.Limit {
+			break
+		}
+		sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
+		sc.environment = part
+		if err := s.dueGroups(ctx, from, sc, &due); err != nil {
+			return nil, err
+		}
+	}
+	got := due.take(in.Limit)
+	slices.SortFunc(got, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	return groupIDs(got), nil
+}
+
+// dueGroups adds to due the groups of the scan that have an apply to do, and stops once it
+// added as many as the limit of the scan.
+func (s *Store) dueGroups(ctx context.Context, from deployment.GroupState, sc scan, due *turns) error {
+	limit, found := int(sc.lim), 0
 	for {
 		rows, err := s.applyScan(ctx, s.pool, from, sc)
 		if err != nil {
-			return nil, fmt.Errorf("find the replica groups to apply: %w", err)
+			return fmt.Errorf("find the replica groups to apply: %w", err)
 		}
 		if len(rows) == 0 {
-			return groupIDs(due.take(in.Limit)), nil
+			return nil
 		}
 		now, err := s.q.DatabaseClock(ctx, s.pool)
 		if err != nil {
-			return nil, fmt.Errorf("read the database clock: %w", err)
+			return fmt.Errorf("read the database clock: %w", err)
 		}
 		for _, r := range rows {
 			// A group whose wanted values cannot be made is work too: applying it records why.
-			if notStarted(r) || s.hasApply(r, now.Time) {
-				env, err := s.environmentOf(r)
-				if err != nil {
-					env = entity.ExecutionEnvironmentID{}
-				}
-				due.add(env, r.ID)
+			if !notStarted(r) && !s.hasApply(r, now.Time) {
+				continue
+			}
+			env, err := s.environmentOf(r)
+			if err != nil {
+				env = entity.ExecutionEnvironmentID{}
+			}
+			due.add(env, r.ID)
+			if found++; found == limit {
+				return nil
 			}
 		}
-		if len(rows) < in.Limit {
-			return groupIDs(due.take(in.Limit)), nil
+		if len(rows) < limit {
+			return nil
 		}
 		sc.after = uuid.NullUUID{UUID: rows[len(rows)-1].ID, Valid: true}
 	}
@@ -127,10 +166,10 @@ func (s *Store) hasApply(r sqlgen.EnvironmentGroupsRow, now time.Time) bool {
 }
 
 func (s *Store) applyScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]sqlgen.EnvironmentGroupsRow, error) {
-	environments, _ := s.placing()
+	environments, _ := s.environments()
 	return s.q.EnvironmentGroups(ctx, db, sqlgen.EnvironmentGroupsParams{
-		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
-		FromState: string(from), Unbuilt: s.unbuilt(), JudgedCodes: deployment.JudgedGroupCodes(), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments.placing,
+		FromState: string(from), Built: environments.built, JudgedCodes: deployment.JudgedGroupCodes(), Ids: sc.ids, After: sc.after, Environment: sc.environment, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
 // wantedGroup is what a group is to be applied with, and its mark.
@@ -206,7 +245,7 @@ type planned struct {
 func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID, leftOut []entity.ExecutionEnvironmentID) (deployment.GroupApplies, error) {
 	var out deployment.GroupApplies
 	var wakes []entity.Type
-	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
+	if _, loaded := s.environments(); !loaded || s.collab.Contents == nil {
 		return out, nil
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

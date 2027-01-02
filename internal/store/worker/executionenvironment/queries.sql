@@ -11,3 +11,9 @@ SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.name
 FROM execution_environments e
 LEFT JOIN credentials c ON c.id = e.credential_id AND c.state = 'ready'
 ORDER BY e.id;
+
+-- name: RecordCapabilities :exec
+-- What the environment can do, written when it differs.
+UPDATE execution_environments
+SET capabilities = @capabilities::jsonb
+WHERE id = @id AND capabilities IS DISTINCT FROM @capabilities::jsonb;
