@@ -348,6 +348,8 @@ overrides:
       - {column: session_templates.project_id, go_type: &project_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID, pointer: true}}
       - {column: session_templates.resource_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
       - {column: session_templates.user_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
+      - {column: session_wait_reasons.depends_on, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID, pointer: true}}
+      - {column: session_wait_reasons.session_id, go_type: *session_id}
       - {column: sessions.id, go_type: *session_id}
       - {column: sessions.network_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: NetworkID, pointer: true}}
       - {column: sessions.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}

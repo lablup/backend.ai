@@ -55,7 +55,7 @@ func TestMain(m *testing.M) {
 		"session_app_requests d68439082fddd3d2787845526333bb81ad6a005ed32e6e50ce998bc2a121ae90",
 		"session_apps b9f4b4aa0157f175d7902ffc6e8caec0d67b490b70486e497a286cc197b50dc4",
 		"session_dependencies 5c3ae00570e5f66c5fefd8097b3f41b00d50e0c74822dab2bda583dfb27ddcbf",
-		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
+		"sessions 5ef1b1469b517a82341bcf0f37806dbfd6c709266ddc5c04f15170de7b3398ef",
 		"storage_volumes 25d82392a305cdd4cea48c239fba494c7b4d6afdf72cde25e82f75a87bfa3630",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",

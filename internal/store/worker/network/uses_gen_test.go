@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 		"runtime_objects 5e94c40cefb27c42223e0133cfb962ce96cff00113dbeffeb85d77fa29203a08",
 		"runtime_observations e12d69e4fd89cc074f1d4682fc4a5e37e5b1d781c60ca64d7aea30236e1c7d9b",
 		"scope_bindings 629940047e30ebf2ae219c6bd23b43803a612347279f85fbbc480ca847c9833f",
-		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
+		"sessions 5ef1b1469b517a82341bcf0f37806dbfd6c709266ddc5c04f15170de7b3398ef",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",

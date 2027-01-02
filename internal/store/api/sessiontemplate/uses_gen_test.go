@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 		"session_template_kernel_group_vfolder_mounts 10e71ae8127a68f166ccb226eb1ce8f4b01734694696c5f39e6127768c05764e",
 		"session_template_kernel_groups 4192b1af3c242590f91782f857792484eaaf94b1d3265c58e7cdfe91df2d4c9c",
 		"session_templates 7f427086bed51182a70c94c741464bd346ac14e24f4fec9d4584221b7ba6433a",
-		"sessions 94df1bd8c572af8df936871d34a08929c97b5fb77f0142eafecb18942dcdd20b",
+		"sessions 5ef1b1469b517a82341bcf0f37806dbfd6c709266ddc5c04f15170de7b3398ef",
 		"storage_policies 1e2f286101c4c8e2925e19e8ff7feb5b45fe05237da6d97cdea0f299eddb7631",
 		"system_session_environ dc7d1687d8fc52c16c74b7922fe7be80e00fff6941636e9b9be0aedc0ccf4b13",
 		"transition_history 1eee0b46337bc85b24fd5310912697c82387cd484a05751cfa24b244a1c4ef2e",

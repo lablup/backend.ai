@@ -1,5 +1,6 @@
 // Package projectmachine is the Machine of the project: the purge of lifecycle.OwnedTransitions
-// and the Action request_children.
+// and the Actions request_children and
+// delete_deployments.
 // It runs the operations of `store/worker/project` through Store and decides the result of each
 // row from the facts they return.
 //
@@ -10,4 +11,7 @@
 //     created between the lookup and the purge.
 //   - request_children, an Action of purging: a project whose children were asked to end or to be
 //     purged is Applied, any other Stale.
+//   - delete_deployments, an Action of purging: a project whose ended deployments or deployment
+//     groups were deleted, or whose addresses were asked to be released, is Applied, any other
+//     Stale.
 package projectmachine

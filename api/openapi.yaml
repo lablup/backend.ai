@@ -52007,7 +52007,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A domain with this name exists.
-      summary: Create a domain (superadmin only).
+      summary: Create a domain (superadmin only). The request also creates the model-store project (`model-store`) of the domain.
       tags:
         - domains
   /v2/domains/{domain_id}:

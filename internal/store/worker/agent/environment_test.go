@@ -267,6 +267,25 @@ func TestAnAgentOfAnUnfinishedSessionDoesNotMove(t *testing.T) {
 	}
 }
 
+func TestTheResultOfAReportHasWhetherTheAgentTakesNewWork(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	for i, schedulable := range []bool{true, false, true} {
+		if _, err := f.pool.Exec(t.Context(), `UPDATE agents SET schedulable = $1`, schedulable); err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now.Add(time.Duration(i)*time.Second)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The first report registers the agent, after the update.
+		if res.Schedulable != schedulable {
+			t.Fatalf("report %d: schedulable = %t, want %t", i, res.Schedulable, schedulable)
+		}
+	}
+}
+
 // label gives the environment a node label key and each group a value it selects.
 func (f *environmentFixture) label(t *testing.T, values map[entity.ResourceGroupID]string) {
 	t.Helper()

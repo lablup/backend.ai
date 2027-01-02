@@ -16,11 +16,13 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // milliPerCore is the milli-CPUs of a core.
 const milliPerCore = 1000
+
+// unschedulableValue is the value of LabelUnschedulable.
+const unschedulableValue = "true"
 
 // Nodes returns one report per Ready, schedulable node that has the node label key, named
 // `<environment name>_<node name>`, with the value of the label.
@@ -91,14 +93,16 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 // nodeLabelPatch is the merge patch of the labels of a Node.
 type nodeLabelPatch struct {
 	Metadata struct {
-		Labels map[string]string `json:"labels"`
+		// A nil value removes the label.
+		Labels map[string]*string `json:"labels"`
 	} `json:"metadata"`
 }
 
-// LabelNode sets the labels LabelAgent and LabelResourceGroup of the node of the agent. It writes
-// nothing when the cached Node has both values, and nothing for an agent that is not a node of the
+// LabelNode sets the labels LabelAgent and LabelResourceGroup of the node of the agent, and
+// LabelUnschedulable when the agent takes no new work, which it removes otherwise. It writes
+// nothing when the cached Node is so already, and nothing for an agent that is not a node of the
 // cluster or whose node is gone. It fails with an error to retry until the cache is synchronized.
-func (r *Runtime) LabelNode(ctx context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
+func (r *Runtime) LabelNode(ctx context.Context, of agent.NodeLabels) error {
 	if r.opts.Directory == nil {
 		return nil
 	}
@@ -106,9 +110,9 @@ func (r *Runtime) LabelNode(ctx context.Context, id entity.AgentID, group entity
 	if err != nil {
 		return err
 	}
-	name, ok, err := r.opts.Directory.NodeName(ctx, id)
+	name, ok, err := r.opts.Directory.NodeName(ctx, of.AgentID)
 	if err != nil {
-		return fmt.Errorf("find the node of the agent %s: %w", id, err)
+		return fmt.Errorf("find the node of the agent %s: %w", of.AgentID, err)
 	}
 	if !ok {
 		return nil
@@ -117,12 +121,19 @@ func (r *Runtime) LabelNode(ctx context.Context, id entity.AgentID, group entity
 	if err != nil {
 		return ignoreNotFound(err)
 	}
-	want := map[string]string{LabelAgent: id.String(), LabelResourceGroup: group.String()}
-	if node.Labels[LabelAgent] == want[LabelAgent] && node.Labels[LabelResourceGroup] == want[LabelResourceGroup] {
+	id, group := of.AgentID.String(), of.ResourceGroupID.String()
+	var unschedulable *string
+	if !of.Schedulable {
+		value := unschedulableValue
+		unschedulable = &value
+	}
+	current, marked := node.Labels[LabelUnschedulable]
+	markedAsWanted := marked == (unschedulable != nil) && (!marked || current == *unschedulable)
+	if node.Labels[LabelAgent] == id && node.Labels[LabelResourceGroup] == group && markedAsWanted {
 		return nil
 	}
 	var body nodeLabelPatch
-	body.Metadata.Labels = want
+	body.Metadata.Labels = map[string]*string{LabelAgent: &id, LabelResourceGroup: &group, LabelUnschedulable: unschedulable}
 	patch, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("encode the patch of the node: %w", err)

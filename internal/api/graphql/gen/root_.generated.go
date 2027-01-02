@@ -45804,7 +45804,7 @@ extend type Query {
 
 type Mutation {
   """
-  Added in 27.01.0. Create a domain (superadmin only).
+  Added in 27.01.0. Create a domain (superadmin only). The request also creates the model-store project (` + "`" + `model-store` + "`" + `) of the domain.
   """
   adminCreateDomain(input: CreateDomainInput!): Domain!
   """

@@ -17,6 +17,12 @@ const (
 	KindPersonal   Kind = "personal"
 )
 
+// The name and the description of the model-store project a domain create makes.
+const (
+	ModelStoreName        = "model-store"
+	ModelStoreDescription = "Model Store"
+)
+
 // Project is a project as the layers exchange it.
 type Project struct {
 	ID               entity.ProjectID

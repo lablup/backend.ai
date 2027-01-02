@@ -120,7 +120,9 @@ func (r resultReporter) ReportFromEnvironment(_ context.Context, _ agent.Environ
 }
 
 func applied() agent.ReportResult {
-	return agent.ReportResult{Applied: true, AgentID: entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())), ResourceGroupID: newGroupID()}
+	return agent.ReportResult{
+		Applied: true, AgentID: entity.NewID[entity.AgentKind](uuid.Must(uuid.NewV7())), ResourceGroupID: newGroupID(), Schedulable: true,
+	}
 }
 
 func newGroupID() entity.ResourceGroupID {
@@ -137,8 +139,12 @@ func nodeReports(names ...string) []agent.Report {
 
 func TestTheNodeOfAnAppliedReportIsLabelledWithTheIDsOfTheResult(t *testing.T) {
 	f := fakeRegistry(t, 4)
-	f.a.SetNodes(nodeReports("env-a_n1", "env-a_old")...)
-	res := resultReporter{"env-a_n1": applied(), "env-a_old": {AgentID: applied().AgentID, ResourceGroupID: newGroupID()}}
+	f.a.SetNodes(nodeReports("env-a_n1", "env-a_closed", "env-a_old")...)
+	closed := applied()
+	closed.Schedulable = false
+	res := resultReporter{
+		"env-a_n1": applied(), "env-a_closed": closed, "env-a_old": {AgentID: applied().AgentID, ResourceGroupID: newGroupID()},
+	}
 	nodes, err := environment.NewNodeReport(f.reg, res, stepClock{}, nodeOptions())
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +154,11 @@ func TestTheNodeOfAnAppliedReportIsLabelledWithTheIDsOfTheResult(t *testing.T) {
 	if err := nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := map[entity.AgentID]entity.ResourceGroupID{res["env-a_n1"].AgentID: res["env-a_n1"].ResourceGroupID}
+	want := map[entity.AgentID]agent.NodeLabels{}
+	for _, name := range []string{"env-a_n1", "env-a_closed"} {
+		r := res[name]
+		want[r.AgentID] = agent.NodeLabels{AgentID: r.AgentID, ResourceGroupID: r.ResourceGroupID, Schedulable: r.Schedulable}
+	}
 	if got := f.a.NodeLabels(); !maps.Equal(got, want) {
 		t.Fatalf("labels = %v, want %v", got, want)
 	}

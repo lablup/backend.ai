@@ -145,6 +145,16 @@ type ReportResult struct {
 	// current one of an agent that did not.
 	AgentID         entity.AgentID
 	ResourceGroupID entity.ResourceGroupID
+	// Schedulable is whether the agent takes new work. It is set as AgentID is.
+	Schedulable bool
+}
+
+// NodeLabels is what the labels of the node of an agent are written from.
+type NodeLabels struct {
+	AgentID         entity.AgentID
+	ResourceGroupID entity.ResourceGroupID
+	// Schedulable is false for an agent that takes no new work.
+	Schedulable bool
 }
 
 // EnvironmentWrite is the right of an execution environment to write the report of a node: the

@@ -86,10 +86,11 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [nodes]
-    # patch: the worker writes the labels backend.ai/agent-id and backend.ai/resource-group-id.
+    # patch: the worker writes the labels backend.ai/agent-id, backend.ai/resource-group-id and
+    # backend.ai/unschedulable.
     # Kubernetes RBAC cannot limit a patch to labels: this verb can change the metadata and the
     # spec (taints, unschedulable and so on) of every node of the cluster. The worker writes only
-    # those two labels.
+    # those three labels.
     verbs: [get, list, watch, patch]
   - apiGroups: ["resource.k8s.io"]
     resources: [resourceslices, deviceclasses]
