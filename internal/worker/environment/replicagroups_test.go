@@ -1,7 +1,13 @@
 package environment_test
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/reconcile"
 
 	"github.com/google/uuid"
 
@@ -24,5 +30,38 @@ func TestTheReplicaGroupRouterNeedsARegisteredAndSyncedEnvironment(t *testing.T)
 	f.a.SetSynced(true)
 	if err := router.Delete(t.Context(), f.aID, group); err != nil {
 		t.Error(err)
+	}
+}
+
+// firstReadSource fails its first read and then lists nothing.
+type firstReadSource struct{ reads int }
+
+func (s *firstReadSource) List(context.Context) ([]executionenvironment.Registration, error) {
+	s.reads++
+	if s.reads == 1 {
+		return nil, errors.New("the database failed")
+	}
+	return nil, nil
+}
+
+func TestTheFirstReadOfTheEnvironmentsIsToldOnce(t *testing.T) {
+	t.Parallel()
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := 0
+	syncer, err := environment.NewSyncer(&firstReadSource{}, reg, reconcile.SystemClock{},
+		environment.SyncOptions{Interval: time.Hour, FirstRead: func() { told++ }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{0, 1, 1} {
+		if err := syncer.Sync(t.Context()); (err != nil) != (i == 0) {
+			t.Fatalf("sync %d: %v", i, err)
+		}
+		if told != want {
+			t.Errorf("sync %d: told %d times, want %d", i, told, want)
+		}
 	}
 }

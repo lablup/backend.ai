@@ -104,6 +104,21 @@ func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGrou
 	}}, nil
 }
 
+// environmentOf is the environment that runs the group: the one of its mark, or else the one of
+// its resource group.
+func (s *Store) environmentOf(r sqlgen.EnvironmentGroupsRow) (entity.ExecutionEnvironmentID, error) {
+	var record deployment.EnvironmentGroupRecord
+	if r.Observed != nil {
+		if err := json.Unmarshal(r.Observed, &record); err != nil {
+			return entity.ExecutionEnvironmentID{}, fmt.Errorf("read the mark of the replica group %s: %w", r.ID, err)
+		}
+	}
+	if record.EnvironmentID.IsZero() {
+		return entity.NewID[entity.ExecutionEnvironmentKind](r.EnvironmentID), nil
+	}
+	return record.EnvironmentID, nil
+}
+
 // planned is one group of an apply: what to apply, or why it is not applied.
 type planned struct {
 	apply   deployment.GroupApply
@@ -111,9 +126,9 @@ type planned struct {
 }
 
 // PlanApplies makes the content of the replica groups of ids in from and marks them as run by
-// their environment. A group that is refused or has to wait gets a failure row instead. The
-// caller applies the rest outside a transaction.
-func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.GroupApplies, error) {
+// their environment. A group that is refused or has to wait gets a failure row instead, and one
+// of an environment in leftOut is only held. The caller applies the rest outside a transaction.
+func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID, leftOut []entity.ExecutionEnvironmentID) (deployment.GroupApplies, error) {
 	var out deployment.GroupApplies
 	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
 		return out, nil
@@ -136,6 +151,14 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 		}
 		var c history.Changes
 		for _, r := range rows {
+			env, err := s.environmentOf(r)
+			if err != nil {
+				return err
+			}
+			if slices.Contains(leftOut, env) {
+				out.Held = append(out.Held, groupIDs([]uuid.UUID{r.ID})[0])
+				continue
+			}
 			p, err := s.planApply(ctx, tx, r, now.Time)
 			if err != nil {
 				return err
@@ -188,9 +211,9 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 		}
 		spec.Revisions = append(spec.Revisions, made.spec)
 	}
-	env := record.EnvironmentID
-	if env.IsZero() {
-		env = entity.NewID[entity.ExecutionEnvironmentKind](r.EnvironmentID)
+	env, err := s.environmentOf(r)
+	if err != nil {
+		return none, err
 	}
 	record.EnvironmentID, record.ApplyingAt = env, now
 	if err := s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupApplying, record: record, at: now}); err != nil {

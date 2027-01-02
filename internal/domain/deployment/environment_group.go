@@ -119,10 +119,12 @@ type GroupApply struct {
 	Applied       AppliedGroup
 }
 
-// GroupApplies are the groups to apply and those a rule refused, whose failure row is written.
+// GroupApplies are the groups to apply, those a rule refused, whose failure row is written, and
+// those held back because their environment was to be left out, of which nothing is written.
 type GroupApplies struct {
 	Applies []GroupApply
 	Refused []ReplicaGroupID
+	Held    []ReplicaGroupID
 }
 
 // GroupApplyResult is what the calls of one apply gave. Code is empty for success.

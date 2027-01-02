@@ -3,9 +3,13 @@ package app_test
 import (
 	"context"
 	"errors"
+	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/container"
 
 	"github.com/google/uuid"
 
@@ -392,8 +396,34 @@ func TestTheContentOfAReplicaGroup(t *testing.T) {
 	agent := e.scan(`INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('gpu', $1, '1', 'x86_64') RETURNING id`, e.rg)
 	e.exec(`INSERT INTO agent_devices (agent_id, driver, pool, device_name, memory, shareable) VALUES ($1, 'gpu.nvidia.com', 'p', 'a', 80, false)`, agent)
 
+	e.exec(`UPDATE deployment_revisions SET resource_opts = '{"shmem":67108864}' WHERE id = $1`, d.current)
+
 	e.settle(false, func() bool { return len(e.groups.applied) > 0 })
 	c := e.groups.applied[0].Revisions[0].Container
+	name := e.text(`SELECT i.name FROM images i JOIN deployment_revisions v ON v.image_id = i.id WHERE v.id = $1`, d.current)
+	if c.Image.Name != name || c.Image.Architecture != "x86_64" || c.Image.Registry == nil {
+		t.Errorf("image = %+v", c.Image)
+	}
+	if !slices.Equal(c.Start.ImageCommand, []string{"/stored", "run"}) || c.Start.Script != "" {
+		t.Errorf("start = %+v", c.Start)
+	}
+	if u := c.User; u.UID == nil || *u.UID != 5000 || u.GID == nil || *u.GID != 5001 || !slices.Equal(u.Groups, []int32{5002}) || !u.Sudo {
+		t.Errorf("user = %+v", c.User)
+	}
+	if !slices.ContainsFunc(c.Apps, func(a container.App) bool { return a.Name == "stored" && a.Port == 9000 && a.Protocol == "http" }) {
+		t.Errorf("apps = %+v", c.Apps)
+	}
+	for slot, quantity := range map[string]int64{"cpu": 1, "mem": 1 << 30} {
+		if !slices.ContainsFunc(c.Resources, func(r container.Resource) bool {
+			got, ok := new(big.Rat).SetString(r.Quantity)
+			return r.SlotName == slot && ok && got.Cmp(big.NewRat(quantity, 1)) == 0
+		}) {
+			t.Errorf("resources = %+v, want %d of %s", c.Resources, quantity, slot)
+		}
+	}
+	if c.SharedMem != 64<<20 {
+		t.Errorf("shared memory = %d", c.SharedMem)
+	}
 	if c.SecretEnv["TOKEN"] != "s3cret" || c.Env["TOKEN"] != "" {
 		t.Error("the environment variable of the user is not a secret only")
 	}
@@ -472,5 +502,19 @@ func TestAReplicaGroupThatNeedsTheDirectoryOfTheOwnerWaits(t *testing.T) {
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupWaiting) > 0 })
 	if len(e.groups.applied) != 0 {
 		t.Error("the group was applied")
+	}
+}
+
+func TestTheMarkOfADeletedEnvironmentIsDropped(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return len(e.groups.applied) > 0 })
+	e.exec(`UPDATE resource_groups SET execution_environment_id = NULL WHERE id = $1`, e.rg)
+	e.exec(`DELETE FROM execution_environments WHERE id = $1`, e.env.UUID())
+	if err := e.job.Once(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.marks(d.group) != 0 {
+		t.Error("the mark of the group remains")
 	}
 }

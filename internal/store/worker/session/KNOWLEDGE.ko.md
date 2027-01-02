@@ -47,3 +47,4 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - `ReplicaSessions.Container` 는 세션 replica 와 같은 규칙으로 내용을 만들고 아무것도 쓰지 않습니다. 대기 중 세션 한도는 세션이 없으므로 검사하지 않습니다.
 - 사용자 환경 변수는 모두 `SecretEnv` 입니다.
 - 장치 전체를 요청하는 경우 node 가 정해지지 않았으므로 자원 그룹의 model 에 맞는 가장 작은 장치의 메모리를 조건으로 넣습니다.
+- 장치 전체 요청이 아닌 `cuda.mem` 0 은 GPU 요청이 아닙니다. scheduler 가 세션을 읽는 것과 같이 replica 의 내용에 GPU 조건을 두지 않습니다.

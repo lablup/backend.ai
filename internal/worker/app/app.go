@@ -14,6 +14,7 @@ import (
 
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -509,6 +510,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	runtimes := []routine.Routine{sources}
 	var envRegistry *environment.Registry
 	if c.environments != nil {
+		c.environments.sync.FirstRead = func() { wake.Notify(deployment.ReplicaGroupKind{}.Type()) }
 		syncer, err := c.environments.register(rec, pool, c.secrets)
 		if err != nil {
 			return nil, err

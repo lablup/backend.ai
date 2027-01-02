@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -17,7 +19,7 @@ import (
 // ApplyStore is the store of the apply Action (`store/worker/deployment`).
 type ApplyStore interface {
 	ApplyCandidates(ctx context.Context, from deployment.GroupState, in deployment.Scan[groupKind]) ([]deployment.ReplicaGroupID, error)
-	PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.GroupApplies, error)
+	PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID, leftOut []entity.ExecutionEnvironmentID) (deployment.GroupApplies, error)
 	RecordApplies(ctx context.Context, from deployment.GroupState, results []deployment.GroupApplyResult) ([]deployment.ReplicaGroupID, error)
 }
 
@@ -79,7 +81,8 @@ func (a apply) Candidates(ctx context.Context, b reconcile.Backoff, skip []entit
 // whose call failed (the store wrote its failure row) and Stale for any other. It plans, calls
 // and records one group at a time, so that the time a mark keeps for a call is the time right
 // before it. An error of one group does not stop the others; it fails the batch after them, and
-// the loop applies its halves again, where a group recorded already is not due.
+// the loop applies its halves again, where a group recorded already is not due. Once a call to an
+// environment runs out of time, its other groups of the batch are not called and return Wait.
 func (a apply) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
@@ -87,8 +90,9 @@ func (a apply) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error
 	}
 	out := results(rows, nil, reconcile.Applied)
 	var failed error
+	stalled := map[entity.ExecutionEnvironmentID]bool{}
 	for i, id := range ids {
-		kind, err := a.one(ctx, id)
+		kind, err := a.one(ctx, id, stalled)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("apply the replica group %s: %w", id, err))
 			continue
@@ -101,20 +105,28 @@ func (a apply) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error
 	return out, nil
 }
 
-// one applies one group.
-func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID) (reconcile.ResultKind, error) {
+// one applies one group, and adds its environment to stalled when a call to it ran out of time.
+func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID, stalled map[entity.ExecutionEnvironmentID]bool) (reconcile.ResultKind, error) {
 	var none reconcile.ResultKind
-	plans, err := a.store.PlanApplies(ctx, a.from, []deployment.ReplicaGroupID{id})
+	plans, err := a.store.PlanApplies(ctx, a.from, []deployment.ReplicaGroupID{id}, slices.Collect(maps.Keys(stalled)))
 	if err != nil {
 		return none, err
 	}
 	if len(plans.Refused) > 0 {
 		return reconcile.Retry, nil
 	}
+	if len(plans.Held) > 0 {
+		return reconcile.Wait, nil
+	}
 	if len(plans.Applies) == 0 {
 		return reconcile.Stale, nil
 	}
-	res := a.call(ctx, plans.Applies[0])
+	call, cancel := context.WithTimeout(ctx, a.timeout)
+	defer cancel()
+	res := a.call(call, plans.Applies[0])
+	if res.Code == deployment.CodeGroupUnreached && call.Err() != nil {
+		stalled[plans.Applies[0].EnvironmentID] = true
+	}
 	done, err := a.store.RecordApplies(ctx, a.from, []deployment.GroupApplyResult{res})
 	switch {
 	case err != nil:
@@ -129,8 +141,6 @@ func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID) (reconcile
 
 // call applies the content of one group and then its number.
 func (a apply) call(ctx context.Context, p deployment.GroupApply) deployment.GroupApplyResult {
-	ctx, cancel := context.WithTimeout(ctx, a.timeout)
-	defer cancel()
 	out := deployment.GroupApplyResult{Apply: p}
 	reply, err := a.runtime.Apply(ctx, p.EnvironmentID, p.Spec)
 	if err == nil && !reply.Rejected {

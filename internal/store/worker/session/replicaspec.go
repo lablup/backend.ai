@@ -124,14 +124,12 @@ func (r *ReplicaSessions) containerSpec(ctx context.Context, tx pgx.Tx, s contai
 	if main.Shmem != nil {
 		out.SharedMem = *main.Shmem
 	}
-	cuda := false
 	for _, res := range main.Resources {
-		cuda = cuda || res.SlotName == session.SlotCudaMem
 		out.Resources = append(out.Resources, container.Resource{
 			SlotTypeID: s.settled.slotTypes[res.SlotName], SlotName: res.SlotName, Quantity: res.Quantity,
 		})
 	}
-	if cuda || main.CudaDevices > 0 {
+	if main.AsksGPU() {
 		if out.Devices, err = r.deviceRequest(ctx, tx, in.ResourceGroupID, main); err != nil {
 			return none, err
 		}
