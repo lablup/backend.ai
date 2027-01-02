@@ -1724,19 +1724,38 @@ ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
 LIMIT @lim;
 
 -- name: RecordReportedReplicas :exec
--- The replicas the last report of a marked group had as ready or unknown, and when it was asked.
--- A report that changes nothing is written only when it is the first past a lowered number or a
--- change of revision.
+-- The replicas the last report of a marked group had as ready or unknown. reported_at is when
+-- that report was asked: one asked before it is not written. A report that changes nothing is
+-- written only as the first of its worker process, so that an earlier process cannot write an
+-- older one after it, or as the first past a lowered number.
 WITH v AS (
     SELECT to_jsonb(sqlc.arg(runtime_ids)::text[]) AS ids, sqlc.arg(asked_at)::timestamptz AS asked,
-        sqlc.arg(call_seconds)::float8 * interval '1 second' AS call
+        sqlc.arg(call_seconds)::float8 * interval '1 second' AS call, sqlc.arg(observer)::text AS observer
 )
 UPDATE runtime_objects o
-SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked)
+SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked, 'reported_by', v.observer)
 FROM v
 WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
+    AND COALESCE(v.asked > (o.observed->>'reported_at')::timestamptz, true)
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
+        OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false))
-        OR (v.asked > (o.observed->>'turned_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + v.call, false)));
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)));
+
+-- name: TurnPending :many
+-- The mark of the group when a report asked at asked_at is the first past its change of
+-- revision: one asked more than the call timeout after turned_at, and no older than reported_at.
+SELECT o.external_id
+FROM runtime_objects o
+WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
+    AND sqlc.arg(asked_at)::timestamptz > (o.observed->>'turned_at')::timestamptz + sqlc.arg(call_seconds)::float8 * interval '1 second'
+    AND COALESCE(sqlc.arg(asked_at)::timestamptz >= (o.observed->>'reported_at')::timestamptz, true)
+    AND NOT COALESCE((o.observed->>'turn_seen_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + sqlc.arg(call_seconds)::float8 * interval '1 second', false);
+
+-- name: RecordTurnSeen :exec
+-- turn_seen_at is when a report past turned_at whose replicas are all recorded was asked; it is
+-- written after the replicas, as the group counts as replacing until then.
+UPDATE runtime_objects o
+SET observed = o.observed || jsonb_build_object('turn_seen_at', sqlc.arg(asked_at)::timestamptz)
+WHERE o.external_kind = sqlc.arg(group_kind)::text AND o.external_id = sqlc.arg(group_id)::text
+    AND sqlc.arg(asked_at)::timestamptz > (o.observed->>'turned_at')::timestamptz + sqlc.arg(call_seconds)::float8 * interval '1 second';

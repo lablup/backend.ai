@@ -139,3 +139,40 @@ func TestTheSessionsEndWithinTheNumberAndTheStrategyNow(t *testing.T) {
 		}
 	}
 }
+
+// Ready replicas reported before a way back was taken end no more sessions than a rollout does.
+func TestATurningGroupIsRolling(t *testing.T) {
+	t.Parallel()
+	current := newRevision()
+	for turning, want := range map[bool]int32{true: 1, false: 2} {
+		due := deployment.DueSessionReplacement{
+			Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: 3},
+			Settings: []byte(`{"max_surge": {"count": 0}, "max_unavailable": {"count": 1}}`),
+			Record: deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{
+				Target: current, Replicas: 2, MaxUnavailable: 1, Asked: &deployment.GroupAsk{Replicas: 3, MaxUnavailable: 1},
+			}},
+			Turning: turning, Current: current, Ready: 2, ReadyApplied: 2, Live: 2, Serving: 2,
+		}
+		if got := due.Stop(); got != want {
+			t.Errorf("turning %v: stop = %d, want %d", turning, got, want)
+		}
+	}
+}
+
+// A way back sent and not answered may be taken: the ready replicas of the applied revision may
+// be removed for it, so that none of them ends a session.
+func TestAWayBackNotAnsweredCountsNoReplica(t *testing.T) {
+	t.Parallel()
+	current, next := newRevision(), newRevision()
+	due := deployment.DueSessionReplacement{
+		Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: 2},
+		Settings: []byte(`{"max_surge": {"count": 0}, "max_unavailable": {"count": 1}}`),
+		Record: deployment.EnvironmentGroupRecord{Applied: &deployment.AppliedGroup{
+			Target: next, Replicas: 1, MaxUnavailable: 1, Asked: &deployment.GroupAsk{Replicas: 2, MaxUnavailable: 1},
+		}, Sending: &current},
+		Current: current, Ready: 1, ReadyApplied: 1, Live: 1, Serving: 1,
+	}
+	if got := due.Stop(); got != 0 {
+		t.Errorf("stop = %d, want 0", got)
+	}
+}

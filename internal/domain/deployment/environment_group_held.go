@@ -227,7 +227,12 @@ func PlanNumber(in HeldGroup, waiting bool) NumberPlan {
 	out.Replicas, out.Approved, out.At = number, number, in.Wanted.At
 	replacing := in.Current != nil && *in.Current != applied.Target || same && in.Others || in.turned(applied.Target)
 	if replacing && number > 0 {
-		out.Approved += out.MaxSurge
+		surge := out.MaxSurge
+		// A number that is not judged takes no surge past what that revision was approved with.
+		if own && !raise {
+			surge = min(surge, in.ApprovedSurge)
+		}
+		out.Approved += surge
 	}
 	plan := NumberPlan{Apply: out.WithinApproval(), Raise: raise}
 	plan.Call = raise || number != applied.Replicas || (same || own) && (approved > number || in.Failed)

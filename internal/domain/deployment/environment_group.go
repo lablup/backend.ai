@@ -77,15 +77,20 @@ type EnvironmentGroupRecord struct {
 	// Reported are the runtime ids of the replicas the last report had as ready or unknown. A
 	// replica recorded as ready that is not among them ends no session.
 	Reported []string `json:"reported,omitempty"`
-	// ReportedAt is when the report of Reported was asked. It is written with a changed Reported,
-	// and for the first report that is past a lowered number.
+	// ReportedAt is when the report of Reported was asked: a report asked before it is not kept.
+	// It is written with a changed Reported, for the first report of another ReportedBy and for the
+	// first report that is past a lowered number.
 	ReportedAt *time.Time `json:"reported_at,omitempty"`
+	// ReportedBy names the worker process that wrote Reported.
+	ReportedBy string `json:"reported_by,omitempty"`
 	// Sending is the target of the calls begun since the last acceptance. A target other than the
 	// revision of the sessions is kept over one that is it, as the environment may have taken it.
 	Sending *deploymententity.RevisionID `json:"sending,omitempty"`
 	// TurnedAt is when a call was accepted while the environment had or may have taken another
 	// revision than its target. A call of the same target does not move it.
 	TurnedAt *time.Time `json:"turned_at,omitempty"`
+	// TurnSeenAt is when a report past TurnedAt whose replicas were all recorded was asked.
+	TurnSeenAt *time.Time `json:"turn_seen_at,omitempty"`
 }
 
 // AppliedGroup is what a group was applied with.
@@ -429,10 +434,10 @@ func (r EnvironmentGroupRecord) Accept(applied AppliedGroup, now time.Time) Envi
 	return r
 }
 
-// Turning reports whether no report asked more than callTimeout after TurnedAt is recorded: the
-// replicas of the other revision may not be reported yet.
+// Turning reports whether no report asked more than callTimeout after TurnedAt has its replicas
+// recorded: those of the other revision may not be in the records yet.
 func (r EnvironmentGroupRecord) Turning(callTimeout time.Duration) bool {
-	return r.TurnedAt != nil && (r.ReportedAt == nil || !r.ReportedAt.After(r.TurnedAt.Add(callTimeout)))
+	return r.TurnedAt != nil && (r.TurnSeenAt == nil || !r.TurnSeenAt.After(r.TurnedAt.Add(callTimeout)))
 }
 
 // Lost returns the mark after what the environment holds of the group may have been deleted at

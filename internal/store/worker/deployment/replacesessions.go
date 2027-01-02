@@ -64,7 +64,7 @@ func (s *Store) stopsOf(r sqlgen.SessionReplacementTargetsRow) (int32, error) {
 			DesiredCurrent: r.DesiredCurrentReplicaCount, DesiredTarget: r.DesiredTargetReplicaCount,
 			Filling: !r.IsPrimary && !r.CurrentRevisionID.Valid,
 		},
-		Settings: r.StrategySettings, Record: record, Unsettled: !record.Settled(s.applyCallTimeout), Current: current, ReadyApplied: r.ReadyApplied,
+		Settings: r.StrategySettings, Record: record, Unsettled: !record.Settled(s.applyCallTimeout), Turning: record.Turning(s.applyCallTimeout), Current: current, ReadyApplied: r.ReadyApplied,
 		Ready: r.Ready, Live: r.Live, Serving: r.Serving,
 	}.Stop(), nil
 }

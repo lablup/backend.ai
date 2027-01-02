@@ -659,6 +659,15 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 		for _, res := range results {
 			id := res.Apply.Spec.Group
 			if !slices.Contains(locked, id.UUID()) {
+				// The group left from while it was deleted from its environment.
+				if res.Withdrawn {
+					if _, err := s.q.LockGroup(ctx, tx, id.UUID()); err != nil {
+						return fmt.Errorf("lock the replica group %s: %w", id, err)
+					}
+					if err := s.markLost(ctx, tx, id, now.Time); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			if res.Code != "" {

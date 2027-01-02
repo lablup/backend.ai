@@ -585,7 +585,7 @@ func TestAnAcceptedChangeOfRevisionTurnsTheGroupOnce(t *testing.T) {
 		t.Errorf("turned at %v, want %v", again.TurnedAt, at)
 	}
 	reported := at.Add(2 * time.Second)
-	again.ReportedAt = &reported
+	again.TurnSeenAt = &reported
 	if again.Turning(time.Second) {
 		t.Error("a report past the call leaves the group turning")
 	}
@@ -614,5 +614,25 @@ func TestALostGroupIsDue(t *testing.T) {
 	}
 	if !record.Lost(at.Add(time.Second)).Due(want, time.Hour) {
 		t.Error("a lost group is not due")
+	}
+}
+
+// A number sent again without a judgement records no more surge than the approval of that
+// revision holds, also when the applied steps have a bigger one.
+func TestAPlannedNumberStaysWithinTheApprovedSurge(t *testing.T) {
+	t.Parallel()
+	a, b := newRevision(), newRevision()
+	for name, tc := range map[string]struct{ approvedSurge, approved, want int32 }{
+		"approved with no surge":  {approvedSurge: 0, approved: 3, want: 3},
+		"approved with less":      {approvedSurge: 1, approved: 4, want: 4},
+		"approved with the steps": {approvedSurge: 2, approved: 5, want: 5},
+	} {
+		in := rolling(deployment.AppliedGroup{Target: b, Replicas: 3}, a)
+		in.Applied = &deployment.AppliedGroup{Target: a, Replicas: 3, Approved: 5, MaxSurge: 2}
+		in.Approved, in.ApprovedRevision, in.ApprovedSurge, in.Failed = tc.approved, &a, tc.approvedSurge, true
+		in.Others, in.OthersApplied = true, true
+		if plan := deployment.PlanNumber(in, false); plan.Apply.Approved != tc.want || plan.Apply.MaxSurge != tc.approvedSurge {
+			t.Errorf("%s: number = %+v, want %d approved", name, plan.Apply, tc.want)
+		}
 	}
 }

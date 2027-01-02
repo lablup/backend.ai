@@ -114,13 +114,8 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	current := revisionOf(0)
 	base := max(0, s.applied.revision)
 	want := deployment.AppliedGroup{Target: revisionOf(byte(revision)), Replicas: n, Approved: n, MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable}
-	// What the worker knows of another revision: the sessions run revision 0, and then what it
-	// applied, sent and was reported.
-	other := s.reported - s.reportedFresh
-	if revision != s.revision {
-		other = s.reportedFresh
-	}
-	if (revision != 0 || s.applied.number >= 0 && s.applied.revision != revision || s.sending >= 0 && s.sending != revision || other > 0 || s.turned) && n > 0 {
+	// The sessions run revision 0.
+	if (revision != 0 || knowsAnother(s, revision)) && n > 0 {
 		want.Approved += steps.MaxSurge
 	}
 	postponement := deployment.Postponement{Surge: steps.MaxSurge, Sessions: sessions, Ready: readyOf(s, base), Current: &current}
@@ -143,8 +138,22 @@ func (m replacementModel) plan(s replacementState, refused bool) (replacementSta
 	if int32(call.number) < held {
 		s.shrunk, s.passed = true, false
 	}
+	// A call that replaces one for another revision turns the group, which may have taken that.
+	if s.sending >= 0 && revision > s.sending {
+		s.turned, s.turnedPassed = true, false
+	}
 	s.call, s.highest, s.sending = call, max(s.highest, call.number), max(s.sending, revision)
 	return s, true
+}
+
+// knowsAnother reports whether the worker knows of a replica of the environment, or a call that
+// may make one, of another revision than revision: by what it applied, sent and was reported.
+func knowsAnother(s replacementState, revision int8) bool {
+	other := s.reported - s.reportedFresh
+	if revision != s.revision {
+		other = s.reportedFresh
+	}
+	return s.applied.number >= 0 && s.applied.revision != revision || s.sending >= 0 && s.sending != revision || other > 0 || s.turned
 }
 
 // answer ends the call in flight: taken tells whether the environment took it, answered whether
@@ -189,7 +198,7 @@ func (m replacementModel) replace(s replacementState) (replacementState, bool) {
 	}
 	stop := int8(deployment.DueSessionReplacement{
 		Counts:   deployment.GroupCounts{Primary: true, Strategy: deployment.StrategyRolling, Replicas: c.n},
-		Settings: m.settings[s.stage], Record: record, Unsettled: s.shrunk,
+		Settings: m.settings[s.stage], Record: record, Unsettled: s.shrunk, Turning: s.turned,
 		Current: revisions[0], ReadyApplied: readyOf(s, s.applied.revision),
 		Ready: int32(min(s.recorded, s.reported)), Live: int32(s.serving), Serving: int32(s.serving),
 	}.Stop())
@@ -221,6 +230,23 @@ func report(s replacementState) replacementState {
 		s.shrunk = false
 	}
 	return s
+}
+
+// makeWay is s after a replica of the other revision made way for one of the new, within the
+// unavailable number; with a surge the new one is ready first. No report of it is made yet.
+func (m replacementModel) makeWay(s replacementState) (replacementState, bool) {
+	switch {
+	case s.fresh >= s.ready:
+	case s.surged:
+		if !m.broken || s.revision != 0 {
+			s.fresh++
+			return s, true
+		}
+	case s.number-s.ready < s.envUnavailable:
+		s.ready--
+		return s, true
+	}
+	return s, false
 }
 
 // next are the states one event after s.
@@ -263,22 +289,8 @@ func (m replacementModel) next(s replacementState, out []replacementState) []rep
 		r.fresh++
 		add(r)
 	}
-	// A replica of the other revision makes way for one of the new, within the unavailable
-	// number; with a surge the new one is ready first. It is reported at once: a replica removed
-	// since the last report counts until the next one.
-	if s.fresh < s.ready {
-		r := s
-		switch {
-		case s.surged:
-			if m.broken && s.revision == 0 {
-				break
-			}
-			r.fresh++
-			add(report(r))
-		case s.number-s.ready < s.envUnavailable:
-			r.ready--
-			add(report(r))
-		}
+	if r, ok := m.makeWay(s); ok {
+		add(report(r))
 	}
 	// Time passes with no report.
 	if s.shrunk && !s.passed && s.call.number < 0 {
@@ -339,7 +351,7 @@ func fits(s replacementState, call replacementCall) bool {
 	if !call.migrating || int32(call.number) <= int32(max(0, s.applied.number, s.highest)) {
 		return true
 	}
-	return s.serving+s.ending+call.number <= call.base+call.askedSurge && (call.surge == 0 || call.revision != 0 || s.revision != 0)
+	return s.serving+s.ending+call.number <= call.base+call.askedSurge && (call.surge == 0 || call.revision != 0 || s.revision != 0 || knowsAnother(s, 0))
 }
 
 // keeps reports whether the replacement from before to after leaves what the group needs now
@@ -374,6 +386,14 @@ func (m replacementModel) check(t *testing.T) bool {
 		if r, ok := m.replace(s); ok && !m.keeps(s, r) {
 			t.Errorf("%+v: the replacement ends serving replicas past what the group needs: %+v -> %+v", m, s, r)
 			return false
+		}
+		// On the way back to the revision of the sessions, accepted and not reported yet, a
+		// replica removed is still reported until the next report.
+		if r, ok := m.makeWay(s); ok && s.turned && s.sending < 0 && s.applied.revision == 0 {
+			if e, ok := m.replace(r); ok && !m.keeps(r, e) {
+				t.Errorf("%+v: the replacement counts a replica that made way: %+v -> %+v", m, r, e)
+				return false
+			}
 		}
 		if !m.finish(s) {
 			t.Errorf("%+v: the replacement does not end from %+v", m, s)
@@ -418,8 +438,8 @@ func TestTheReplacementKeepsTheReplicasThroughAChange(t *testing.T) {
 	}
 }
 
-// A new revision, then another change of the number and the surge, with increases the usage
-// limits may refuse.
+// A new revision, then another change of the number and the surge, back to the earlier revision
+// included, with increases the usage limits may refuse.
 func TestTheReplacementKeepsTheReplicasThroughANewRevision(t *testing.T) {
 	t.Parallel()
 	const most = 3
@@ -430,18 +450,20 @@ func TestTheReplacementKeepsTheReplicasThroughANewRevision(t *testing.T) {
 				for _, secondSurge := range surges(n) {
 					for third := int32(1); third <= most; third++ {
 						for _, thirdSurge := range surges(third) {
-							m := replacementModel{configs: [3]replacementConfig{
-								{n: n, surge: surge},
-								{n: n, surge: secondSurge, revision: 1},
-								{n: third, surge: thirdSurge, revision: 1},
-							}, changes: 2, unavailable: unavailable, limits: true}
-							if !m.check(t) {
-								return
-							}
-							// A revision that never gets ready is replaced by the next one.
-							m.broken = true
-							if !m.check(t) {
-								return
+							for _, back := range []int8{1, 0} {
+								m := replacementModel{configs: [3]replacementConfig{
+									{n: n, surge: surge},
+									{n: n, surge: secondSurge, revision: 1},
+									{n: third, surge: thirdSurge, revision: back},
+								}, changes: 2, unavailable: unavailable, limits: true}
+								if !m.check(t) {
+									return
+								}
+								// A revision that never gets ready is replaced by the next one.
+								m.broken = back != 0
+								if !m.check(t) {
+									return
+								}
 							}
 						}
 					}

@@ -3205,17 +3205,17 @@ func (q *Queries) PrepareTargets(ctx context.Context, db DBTX, arg PrepareTarget
 const recordReportedReplicas = `-- name: RecordReportedReplicas :exec
 WITH v AS (
     SELECT to_jsonb($3::text[]) AS ids, $4::timestamptz AS asked,
-        $5::float8 * interval '1 second' AS call
+        $5::float8 * interval '1 second' AS call, $6::text AS observer
 )
 UPDATE runtime_objects o
-SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked)
+SET observed = o.observed || jsonb_build_object('reported', v.ids, 'reported_at', v.asked, 'reported_by', v.observer)
 FROM v
 WHERE o.external_kind = $1::text AND o.external_id = $2::text
+    AND COALESCE(v.asked > (o.observed->>'reported_at')::timestamptz, true)
     AND (o.observed->'reported' IS DISTINCT FROM v.ids
+        OR o.observed->>'reported_by' IS DISTINCT FROM v.observer
         OR (v.asked > (o.observed->>'shrunk_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false))
-        OR (v.asked > (o.observed->>'turned_at')::timestamptz + v.call
-            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + v.call, false)))
+            AND NOT COALESCE((o.observed->>'reported_at')::timestamptz > (o.observed->>'shrunk_at')::timestamptz + v.call, false)))
 `
 
 type RecordReportedReplicasParams struct {
@@ -3224,17 +3224,46 @@ type RecordReportedReplicasParams struct {
 	RuntimeIds  []string
 	AskedAt     pgtype.Timestamptz
 	CallSeconds float64
+	Observer    string
 }
 
-// The replicas the last report of a marked group had as ready or unknown, and when it was asked.
-// A report that changes nothing is written only when it is the first past a lowered number or a
-// change of revision.
+// The replicas the last report of a marked group had as ready or unknown. reported_at is when
+// that report was asked: one asked before it is not written. A report that changes nothing is
+// written only as the first of its worker process, so that an earlier process cannot write an
+// older one after it, or as the first past a lowered number.
 func (q *Queries) RecordReportedReplicas(ctx context.Context, db DBTX, arg RecordReportedReplicasParams) error {
 	_, err := db.Exec(ctx, recordReportedReplicas,
 		arg.GroupKind,
 		arg.GroupID,
 		arg.RuntimeIds,
 		arg.AskedAt,
+		arg.CallSeconds,
+		arg.Observer,
+	)
+	return err
+}
+
+const recordTurnSeen = `-- name: RecordTurnSeen :exec
+UPDATE runtime_objects o
+SET observed = o.observed || jsonb_build_object('turn_seen_at', $1::timestamptz)
+WHERE o.external_kind = $2::text AND o.external_id = $3::text
+    AND $1::timestamptz > (o.observed->>'turned_at')::timestamptz + $4::float8 * interval '1 second'
+`
+
+type RecordTurnSeenParams struct {
+	AskedAt     pgtype.Timestamptz
+	GroupKind   string
+	GroupID     string
+	CallSeconds float64
+}
+
+// turn_seen_at is when a report past turned_at whose replicas are all recorded was asked; it is
+// written after the replicas, as the group counts as replacing until then.
+func (q *Queries) RecordTurnSeen(ctx context.Context, db DBTX, arg RecordTurnSeenParams) error {
+	_, err := db.Exec(ctx, recordTurnSeen,
+		arg.AskedAt,
+		arg.GroupKind,
+		arg.GroupID,
 		arg.CallSeconds,
 	)
 	return err
@@ -5216,6 +5245,49 @@ func (q *Queries) TrafficTargets(ctx context.Context, db DBTX, arg TrafficTarget
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const turnPending = `-- name: TurnPending :many
+SELECT o.external_id
+FROM runtime_objects o
+WHERE o.external_kind = $1::text AND o.external_id = $2::text
+    AND $3::timestamptz > (o.observed->>'turned_at')::timestamptz + $4::float8 * interval '1 second'
+    AND COALESCE($3::timestamptz >= (o.observed->>'reported_at')::timestamptz, true)
+    AND NOT COALESCE((o.observed->>'turn_seen_at')::timestamptz > (o.observed->>'turned_at')::timestamptz + $4::float8 * interval '1 second', false)
+`
+
+type TurnPendingParams struct {
+	GroupKind   string
+	GroupID     string
+	AskedAt     pgtype.Timestamptz
+	CallSeconds float64
+}
+
+// The mark of the group when a report asked at asked_at is the first past its change of
+// revision: one asked more than the call timeout after turned_at, and no older than reported_at.
+func (q *Queries) TurnPending(ctx context.Context, db DBTX, arg TurnPendingParams) ([]string, error) {
+	rows, err := db.Query(ctx, turnPending,
+		arg.GroupKind,
+		arg.GroupID,
+		arg.AskedAt,
+		arg.CallSeconds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var external_id string
+		if err := rows.Scan(&external_id); err != nil {
+			return nil, err
+		}
+		items = append(items, external_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

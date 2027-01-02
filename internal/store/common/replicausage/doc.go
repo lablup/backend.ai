@@ -15,7 +15,7 @@
 //
 // While a group has unfinished replicas of sessions (its environment replaces them), it holds its
 // approved number less those whose session is in a holding state, which the session limits count,
-// and its sessionless replicas of the approved revision are not counted beside them; those of another
-// revision are. The package runs in the transaction of
+// and its sessionless replicas are not counted beside them; those of another revision than the
+// approved one take places of that number and hold what their revision asks. The package runs in the transaction of
 // the caller, locks nothing and decides no permission.
 package replicausage

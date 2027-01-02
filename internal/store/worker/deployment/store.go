@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -159,6 +160,8 @@ type Store struct {
 	applyRecheck time.Duration
 	// applyBackoff is Options.ApplyBackoff.
 	applyBackoff deployment.Backoff
+	// observer names this process in the reports it writes to the marks.
+	observer string
 	// applyCallTimeout is Options.ApplyCallTimeout.
 	applyCallTimeout time.Duration
 	// withdrawWait is Options.WithdrawWait.
@@ -215,6 +218,10 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	if opts.AddressTimeout == 0 {
 		opts.AddressTimeout = defaultAddressTimeout
 	}
+	observer, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("name the worker deployment store: %w", err)
+	}
 	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
 	if err != nil {
 		return nil, err
@@ -224,7 +231,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
 		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(), applyRecheck: opts.ApplyRecheck, applyBackoff: opts.ApplyBackoff,
 		allocations:  replicaallocation.New(),
-		withdrawWait: opts.WithdrawWait, applyCallTimeout: opts.ApplyCallTimeout,
+		withdrawWait: opts.WithdrawWait, applyCallTimeout: opts.ApplyCallTimeout, observer: observer.String(),
 	}, nil
 }
 

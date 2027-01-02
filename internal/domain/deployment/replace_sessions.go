@@ -154,6 +154,8 @@ type DueSessionReplacement struct {
 	// Unsettled is set while replicas the environment removed may still be recorded as ready:
 	// no replica of it counts then, so that only the sessions past what the group needs end.
 	Unsettled bool
+	// Turning is EnvironmentGroupRecord.Turning.
+	Turning bool
 	// Current is the revision the sessions run, zero for none. ReadyApplied are those of Ready
 	// that run the applied revision.
 	Current      deploymententity.RevisionID
@@ -163,14 +165,18 @@ type DueSessionReplacement struct {
 }
 
 // rolling reports whether the environment may replace its replicas with those of another
-// revision: a call for another one than the sessions run is not accepted yet, or an accepted one
-// is not rolled out, back to the revision of the sessions included.
+// revision: a call for another one than the sessions run or the applied one, the way back
+// included, is not accepted yet, or an accepted one
+// is not rolled out, back to the revision of the sessions included, or not reported yet.
 func (d DueSessionReplacement) rolling() bool {
 	if d.Current == (deploymententity.RevisionID{}) {
 		return false
 	}
-	sending := d.Record.Sending != nil && *d.Record.Sending != d.Current
+	if d.Turning {
+		return true
+	}
 	applied := d.Record.Applied
+	sending := d.Record.Sending != nil && (*d.Record.Sending != d.Current || *d.Record.Sending != applied.Target)
 	other := applied.Target != d.Current || d.Ready > d.ReadyApplied
 	return sending || other && d.ReadyApplied < applied.Replicas
 }
@@ -194,7 +200,12 @@ func (d DueSessionReplacement) Stop() int32 {
 		n = asked.Replicas
 	}
 	ready := min(d.Ready, applied.Replicas, n)
-	if d.Unsettled {
+	// While the group is turning, those reported of another revision than the applied one may be gone.
+	if d.Turning {
+		ready = min(ready, d.ReadyApplied)
+	}
+	// A call for another revision than the applied one may be taken, which removes replicas of it.
+	if d.Unsettled || d.Record.Sending != nil && *d.Record.Sending != applied.Target {
 		ready = 0
 	}
 	now, err := StepsOf(d.Counts.Strategy, d.Settings, n)
