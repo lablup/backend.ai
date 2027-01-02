@@ -143,8 +143,9 @@ func (j *Job) Once(ctx context.Context) error {
 	return nil
 }
 
-// delete deletes one group. timedOut is set when the environment did not answer in time.
-func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (result deployment.GroupDeletionResult, timedOut bool) {
+// delete deletes one group. stalled is set when the environment did not answer in time or the
+// read that confirms the absence failed, which the router may end before the time of the call.
+func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (result deployment.GroupDeletionResult, stalled bool) {
 	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
 	defer cancel()
 	err := j.deps.Groups.Delete(call, d.EnvironmentID, d.ID)
@@ -152,13 +153,14 @@ func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (result
 	if err == nil && d.Confirm {
 		reports, err = j.deps.Groups.Observe(call, d.EnvironmentID, []replicagroup.ReplicaGroupID{d.ID})
 	}
-	gone := false
+	gone, unread := false, false
 	if err == nil && slices.ContainsFunc(reports, func(r replicagroup.ReplicaGroupReport) bool { return r.Group == d.ID && r.Absent }) {
 		gone, err = j.deps.Groups.ConfirmAbsentGroup(call, d.EnvironmentID, d.ID)
+		unread = err != nil
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "delete the replica group failed", "replica_group", d.ID, "error", err)
-		return deployment.GroupDeletionFailed, call.Err() != nil
+		return deployment.GroupDeletionFailed, unread || call.Err() != nil
 	}
 	if gone {
 		return deployment.GroupDeletionGone, false

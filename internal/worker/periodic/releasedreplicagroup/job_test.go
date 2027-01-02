@@ -154,3 +154,39 @@ func TestADeletionNotAskedIsSkipped(t *testing.T) {
 		t.Errorf("results = %v, want %v", s.results, want)
 	}
 }
+
+// unreadable is an environment of which the read that confirms an absence fails.
+type unreadable struct {
+	groups
+	deleted *[]replicagroup.ReplicaGroupID
+}
+
+func (u unreadable) Delete(_ context.Context, _ entity.ExecutionEnvironmentID, id replicagroup.ReplicaGroupID) error {
+	*u.deleted = append(*u.deleted, id)
+	return nil
+}
+
+func TestAnEnvironmentThatIsNotReadIsNotCalledAgainInThePass(t *testing.T) {
+	t.Parallel()
+	group := func(id byte) deployment.DueGroupDeletion {
+		return deployment.DueGroupDeletion{ID: entity.NewID[replicagroup.ReplicaGroupKind](uuid.UUID{id}), Confirm: true}
+	}
+	s := &store{due: []deployment.DueGroupDeletion{group(1), group(2)}}
+	var deleted []replicagroup.ReplicaGroupID
+	job, err := releasedreplicagroupjob.New(releasedreplicagroupjob.Deps{
+		Store: s, Groups: unreadable{groups: groups{absent: true, unread: true}, deleted: &deleted},
+		Runtimes: loaded(true), Clock: reconcile.SystemClock{},
+	}, releasedreplicagroupjob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []deployment.GroupDeletionResult{deployment.GroupDeletionFailed, deployment.GroupDeletionSkipped}; !slices.Equal(s.results, want) {
+		t.Errorf("results = %v, want %v", s.results, want)
+	}
+	if len(deleted) != 1 || deleted[0] != s.due[0].ID {
+		t.Errorf("deleted = %v, want the first group alone", deleted)
+	}
+}
