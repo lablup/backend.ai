@@ -3,8 +3,9 @@
 # Storage Proxy (k8s-local.sh up, proxy-up), a PostgreSQL container of its own, the v2 Manager and
 # the Manager worker as background processes, a port-forward to the VictoriaLogs of the kernel logs,
 # a user token, and two public Gateways and an authenticated one with their ingress gateway groups,
-# each on a port of 127.0.0.1 that kind maps to a node port of its Service. The Gateway of the authenticated group asks a second Manager, which
-# runs in the cluster on the same database, about every request (ext_authz). With
+# each on a port of 127.0.0.1 that kind maps to a node port of its Service. The Gateway of the
+# authenticated group asks a second Manager, which runs in the cluster on the same database, about
+# every request (ext_authz). With
 # BAI_K8S_METRICS=1, also the collection of the CPU, memory, network and disk
 # metrics of kernels and a port-forward to its VictoriaMetrics; `smoke`, `status` and `down` then know it from
 # the state directory. With BAI_K8S_NODE_METRICS=1 as well, also the
@@ -21,7 +22,7 @@
 #   env          print the API address, the user token, the token of the viewer (a plain user) and
 #                the CA, domains and ports of the addresses as shell variables; a certificate of the
 #                Gateways that is expired or expires within a day is made again
-#                first
+#                first. It fails and prints no value when any port of the addresses does not answer
 #   token        issue another token to the user and print it
 #   smoke        run the vfolder and session flow, a session of each resource group on its node, the
 #                cuda.mem and cuda.device sessions on the fake GPU, the batch sessions, the multi-kernel
@@ -48,10 +49,12 @@
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
-#   1. k8s-local.sh up (with the port mappings of the three Gateways) and proxy-up, and the service account token of the cluster
+#   1. k8s-local.sh up (with the port mappings of the three Gateways) and proxy-up, and the service
+#      account token of the cluster
 #   2. the kernel image (busybox; its command runs `httpd` on the ports 8000 and 8001, then
-#      `sleep infinity`), the Jupyter image (python slim, jupyterlab and notebook, with the labels and the
-#      service definition of the app `jupyter`) and the entrypoint image
+#      `sleep infinity`), the Jupyter image (python slim,
+#      jupyterlab and notebook, with the labels and the service definition of the app `jupyter`) and
+#      the entrypoint image
 #      (build-entrypoint-image.sh) loaded into the cluster. A kernel Pod runs the kernel
 #      entrypoint of the last one (BEP-1090)
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
@@ -724,10 +727,11 @@ start_worker() {
 }
 
 # address_ready succeeds when the port of the host ($1) answers 404 over TLS to a name of the
-# domain ($2) that no route has: the Envoy of the Gateway is reached.
+# domain ($2) that no route has: the Envoy of the Gateway is reached. The name has two labels under
+# the domain because a user can take one label as a subdomain but not a name with a `.`.
 address_ready() {
 	[ "$(curl -sSk --connect-timeout 2 --max-time 5 --connect-to "::127.0.0.1:$1" -o /dev/null \
-		-w '%{http_code}' "https://ready.$2/" 2>/dev/null)" = 404 ]
+		-w '%{http_code}' "https://ready.ready.$2/" 2>/dev/null)" = 404 ]
 }
 
 # write_gateway_cert makes a self-signed certificate of the domains of the Gateways and
