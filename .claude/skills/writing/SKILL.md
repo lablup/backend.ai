@@ -26,6 +26,7 @@ tags:
 | `README.md` | A document for humans to understand the composition. Does not change often. Does not duplicate AGENTS or KNOWLEDGE |
 | `glossary/registry/` | The rules of the words check of the document lint: the words to avoid, the word to write and the reason. Do not read it in advance; read the output when the check catches a word |
 
+- In `AGENTS.md` keep a rule (list item, paragraph, table cell) within 120 characters and a document within 8,000.
 - A change that shifts a base assumption (an `AGENTS.md` rule rewrite, a migration completing) updates the affected `KNOWLEDGE.md` in the same change. A routine task-level edit does not.
 - Place a rule **only once, at the highest level** of its scope. Put a repository-wide rule in the root `AGENTS.md` and a component-wide rule at the top level of that component. Do not repeat an upper-level rule lower down.
 
