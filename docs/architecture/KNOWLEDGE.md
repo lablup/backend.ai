@@ -288,7 +288,7 @@ A permission every request is checked for that only such code checks is declared
 
 ![Workloads](work.svg)
 
-[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the session of a replica with a Pod of a Deployment. It also replaces the replica session rules of [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md). The figure changes with the implementation.
+[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md) replaces the session of a replica with a Pod of a Deployment. It also replaces the replica session rules of [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md). A deployment of a Kubernetes execution environment runs each replica group as one Deployment, and the Manager worker records its replicas from the Pods it observes. A group that ran as sessions is moved: its sessions end as the replicas of the Deployment get ready. A deployment that designates agents or has replicas of several containers does not start and shows why. A deployment of any other environment makes one session for each replica.
 
 ### Catalog
 

@@ -258,7 +258,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![작업](work.ko.svg)
 
-[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md) 은 replica 의 세션을 Deployment 의 Pod 로 대체합니다. [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) 의 replica 세션 규칙도 대체합니다. 그림은 구현과 함께 변경합니다.
+[BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md) 은 replica 의 세션을 Deployment 의 Pod 로 대체합니다. [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) 의 replica 세션 규칙도 대체합니다. Kubernetes 실행 환경의 배포는 replica group 하나를 Deployment 하나로 실행하고, Manager worker 가 Pod 를 관측해 replica 를 기록합니다. 세션으로 실행 중이던 group 은 Deployment 의 replica 가 준비되는 대로 세션을 종료해 교체합니다. 지정한 agent 가 있거나 컨테이너가 여러 개인 replica 의 배포는 시작하지 않고 사유를 남깁니다. 그 밖의 실행 환경의 배포는 replica 마다 세션을 만듭니다.
 
 ### 카탈로그
 

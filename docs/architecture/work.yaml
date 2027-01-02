@@ -71,7 +71,7 @@ panels:
         kind: field
         owner: deployment
         label: {en: "Replica", ko: "복제본"}
-        note: {en: "One session", ko: "세션 하나"}
+        note: {en: "A Pod of a Deployment on Kubernetes, otherwise one session", ko: "Kubernetes 는 Deployment 의 Pod, 그 밖은 세션 하나"}
         refs: [{field: replicaGroupId, to: replica_group, member: true}, {field: sessionId, to: session}]
       - id: scaling_rule
         type: DeploymentAutoScalingRule

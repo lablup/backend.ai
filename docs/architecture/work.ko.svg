@@ -28,7 +28,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="deployment"><rect class="box exists" x="16" y="301" width="933" height="33" rx="7"/><text class="t" x="26" y="322">배포</text></g>
 <g id="deployment_revision"><rect class="box exists" x="34" y="350" width="915" height="50" rx="0"/><text class="t" x="44" y="371">배포 리비전</text><text class="s" x="44" y="388">바뀌지 않는 실행 설정</text></g>
 <g id="replica_group"><rect class="box exists" x="34" y="416" width="915" height="50" rx="0"/><text class="t" x="44" y="437">복제본 그룹</text><text class="s" x="44" y="454">리비전마다의 복제본 수와 트래픽 비율</text></g>
-<g id="replica"><rect class="box exists" x="34" y="482" width="915" height="67" rx="0"/><text class="t" x="44" y="503">복제본</text><text class="s" x="44" y="520">세션 하나</text><text class="s" x="44" y="537">참조: 세션</text></g>
+<g id="replica"><rect class="box exists" x="34" y="482" width="915" height="67" rx="0"/><text class="t" x="44" y="503">복제본</text><text class="s" x="44" y="520">Kubernetes 는 Deployment 의 Pod, 그 밖은 세션 하나</text><text class="s" x="44" y="537">참조: 세션</text></g>
 <g id="scaling_rule"><rect class="box exists" x="34" y="565" width="915" height="50" rx="0"/><text class="t" x="44" y="586">자동 확장 규칙</text><text class="s" x="44" y="603">지표 기준</text></g>
 <g id="designated_agent"><rect class="box exists" x="34" y="631" width="915" height="50" rx="0"/><rect class="ln" x="37" y="634" width="909" height="44"/><text class="t" x="44" y="652">지정한 agent</text><text class="s" x="44" y="669">연결</text></g>
 <g id="app_ingress"><rect class="box exists" x="16" y="697" width="933" height="50" rx="7"/><text class="t" x="26" y="718">ingress</text><text class="s" x="26" y="735">세션이나 배포의 앱 하나를 엶</text></g>

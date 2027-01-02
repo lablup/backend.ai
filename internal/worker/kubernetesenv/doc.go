@@ -17,6 +17,8 @@
 //     assembles the pull Secret from it.
 //   - The Environment implements `environment.Watcher`: every server runs the routine that fills
 //     the cache of the runtime. It is an `environment.ChangeSource` through `Runtime.Notify`.
+//   - Its Capabilities has PlacesReplicas alone, so the replica groups of the deployments of its
+//     resource groups run as Deployments and not as sessions (BEP-1110).
 //   - It implements `environment.Maintainer`: the routine of `Runtime.Maintenance` runs on the
 //     server that holds the lease of the environment, next to its node report.
 //
