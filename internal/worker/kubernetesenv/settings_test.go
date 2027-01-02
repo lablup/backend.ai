@@ -2,6 +2,7 @@ package kubernetesenv
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -288,15 +289,19 @@ func TestNetworkIsolationOnMakesTheBasePoliciesWithTheGatewayNamespace(t *testin
 	reg.GatewayNamespace = ptr("gateways")
 	rt, client := runtimeOf(t, reg)
 	start(t, rt, kernel())
-	if got := policyNames(t, client); len(got) != 2 {
-		t.Fatalf("policies = %v, want the deny and the gateway policy", got)
+	got := policyNames(t, client)
+	slices.Sort(got)
+	if want := []string{"bai-kernel-deny", "bai-kernel-gateway", "bai-replica-gateway"}; !slices.Equal(got, want) {
+		t.Fatalf("policies = %v, want %v", got, want)
 	}
-	gw, err := client.NetworkingV1().NetworkPolicies("bai").Get(t.Context(), "bai-kernel-gateway", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ns := gw.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "gateways" {
-		t.Errorf("gateway namespace = %q, want gateways", ns)
+	for _, name := range []string{"bai-kernel-gateway", "bai-replica-gateway"} {
+		p, err := client.NetworkingV1().NetworkPolicies("bai").Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ns := p.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "gateways" {
+			t.Errorf("gateway namespace of %s = %q, want gateways", name, ns)
+		}
 	}
 }
 
