@@ -825,8 +825,14 @@ user_token() {
 
 print_env() {
 	validate
-	# Fails before anything is made when the stack is not up.
+	# Fails before anything is made or printed when the stack is not up, or when `up` did not finish
+	# the public Gateways (it failed, or an earlier script made the stack): ids.env has the id of the
+	# group of each finished one.
 	user_token >/dev/null
+	if ! grep -q '^BAI_LOCAL_GATEWAY_GROUP_A_ID=.' "$stack_dir/ids.env" 2>/dev/null ||
+		! grep -q '^BAI_LOCAL_GATEWAY_GROUP_B_ID=.' "$stack_dir/ids.env" 2>/dev/null; then
+		die "the stack has no public Gateways: run $0 down, then $0 up"
+	fi
 	renew_gateway_cert
 	printf 'BAI_LOCAL_API=%s\n' "$api"
 	printf 'BAI_LOCAL_TOKEN=%s\n' "$(user_token)"
