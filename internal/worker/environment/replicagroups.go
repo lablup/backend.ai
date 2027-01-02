@@ -25,8 +25,10 @@ func (r *Registry) PlacingEnvironments() ([]entity.ExecutionEnvironmentID, bool)
 }
 
 // ReplicaGroupRouter is the replica group Runtime of the worker: it sends each call to the
-// runtime of the environment the call names. An environment that is not registered, not built or
-// not synced is an error to retry. Build it with NewReplicaGroupRouter.
+// runtime of the environment the call names. An environment that is not registered or not built is
+// an error to retry, and so is an Observe of one that is not synced: the other calls do not need
+// the cache, which only the lease holder of the environment fills. Build it with
+// NewReplicaGroupRouter.
 type ReplicaGroupRouter struct {
 	reg *Registry
 }
@@ -38,9 +40,6 @@ func (g *ReplicaGroupRouter) on(ctx context.Context, env entity.ExecutionEnviron
 	e, err := g.reg.target(&env)
 	if err != nil {
 		return err
-	}
-	if !synced(e.env) {
-		return fmt.Errorf("the execution environment %s is not synced yet", env)
 	}
 	return e.do(ctx, func() error { return call(e.env.ReplicaGroups()) })
 }
@@ -74,8 +73,15 @@ func (g *ReplicaGroupRouter) Delete(ctx context.Context, env entity.ExecutionEnv
 
 // Observe returns the reports of the groups in the environment env.
 func (g *ReplicaGroupRouter) Observe(ctx context.Context, env entity.ExecutionEnvironmentID, groups []replicagroup.ReplicaGroupID) ([]replicagroup.ReplicaGroupReport, error) {
+	e, err := g.reg.target(&env)
+	if err != nil {
+		return nil, err
+	}
+	if !synced(e.env) {
+		return nil, fmt.Errorf("the execution environment %s is not synced yet", env)
+	}
 	var reports []replicagroup.ReplicaGroupReport
-	err := g.on(ctx, env, func(r ReplicaGroupRuntime) error {
+	err = g.on(ctx, env, func(r ReplicaGroupRuntime) error {
 		var callErr error
 		reports, callErr = r.Observe(ctx, groups)
 		return callErr

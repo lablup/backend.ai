@@ -16,20 +16,33 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
-func TestTheReplicaGroupRouterNeedsARegisteredAndSyncedEnvironment(t *testing.T) {
+func TestTheReplicaGroupRouterNeedsASyncedEnvironmentToObserveOnly(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewReplicaGroupRouter(f.reg)
 	group := entity.NewID[replicagroup.ReplicaGroupKind](uuid.Must(uuid.NewV7()))
+	ids := []replicagroup.ReplicaGroupID{group}
 	if err := router.Delete(t.Context(), newID(), group); err == nil {
 		t.Error("a call to an environment that is not registered succeeded")
 	}
+	// The default replica groups of the fake environment answer every call.
 	f.a.SetSynced(false)
-	if err := router.Delete(t.Context(), f.aID, group); err == nil {
-		t.Error("a call to an environment that is not synced succeeded")
+	spec := replicagroup.ReplicaGroupSpec{Group: group}
+	if reply, err := router.Apply(t.Context(), f.aID, spec); err != nil || !reply.Rejected {
+		t.Errorf("apply = %+v, %v, want the answer of the environment", reply, err)
+	}
+	scale := replicagroup.Scale{Fixed: &replicagroup.FixedScale{Replicas: 1}}
+	if reply, err := router.Scale(t.Context(), f.aID, group, scale); err != nil || !reply.Rejected {
+		t.Errorf("scale = %+v, %v, want the answer of the environment", reply, err)
+	}
+	if reports, err := router.Observe(t.Context(), f.aID, ids); err == nil || len(reports) != 0 {
+		t.Errorf("observe = %+v, %v, want an error and no report", reports, err)
+	}
+	if err := router.Delete(t.Context(), f.aID, group); err != nil {
+		t.Errorf("delete: %v", err)
 	}
 	f.a.SetSynced(true)
-	if err := router.Delete(t.Context(), f.aID, group); err != nil {
-		t.Error(err)
+	if reports, err := router.Observe(t.Context(), f.aID, ids); err != nil || len(reports) != 1 || !reports[0].Absent {
+		t.Errorf("observe = %+v, %v, want the group absent", reports, err)
 	}
 }
 
