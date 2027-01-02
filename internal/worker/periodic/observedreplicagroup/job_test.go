@@ -19,6 +19,7 @@ import (
 type store struct {
 	groups   []deployment.ObservedGroup
 	recorded []deployment.ObservedGroup
+	missing  []string
 }
 
 func (s *store) ObservableGroups(_ context.Context, after deployment.ReplicaGroupID, limit int) ([]deployment.ObservedGroup, error) {
@@ -29,9 +30,9 @@ func (s *store) ObservableGroups(_ context.Context, after deployment.ReplicaGrou
 	return s.groups[i:min(i+limit, len(s.groups))], nil
 }
 
-func (s *store) RecordObservation(_ context.Context, g deployment.ObservedGroup, _ replicagroup.ReplicaGroupReport) error {
+func (s *store) RecordObservation(_ context.Context, g deployment.ObservedGroup, _ replicagroup.ReplicaGroupReport) (deployment.ObservationResult, error) {
 	s.recorded = append(s.recorded, g)
-	return nil
+	return deployment.ObservationResult{Missing: s.missing}, nil
 }
 
 // groups answers for every environment except failing, which gives an error, and silent, which
@@ -121,5 +122,40 @@ func TestNothingIsAskedBeforeTheEnvironmentsAreRead(t *testing.T) {
 	}
 	if len(asked) != 0 {
 		t.Errorf("asked %v, want none", asked)
+	}
+}
+
+func TestAReplicaEndsOnceItIsMissingForTheWholeWait(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := &store{groups: []deployment.ObservedGroup{groupOn(1, environmentOf(1))}}
+	var asked []entity.ExecutionEnvironmentID
+	job, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
+		Store: s, Groups: groups{asked: &asked}, Runtimes: loaded(true), Clock: reconcile.SystemClock{},
+	}, observedreplicagroupjob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		after   time.Duration
+		missing []string
+		gone    bool
+	}{
+		{after: 0, missing: []string{"a"}},
+		{after: 29 * time.Second, missing: []string{"a"}},
+		{after: 30 * time.Second, missing: []string{"a"}, gone: true},
+		// Seen again, it is counted from the start.
+		{after: 31 * time.Second},
+		{after: 32 * time.Second, missing: []string{"a"}},
+		{after: 61 * time.Second, missing: []string{"a"}},
+		{after: 62 * time.Second, missing: []string{"a"}, gone: true},
+	} {
+		s.groups[0].At, s.missing = start.Add(step.after), step.missing
+		if err := job.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, gone := s.recorded[len(s.recorded)-1].Gone["a"]; gone != step.gone {
+			t.Fatalf("after %s: gone = %v, want %v", step.after, gone, step.gone)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
@@ -53,17 +54,47 @@ func (e observedEnv) replica(id string, state replicagroup.ReplicaState) replica
 	}
 }
 
-// observe records one report of the group, as a pass of the job does.
+// observe records one report of the group, as the passes of the job over the wait do: a
+// replica the report does not have ends.
 func (e observedEnv) observe(replicas ...replicagroup.ReplicaReport) {
 	e.t.Helper()
-	groups, err := e.store.ObservableGroups(e.ctx, deployment.ReplicaGroupID{}, 10)
-	if err != nil || len(groups) != 1 {
-		e.t.Fatalf("ObservableGroups = %v, %v; want the marked group", groups, err)
+	group := e.asked()
+	report := replicagroup.ReplicaGroupReport{Group: group.ID, Absent: len(replicas) == 0, Replicas: replicas}
+	result := e.record(group, report)
+	if len(result.Missing) == 0 {
+		return
 	}
-	report := replicagroup.ReplicaGroupReport{Group: groups[0].ID, Absent: len(replicas) == 0, Replicas: replicas}
-	if err := e.store.RecordObservation(e.ctx, groups[0], report); err != nil {
+	group.Gone = map[string]time.Time{}
+	for _, id := range result.Missing {
+		group.Gone[id] = group.At
+	}
+	e.record(group, report)
+}
+
+// asked is the group of the deployment as the job asks about it.
+func (e observedEnv) asked() deployment.ObservedGroup {
+	e.t.Helper()
+	groups, err := e.store.ObservableGroups(e.ctx, deployment.ReplicaGroupID{}, 10)
+	if err != nil {
 		e.t.Fatal(err)
 	}
+	for _, g := range groups {
+		if g.ID.UUID() == e.d.group {
+			g.EndedWindow = 24 * time.Hour
+			return g
+		}
+	}
+	e.t.Fatalf("ObservableGroups = %v; want the marked group %s", groups, e.d.group)
+	return deployment.ObservedGroup{}
+}
+
+func (e observedEnv) record(group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) deployment.ObservationResult {
+	e.t.Helper()
+	result, err := e.store.RecordObservation(e.ctx, group, report)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return result
 }
 
 func (e observedEnv) stateOf(runtimeID string) string {
@@ -124,19 +155,14 @@ func TestAFailedObservationAndAnUnknownReplicaChangeNothing(t *testing.T) {
 func TestAForcedTerminationFreesAndALateObservationDoesNotUndoIt(t *testing.T) {
 	e := newObservedEnv(t, 1)
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
-	groups, err := e.store.ObservableGroups(e.ctx, deployment.ReplicaGroupID{}, 10)
-	if err != nil || len(groups) != 1 {
-		t.Fatalf("ObservableGroups = %v, %v; want the marked group", groups, err)
-	}
+	group := e.asked()
 	e.exec(`UPDATE deployments SET desired_state = 'terminated', force_requested_at = now() WHERE id = $1`, e.d.id)
 	e.settle(false, func() bool { return e.depState(e.d.id) == "terminated" })
 	e.wantUsed("0")
 	// The answer to a question asked before the termination arrives after it.
-	late := replicagroup.ReplicaGroupReport{Group: groups[0].ID, Replicas: []replicagroup.ReplicaReport{
+	late := replicagroup.ReplicaGroupReport{Group: group.ID, Replicas: []replicagroup.ReplicaReport{
 		e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)}}
-	if err := e.store.RecordObservation(e.ctx, groups[0], late); err != nil {
-		t.Fatal(err)
-	}
+	e.record(group, late)
 	e.wantUsed("0")
 	if n := e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND (state <> 'terminated' OR terminated_at IS NULL)`, e.d.id); n != 0 {
 		t.Fatalf("%d replicas came back or have no end time", n)
@@ -270,17 +296,83 @@ func TestAnAbsentGroupRightAfterAnApplyChangesNothing(t *testing.T) {
 	e.observe(e.replica("a", replicagroup.ReplicaReady))
 	e.exec(`UPDATE runtime_objects SET observed = observed || jsonb_build_object('applying_at', now())
 		WHERE external_kind = 'replica_group_runtime'`)
-	groups, err := e.store.ObservableGroups(e.ctx, deployment.ReplicaGroupID{}, 10)
-	if err != nil || len(groups) != 1 {
-		t.Fatalf("ObservableGroups = %v, %v; want the marked group", groups, err)
+	group := e.asked()
+	group.AbsentWait, group.Gone = time.Minute, map[string]time.Time{"a": group.At}
+	e.record(group, replicagroup.ReplicaGroupReport{Group: group.ID, Absent: true})
+	e.wantUsed("2")
+	if got := e.stateOf("a"); got != "running/active" {
+		t.Fatalf("a = %s", got)
 	}
-	groups[0].AbsentWait = time.Minute
-	if err := e.store.RecordObservation(e.ctx, groups[0], replicagroup.ReplicaGroupReport{Group: groups[0].ID, Absent: true}); err != nil {
-		t.Fatal(err)
+}
+
+func TestAReplicaMissingFromOneReportStays(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.observe(e.replica("a", replicagroup.ReplicaReady))
+	group := e.asked()
+	result := e.record(group, replicagroup.ReplicaGroupReport{Group: group.ID, Absent: true})
+	if len(result.Missing) != 1 || result.Missing[0] != "a" {
+		t.Fatalf("missing = %v, want a", result.Missing)
 	}
 	e.wantUsed("2")
 	if got := e.stateOf("a"); got != "running/active" {
 		t.Fatalf("a = %s", got)
+	}
+}
+
+func TestAnEndedReplicaWithNoRecordIsAddedOnlyWhenItEndedLately(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	now := time.Now()
+	for id, ended := range map[string]*time.Time{"old": new(now.Add(-25 * time.Hour)), "unknown": nil, "late": new(now.Add(-time.Hour))} {
+		r := e.replica(id, replicagroup.ReplicaTerminated)
+		r.EndedAt = ended
+		group := e.asked()
+		e.record(group, replicagroup.ReplicaGroupReport{Group: group.ID, Replicas: []replicagroup.ReplicaReport{r}})
+	}
+	if got := e.text(`SELECT COALESCE(string_agg(runtime_id, ','), '') FROM replicas WHERE deployment_id = $1`, e.d.id); got != "late" {
+		t.Fatalf("recorded %q, want late", got)
+	}
+}
+
+func TestTheEndOfAReplicaIsTheReportedOneAndNotBeforeItsRecordedUsage(t *testing.T) {
+	e := newObservedEnv(t, 2)
+	a, b := e.replica("a", replicagroup.ReplicaReady), e.replica("b", replicagroup.ReplicaReady)
+	e.observe(a, b)
+	e.exec(`UPDATE replicas SET last_observed_at = '2027-01-01T00:00:00Z' WHERE runtime_id = 'b'`)
+	ended := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	a.State, b.State, a.EndedAt, b.EndedAt = replicagroup.ReplicaTerminated, replicagroup.ReplicaTerminated, &ended, &ended
+	e.observe(a, b)
+	for id, want := range map[string]time.Time{"a": ended, "b": time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)} {
+		if n := e.count(`SELECT count(*) FROM replicas WHERE runtime_id = $1 AND terminated_at = $2`, id, want); n != 1 {
+			t.Fatalf("%s did not end at %s", id, want)
+		}
+	}
+}
+
+func TestAGPUReplicaIsCountedOnceWithTheDevicesItGot(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.exec(`UPDATE deployment_revisions SET cuda_devices = 2 WHERE id = $1`, e.d.current)
+	for name, memory := range map[string]int{"whole": 1000, "shared": 2000} {
+		e.exec(`INSERT INTO agent_devices (agent_id, driver, pool, device_name, memory, shareable) VALUES ($1, 'gpu', 'p', $2, $3, $4)`,
+			e.agent, name, memory, name == "shared")
+	}
+	a := e.replica("a", replicagroup.ReplicaReady)
+	e.observe(a)
+	e.observe(a)
+	if n := e.count(`SELECT count(*) FROM resource_allocations`); n != 0 {
+		t.Fatalf("%d allocations before the devices are known", n)
+	}
+	share := int64(500)
+	a.Allocation = &container.Allocation{Devices: []container.AllocatedDevice{
+		{Driver: "gpu", Pool: "p", Name: "whole"}, {Driver: "gpu", Pool: "p", Name: "shared", SharedMemory: &share}}}
+	e.observe(a)
+	e.observe(a)
+	if got := e.text(`SELECT string_agg(d.device_name || '=' || k.memory::bigint, ',' ORDER BY d.device_name)
+		FROM kernel_devices k JOIN agent_devices d ON d.id = k.agent_device_id`); got != "shared=500,whole=1000" {
+		t.Fatalf("devices = %s", got)
+	}
+	if got := e.text(`SELECT a.used::bigint::text FROM agent_resources a JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+		WHERE a.agent_id = $1 AND t.slot_name = 'cuda.mem'`, e.agent); got != "1500" {
+		t.Fatalf("cuda.mem = %s", got)
 	}
 }
 
@@ -328,7 +420,7 @@ func TestTheComponentsOfADeploymentGroupAnEnvironmentRunsBecomeReady(t *testing.
 				}
 				report := replicagroup.ReplicaGroupReport{Group: group.ID, Replicas: []replicagroup.ReplicaReport{
 					e.replica(e.d.group.String(), replicagroup.ReplicaReady)}}
-				if err := h.store.RecordObservation(h.ctx, group, report); err != nil {
+				if _, err := h.store.RecordObservation(h.ctx, group, report); err != nil {
 					t.Fatal(err)
 				}
 			}
