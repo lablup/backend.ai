@@ -239,7 +239,7 @@ WITH old AS (
 UPDATE replica_groups g
 SET state = 'terminated', state_changed_at = now(), updated_at = now(),
     current_revision_id = NULL, target_revision_id = NULL,
-    desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0
+    desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0, approved_replica_count = 0
 FROM old
 WHERE g.id = old.id
 RETURNING g.id, old.state AS from_state, g.session_group_id;
@@ -674,14 +674,14 @@ RETURNING g.id;
 
 -- name: MoveGroupsToTerminating :many
 UPDATE replica_groups g
-SET state = 'terminating', desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0,
+SET state = 'terminating', desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0, approved_replica_count = 0,
     state_changed_at = now(), updated_at = now()
 WHERE g.id = ANY(@ids::uuid[]) AND g.state = @from_state::text
 RETURNING g.id;
 
 -- name: MoveGroupsToTerminated :many
 UPDATE replica_groups g
-SET state = 'terminated', current_revision_id = NULL, target_revision_id = NULL,
+SET state = 'terminated', current_revision_id = NULL, target_revision_id = NULL, approved_replica_count = 0,
     state_changed_at = now(), updated_at = now()
 WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'terminating'
 RETURNING g.id, g.session_group_id;
@@ -1423,18 +1423,32 @@ SELECT EXISTS (
 -- name: EnvironmentGroups :many
 -- The replica groups of a state that an environment runs: the marked ones, and those with no
 -- session replica in an environment that places its replicas. A revision of the group whose
--- content is not complete, or whose ports are not filled, waits.
+-- content is not complete, or whose ports are not filled, waits. A failure within its backoff
+-- delays the group.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
     g.desired_target_replica_count, g.session_group_id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
     (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group,
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
-    o.observed
+    o.observed, g.approved_replica_count,
+    -- A change of the deployment after the refusal is judged at once.
+    COALESCE(l.backing_off AND d.updated_at <= l.updated_at, false)::boolean AS limit_deferred
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
 LEFT JOIN runtime_objects o ON o.external_kind = @group_kind::text AND o.external_id = g.id::text
+LEFT JOIN LATERAL (
+    SELECT h.error_code, h.updated_at,
+        (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
+            AND h.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(h.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+        ) AS backing_off
+    FROM transition_history h
+    WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+) l ON true
 WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (o.id IS NOT NULL OR (
@@ -1451,19 +1465,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.de
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
-    )
+    -- A refusal of the usage limits does not delay the group: limit_deferred tells it is not
+    -- judged again yet, and the content is still applied with the approved number.
+    AND (NOT COALESCE(l.backing_off, false) OR l.error_code = @limit_code::text)
 ORDER BY g.id
 LIMIT @lim;
 
@@ -1600,3 +1604,7 @@ SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), 
 FROM old
 WHERE r.id = old.id
 RETURNING r.id, old.state AS from_state;
+-- name: SetApprovedReplicas :exec
+UPDATE replica_groups
+SET approved_replica_count = @approved::int, updated_at = now()
+WHERE id = @id AND approved_replica_count <> @approved::int;

@@ -25,6 +25,7 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 ## replica session 은 API 의 규칙을 따른다
 
 - deployment 의 replica session 은 worker store 가 deployment store 의 트랜잭션 안에서 만든다(`workersession.ReplicaSessions`, `workerdeployment.Sessions` 의 구현). 세션 생성 규칙은 API 서버와 같은 `domain/session` 함수를 쓴다: 계획(`CreateInput.Resolve`)과 GPU slot 변환(`cuda.shares`, `cuda.device` 를 `cuda.mem` 과 장치 수로), 필수 slot 이 있는지(API 생성이 거절하는 필수 slot 의 0 요청은 검사하지 않아, 그 규칙 이전에 만든 deployment 의 replica 가 계속 만들어진다), image 상태, mount 목적지, resource group 의 agent. project 가 ready 이고 소유자와 같은 domain 인지, resource group 을 project 와 domain 이 쓸 수 있고 소유자가 project 의 멤버인지 확인한다(사용자는 자기 연결이 필요 없다). 세션 생성과 effective limits 조회도 같은 조건이다: 그룹이 활성이고 project 와 domain 에 연결되며 세션 소유자가 project 의 멤버다. `Project.usableResourceGroups`(`SearchUsable`)는 같은 조건을 소유자의 멤버 조건 없이 읽고, 호출자에게 project 의 READ 를 요구한다. 기본 정렬은 `created_at` 내림차순이며 세션 생성이 고르는 `is_default DESC, name` 이 아니다. 기본 그룹은 `is_default` 필터로 따로 읽는다. revision 의 `cuda_devices` 가 0 보다 크면 `cuda.device` 입력으로 전달한다. `shmem` 은 revision 의 `resource_opts` 에서 읽고 다른 키는 거절한다. 권한은 검사하지 않고(deployment 는 만든 사용자의 권한으로 만들어졌다) resource policy 는 대기 세션 기준으로 `session.CheckPolicies` 로 검사한다. 실행 중 세션의 한도는 scheduler 가 지킨다. 규칙이 거절한 요청은 `Rejected` 로 돌려주고 행을 쓰지 않는다. 세션은 `session_type=inference` 이고 `sessions.replica_id` 로 replica 와 이어진다. 세션의 permission graph node 와 첫 이력 행은 API 서버의 생성과 같이 쓰고, 커널이 둘 이상이고 세션의 자원 그룹에 `network_driver` 가 있으면 세션이 소유하는 network 도 그 driver 로 만든다(없으면 Warn 로그만 남기고 만들지 않는다). 마운트하는 project `.local` vfolder 의 사용자 디렉터리 행도 API 와 같이 만들고 되돌린다. API 의 세션 생성을 변경하면 `ReplicaSessions` 도 변경한다. scale 은 만들 replica 가 있는 group 의 소유자, project, domain 락을 정렬해 한 번에 잡는다(API 생성과 같은 키). `resource_opts` 는 revision 과 preset 검증, 그리고 preset 과 합친 뒤의 revision 생성에서 `shmem` 외 키와 크기가 아닌 값을 400 으로 막으므로, 규칙 이전에 만든 preset 은 revision 생성에 쓰이면 거부된다. replica 세션 생성은 감사 대상이 아니고, deployment 생성과 스케일 요청이 감사된다.
+- 후보 조회와 대기 사유 분류는 session 없이 실행 중인 replica 를 scan 마다 한 번, 범위 없이 읽어 함께 씁니다. 배치의 판정은 잠금 후에 정책의 범위로 다시 읽습니다.
 - replica 는 완성된 revision 으로만 만들며, 프로필을 읽지 않고 revision 의 값을 프로필 하나로 전달합니다. 자원 그룹 연결의 resource policy 는 `sessionprofile.Reader.AssignedPolicies` 로 읽습니다. column 의 뜻은 [deployment store](../../api/deployment/KNOWLEDGE.ko.md) 에 있습니다.
 - `resource_opts` 의 `shmem` 은 `resourceopts.StoredShmem` 으로 읽습니다. 세션 프로필의 공유 메모리 0 을 저장한 text `"0"` 을 받습니다.
 - 이 store 는 `resource_allocations` 와 `kernel_devices` 의 row 를 커널 id 로 읽고 씁니다. session 이 없는 replica 의 row 에는 커널 id 가 없습니다.
@@ -48,3 +49,10 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - 사용자 환경 변수는 모두 `SecretEnv` 입니다.
 - 장치 전체를 요청하는 경우 node 가 정해지지 않았으므로 자원 그룹의 model 에 맞는 가장 작은 장치의 메모리를 조건으로 넣습니다.
 - 장치 전체 요청이 아닌 `cuda.mem` 0 은 GPU 요청이 아닙니다. scheduler 가 세션을 읽는 것과 같이 replica 의 내용에 GPU 조건을 두지 않습니다.
+
+## 세션 없는 replica 의 사용량 한도
+
+- 배치와 대기 사유는 `replicausage` 가 계산한 값을 세션에 더해 판정합니다. replica 하나가 세션 하나입니다.
+- replica group 의 수는 `CheckReplicas` 가 배치와 같은 query 로 판정합니다. 소유자 lock 다음에 scheduler lock 을 잡습니다.
+- 교체 중인 replica group 은 교체되는 리비전의 몫과 새 리비전의 surge 를 함께 판정합니다.
+- `CheckReplicas` 는 수가 아니라 전후 사용량의 비교로 판정합니다. 수가 줄어도 늘어나는 자원이 있으면 판정합니다.

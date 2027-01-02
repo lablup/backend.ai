@@ -317,7 +317,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | Manager worker 의 주기 작업이 앱 쿠키가 되지 않고 코드가 만료된 접근 로그인과 끝난 로그인 세션의 접근 로그인을 삭제합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/accesslogin` |
 | Manager worker 의 주기 작업이 각 Kubernetes 클러스터의 Collector 가 노드별 지표를 보낼 곳을 Secret 에 쓰고, 바뀌면 Collector 를 다시 시작합니다. 클러스터 하나에 실행 환경 하나를 전제로 합니다 | [BEP-1097](../../proposals/BEP-1097-v2-metrics.ko.md), `internal/worker/periodic/metricroutes` |
 | Manager worker 의 주기 작업이 리비전에 내용을 저장하기 전에 생성한 배포 리비전의 내용을 완성함 | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md), `internal/worker/periodic/revisioncontent` |
-| Manager worker 의 주기 작업이 환경이 실행하는 replica group 의 replica 를 관측해 상태, health, 할당을 기록합니다 | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md), `internal/worker/periodic/observedreplicagroup` |
+| Manager worker 의 주기 작업이 환경이 실행하는 replica group 의 replica 를 관측해 상태, health, 할당을 기록합니다 | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.ko.md), `internal/worker/periodic/observedreplicagroup` |
 | 배포 앱의 주소(HTTPRoute 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다

@@ -26,6 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
@@ -66,11 +67,12 @@ type ReplicaSessions struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	objects  *runtimeobject.Writer
+	usage    *replicausage.Reader
 }
 
 // NewReplicaSessions returns the creation and termination of replica sessions.
 func NewReplicaSessions() *ReplicaSessions {
-	return &ReplicaSessions{q: sqlgen.New(), profiles: sessionprofile.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New()}
+	return &ReplicaSessions{q: sqlgen.New(), profiles: sessionprofile.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New(), usage: replicausage.New()}
 }
 
 // Create makes the session of a replica.

@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -76,6 +77,8 @@ type Store struct {
 	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
+	// usage reads what the replicas without a session hold against the limits.
+	usage *replicausage.Reader
 	// agentPage is Options.AgentPage.
 	agentPage int
 	// resume is where the next scan of the sessions to schedule goes on after the first page, nil
@@ -120,7 +123,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New(),
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, usage: replicausage.New(), devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New(),
 		addressTimeout: o.AddressTimeout, addressRecheck: o.AddressRecheck, releaseGrace: o.ReleaseGrace}, nil
 }
 

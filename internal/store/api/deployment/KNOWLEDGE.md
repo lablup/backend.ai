@@ -127,3 +127,20 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
   - Nothing is recorded for a group with no mark: no one asks about it again.
 - A deployment with an ended replica whose usage is not recorded yet is not purged.
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.
+- Before a group is applied, its replica number is judged against the usage limits and stored in `replica_groups.approved_replica_count`. It includes the surge of a replacement; the environment gets the number without it. A refusal keeps the stored number. It is 0 once the group is terminating or forced to end.
+- The usage limits compare what is held before and after. A lower number is judged too when the revision raises a resource.
+- The backoff of a rejection holds while `updated_at` of the deployment is not later than that of the last rejection row. A request with another number or revision is judged at once.
+- A group never applied gets no mark when it is rejected.
+- While a revision replaces another, what is compared also covers the larger of the approved and observed amounts of the current revision plus the surge of the new one. It counts while the group keeps that current revision.
+- A rejected increase never lowers the number the environment runs: the applied revision keeps being applied with its applied number and surge.
+  - When the approved number is above the applied one (the answer of a call is unknown), the larger of the applied number and the largest number that with its surge stays within the approved one is applied.
+  - When a decrease of the approved number is not applied yet, the largest number that with its surge stays within the approved one is applied.
+  - When the requested revision is the current one of the group (a revert), the kept number is judged and applied with it; the applied revision stays when that is rejected.
+  - A revert that was approved and whose call failed is applied again after the recheck with the stored number and no new judgement, during the backoff of the rejection too.
+  - When the approved revision is not the applied one, the applied number is judged again first.
+  - A kept number below the approved one lowers the approved one. A decrease during a replacement lowers what is counted of the replaced revision too.
+- An apply under a rejection records no completion of the phase. A failed call writes no failure row, so the reason and the attempts of the rejection stay. The mark keeps its code and message, the next rejection row carries them, and the call is made again after the recheck.
+- A rejected plan with nothing new to send calls nothing before the recheck.
+- The `cuda.mem` of whole devices is `cuda_devices` times the device memory the mark recorded at the approval. A replica with allocation records counts those.
+- Removing the mark of a deleted environment sets the approved number to 0.
+- A plan reads the backoff of a rejection with `Options.ApplyBackoff`, to which the worker gives the backoff of its Machines.

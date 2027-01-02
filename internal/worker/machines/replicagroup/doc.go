@@ -13,4 +13,10 @@
 // environment that places its replicas: its content, then its number. Such a group is marked
 // with a runtime object, gets no session, has its replicas recorded by
 // `periodic/observedreplicagroup` and is deleted by `periodic/releasedreplicagroup`.
+//
+// Before a group is applied, its number is judged against the usage limits of the owner, the
+// project and the domain and stored in replica_groups.approved_replica_count, the surge of a
+// replacement included; the environment is scaled to the number without the surge. A number past
+// a limit fails the apply with replica_group_limit; a revision applied already runs on, never with
+// fewer replicas because an increase was refused.
 package replicagroupmachine

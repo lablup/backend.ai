@@ -50,4 +50,12 @@ func TestAppliedGroupDue(t *testing.T) {
 	if !applied.Due(want, time.Minute) {
 		t.Error("the recheck is not due")
 	}
+	// The approved number alone is applied again but is no other content.
+	want.At, want.Approved = at.Add(time.Second), 3
+	if !applied.Due(want, time.Minute) {
+		t.Error("another approved number is not due")
+	}
+	if !applied.Same(want) {
+		t.Error("another approved number is another content")
+	}
 }

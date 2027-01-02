@@ -1086,13 +1086,13 @@ func (q *Queries) DependenciesSucceeded(ctx context.Context, db DBTX, ids []uuid
 
 const domainExceeds = `-- name: DomainExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id
+    SELECT unnest($10::uuid[]) AS kernel_id
 )
 SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = $1)
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + $4::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -1106,6 +1106,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest($5::uuid[]) AS id, unnest($6::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -1121,20 +1125,29 @@ LEFT JOIN LATERAL (
                 WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = $1)
                     AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest($7::uuid[]) AS id, unnest($8::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name
         LIMIT 1
 ) b ON true
-WHERE p.id = $4
+WHERE p.id = $9
 `
 
 type DomainExceedsParams struct {
-	ScopeID         entity.DomainID
-	ResourceGroupID uuid.NullUUID
-	Holding         []string
-	PolicyID        entity.ResourcePolicyID
-	KernelIds       []uuid.UUID
+	ScopeID           entity.DomainID
+	ResourceGroupID   uuid.NullUUID
+	Holding           []string
+	ReplicaCount      int64
+	DemandSlotIds     []uuid.UUID
+	DemandQuantities  []string
+	ReplicaSlotIds    []uuid.UUID
+	ReplicaQuantities []string
+	PolicyID          entity.ResourcePolicyID
+	KernelIds         []uuid.UUID
 }
 
 type DomainExceedsRow struct {
@@ -1147,13 +1160,19 @@ type DomainExceedsRow struct {
 // the limits of the policy: the number of concurrent sessions, and the first slot in the order
 // of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
-// when it is not. The quantity of a kernel group that asks for whole devices is the device
+// when it is not. replica_count and the replica slots are what the replicas without a session hold
+// (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) DomainExceeds(ctx context.Context, db DBTX, arg DomainExceedsParams) (DomainExceedsRow, error) {
 	row := db.QueryRow(ctx, domainExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
 		arg.Holding,
+		arg.ReplicaCount,
+		arg.DemandSlotIds,
+		arg.DemandQuantities,
+		arg.ReplicaSlotIds,
+		arg.ReplicaQuantities,
 		arg.PolicyID,
 		arg.KernelIds,
 	)
@@ -3676,13 +3695,13 @@ func (q *Queries) PrepareKernelsCandidates(ctx context.Context, db DBTX, arg Pre
 
 const projectExceeds = `-- name: ProjectExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id
+    SELECT unnest($10::uuid[]) AS kernel_id
 )
 SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id = $1
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + $4::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -3696,6 +3715,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest($5::uuid[]) AS id, unnest($6::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -3711,20 +3734,29 @@ LEFT JOIN LATERAL (
                 WHERE s.project_id = $1
                     AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest($7::uuid[]) AS id, unnest($8::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name
         LIMIT 1
 ) b ON true
-WHERE p.id = $4
+WHERE p.id = $9
 `
 
 type ProjectExceedsParams struct {
-	ScopeID         entity.ProjectID
-	ResourceGroupID uuid.NullUUID
-	Holding         []string
-	PolicyID        entity.ResourcePolicyID
-	KernelIds       []uuid.UUID
+	ScopeID           entity.ProjectID
+	ResourceGroupID   uuid.NullUUID
+	Holding           []string
+	ReplicaCount      int64
+	DemandSlotIds     []uuid.UUID
+	DemandQuantities  []string
+	ReplicaSlotIds    []uuid.UUID
+	ReplicaQuantities []string
+	PolicyID          entity.ResourcePolicyID
+	KernelIds         []uuid.UUID
 }
 
 type ProjectExceedsRow struct {
@@ -3737,13 +3769,19 @@ type ProjectExceedsRow struct {
 // the limits of the policy: the number of concurrent sessions, and the first slot in the order
 // of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
-// when it is not. The quantity of a kernel group that asks for whole devices is the device
+// when it is not. replica_count and the replica slots are what the replicas without a session hold
+// (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceedsParams) (ProjectExceedsRow, error) {
 	row := db.QueryRow(ctx, projectExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
 		arg.Holding,
+		arg.ReplicaCount,
+		arg.DemandSlotIds,
+		arg.DemandQuantities,
+		arg.ReplicaSlotIds,
+		arg.ReplicaQuantities,
 		arg.PolicyID,
 		arg.KernelIds,
 	)
@@ -3857,6 +3895,10 @@ WITH held AS (
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
     WHERE hs.state = ANY($1::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+    -- One row for each replica that runs without a session (store/common/replicausage).
+    UNION ALL
+    SELECT unnest($2::uuid[]), unnest($3::uuid[]),
+        unnest($4::uuid[]), unnest($5::uuid[])
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -3901,7 +3943,7 @@ verdicts AS MATERIALIZED (
             WHEN dep.id IS NOT NULL THEN format('Waiting for the session "%s" (%s) it depends on to succeed.', dep.name, dep.id)
             WHEN s.requested_starts_at > now() THEN format('Waiting for the requested start time %s.', to_char(s.requested_starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
             WHEN lim.scope IS NOT NULL THEN format('The %s is at the limit of %s concurrent sessions%s.', lim.scope, lim.most, CASE WHEN lim.per_group THEN ' for this resource group' ELSE '' END)
-            ELSE $2::text
+            ELSE $6::text
         END::text AS message,
         dep.id AS depends_on,
         CASE WHEN dep.id IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now()) THEN lim.scope END AS limit_scope
@@ -3958,7 +4000,7 @@ verdicts AS MATERIALIZED (
         LIMIT 1
     ) lim ON true
     WHERE s.state = 'pending' AND s.desired_state = 'running' AND s.force_requested_at IS NULL
-        AND ($3::uuid IS NULL OR s.id = $3::uuid)
+        AND ($7::uuid IS NULL OR s.id = $7::uuid)
 ),
 changed AS (
     SELECT v.id, v.kind, v.message, v.depends_on, v.limit_scope
@@ -3967,9 +4009,9 @@ changed AS (
     WHERE (v.kind IS NOT NULL AND (w.kind, w.message, w.depends_on, w.limit_scope)
             IS DISTINCT FROM (v.kind, v.message, v.depends_on, v.limit_scope))
         OR (v.kind IS NULL AND (w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit')
-            OR (w.kind = 'no_agent' AND w.message = $2::text)))
+            OR (w.kind = 'no_agent' AND w.message = $6::text)))
     ORDER BY v.tier DESC, v.created_at, v.id
-    LIMIT $4
+    LIMIT $8
 ),
 held_dependencies AS (
     SELECT ds.id
@@ -4001,6 +4043,10 @@ SET kind = excluded.kind, message = excluded.message, depends_on = excluded.depe
 
 type RecordWaitReasonsParams struct {
 	Holding           []string
+	ReplicaUserIds    []uuid.UUID
+	ReplicaProjectIds []uuid.UUID
+	ReplicaGroupIds   []uuid.UUID
+	ReplicaDomainIds  []uuid.UUID
 	NoCapacityMessage string
 	OnlyID            uuid.NullUUID
 	Lim               int32
@@ -4018,6 +4064,10 @@ type RecordWaitReasonsParams struct {
 func (q *Queries) RecordWaitReasons(ctx context.Context, db DBTX, arg RecordWaitReasonsParams) error {
 	_, err := db.Exec(ctx, recordWaitReasons,
 		arg.Holding,
+		arg.ReplicaUserIds,
+		arg.ReplicaProjectIds,
+		arg.ReplicaGroupIds,
+		arg.ReplicaDomainIds,
 		arg.NoCapacityMessage,
 		arg.OnlyID,
 		arg.Lim,
@@ -4524,6 +4574,10 @@ WITH held AS (
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
     WHERE hs.state = ANY($11::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+    -- One row for each replica that runs without a session (store/common/replicausage).
+    UNION ALL
+    SELECT unnest($12::uuid[]), unnest($13::uuid[]),
+        unnest($14::uuid[]), unnest($15::uuid[])
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -4628,17 +4682,21 @@ LIMIT $10
 `
 
 type ScheduleCandidatesParams struct {
-	FromState      string
-	DesiredState   string
-	AfterID        uuid.NullUUID
-	AfterTier      int32
-	AfterCreatedAt pgtype.Timestamptz
-	Phase          pgtype.Text
-	BaseSeconds    float64
-	MaxExponent    int32
-	MaxSeconds     float64
-	Lim            int32
-	Holding        []string
+	FromState         string
+	DesiredState      string
+	AfterID           uuid.NullUUID
+	AfterTier         int32
+	AfterCreatedAt    pgtype.Timestamptz
+	Phase             pgtype.Text
+	BaseSeconds       float64
+	MaxExponent       int32
+	MaxSeconds        float64
+	Lim               int32
+	Holding           []string
+	ReplicaUserIds    []uuid.UUID
+	ReplicaProjectIds []uuid.UUID
+	ReplicaGroupIds   []uuid.UUID
+	ReplicaDomainIds  []uuid.UUID
 }
 
 type ScheduleCandidatesRow struct {
@@ -4670,6 +4728,10 @@ func (q *Queries) ScheduleCandidates(ctx context.Context, db DBTX, arg ScheduleC
 		arg.MaxSeconds,
 		arg.Lim,
 		arg.Holding,
+		arg.ReplicaUserIds,
+		arg.ReplicaProjectIds,
+		arg.ReplicaGroupIds,
+		arg.ReplicaDomainIds,
 	)
 	if err != nil {
 		return nil, err
@@ -5135,13 +5197,13 @@ func (q *Queries) UserDirectoryWaits(ctx context.Context, db DBTX, sessionIds []
 
 const userExceeds = `-- name: UserExceeds :one
 WITH asg AS (
-    SELECT unnest($5::uuid[]) AS kernel_id
+    SELECT unnest($10::uuid[]) AS kernel_id
 )
 SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.user_id = $1
                 AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                 AND s.state = ANY($3::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + $4::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -5155,6 +5217,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest($5::uuid[]) AS id, unnest($6::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -5170,20 +5236,29 @@ LEFT JOIN LATERAL (
                 WHERE s.user_id = $1
                     AND ($2::uuid IS NULL OR s.resource_group_id = $2::uuid)
                     AND s.state = ANY($3::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest($7::uuid[]) AS id, unnest($8::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name
         LIMIT 1
 ) b ON true
-WHERE p.id = $4
+WHERE p.id = $9
 `
 
 type UserExceedsParams struct {
-	ScopeID         *entity.UserID
-	ResourceGroupID uuid.NullUUID
-	Holding         []string
-	PolicyID        entity.ResourcePolicyID
-	KernelIds       []uuid.UUID
+	ScopeID           *entity.UserID
+	ResourceGroupID   uuid.NullUUID
+	Holding           []string
+	ReplicaCount      int64
+	DemandSlotIds     []uuid.UUID
+	DemandQuantities  []string
+	ReplicaSlotIds    []uuid.UUID
+	ReplicaQuantities []string
+	PolicyID          entity.ResourcePolicyID
+	KernelIds         []uuid.UUID
 }
 
 type UserExceedsRow struct {
@@ -5196,13 +5271,19 @@ type UserExceedsRow struct {
 // the limits of the policy: the number of concurrent sessions, and the first slot in the order
 // of the names whose total goes past its limit, with that limit; ” for none. The
 // limits count the sessions of one resource group when it is set, and every resource group
-// when it is not. The quantity of a kernel group that asks for whole devices is the device
+// when it is not. replica_count and the replica slots are what the replicas without a session hold
+// (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 // memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParams) (UserExceedsRow, error) {
 	row := db.QueryRow(ctx, userExceeds,
 		arg.ScopeID,
 		arg.ResourceGroupID,
 		arg.Holding,
+		arg.ReplicaCount,
+		arg.DemandSlotIds,
+		arg.DemandQuantities,
+		arg.ReplicaSlotIds,
+		arg.ReplicaQuantities,
 		arg.PolicyID,
 		arg.KernelIds,
 	)
