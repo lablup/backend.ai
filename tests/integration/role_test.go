@@ -39,7 +39,8 @@ func TestRoleCrossProject(t *testing.T) {
 		before := readProject(t, newProjectAPI(s, PhaseSetup, protocol), other)
 		user := projectAPI{c: s.CallAsUser(t, PhaseScenario), protocol: protocol}
 
-		// The own project answers, so that the refusals below are those of the other project.
+		// The read and the user list of the own project answer, so that their refusals below are
+		// those of the other project. A member may not update either project.
 		if got := readProject(t, user, joined); got.ID != joined {
 			t.Fatalf("project = %+v, want the id %q", got, joined)
 		}

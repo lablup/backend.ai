@@ -86,6 +86,13 @@ type notificationKind struct {
 	createInput  string
 }
 
+// notificationSpec is a channel or a rule to create. input holds the REST names of the fields,
+// with a name.
+type notificationSpec struct {
+	kind  notificationKind
+	input map[string]any
+}
+
 func channelKind() notificationKind {
 	return notificationKind{
 		path: "/v2/notification-channels", idPath: "/v2/notification-channels/{notification_channel_id}",
@@ -111,14 +118,14 @@ func TestNotificationDeliver(t *testing.T) {
 
 		api := notificationAPI{c: s.Call(PhaseScenario), protocol: protocol}
 		channelName := s.Name("it-notify-channel")
-		channelID := createNotification(t, s, api, channelKind(), map[string]any{
+		channelID := createNotification(t, s, api, notificationSpec{kind: channelKind(), input: map[string]any{
 			"name": channelName, "type": "webhook", "settings": map[string]any{"url": receiver.url},
-		})
+		}})
 		ruleInput := map[string]any{
 			"name": s.Name("it-notify-rule"), "rule_type": "session.terminated", "channel_id": channelID,
 			"message_template": notificationTemplate,
 		}
-		ruleID := createNotification(t, s, api, ruleKind(), ruleInput)
+		ruleID := createNotification(t, s, api, notificationSpec{kind: ruleKind(), input: ruleInput})
 
 		sessions := sessionAPI{c: s.Call(PhaseScenario), protocol: protocol}
 		if err := sessions.terminate(t.Context(), sessionID); err != nil {
@@ -154,13 +161,13 @@ func TestNotificationDeliver(t *testing.T) {
 	})
 }
 
-// createNotification creates a channel or a rule that the cleanup purges. in holds the REST names
-// of the input, with a name.
-func createNotification(t *testing.T, s *Scenario, api notificationAPI, kind notificationKind, in map[string]any) string {
+// createNotification creates a channel or a rule that the cleanup purges.
+func createNotification(t *testing.T, s *Scenario, api notificationAPI, spec notificationSpec) string {
 	t.Helper()
-	name, ok := in["name"].(string)
+	kind := spec.kind
+	name, ok := spec.input["name"].(string)
 	if !ok {
-		t.Fatalf("input %v has no name", in)
+		t.Fatalf("input %v has no name", spec.input)
 	}
 	var id string
 	// Registered before the request: the server may create it and the response be lost.
@@ -182,7 +189,7 @@ func createNotification(t *testing.T, s *Scenario, api notificationAPI, kind not
 		}
 		return nil
 	})
-	id, err := api.create(t.Context(), kind, in)
+	id, err := api.create(t.Context(), kind, spec.input)
 	if err != nil {
 		t.Fatal(err)
 	}
