@@ -26,5 +26,5 @@
 // column's count, true and false, an integer or numeric column's count, sum, min and max) and
 // the order of the groups are columns named by the store.
 //
-// internal/AGENTS.md ("Search frame") holds the rules a store follows.
+// internal/store/api/search/AGENTS.md holds the rules a store follows.
 package search

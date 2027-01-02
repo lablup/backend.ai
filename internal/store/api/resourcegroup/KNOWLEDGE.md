@@ -26,7 +26,7 @@ The purge, update and search of a resource group. Background across packages is 
 
 ## An entity with no state purges at once
 
-The purge of an entity with no `state` (the resource group) follows the `Immediate` row of `internal/store/api/AGENTS.md`. Below are the conflict checks of the resource group.
+The purge of an entity with no `state` (the resource group) is the immediate purge of [standard](../standard/KNOWLEDGE.md) (`Immediate`). Below are the conflict checks of the resource group.
 
 - A foreign key that blocks the delete (`agents`, `sessions`, `deployments`) answers a conflict through `db.TranslateError`. A column that is set to null by the foreign key (`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`) is a `row.Conflict`, because the database does not reject it.
 - `resource_groups.network_driver` (nullable, 1 to 64 characters, `^[a-z0-9][a-z0-9._-]*$`) is the name of the default network driver. The resource group API sets it on create, changes it on update and clears it with null. A session of a resource group with none makes no network of its own. Only the format of the name is checked, and the current Kubernetes runtime does not look at the driver. A session that joins a network with `network_id` does not check that the driver matches, and the driver of a network is fixed at the create. A multi-kernel volatile session that is created with no network because the driver is missing logs one Warn line (the session is not rejected).

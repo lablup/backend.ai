@@ -9,6 +9,9 @@ sources:
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-02
 status: draft
 ---
 
@@ -25,3 +28,7 @@ How `store/api/standard` runs the common operations of an entity. Background acr
 - When `Rows` also implements `BulkRows` (`ReadMany(ctx, tx, ids, op)`), `standard.BulkGet` reads the ids of a request at once. An id it does not return is read with `Read`, so its error is that of a single read. Other `Rows` are read one `Read` for each id.
 - standard writes the transition record when `Change` is `Changed`, and sends the wakeup after the commit for a purge request. `Missing` is NotFound.
 - The operations of standard are checked in `store/api/standard` on the test table `widgets`, with no entity package (`widget_test.go`); depguard rejects one in the test files of `standard`, `pipeline` and `search`.
+- An entity implements `Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
+- `PurgeNow` and `PartialBulkPurgeNow` write no transition record and send no wake-up.
+- `standard.Purge` notifies when it changed `desired_state`; a repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed it. `standard` sends the wake-up, not `pipeline` ([wakeup](../../common/wakeup/AGENTS.md)).
+- The `bai` analyzer `standardop` also fails a method that calls another standard operation of the store, a standard operation that comes from a type of another package, an entity store package with no exported `*Store` type, and an exception that is no longer needed.

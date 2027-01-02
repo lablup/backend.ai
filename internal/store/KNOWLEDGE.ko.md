@@ -111,7 +111,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 
 ## pipeline 은 본문 앞뒤에 단계를 실행한다
 
-단계와 요구 사항은 [pipeline 문서](api/pipeline/KNOWLEDGE.ko.md)에 있습니다.
+단계와 요구 사항은 [pipeline 문서](api/pipeline/KNOWLEDGE.ko.md)에 있습니다. API 서버 store 의 여러 package 에 걸친 배경은 [store/api 문서](api/KNOWLEDGE.ko.md)에 있습니다.
 
 ## 읽을 수 있는 session 과 ingress 의 조건
 

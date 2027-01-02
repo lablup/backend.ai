@@ -176,7 +176,7 @@ The store is split by the server that uses it. A package only the Manager api us
 
 ## pipeline runs steps before and after the body
 
-The steps and the requirements are in the [pipeline document](api/pipeline/KNOWLEDGE.md).
+The steps and the requirements are in the [pipeline document](api/pipeline/KNOWLEDGE.md). Background that spans several packages of the API server store is in the [store/api document](api/KNOWLEDGE.md).
 
 ## The condition of the readable sessions and ingresses
 
