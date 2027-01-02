@@ -20,9 +20,11 @@ type Filter struct {
 	ResourceGroup uuid.NullUUID
 	// Only reads this group alone, even when it holds nothing; Except leaves a group out.
 	Only, Except uuid.NullUUID
-	// Approved and Revision replace the stored approval and approved revision of Only.
-	Approved pgtype.Int4
-	Revision uuid.NullUUID
+	// Approved, Revision and DeviceMemory replace the stored approval, approved revision and
+	// device memory of Only.
+	Approved     pgtype.Int4
+	Revision     uuid.NullUUID
+	DeviceMemory pgtype.Int8
 }
 
 // Slot is what is held of one slot type.
@@ -75,7 +77,7 @@ func New() *Reader { return &Reader{q: sqlgen.New()} }
 // Groups returns what each group of the filter holds, in the transaction or pool db.
 func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group, error) {
 	rows, err := r.q.Groups(ctx, db, sqlgen.GroupsParams{
-		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, ExceptGroup: f.Except,
+		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, DeviceMemory: f.DeviceMemory, ExceptGroup: f.Except,
 		OwnerID: f.Owner, ProjectID: f.Project, DomainID: f.Domain, ResourceGroupID: f.ResourceGroup,
 	})
 	if err != nil {

@@ -615,6 +615,10 @@ func (s *Store) removeLostGroups(ctx context.Context) error {
 			if err := s.endRuntimeReplicas(ctx, tx, id); err != nil {
 				return err
 			}
+			// The environment is gone, and nothing holds the approved number any more.
+			if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: 0, ID: id.UUID()}); err != nil {
+				return fmt.Errorf("drop the approved number: %w", err)
+			}
 			return s.objects.Delete(ctx, tx, groupKey(id))
 		})
 		if err != nil {

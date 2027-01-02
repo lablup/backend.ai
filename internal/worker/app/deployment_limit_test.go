@@ -187,3 +187,24 @@ func TestAnApprovedNumberIsHeldWhileItsCallFails(t *testing.T) {
 		t.Errorf("approved = %d, replicas = %v, cpu = %s, want 3", e.approved(d.group), total.Replicas, cpu)
 	}
 }
+
+func TestAReplacementIsApprovedWithItsSurge(t *testing.T) {
+	e := newEnvHarness(t, true)
+	d := e.fresh()
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	next := e.revision(d.id, 2)
+	e.exec(`UPDATE deployment_revisions r SET (image_id, cluster_mode, cluster_size, content_complete, container_uid,
+			container_main_gid, supplementary_gids, use_sudo, interpolation_delimiters, image_command, image_service_ports) =
+		(SELECT image_id, cluster_mode, cluster_size, content_complete, container_uid, container_main_gid, supplementary_gids,
+			use_sudo, interpolation_delimiters, image_command, image_service_ports FROM deployment_revisions WHERE id = $2)
+		WHERE r.id = $1`, next, d.current)
+	e.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+		SELECT $1, resource_slot_type_id, quantity FROM deployment_revision_resource_slots WHERE deployment_revision_id = $2`, next, d.current)
+	e.exec(`UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.id, next)
+	e.exec(`UPDATE replica_groups SET current_revision_id = $2, target_revision_id = $3 WHERE id = $1`, d.group, d.current, next)
+	e.settle(false, func() bool { return e.approved(d.group) > 3 })
+	last := e.groups.applied[len(e.groups.applied)-1]
+	if want := 3 + int(last.MaxSurge); e.approved(d.group) != want || e.number(d.group) != 3 {
+		t.Errorf("approved = %d, number = %d, want %d approved and 3 run", e.approved(d.group), e.number(d.group), want)
+	}
+}

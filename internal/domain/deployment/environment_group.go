@@ -47,6 +47,9 @@ type EnvironmentGroupRecord struct {
 	Applied *AppliedGroup `json:"applied,omitempty"`
 	// ApprovedRevision is the revision the approved number of the group was last approved with.
 	ApprovedRevision *deploymententity.RevisionID `json:"approved_revision_id,omitempty"`
+	// ApprovedDeviceMemory is the memory of one whole device the approved revision was judged
+	// with; 0 for a revision that asks for none.
+	ApprovedDeviceMemory int64 `json:"approved_device_memory,omitempty"`
 	// DeleteRequestedAt is when the first deletion was asked.
 	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
 }
@@ -126,8 +129,10 @@ type ReplicaCheck struct {
 	ResourceGroup entity.ResourceGroupID
 	// Target is the revision the new replicas run.
 	Target deploymententity.RevisionID
-	// Approved is the number asked for, Stored the approved one.
-	Approved, Stored int32
+	// Approved is the number asked for.
+	Approved int32
+	// DeviceMemory is the memory of one whole device of Target.
+	DeviceMemory int64
 }
 
 // ContainerResult is the content of the container of a revision, or why there is none.

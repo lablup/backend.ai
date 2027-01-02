@@ -70,3 +70,4 @@ The placement of sessions and the replica sessions of a deployment. Background a
 
 - The placement and the wait reasons add what `replicausage` computes to the sessions. One replica is one session.
 - `CheckReplicas` judges the number of a replica group by the queries of the placement. It takes the owner locks, then the scheduler lock.
+- `CheckReplicas` compares what is held before and after, not the numbers: a lower number is judged when a resource grows.

@@ -23,17 +23,40 @@ WITH held AS (
 scoped AS (
     SELECT g.id, d.owner_id, d.project_id, d.domain_id, d.resource_group_id,
         COALESCE($2::int, g.approved_replica_count) AS approved,
-        COALESCE($3::uuid, (o.observed->>'approved_revision_id')::uuid, g.target_revision_id, g.current_revision_id) AS revision_id
+        COALESCE($3::uuid, (o.observed->>'approved_revision_id')::uuid, g.target_revision_id, g.current_revision_id) AS revision_id,
+        COALESCE($4::bigint, (o.observed->>'approved_device_memory')::bigint, 0) AS device_memory
     FROM held h
     JOIN replica_groups g ON g.id = h.id
     JOIN deployments d ON d.id = g.deployment_id
     LEFT JOIN runtime_objects o ON o.external_kind = 'replica_group_runtime' AND o.external_id = g.id::text
     WHERE ($1::uuid IS NULL OR g.id = $1::uuid)
-        AND ($4::uuid IS NULL OR g.id <> $4::uuid)
-        AND ($5::uuid IS NULL OR d.owner_id = $5::uuid)
-        AND ($6::uuid IS NULL OR d.project_id = $6::uuid)
-        AND ($7::uuid IS NULL OR d.domain_id = $7::uuid)
-        AND ($8::uuid IS NULL OR d.resource_group_id = $8::uuid)
+        AND ($5::uuid IS NULL OR g.id <> $5::uuid)
+        AND ($6::uuid IS NULL OR d.owner_id = $6::uuid)
+        AND ($7::uuid IS NULL OR d.project_id = $7::uuid)
+        AND ($8::uuid IS NULL OR d.domain_id = $8::uuid)
+        AND ($9::uuid IS NULL OR d.resource_group_id = $9::uuid)
+),
+running AS (
+    SELECT r.id, r.replica_group_id AS group_id, r.revision_id,
+        EXISTS (SELECT 1 FROM resource_allocations al WHERE al.replica_id = r.id AND al.freed_at IS NULL) AS recorded
+    FROM scoped s
+    JOIN replicas r ON r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+),
+asks AS (
+    SELECT s.id AS group_id, v.id AS revision_id, x.slot_id, x.quantity
+    FROM scoped s
+    JOIN deployment_revisions v ON v.id = s.revision_id
+        OR v.id IN (SELECT n.revision_id FROM running n WHERE n.group_id = s.id)
+    CROSS JOIN LATERAL (
+        SELECT rs.resource_slot_type_id AS slot_id, rs.quantity
+        FROM deployment_revision_resource_slots rs
+        JOIN resource_slot_types t ON t.id = rs.resource_slot_type_id
+        WHERE rs.deployment_revision_id = v.id AND NOT (v.cuda_devices > 0 AND t.slot_name = 'cuda.mem')
+        UNION ALL
+        SELECT t.id, v.cuda_devices::numeric * s.device_memory
+        FROM resource_slot_types t
+        WHERE t.slot_name = 'cuda.mem' AND v.cuda_devices > 0
+    ) x
 )
 SELECT s.id, s.owner_id, s.project_id, s.domain_id,
     COALESCE(s.resource_group_id, '00000000-0000-0000-0000-000000000000')::uuid AS resource_group_id,
@@ -47,14 +70,20 @@ FROM scoped s
 LEFT JOIN LATERAL (
     SELECT p.slot_id, GREATEST(sum(p.approved), sum(p.observed)) AS quantity
     FROM (
-        SELECT rs.resource_slot_type_id AS slot_id, rs.quantity * s.approved AS approved, 0::numeric AS observed
-        FROM deployment_revision_resource_slots rs
-        WHERE rs.deployment_revision_id = s.revision_id
+        SELECT k.slot_id, k.quantity * s.approved AS approved, 0::numeric AS observed
+        FROM asks k
+        WHERE k.group_id = s.id AND k.revision_id = s.revision_id
+        -- A replica holds what is recorded for it, else what its revision asks.
         UNION ALL
-        SELECT rs.resource_slot_type_id, 0::numeric, rs.quantity
-        FROM replicas r
-        JOIN deployment_revision_resource_slots rs ON rs.deployment_revision_id = r.revision_id
-        WHERE r.replica_group_id = s.id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+        SELECT al.resource_slot_type_id, 0::numeric, COALESCE(al.used, al.requested)
+        FROM running n
+        JOIN resource_allocations al ON al.replica_id = n.id AND al.freed_at IS NULL
+        WHERE n.group_id = s.id
+        UNION ALL
+        SELECT k.slot_id, 0::numeric, k.quantity
+        FROM running n
+        JOIN asks k ON k.group_id = n.group_id AND k.revision_id = n.revision_id
+        WHERE n.group_id = s.id AND NOT n.recorded
     ) p
     GROUP BY p.slot_id
 ) x ON true
@@ -66,6 +95,7 @@ type GroupsParams struct {
 	OnlyGroup       uuid.NullUUID
 	Approved        pgtype.Int4
 	Revision        uuid.NullUUID
+	DeviceMemory    pgtype.Int8
 	ExceptGroup     uuid.NullUUID
 	OwnerID         uuid.NullUUID
 	ProjectID       uuid.NullUUID
@@ -87,13 +117,16 @@ type GroupsRow struct {
 
 // What each replica group with an approval or an unfinished sessionless replica holds, one row per
 // slot (a group with no slot has one row with no slot). only_group reads one group, even with
-// neither; except_group leaves one out. approved and revision replace the stored approval and
-// approved revision of only_group.
+// neither; except_group leaves one out. approved, revision and device_memory replace
+// the stored approval, approved revision and device memory of only_group.
+// What one replica of a revision asks. Whole devices ask their memory, as the group was approved
+// with it, in place of the cuda.mem of the revision.
 func (q *Queries) Groups(ctx context.Context, db DBTX, arg GroupsParams) ([]GroupsRow, error) {
 	rows, err := db.Query(ctx, groups,
 		arg.OnlyGroup,
 		arg.Approved,
 		arg.Revision,
+		arg.DeviceMemory,
 		arg.ExceptGroup,
 		arg.OwnerID,
 		arg.ProjectID,

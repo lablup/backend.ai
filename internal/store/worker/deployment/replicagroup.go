@@ -36,6 +36,7 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
 		return nil, nil
 	}
+	s.applyBackoff.Store(&in.Backoff)
 	sc := candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit)
 	var out []uuid.UUID
 	for {
@@ -157,7 +158,12 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 		if len(locked) == 0 {
 			return nil
 		}
-		rows, err := s.applyScan(ctx, tx, from, check(locked))
+		sc := check(locked)
+		// The plan reads limit_deferred with the backoff the candidates were chosen with.
+		if b := s.applyBackoff.Load(); b != nil {
+			sc.base, sc.max = b.Base.Seconds(), b.Max.Seconds()
+		}
+		rows, err := s.applyScan(ctx, tx, from, sc)
 		if err != nil {
 			return fmt.Errorf("check the replica groups to apply: %w", err)
 		}
@@ -208,55 +214,80 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	if err != nil || !due {
 		return none, err
 	}
-	want := next.apply
-	id := groupIDs([]uuid.UUID{r.ID})[0]
-	spec := replicagroup.ReplicaGroupSpec{
-		Group: id, Deployment: r.DeploymentID, Target: want.Target, ResourceGroup: r.ResourceGroupID,
-		MaxSurge: want.MaxSurge, MaxUnavailable: want.MaxUnavailable,
+	made, err := s.groupSpec(ctx, tx, r, next.apply)
+	if err != nil || made.refusal != nil {
+		return planned{refusal: made.refusal}, err
 	}
-	revisions := []uuid.UUID{want.Target.UUID()}
-	if r.CurrentRevisionID.Valid && r.CurrentRevisionID.UUID != want.Target.UUID() {
-		revisions = append(revisions, r.CurrentRevisionID.UUID)
-	}
-	for _, revision := range revisions {
-		made, err := s.revisionSpec(ctx, tx, r, revision)
-		if err != nil {
-			return none, err
-		}
-		if made.refusal != nil {
-			return planned{refusal: made.refusal}, nil
-		}
-		spec.Revisions = append(spec.Revisions, made.spec)
-	}
+	// refusal is the refusal of the usage limits of this plan.
 	var refusal *rejection
 	if !next.held {
-		if refusal, err = s.approve(ctx, tx, r, want); err != nil {
+		a := approvalOf(r, record, next.apply, made.spec)
+		if refusal, err = s.approve(ctx, tx, r, a); err != nil {
 			return none, err
 		}
+		if refusal == nil {
+			record.ApprovedRevision, record.ApprovedDeviceMemory = &a.apply.Target, a.memory
+		} else {
+			held, ok, err := limited(r, w)
+			if err != nil || !ok {
+				return planned{refusal: refusal}, err
+			}
+			next = held
+			if made, err = s.groupSpec(ctx, tx, r, next.apply); err != nil || made.refusal != nil {
+				return planned{refusal: refusal}, err
+			}
+		}
 	}
-	if refusal != nil {
-		held, ok, err := limited(r, w)
-		if err != nil || !ok {
+	if next.rejudge {
+		a := approvalOf(r, record, next.apply, made.spec)
+		again, err := s.approve(ctx, tx, r, a)
+		if err != nil || again != nil {
 			return planned{refusal: refusal}, err
 		}
-		next, want = held, held.apply
-		spec.MaxSurge, spec.MaxUnavailable = want.MaxSurge, want.MaxUnavailable
-	} else if !next.held {
-		record.ApprovedRevision = &want.Target
+		record.ApprovedRevision, record.ApprovedDeviceMemory = &a.apply.Target, a.memory
 	}
+	id := groupIDs([]uuid.UUID{r.ID})[0]
 	env, err := s.environmentOf(r)
 	if err != nil {
 		return none, err
 	}
 	record.EnvironmentID, record.ApplyingAt = env, now
-	state, err := s.applyState(ctx, tx, id, record.Applied.Same(want))
+	state, err := s.applyState(ctx, tx, id, record.Applied.Same(next.apply))
 	if err != nil {
 		return none, err
 	}
 	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: now}); err != nil {
 		return none, err
 	}
-	return planned{apply: deployment.GroupApply{EnvironmentID: env, Spec: spec, Applied: want, Held: next.held}, refusal: refusal}, nil
+	apply := deployment.GroupApply{EnvironmentID: env, Spec: made.spec, Applied: next.apply, Held: next.held}
+	return planned{apply: apply, refusal: refusal}, nil
+}
+
+// groupResult is the content of a group, or why it is not applied.
+type groupResult struct {
+	spec    replicagroup.ReplicaGroupSpec
+	refusal *rejection
+}
+
+// groupSpec makes the content a group is applied with: the target of want, and the current
+// revision while it differs.
+func (s *Store) groupSpec(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, want deployment.AppliedGroup) (groupResult, error) {
+	out := groupResult{spec: replicagroup.ReplicaGroupSpec{
+		Group: groupIDs([]uuid.UUID{r.ID})[0], Deployment: r.DeploymentID, Target: want.Target, ResourceGroup: r.ResourceGroupID,
+		MaxSurge: want.MaxSurge, MaxUnavailable: want.MaxUnavailable,
+	}}
+	revisions := []uuid.UUID{want.Target.UUID()}
+	if r.CurrentRevisionID.Valid && r.CurrentRevisionID.UUID != want.Target.UUID() {
+		revisions = append(revisions, r.CurrentRevisionID.UUID)
+	}
+	for _, revision := range revisions {
+		made, err := s.revisionSpec(ctx, tx, r, revision)
+		if err != nil || made.refusal != nil {
+			return groupResult{refusal: made.refusal}, err
+		}
+		out.spec.Revisions = append(out.spec.Revisions, made.spec)
+	}
+	return out, nil
 }
 
 // revisionResult is the content of one revision of a group, or why it is not applied.

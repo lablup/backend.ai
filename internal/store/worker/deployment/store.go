@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -139,6 +140,8 @@ type Store struct {
 	addressRecheck time.Duration
 	// applyRecheck is Options.ApplyRecheck.
 	applyRecheck time.Duration
+	// applyBackoff is the backoff of the last search of the groups to apply; nil before one.
+	applyBackoff atomic.Pointer[deployment.Backoff]
 	// addresses reads the frontends the URL of a deployment is picked from.
 	addresses *ingressaddress.Reader
 }

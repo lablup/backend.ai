@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -51,7 +52,13 @@ func (g sessionless) observe(n int) {
 }
 
 // check judges a number of replicas of the group and stores it when allowed.
-func (g sessionless) check(approved, stored int32) string {
+func (g sessionless) check(approved int32) string {
+	g.e.T.Helper()
+	return g.checkAs(g.revision, approved, 0)
+}
+
+// checkAs is check of a revision whose whole devices have memory bytes each.
+func (g sessionless) checkAs(revision uuid.UUID, approved int32, memory int64) string {
 	g.e.T.Helper()
 	var reason string
 	err := pgx.BeginFunc(g.e.T.Context(), g.e.Pool, func(tx pgx.Tx) (err error) {
@@ -61,8 +68,8 @@ func (g sessionless) check(approved, stored int32) string {
 			Project:       entity.NewID[entity.ProjectKind](g.e.Project),
 			Domain:        entity.NewID[entity.DomainKind](g.e.Domain),
 			ResourceGroup: entity.NewID[entity.ResourceGroupKind](g.e.GroupA),
-			Target:        entity.NewFieldID[deploymententity.RevisionKind](g.revision),
-			Approved:      approved, Stored: stored,
+			Target:        entity.NewFieldID[deploymententity.RevisionKind](revision),
+			Approved:      approved, DeviceMemory: memory,
 		})
 		if err != nil || reason != "" {
 			return err
@@ -76,15 +83,41 @@ func (g sessionless) check(approved, stored int32) string {
 	return reason
 }
 
+// addRevision adds a revision of the deployment of g that asks cpu and whole devices.
+func (g sessionless) addRevision(number, cpu, devices int) uuid.UUID {
+	g.e.T.Helper()
+	id := uuid.Must(uuid.NewV7())
+	g.e.Tx(func(tx pgx.Tx) {
+		g.e.Exec(tx, `INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period, cuda_devices) VALUES (@p1, @p2, @p3, 0, @p4)`,
+			pgx.NamedArgs{"p1": id, "p2": g.deployment, "p3": number, "p4": devices})
+		g.e.Exec(tx, `INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": id, "p2": g.e.Slot, "p3": cpu})
+	})
+	return id
+}
+
+// run makes revision the one the group runs.
+func (g sessionless) run(revision uuid.UUID) {
+	g.e.T.Helper()
+	g.e.Tx(func(tx pgx.Tx) {
+		g.e.Exec(tx, `UPDATE replica_groups SET current_revision_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": g.group, "p2": revision})
+	})
+}
+
 // cpuHeld is the cpu the replicas of the user hold.
 func cpuHeld(e *sessiontest.Env) string {
+	e.T.Helper()
+	return held(e, "cpu")
+}
+
+// held is what the replicas of the user hold of a slot.
+func held(e *sessiontest.Env, slot string) string {
 	e.T.Helper()
 	total, err := replicausage.New().Total(e.T.Context(), e.Pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.User, Valid: true}})
 	if err != nil {
 		e.T.Fatal(err)
 	}
 	for _, s := range total.Slots {
-		if s.Name == "cpu" {
+		if s.Name == slot {
 			return s.Quantity.RatString()
 		}
 	}
@@ -95,18 +128,18 @@ func TestAReplicaNumberIsJudgedOnlyWhenItGrows(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	limitUserCPU(e, 3)
 	g := addSessionless(e, 0, 1)
-	if got := g.check(4, 0); got == "" {
+	if got := g.check(4); got == "" {
 		t.Fatal("4 replicas of 1 cpu are approved within 3 cpu")
 	}
-	if got := g.check(3, 0); got != "" {
+	if got := g.check(3); got != "" {
 		t.Fatalf("3 replicas: %s", got)
 	}
 	// The limit is reached: the same number and a lower one are not judged.
-	if got := g.check(3, 3); got != "" {
+	if got := g.check(3); got != "" {
 		t.Errorf("the same number again: %s", got)
 	}
 	g.observe(3)
-	if got := g.check(1, 3); got != "" {
+	if got := g.check(1); got != "" {
 		t.Errorf("a lower number: %s", got)
 	}
 	if got := cpuHeld(e); got != "3" {
@@ -125,7 +158,7 @@ func TestASessionIsPlacedAgainstWhatTheReplicasLeave(t *testing.T) {
 	e.AddAgent(agentA(), e.GroupA, 16)
 	limitUserCPU(e, sessiontest.CPUPerSession+1)
 	g := addSessionless(e, 0, 1)
-	if got := g.check(2, 0); got != "" {
+	if got := g.check(2); got != "" {
 		t.Fatalf("2 replicas: %s", got)
 	}
 	waiting, _ := e.AddSession(e.GroupA, "waiting")
@@ -153,7 +186,7 @@ func TestTwoDeploymentsGrowingAtOnceAreJudgedOneAfterAnother(t *testing.T) {
 	for _, g := range groups {
 		go func() {
 			<-start
-			got <- g.check(2, 0)
+			got <- g.check(2)
 		}()
 	}
 	close(start)
@@ -165,5 +198,89 @@ func TestTwoDeploymentsGrowingAtOnceAreJudgedOneAfterAnother(t *testing.T) {
 	}
 	if refused != 1 {
 		t.Errorf("refused = %d, want 1", refused)
+	}
+}
+
+func TestFewerReplicasOfALargerRevisionAreJudged(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	limitUserCPU(e, 12)
+	g := addSessionless(e, 0, 1)
+	if got := g.check(10); got != "" {
+		t.Fatalf("10 replicas of 1 cpu: %s", got)
+	}
+	if got := g.checkAs(g.addRevision(2, 8, 0), 2, 0); got == "" {
+		t.Error("2 replicas of 8 cpu are approved within 12 cpu")
+	}
+}
+
+func TestTheReturnToALargerRevisionIsJudged(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	limitUserCPU(e, 18)
+	g := addSessionless(e, 0, 8)
+	if got := g.check(2); got != "" {
+		t.Fatalf("2 replicas of 8 cpu: %s", got)
+	}
+	small := g.addRevision(2, 1, 0)
+	if got := g.checkAs(small, 2, 0); got != "" {
+		t.Fatalf("the smaller revision: %s", got)
+	}
+	g.run(small)
+	if got := addSessionless(e, 0, 8).check(2); got != "" {
+		t.Fatalf("another deployment: %s", got)
+	}
+	if got := g.checkAs(g.revision, 2, 0); got == "" {
+		t.Error("the return to the larger revision is approved past the limit")
+	}
+}
+
+func TestWholeDevicesHoldTheirMemory(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	cuda := e.NewSlot("cuda.mem")
+	// The policy lists cpu only and limits what it does not list.
+	policy := e.Policy(100)
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE resource_policies SET default_for_unspecified = 'LIMITED' WHERE id = @p1`, pgx.NamedArgs{"p1": policy})
+		e.Exec(tx, `INSERT INTO resource_policy_slots (resource_policy_id, resource_slot_type_id, limit_type, quantity) VALUES (@p1, @p2, 'total', 10)`, pgx.NamedArgs{"p1": policy, "p2": e.Slot})
+	})
+	e.SetUserPolicy(policy)
+	g := addSessionless(e, 0, 1)
+	gpu := g.addRevision(2, 1, 2)
+	if got := g.checkAs(gpu, 1, 100); !strings.Contains(got, "cuda.mem") {
+		t.Fatalf("2 devices with cuda.mem not allowed = %q, want a refusal of cuda.mem", got)
+	}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO resource_policy_slots (resource_policy_id, resource_slot_type_id, limit_type, quantity) VALUES (@p1, @p2, 'total', 1000)`, pgx.NamedArgs{"p1": policy, "p2": cuda})
+	})
+	if got := g.checkAs(gpu, 3, 100); got != "" {
+		t.Fatalf("3 replicas: %s", got)
+	}
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('replica_group_runtime', @p1::text, 'replica_group', @p2, 'applied', now(), jsonb_build_object('approved_revision_id', @p3::text, 'approved_device_memory', 100))`,
+			pgx.NamedArgs{"p1": g.group.String(), "p2": g.group, "p3": gpu.String()})
+	})
+	if got := held(e, "cuda.mem"); got != "600" {
+		t.Errorf("cuda.mem held = %s, want 3 replicas x 2 devices x 100", got)
+	}
+}
+
+func TestAnApprovalAndAPlacementAtOnceDoNotBothPass(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	e.AddAgent(agentA(), e.GroupA, 16)
+	limitUserCPU(e, sessiontest.CPUPerSession)
+	g := addSessionless(e, 0, sessiontest.CPUPerSession)
+	waiting, _ := e.AddSession(e.GroupA, "waiting")
+	s := newStore(t, e)
+	start := make(chan struct{})
+	got := make(chan string, 1)
+	go func() {
+		<-start
+		got <- g.check(1)
+	}()
+	close(start)
+	schedule(t, s, waiting)
+	refused := <-got != ""
+	if placed := e.State(waiting) != "pending"; placed != refused {
+		t.Errorf("placed = %v, refused = %v, want exactly one of the two to hold the limit", placed, refused)
 	}
 }

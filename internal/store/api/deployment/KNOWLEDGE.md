@@ -128,4 +128,7 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A deployment with an ended replica whose usage is not recorded yet is not purged.
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.
 - Before a group is applied, its replica number is judged against the usage limits and stored in `replica_groups.approved_replica_count`. It includes the surge of a replacement; the environment gets the number without it. A refusal keeps the stored number. It is 0 once the group is terminating or forced to end.
-- A group whose increase is rejected keeps being applied with the approved number when its target is the applied revision and that number is 1 or more. Such an apply records no completion of the phase, so the reason and the attempts of the rejection stay, and the backoff of that row times the next judgement.
+- The usage limits compare what is held before and after. A lower number is judged too when the revision raises a resource. While a rejection backs off, a target other than the approved revision counts as an increase.
+- A group whose increase is rejected keeps being applied with the applied revision and its approved number. When the approved revision is not the applied one, the applied number is judged again first. Such an apply records no completion of the phase, so the reason and the attempts of the rejection stay, and the backoff of that row times the next judgement.
+- The `cuda.mem` of whole devices is `cuda_devices` times the device memory the mark recorded at the approval. A replica with allocation records counts those.
+- Removing the mark of a deleted environment sets the approved number to 0.

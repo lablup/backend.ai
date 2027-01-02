@@ -65,15 +65,11 @@ func quantityArrays(slots []replicausage.Slot) (ids []uuid.UUID, quantities []st
 }
 
 // CheckReplicas says why a replica group may not hold in.Approved replicas, empty when it may. A
-// number that does not raise what the group holds is not judged, nor is one below the stored
-// approval. The rules are those of the placement of a session: the policies of the owner, the
+// number and revision that raise nothing the group holds are not judged. The rules are those of the placement of a session: the policies of the owner, the
 // project and the domain with the concurrent sessions and the total slots, each replica counting
 // as a session. It takes the locks of the session creations of the owners and then the lock of
 // the placements, which last until the transaction ends.
 func (r *ReplicaSessions) CheckReplicas(ctx context.Context, tx pgx.Tx, in deployment.ReplicaCheck) (string, error) {
-	if in.Approved < in.Stored {
-		return "", nil
-	}
 	only := replicausage.Filter{Only: uuid.NullUUID{UUID: in.Group.UUID(), Valid: true}}
 	before, err := r.usage.Total(ctx, tx, only)
 	if err != nil {
@@ -81,12 +77,12 @@ func (r *ReplicaSessions) CheckReplicas(ctx context.Context, tx pgx.Tx, in deplo
 	}
 	only.Approved = pgtype.Int4{Int32: in.Approved, Valid: true}
 	only.Revision = uuid.NullUUID{UUID: in.Target.UUID(), Valid: true}
+	only.DeviceMemory = pgtype.Int8{Int64: in.DeviceMemory, Valid: true}
 	after, err := r.usage.Total(ctx, tx, only)
 	if err != nil {
 		return "", err
 	}
-	more := after.Replicas > before.Replicas
-	demand := grown(before.Slots, after.Slots)
+	more, demand := growth(before, after)
 	if !more && len(demand) == 0 {
 		return "", nil
 	}
@@ -135,14 +131,14 @@ func (r *ReplicaSessions) CheckReplicas(ctx context.Context, tx pgx.Tx, in deplo
 	return "", nil
 }
 
-// grown are the slots of after that hold more than in before, with their quantity after.
-func grown(before, after []replicausage.Slot) []replicausage.Slot {
-	var out []replicausage.Slot
-	for _, s := range after {
-		i := slices.IndexFunc(before, func(b replicausage.Slot) bool { return b.ID == s.ID })
-		if i < 0 && s.Quantity.Sign() > 0 || i >= 0 && s.Quantity.Cmp(before[i].Quantity) > 0 {
-			out = append(out, s)
+// growth is what after holds past before: whether it has more replicas, and the slots that hold
+// more, each with its whole quantity after.
+func growth(before, after replicausage.Total) (more bool, demand []replicausage.Slot) {
+	for _, s := range after.Slots {
+		i := slices.IndexFunc(before.Slots, func(b replicausage.Slot) bool { return b.ID == s.ID })
+		if i < 0 && s.Quantity.Sign() > 0 || i >= 0 && s.Quantity.Cmp(before.Slots[i].Quantity) > 0 {
+			demand = append(demand, s)
 		}
 	}
-	return out
+	return after.Replicas > before.Replicas, demand
 }

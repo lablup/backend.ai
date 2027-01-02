@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 		"container_registries a9f68f813e1e49f47c896b09d4394b5ff28ec9d17e5f4cdb87c0f73771206e10",
 		"container_registry_namespaces 1a5aee211e31ae0a8e7c5eaa6305b843d5568dc9644baff8bcf19b8d7e710d36",
 		"deployment_revision_resource_slots ab53a2590c3976f3b8a7b9c8f0d983d5c5af66ed0657df5640cf0e7c67309512",
+		"deployment_revisions afad6eb70d75bf884a5eae0fdb7efd57224059fa1f7ed8b0f04eb2ead08cf7f0",
 		"deployments 3c07547e485acf21403c3da7daaa59ced683fcba600d631ba9682a8514bd0740",
 		"device_models d0f23f358fec5ad440651f8a3356b64c575a09345406e08dec03e272bccc71f6",
 		"domain_resource_group_assignments 47ed6a70132f5a07915fce807e54b90653f528b85d919f7434884f62341c3444",
