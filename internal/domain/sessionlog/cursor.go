@@ -60,8 +60,8 @@ func EncodeCursor(scope Scope, in Input, state CursorState) (string, error) {
 }
 
 // DecodeCursor returns the state of the cursor of in, the zero value when it has none. A text that is
-// no cursor, and a cursor of a query with another scope, time range, kernels, stream, contained
-// text or order, and a cursor whose upper bound is outside the years a query reads, is
+// no cursor, and a cursor of a query with another scope, time range, kernels, replicas, stream,
+// contained text or order, and a cursor whose upper bound is outside the years a query reads, is
 // InvalidInput. The number of lines may change between the pages.
 func DecodeCursor(scope Scope, in Input) (CursorState, error) {
 	var none CursorState
@@ -98,6 +98,11 @@ func conditionsHash(scope Scope, in Input) ([]byte, error) {
 		kernels[i] = id.String()
 	}
 	slices.Sort(kernels)
+	var replicas []string
+	for _, id := range in.Replicas {
+		replicas = append(replicas, id.String())
+	}
+	slices.Sort(replicas)
 	b, err := json.Marshal(struct {
 		Scope        Scope
 		Since, Until *time.Time
@@ -105,10 +110,12 @@ func conditionsHash(scope Scope, in Input) ([]byte, error) {
 		Stream       logquery.Stream
 		Contains     []byte
 		Order        logquery.Order
+		// Left out when empty, so that a cursor made before it stays valid.
+		Replicas []string `json:",omitempty"`
 	}{
 		Scope: scope, Since: utc(f.Since), Until: utc(f.Until), Kernels: slices.Compact(kernels),
 		// Bytes, as JSON replaces the bytes of a string that are not UTF-8.
-		Stream: f.Stream, Contains: []byte(f.Contains), Order: in.order(),
+		Stream: f.Stream, Contains: []byte(f.Contains), Order: in.order(), Replicas: slices.Compact(replicas),
 	})
 	if err != nil {
 		return nil, err

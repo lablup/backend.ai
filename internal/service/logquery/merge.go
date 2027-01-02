@@ -60,10 +60,15 @@ func (m *merge) page() (sessionlog.Result, error) {
 		if err != nil {
 			return sessionlog.Result{}, err
 		}
-		out.Lines = append(out.Lines, sessionlog.Line{
+		answer := sessionlog.Line{
 			Time: line.Time, SessionID: line.SessionID, KernelID: line.KernelID,
 			Stream: line.Stream, Body: line.Body, Cursor: cursor,
-		})
+		}
+		// A line of a replica without a session has no session id.
+		if line.SessionID.IsZero() && !line.ReplicaGroupID.IsZero() && line.RuntimeID != "" {
+			answer.Pod = sessionlog.PodKey{Group: line.ReplicaGroupID, RuntimeID: line.RuntimeID}
+		}
+		out.Lines = append(out.Lines, answer)
 	}
 	for _, a := range m.answers {
 		out.HasNextPage = out.HasNextPage || a.left() || a.result.More

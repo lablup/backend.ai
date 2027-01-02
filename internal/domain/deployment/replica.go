@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
@@ -18,13 +19,10 @@ type ReplicaGroupKind = replicagroup.ReplicaGroupKind
 type ReplicaGroupID = replicagroup.ReplicaGroupID
 
 // ReplicaKind is the kind of a replica, a field of a deployment that serves through one session.
-type ReplicaKind struct{}
-
-// Type returns "replica".
-func (ReplicaKind) Type() entity.Type { return "replica" }
+type ReplicaKind = deploymententity.ReplicaKind
 
 // ReplicaID identifies a replica.
-type ReplicaID = entity.ID[ReplicaKind]
+type ReplicaID = deploymententity.ReplicaID
 
 // GroupState is the state of a replica group.
 type GroupState string

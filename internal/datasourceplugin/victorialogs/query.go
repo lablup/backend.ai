@@ -188,7 +188,8 @@ func queryText(p page) string {
 	return strings.Join(filters, " ") +
 		" | sort by (" + strings.Join(keys, ", ") + ")" +
 		" offset " + strconv.Itoa(p.after.Skip) + " limit " + strconv.Itoa(p.query.Limit+1) +
-		" | fields _time, _msg, " + logquery.LabelSession + ", " + logquery.LabelKernel + ", " + strconv.Quote(fieldStream)
+		" | fields _time, _msg, " + logquery.LabelSession + ", " + logquery.LabelKernel + ", " + strconv.Quote(fieldStream) +
+		", " + logquery.LabelReplicaGroup + ", " + logquery.LabelRuntime
 }
 
 // storeTime writes t as a bound of a query. The store keeps a time as int64 nanoseconds and
@@ -210,6 +211,8 @@ type record struct {
 	Session string    `json:"backendai_session_id"`
 	Kernel  string    `json:"backendai_kernel_id"`
 	Stream  string    `json:"log.iostream"`
+	Group   string    `json:"backendai_replica_group_id"`
+	Runtime string    `json:"backendai_runtime_id"`
 }
 
 // line is the Line of r that at reads on after.
@@ -220,6 +223,7 @@ func (r record) line(at position) (logquery.Line, error) {
 	}
 	out := logquery.Line{Time: &r.Time, Body: r.Body, Position: encoded}
 	out.SetIDs(r.Session, r.Kernel)
+	out.SetReplica(r.Group, r.Runtime)
 	switch stream := logquery.Stream(r.Stream); stream {
 	case logquery.StreamStdout, logquery.StreamStderr:
 		out.Stream = stream

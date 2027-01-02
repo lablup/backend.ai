@@ -18,3 +18,5 @@
 | 포함 문자열은 줄 본문의 어디에서든, 단어 중간에서도 대소문자를 구분해 일치한다. 단어 단위 일치는 `error` 에서 `rro` 를 찾지 못한다 | `internal/domain/logquery/query.go` |
 | 줄의 id 를 글에서 만드는 일과 위치의 오류는 `logquery` 에 두어, plugin 이 `domain/entity` 를 import 하지 않는다 | `internal/domain/logquery/plugin.go` |
 | 형식이 맞는 주소가 지금 `query_urls` 에 없는 위치는 조회 인스턴스가 바뀐 것이라 `InstanceChanged`(409)이고, 형식이 틀린 위치는 잘못된 입력(400)이다 | `internal/datasourceplugin/victorialogs/position.go` |
+| replica 를 지정한 조회는 조건을 하나 더 붙이므로 권한이 허용한 범위를 좁히기만 한다. 세션으로 실행한 replica 는 session id, 세션 없이 실행한 replica 는 `backendai_runtime_id` 다. 기록이 없는 replica 는 아무것도 더하지 않고, 더한 것이 하나도 없으면 거부가 아니라 빈 결과다. id 의 수는 `MaxSessions` 까지다 | `internal/domain/sessionlog/sessionlog.go`, `internal/service/logquery/sessions.go` |
+| 한 page 의 줄의 replica 는 page 를 만든 뒤 session id 또는 replica group 과 runtime id 로 한 번에 읽고, 권한 판정은 하지 않는다. key 는 조회가 이미 읽은 줄에서 오고 답은 replica id 뿐이다. 기록된 replica 가 없는 줄의 `replicaId` 는 null 이다 | `internal/store/api/logquery`, `internal/service/logquery/sessions.go` |

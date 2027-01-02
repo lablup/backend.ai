@@ -18,4 +18,9 @@
 // the sessions (every one: `backendai_session_id` is not empty) and of the deployments (every one:
 // `backendai_sessionless_deployment_id` is not empty), each left out when none is readable. A
 // query with every session and every deployment adds none.
+//
+// A query that names replicas adds one more condition (ReplicaTargets), so it only narrows what
+// the permission allows: the sessions of the replicas that run as one, or the runtime ids
+// (`backendai_runtime_id`) of those that run without one. A replica the store does not have adds
+// nothing, and with nothing at all the query has no line.
 package sessionlog

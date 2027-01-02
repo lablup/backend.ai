@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessionlogapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
@@ -45,7 +46,7 @@ func (h *Handler) ScopedSearchSessionLogsCursor(ctx context.Context, req gen.Sco
 		return nil, err
 	}
 	res, err := h.runner.ScopedQuery(ctx, scope, input(queryBody{
-		since: b.Since, until: b.Until, kernels: b.KernelIds, stream: b.Stream,
+		since: b.Since, until: b.Until, kernels: b.KernelIds, replicas: b.ReplicaIds, stream: b.Stream,
 		contains: b.Contains, order: b.Order, limit: b.Limit, after: b.After,
 	}))
 	if err != nil {
@@ -58,7 +59,7 @@ func (h *Handler) ScopedSearchSessionLogsCursor(ctx context.Context, req gen.Sco
 func (h *Handler) AdminSearchSessionLogsCursor(ctx context.Context, req gen.AdminSearchSessionLogsCursorRequestObject) (gen.AdminSearchSessionLogsCursorResponseObject, error) {
 	b := req.Body
 	res, err := h.runner.AdminQuery(ctx, input(queryBody{
-		since: b.Since, until: b.Until, kernels: b.KernelIds, stream: b.Stream,
+		since: b.Since, until: b.Until, kernels: b.KernelIds, replicas: b.ReplicaIds, stream: b.Stream,
 		contains: b.Contains, order: b.Order, limit: b.Limit, after: b.After,
 	}))
 	if err != nil {
@@ -83,6 +84,7 @@ func scopeOf(s *gen.SessionLogScope) (sessionlog.Scope, error) {
 type queryBody struct {
 	since, until *time.Time
 	kernels      *[]openapi_types.UUID
+	replicas     *[]openapi_types.UUID
 	stream       *gen.SessionLogStream
 	contains     *string
 	order        *gen.SessionLogOrder
@@ -96,6 +98,11 @@ func input(b queryBody) sessionlog.Input {
 		out.Filter.Kernels = make([]entity.KernelID, len(*b.kernels))
 		for i, id := range *b.kernels {
 			out.Filter.Kernels[i] = entity.NewFieldID[entity.KernelKind](id)
+		}
+	}
+	if b.replicas != nil {
+		for _, id := range *b.replicas {
+			out.Replicas = append(out.Replicas, entity.NewID[deploymententity.ReplicaKind](id))
 		}
 	}
 	if b.stream != nil {
@@ -144,6 +151,9 @@ func line(l sessionlog.Line) gen.SessionLog {
 	}
 	if l.KernelID.UUID() != uuid.Nil {
 		out.KernelId = new(l.KernelID.UUID())
+	}
+	if !l.ReplicaID.IsZero() {
+		out.ReplicaId = new(l.ReplicaID.UUID())
 	}
 	if l.Stream != "" {
 		s := gen.SessionLogStream(l.Stream)

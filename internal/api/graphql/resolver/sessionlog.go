@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionlogapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
@@ -37,6 +38,7 @@ func sessionLogScope(s gen.SessionLogScope) (sessionlog.Scope, error) {
 type sessionLogArgs struct {
 	since, until *time.Time
 	kernelIDs    []uuid.UUID
+	replicaIDs   []uuid.UUID
 	stream       *gen.SessionLogStream
 	contains     *string
 	order        *gen.SessionLogOrder
@@ -49,6 +51,9 @@ func (a sessionLogArgs) input() sessionlog.Input {
 	in := sessionlog.Input{Limit: a.first, Filter: logquery.Filter{Since: a.since, Until: a.until}}
 	for _, id := range a.kernelIDs {
 		in.Filter.Kernels = append(in.Filter.Kernels, entity.NewFieldID[entity.KernelKind](id))
+	}
+	for _, id := range a.replicaIDs {
+		in.Replicas = append(in.Replicas, entity.NewID[deploymententity.ReplicaKind](id))
 	}
 	if a.stream != nil {
 		in.Filter.Stream = logquery.Stream(strings.ToLower(string(*a.stream)))
@@ -96,6 +101,9 @@ func sessionLogLine(l sessionlog.Line) *gen.SessionLog {
 	}
 	if l.KernelID.UUID() != uuid.Nil {
 		out.KernelID = new(l.KernelID.UUID())
+	}
+	if !l.ReplicaID.IsZero() {
+		out.ReplicaID = new(l.ReplicaID.UUID())
 	}
 	if l.Stream != "" {
 		s := gen.SessionLogStream(strings.ToUpper(string(l.Stream)))
