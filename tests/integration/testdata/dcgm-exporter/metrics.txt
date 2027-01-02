@@ -5,7 +5,8 @@
 # PodMapper (internal/pkg/transformation/kubernetes.go), and the fields and their help those of
 # etc/default-counters.csv. A GPU that two Pods share has a sample a Pod. The backendai_* labels of
 # GPU 0 stand for an exporter that copies the labels of the Pod, which the Collector drops.
-# GPU 8 to 11 are the cases of a metric that is not there and of MIG with the whole GPU.
+# GPU 8 to 12 are the cases of a metric that is not there and of MIG: GPU 11 with the whole GPU and
+# its instances, GPU 12 with its instances alone.
 # HELP DCGM_FI_DEV_GPU_UTIL GPU utilization (in %).
 # TYPE DCGM_FI_DEV_GPU_UTIL gauge
 DCGM_FI_DEV_GPU_UTIL{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05",container="kernel",namespace="bai-kernel",pod="kernel-a",dra_claim_name="kernel-a-gpu",dra_claim_namespace="bai-kernel",dra_driver_name="gpu.nvidia.com",dra_pool_name="node",dra_device_name="gpu-0",backendai_session_id="of-the-exporter",backendai_agent_id="of-the-exporter"} 40
@@ -35,6 +36,8 @@ DCGM_FI_DEV_FB_FREE{gpu="10",UUID="GPU-00000000-0000-0000-0000-000000000010",pci
 DCGM_FI_DEV_FB_FREE{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 12000
 DCGM_FI_DEV_FB_FREE{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 3000
 DCGM_FI_DEV_FB_FREE{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 4000
+DCGM_FI_DEV_FB_FREE{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 3000
+DCGM_FI_DEV_FB_FREE{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 4000
 # HELP DCGM_FI_DEV_FB_USED Framebuffer memory used (in MiB).
 # TYPE DCGM_FI_DEV_FB_USED gauge
 DCGM_FI_DEV_FB_USED{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05",container="kernel",namespace="bai-kernel",pod="kernel-a",dra_claim_name="kernel-a-gpu",dra_claim_namespace="bai-kernel",dra_driver_name="gpu.nvidia.com",dra_pool_name="node",dra_device_name="gpu-0",backendai_session_id="of-the-exporter",backendai_agent_id="of-the-exporter"} 1000
@@ -51,6 +54,8 @@ DCGM_FI_DEV_FB_USED{gpu="9",UUID="GPU-00000000-0000-0000-0000-000000000009",pci_
 DCGM_FI_DEV_FB_USED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 3000
 DCGM_FI_DEV_FB_USED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 1000
 DCGM_FI_DEV_FB_USED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 2000
+DCGM_FI_DEV_FB_USED{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 1000
+DCGM_FI_DEV_FB_USED{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 2000
 # HELP DCGM_FI_DEV_FB_RESERVED Framebuffer memory reserved (in MiB).
 # TYPE DCGM_FI_DEV_FB_RESERVED gauge
 DCGM_FI_DEV_FB_RESERVED{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05",container="kernel",namespace="bai-kernel",pod="kernel-a",dra_claim_name="kernel-a-gpu",dra_claim_namespace="bai-kernel",dra_driver_name="gpu.nvidia.com",dra_pool_name="node",dra_device_name="gpu-0",backendai_session_id="of-the-exporter",backendai_agent_id="of-the-exporter"} 360
@@ -67,6 +72,8 @@ DCGM_FI_DEV_FB_RESERVED{gpu="9",UUID="GPU-00000000-0000-0000-0000-000000000009",
 DCGM_FI_DEV_FB_RESERVED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 360
 DCGM_FI_DEV_FB_RESERVED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 100
 DCGM_FI_DEV_FB_RESERVED{gpu="11",UUID="GPU-00000000-0000-0000-0000-000000000011",pci_bus_id="00000000:05:00.0",device="nvidia11",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 100
+DCGM_FI_DEV_FB_RESERVED{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="1",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 100
+DCGM_FI_DEV_FB_RESERVED{gpu="12",UUID="GPU-00000000-0000-0000-0000-000000000012",pci_bus_id="00000000:05:00.0",device="nvidia12",modelName="NVIDIA A100-SXM4-16GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="2",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05"} 100
 # HELP DCGM_FI_DEV_GPU_TEMP GPU temperature (in C).
 # TYPE DCGM_FI_DEV_GPU_TEMP gauge
 DCGM_FI_DEV_GPU_TEMP{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA A100-SXM4-16GB",hostname="node",DCGM_FI_DRIVER_VERSION="580.95.05",container="kernel",namespace="bai-kernel",pod="kernel-a",dra_claim_name="kernel-a-gpu",dra_claim_namespace="bai-kernel",dra_driver_name="gpu.nvidia.com",dra_pool_name="node",dra_device_name="gpu-0",backendai_session_id="of-the-exporter",backendai_agent_id="of-the-exporter"} 50

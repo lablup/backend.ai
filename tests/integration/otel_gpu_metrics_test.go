@@ -225,6 +225,8 @@ func testCollectorGPUMetrics(t *testing.T, file string) {
 		map[string]float64{"FB_FREE": 15000},
 		// The MIG GPU has the values of the whole GPU, not with those of its instances added.
 		map[string]float64{"FB_FREE": 12000, "FB_USED": 3000, "FB_RESERVED": 360},
+		// The instances alone, as the default devices of the exporter give them: their sum.
+		map[string]float64{"FB_FREE": 7000, "FB_USED": 3000, "FB_RESERVED": 200},
 	)
 	for i, values := range node {
 		for _, agent := range agents {

@@ -462,8 +462,9 @@ data:
               - set(datapoint.attributes["value_type"], "pct") where IsMatch(metric.name, "^(gpu_util_pct|gpu_mem_pct)$$")
       # One series a GPU: the exporter gives one a Pod that has the GPU, each with the values of the
       # GPU, and one a MIG instance, which are summed. An exporter of --devices=g,i gives the series
-      # of the whole GPU too, which has the memory of the instances: the larger of it and their sum
-      # is taken. The other labels go, those of the Pod included.
+      # of the whole GPU too, which has the memory of the instances (read from its source, not seen
+      # on a GPU): the larger of it and their sum is taken. The other labels go, those of the Pod
+      # included.
       transform/gpu_node:
         error_mode: propagate
         metric_statements:
