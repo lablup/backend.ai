@@ -44,7 +44,9 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		return err
 	}
 	collab.Metrics = metrics
-	store, err := workerdeployment.New(d.pool, d.wake, collab, workerdeployment.Options{})
+	store, err := workerdeployment.New(d.pool, d.wake, collab, workerdeployment.Options{
+		ApplyBackoff: deployment.Backoff{Base: d.opts.Backoff.Base, Max: d.opts.Backoff.Max},
+	})
 	if err != nil {
 		return err
 	}

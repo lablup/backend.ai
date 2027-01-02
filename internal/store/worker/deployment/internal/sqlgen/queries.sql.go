@@ -673,15 +673,28 @@ SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.des
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
-    o.observed
+    o.observed, g.approved_replica_count,
+    -- A change of the deployment after the refusal is judged at once.
+    COALESCE(l.backing_off AND d.updated_at <= l.updated_at, false)::boolean AS limit_deferred
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
 LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = g.id::text
-WHERE g.state IN ('deploying', 'ready') AND g.state = $2::text AND d.desired_state = 'ready'
+LEFT JOIN LATERAL (
+    SELECT h.error_code, h.updated_at,
+        (h.result = 'failure' AND h.from_state = g.state AND h.to_state = g.state
+            AND h.updated_at + LEAST($2::float8 * power(2, LEAST(h.attempts - 1, $3::int)), $4::float8) * interval '1 second' > now()
+        ) AS backing_off
+    FROM transition_history h
+    WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+) l ON true
+WHERE g.state IN ('deploying', 'ready') AND g.state = $5::text AND d.desired_state = 'ready'
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (o.id IS NOT NULL OR (
-        rg.execution_environment_id = ANY($3::uuid[])
+        rg.execution_environment_id = ANY($6::uuid[])
         AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
     AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
     AND NOT EXISTS (
@@ -691,36 +704,27 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $2::text AND d.desired_sta
                 SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
     )
-    AND ($4::uuid[] IS NULL OR g.id = ANY($4::uuid[]))
-    AND ($5::uuid IS NULL OR g.id > $5::uuid)
-    AND ($6::uuid[] IS NULL OR NOT g.id = ANY($6::uuid[]))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($7::float8 * power(2, LEAST(l.attempts - 1, $8::int)), $9::float8) * interval '1 second' > now()
-    )
+    AND ($7::uuid[] IS NULL OR g.id = ANY($7::uuid[]))
+    AND ($8::uuid IS NULL OR g.id > $8::uuid)
+    AND ($9::uuid[] IS NULL OR NOT g.id = ANY($9::uuid[]))
+    -- A refusal of the usage limits does not delay the group: limit_deferred tells it is not
+    -- judged again yet, and the content is still applied with the approved number.
+    AND (NOT COALESCE(l.backing_off, false) OR l.error_code = $10::text)
 ORDER BY g.id
-LIMIT $10
+LIMIT $11
 `
 
 type EnvironmentGroupsParams struct {
 	GroupKind    string
+	BaseSeconds  float64
+	MaxExponent  int32
+	MaxSeconds   float64
 	FromState    string
 	Environments []uuid.UUID
 	Ids          []uuid.UUID
 	After        uuid.NullUUID
 	Skip         []uuid.UUID
-	BaseSeconds  float64
-	MaxExponent  int32
-	MaxSeconds   float64
+	LimitCode    string
 	Lim          int32
 }
 
@@ -744,22 +748,26 @@ type EnvironmentGroupsRow struct {
 	Replicas                   int32
 	EnvironmentID              uuid.UUID
 	Observed                   []byte
+	ApprovedReplicaCount       int32
+	LimitDeferred              bool
 }
 
 // The replica groups of a state that an environment runs: the marked ones, and those with no
 // session replica in an environment that places its replicas. A revision of the group whose
-// content is not complete, or whose ports are not filled, waits.
+// content is not complete, or whose ports are not filled, waits. A failure within its backoff
+// delays the group.
 func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg EnvironmentGroupsParams) ([]EnvironmentGroupsRow, error) {
 	rows, err := db.Query(ctx, environmentGroups,
 		arg.GroupKind,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
 		arg.FromState,
 		arg.Environments,
 		arg.Ids,
 		arg.After,
 		arg.Skip,
-		arg.BaseSeconds,
-		arg.MaxExponent,
-		arg.MaxSeconds,
+		arg.LimitCode,
 		arg.Lim,
 	)
 	if err != nil {
@@ -789,6 +797,8 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.Replicas,
 			&i.EnvironmentID,
 			&i.Observed,
+			&i.ApprovedReplicaCount,
+			&i.LimitDeferred,
 		); err != nil {
 			return nil, err
 		}
@@ -861,7 +871,7 @@ WITH old AS (
 UPDATE replica_groups g
 SET state = 'terminated', state_changed_at = now(), updated_at = now(),
     current_revision_id = NULL, target_revision_id = NULL,
-    desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0
+    desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0, approved_replica_count = 0
 FROM old
 WHERE g.id = old.id
 RETURNING g.id, old.state AS from_state, g.session_group_id
@@ -2608,7 +2618,7 @@ func (q *Queries) MoveGroupsToReadyRolledBack(ctx context.Context, db DBTX, ids 
 
 const moveGroupsToTerminated = `-- name: MoveGroupsToTerminated :many
 UPDATE replica_groups g
-SET state = 'terminated', current_revision_id = NULL, target_revision_id = NULL,
+SET state = 'terminated', current_revision_id = NULL, target_revision_id = NULL, approved_replica_count = 0,
     state_changed_at = now(), updated_at = now()
 WHERE g.id = ANY($1::uuid[]) AND g.state = 'terminating'
 RETURNING g.id, g.session_group_id
@@ -2641,7 +2651,7 @@ func (q *Queries) MoveGroupsToTerminated(ctx context.Context, db DBTX, ids []uui
 
 const moveGroupsToTerminating = `-- name: MoveGroupsToTerminating :many
 UPDATE replica_groups g
-SET state = 'terminating', desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0,
+SET state = 'terminating', desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0, approved_replica_count = 0,
     state_changed_at = now(), updated_at = now()
 WHERE g.id = ANY($1::uuid[]) AND g.state = $2::text
 RETURNING g.id
@@ -4131,6 +4141,22 @@ func (q *Queries) SessionsToTerminate(ctx context.Context, db DBTX, ids []uuid.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const setApprovedReplicas = `-- name: SetApprovedReplicas :exec
+UPDATE replica_groups
+SET approved_replica_count = $1::int, updated_at = now()
+WHERE id = $2 AND approved_replica_count <> $1::int
+`
+
+type SetApprovedReplicasParams struct {
+	Approved int32
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetApprovedReplicas(ctx context.Context, db DBTX, arg SetApprovedReplicasParams) error {
+	_, err := db.Exec(ctx, setApprovedReplicas, arg.Approved, arg.ID)
+	return err
 }
 
 const setComponentGroupAndRevision = `-- name: SetComponentGroupAndRevision :exec

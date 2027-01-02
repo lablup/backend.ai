@@ -2,11 +2,15 @@ package kubernetes_test
 
 import (
 	"maps"
+	"slices"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
@@ -50,6 +54,55 @@ func TestThePodCarriesTheMetricsEndpointOutsideTheHash(t *testing.T) {
 	withMetrics.AgentID = plain.AgentID
 	if reply, err := other.rt.Kernels().CreateKernel(t.Context(), withMetrics); err != nil || reply.Rejected {
 		t.Fatalf("CreateKernel of a Pod made without the endpoint = %+v, %v, want accepted", reply, err)
+	}
+}
+
+// withMetrics returns spec with the endpoint on its first revision.
+func withMetrics(spec replicagroup.ReplicaGroupSpec, m metricsendpoint.Endpoint) replicagroup.ReplicaGroupSpec {
+	spec.Revisions = slices.Clone(spec.Revisions)
+	spec.Revisions[0].Metrics = &m
+	return spec
+}
+
+func TestTheReplicaTemplateCarriesTheMetricsEndpointOfItsRevision(t *testing.T) {
+	spec := newReplicaSpec()
+	templateOf := func(s replicagroup.ReplicaGroupSpec) corev1.PodTemplateSpec {
+		e := groupEnv(t, nil)
+		applyGroup(t, e, s)
+		return deploymentOf(t, e, s.Group).Spec.Template
+	}
+	plain := templateOf(spec)
+	if plain.Annotations != nil {
+		t.Errorf("annotations without an endpoint = %v, want none", plain.Annotations)
+	}
+	got := templateOf(withMetrics(spec, metricsendpoint.Endpoint{Port: 8000, Path: "/engine/metrics"}))
+	want := map[string]string{kubernetes.AnnotationMetricsPort: "8000", kubernetes.AnnotationMetricsPath: "/engine/metrics"}
+	if !maps.Equal(got.Annotations, want) {
+		t.Errorf("annotations = %v, want %v", got.Annotations, want)
+	}
+	// The annotations are the only difference.
+	got.Annotations = nil
+	if !equality.Semantic.DeepEqual(got, plain) {
+		t.Errorf("template with the endpoint = %+v, without it = %+v", got, plain)
+	}
+}
+
+func TestEachRevisionOfAReplicaGroupHasItsOwnMetricsEndpoint(t *testing.T) {
+	e := groupEnv(t, nil)
+	first := withMetrics(newReplicaSpec(), metricsendpoint.Endpoint{Port: 8000, Path: "/first"})
+	second := withMetrics(retarget(first), metricsendpoint.Endpoint{Port: 9000, Path: "/second"})
+	second.Revisions = append(second.Revisions, first.Revisions[0])
+	back := second
+	back.Target = first.Target
+	for _, step := range []struct {
+		spec       replicagroup.ReplicaGroupSpec
+		port, path string
+	}{{first, "8000", "/first"}, {second, "9000", "/second"}, {back, "8000", "/first"}} {
+		applyGroup(t, e, step.spec)
+		got := deploymentOf(t, e, step.spec.Group).Spec.Template.Annotations
+		if port, path := got[kubernetes.AnnotationMetricsPort], got[kubernetes.AnnotationMetricsPath]; port != step.port || path != step.path {
+			t.Errorf("annotations = %v, want port %s and path %s", got, step.port, step.path)
+		}
 	}
 }
 

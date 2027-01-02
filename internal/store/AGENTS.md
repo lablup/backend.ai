@@ -92,8 +92,9 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 
 | Rule | Check |
 |---|---|
-| `row`, `graph`, `history`, `groupcluster`, `ingressuse`, `ingressaddress`, `globalsettings`, `replicaallocation`, `vfoldermount` and `sessionprofile` run in the transaction of the caller and do not open one | review |
+| `row`, `graph`, `history`, `groupcluster`, `ingressuse`, `ingressaddress`, `globalsettings`, `replicaallocation`, `replicausage`, `vfoldermount` and `sessionprofile` run in the transaction of the caller and do not open one | review |
 | A replica without a session writes its allocations and device records through `replicaallocation`, which keeps the used quantity of its agent | review, tests |
+| What replicas without a session hold against the usage limits is computed by `replicausage` only; the limit checks and the usage queries add it to the sessions | review, tests |
 | Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Lock`, `Set`) | review, tests |
 | A create of a domain or a project links the default authenticated ingress gateway group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
 | A write that moves the default mark of an ingress gateway group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |

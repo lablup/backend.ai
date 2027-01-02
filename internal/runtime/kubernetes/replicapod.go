@@ -204,7 +204,9 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t template
 		main.Lifecycle = &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: drain}}}
 	}
 	pod.Containers = []corev1.Container{main}
-	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: pod}, nil
+	meta := metav1.ObjectMeta{Labels: labels}
+	annotateMetrics(&meta, rev.Metrics)
+	return corev1.PodTemplateSpec{ObjectMeta: meta, Spec: pod}, nil
 }
 
 // replicaContent is the containerContent of a replica: the user environ is in the template as

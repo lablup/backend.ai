@@ -54,6 +54,10 @@
 // has a metrics endpoint (KernelRequest.Metrics), which are not in the hash either. A Pod made
 // before does not get them.
 //
+// The Pod template of a replica group has the same annotations when its revision has a metrics
+// endpoint (RevisionSpec.Metrics), and none otherwise. As the template is written only for a new
+// Target, the Deployment of an applied revision does not get or lose them.
+//
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
 // They are put on after the hash of the object is made, so that they are not in it.

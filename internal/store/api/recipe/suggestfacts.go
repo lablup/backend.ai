@@ -481,6 +481,11 @@ func (s *Store) suggestOccupied(ctx context.Context, tx pgx.Tx, out *suggestFact
 	if err != nil {
 		return err
 	}
+	replicas, err := s.suggestReplicas(ctx, tx, replicaOwners{user: out.target.user, project: out.target.project, domain: domain})
+	if err != nil {
+		return err
+	}
+	rows = append(rows, replicas.occupied...)
 	// The quantities of the whole scope are kept under the empty group key.
 	whole := map[string]map[string]*big.Rat{}
 	byGroup := map[entity.ResourceGroupID]*groupFacts{}
@@ -513,7 +518,7 @@ func (s *Store) suggestOccupied(ctx context.Context, tx pgx.Tx, out *suggestFact
 	if err != nil {
 		return err
 	}
-	for _, r := range counts {
+	for _, r := range append(counts, replicas.counts...) {
 		for _, g := range out.groups {
 			g.sessions[wholeScope+r.Scope] += r.Sessions
 			if g.id == r.ResourceGroupID {

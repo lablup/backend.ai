@@ -37,8 +37,8 @@ const (
 	LabelMainKernel = "backend.ai/main-kernel-id"
 	AnnotationHash  = "backend.ai/spec-hash"
 	// AnnotationMetricsPort and AnnotationMetricsPath are the metrics endpoint of the application on
-	// the Pod of the main kernel of a replica. The Collector of the node reads it at the Pod address
-	// (deploy/k8s/local/otel-collector-metrics.yaml).
+	// the Pod of the main kernel of a replica and on the Pods of a replica group. The Collector of the
+	// node reads it at the Pod address (deploy/k8s/local/otel-collector-metrics.yaml).
 	AnnotationMetricsPort = "backend.ai/metrics-port"
 	AnnotationMetricsPath = "backend.ai/metrics-path"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.

@@ -64,6 +64,10 @@ WITH held AS (
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
     WHERE hs.state = ANY(@holding::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+    -- One row for each replica that runs without a session (store/common/replicausage).
+    UNION ALL
+    SELECT unnest(@replica_user_ids::uuid[]), unnest(@replica_project_ids::uuid[]),
+        unnest(@replica_group_ids::uuid[]), unnest(@replica_domain_ids::uuid[])
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -181,6 +185,10 @@ WITH held AS (
     FROM sessions hs
     JOIN projects hp ON hp.id = hs.project_id
     WHERE hs.state = ANY(@holding::text[]) AND hs.state NOT IN ('stopped', 'terminated', 'cancelled')
+    -- One row for each replica that runs without a session (store/common/replicausage).
+    UNION ALL
+    SELECT unnest(@replica_user_ids::uuid[]), unnest(@replica_project_ids::uuid[]),
+        unnest(@replica_group_ids::uuid[]), unnest(@replica_domain_ids::uuid[])
 ),
 by_user AS (SELECT user_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY user_id),
 by_user_group AS (SELECT user_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY user_id, resource_group_id),
@@ -874,7 +882,8 @@ WHERE p.id = @project_id AND a.resource_group_id = @resource_group_id AND a.reso
 -- the limits of the policy: the number of concurrent sessions, and the first slot in the order
 -- of the names whose total goes past its limit, with that limit; '' for none. The
 -- limits count the sessions of one resource group when it is set, and every resource group
--- when it is not. The quantity of a kernel group that asks for whole devices is the device
+-- when it is not. replica_count and the replica slots are what the replicas without a session hold
+-- (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 -- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
     SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
@@ -883,7 +892,7 @@ SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.user_id = @scope_id
                 AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                 AND s.state = ANY(@holding::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + @replica_count::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -897,6 +906,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest(@demand_slot_ids::uuid[]) AS id, unnest(@demand_quantities::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -912,6 +925,10 @@ LEFT JOIN LATERAL (
                 WHERE s.user_id = @scope_id
                     AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                     AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest(@replica_slot_ids::uuid[]) AS id, unnest(@replica_quantities::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name
@@ -924,7 +941,8 @@ WHERE p.id = @policy_id;
 -- the limits of the policy: the number of concurrent sessions, and the first slot in the order
 -- of the names whose total goes past its limit, with that limit; '' for none. The
 -- limits count the sessions of one resource group when it is set, and every resource group
--- when it is not. The quantity of a kernel group that asks for whole devices is the device
+-- when it is not. replica_count and the replica slots are what the replicas without a session hold
+-- (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 -- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
     SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
@@ -933,7 +951,7 @@ SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id = @scope_id
                 AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                 AND s.state = ANY(@holding::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + @replica_count::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -947,6 +965,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest(@demand_slot_ids::uuid[]) AS id, unnest(@demand_quantities::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -962,6 +984,10 @@ LEFT JOIN LATERAL (
                 WHERE s.project_id = @scope_id
                     AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                     AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest(@replica_slot_ids::uuid[]) AS id, unnest(@replica_quantities::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name
@@ -974,7 +1000,8 @@ WHERE p.id = @policy_id;
 -- the limits of the policy: the number of concurrent sessions, and the first slot in the order
 -- of the names whose total goes past its limit, with that limit; '' for none. The
 -- limits count the sessions of one resource group when it is set, and every resource group
--- when it is not. The quantity of a kernel group that asks for whole devices is the device
+-- when it is not. replica_count and the replica slots are what the replicas without a session hold
+-- (store/common/replicausage). The quantity of a kernel group that asks for whole devices is the device
 -- memory recorded on the kernel times the devices, as ReserveAllocations settles it.
 WITH asg AS (
     SELECT unnest(@kernel_ids::uuid[]) AS kernel_id
@@ -983,7 +1010,7 @@ SELECT (p.max_concurrent_sessions IS NOT NULL AND (
         SELECT count(*) FROM sessions s WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = @scope_id)
                 AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                 AND s.state = ANY(@holding::text[])
-    ) >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
+    ) + @replica_count::bigint >= p.max_concurrent_sessions)::bool AS sessions_exceeded,
     COALESCE(b.slot_name, '')::text AS slot_name, COALESCE(b.quantity, '')::text AS quantity
 FROM resource_policies p
 LEFT JOIN LATERAL (
@@ -997,6 +1024,10 @@ LEFT JOIN LATERAL (
             JOIN kernel_groups g ON g.id = k.kernel_group_id
             JOIN resource_slot_types t ON t.id = al.resource_slot_type_id
             GROUP BY al.resource_slot_type_id
+            -- The demand of a replica group, which has no kernel.
+            UNION ALL
+            SELECT x.id, x.quantity::numeric
+            FROM (SELECT unnest(@demand_slot_ids::uuid[]) AS id, unnest(@demand_quantities::text[]) AS quantity) x
         ) d
         JOIN resource_slot_types st ON st.id = d.resource_slot_type_id
         LEFT JOIN resource_policy_slots ps
@@ -1012,6 +1043,10 @@ LEFT JOIN LATERAL (
                 WHERE s.project_id IN (SELECT pr.id FROM projects pr WHERE pr.domain_id = @scope_id)
                     AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id)::uuid)
                     AND s.state = ANY(@holding::text[]) AND a2.resource_slot_type_id = d.resource_slot_type_id
+            ), 0) + COALESCE((
+                SELECT u.quantity::numeric
+                FROM (SELECT unnest(@replica_slot_ids::uuid[]) AS id, unnest(@replica_quantities::text[]) AS quantity) u
+                WHERE u.id = d.resource_slot_type_id
             ), 0) + d.demand > ps.quantity
         END
         ORDER BY st.slot_name

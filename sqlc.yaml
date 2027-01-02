@@ -709,6 +709,13 @@ sql:
         out: internal/store/common/replicaallocation/internal/sqlgen
 
   - <<: *store
+    queries: internal/store/common/replicausage/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/replicausage/internal/sqlgen
+
+  - <<: *store
     queries: internal/store/common/ingressaddress/queries.sql
     gen:
       go:

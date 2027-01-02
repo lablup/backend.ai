@@ -293,3 +293,37 @@ func TestPresetAvailabilities(t *testing.T) {
 		t.Errorf("presets missing from the answer: %v", want)
 	}
 }
+
+// A replica group without sessions is used by what it was approved for: with no policy the used
+// quantities are those of the whole scope, 5 cpu of sessions and 2 replicas of 3 cpu.
+func TestTheUsedQuantitiesCountTheApprovedReplicas(t *testing.T) {
+	e := newEnv(t)
+	e.limitsScenario(t)
+	dep, revision, replicas := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	for _, st := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO deployments (id, name, project_id, domain_id, resource_group_id, owner_id, creator_id, state, desired_state, replica_count, state_changed_at, updated_at)
+			VALUES ($1::uuid, $1::uuid::text, $2, $3, $4, $5, $5, 'ready', 'ready', 2, now(), now())`, []any{dep, e.project.UUID(), e.domain.UUID(), e.groupA, e.userID.UUID()}},
+		{`INSERT INTO deployment_revisions (id, deployment_id, revision_number, termination_grace_period) VALUES ($1, $2, 1, 0)`, []any{revision, dep}},
+		{`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity) VALUES ($1, $2, 3)`, []any{revision, e.f.Slots["cpu"]}},
+		{`INSERT INTO replica_groups (id, deployment_id, current_revision_id, state, state_changed_at, approved_replica_count) VALUES ($1, $2, $3, 'ready', now(), 2)`, []any{replicas, dep, revision}},
+	} {
+		if _, err := e.pool.Exec(t.Context(), st.sql, st.args...); err != nil {
+			t.Fatalf("%s: %v", st.sql, err)
+		}
+	}
+	got, err := e.store.EffectiveLimits(e.user, resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ got, want string }{
+		"user":   {quantityOf(got.User.Used, "cpu"), "11"},
+		"domain": {quantityOf(got.Domain.Used, "cpu"), "11"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: used cpu = %s, want %s", name, tc.got, tc.want)
+		}
+	}
+}
