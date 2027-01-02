@@ -3674,6 +3674,13 @@ components:
         order:
           $ref: '#/components/schemas/SessionLogOrder'
           description: The order of the lines. `oldest_first` when left out.
+        replica_ids:
+          description: The replicas of the lines. At least one when set and at most the id limit of the server. A replica the caller cannot read in the scope, or that does not exist, gives no line.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          type: array
         since:
           description: The first time of the lines.
           format: date-time
@@ -32893,6 +32900,13 @@ components:
         order:
           $ref: '#/components/schemas/SessionLogOrder'
           description: The order of the lines. `oldest_first` when left out.
+        replica_ids:
+          description: The replicas of the lines. At least one when set and at most the id limit of the server. A replica the caller cannot read in the scope, or that does not exist, gives no line.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          type: array
         scope:
           $ref: '#/components/schemas/SessionLogScope'
         since:
@@ -35164,6 +35178,11 @@ components:
           type: string
         kernel_id:
           description: UUID of the kernel, null for a line of a replica without a session.
+          format: uuid
+          nullable: true
+          type: string
+        replica_id:
+          description: UUID of the replica the line is of, null for a line of no replica and of a replica that is not recorded.
           format: uuid
           nullable: true
           type: string

@@ -69,6 +69,9 @@ type AdminSearchSessionLogsCursorInput struct {
 	// Order The order of the lines by their time.
 	Order *SessionLogOrder `json:"order,omitempty"`
 
+	// ReplicaIds The replicas of the lines. At least one when set and at most the id limit of the server. A replica the caller cannot read in the scope, or that does not exist, gives no line.
+	ReplicaIds *[]openapi_types.UUID `json:"replica_ids,omitempty" validate:"omitnil,min=1"`
+
 	// Since The first time of the lines.
 	Since *time.Time `json:"since,omitempty"`
 
@@ -147,6 +150,9 @@ type ScopedSearchSessionLogsCursorInput struct {
 	// Order The order of the lines by their time.
 	Order *SessionLogOrder `json:"order,omitempty"`
 
+	// ReplicaIds The replicas of the lines. At least one when set and at most the id limit of the server. A replica the caller cannot read in the scope, or that does not exist, gives no line.
+	ReplicaIds *[]openapi_types.UUID `json:"replica_ids,omitempty" validate:"omitnil,min=1"`
+
 	// Scope The scope a query reads. Set exactly one field: the id of the session, deployment, user, project or domain.
 	Scope *SessionLogScope `json:"scope" validate:"required"`
 
@@ -167,6 +173,9 @@ type SessionLog struct {
 
 	// KernelId UUID of the kernel, null for a line of a replica without a session.
 	KernelId *openapi_types.UUID `json:"kernel_id"`
+
+	// ReplicaId UUID of the replica the line is of, null for a line of no replica and of a replica that is not recorded.
+	ReplicaId *openapi_types.UUID `json:"replica_id"`
 
 	// SessionId UUID of the session, null for a line of a replica without a session.
 	SessionId *openapi_types.UUID `json:"session_id"`

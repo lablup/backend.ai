@@ -14,7 +14,7 @@ import (
 )
 
 // ScopedSessionLogConnection is the resolver for the scopedSessionLogConnection field.
-func (r *queryResolver) ScopedSessionLogConnection(ctx context.Context, scope gen.SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *gen.SessionLogStream, contains *string, order *gen.SessionLogOrder, first *int, after *string) (*gen.SessionLogConnection, error) {
+func (r *queryResolver) ScopedSessionLogConnection(ctx context.Context, scope gen.SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *gen.SessionLogStream, contains *string, order *gen.SessionLogOrder, first *int, after *string) (*gen.SessionLogConnection, error) {
 	sc, err := sessionLogScope(scope)
 	if err != nil {
 		return nil, err
@@ -27,7 +27,7 @@ func (r *queryResolver) ScopedSessionLogConnection(ctx context.Context, scope ge
 }
 
 // AdminSessionLogConnection is the resolver for the adminSessionLogConnection field.
-func (r *queryResolver) AdminSessionLogConnection(ctx context.Context, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *gen.SessionLogStream, contains *string, order *gen.SessionLogOrder, first *int, after *string) (*gen.SessionLogConnection, error) {
+func (r *queryResolver) AdminSessionLogConnection(ctx context.Context, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *gen.SessionLogStream, contains *string, order *gen.SessionLogOrder, first *int, after *string) (*gen.SessionLogConnection, error) {
 	res, err := r.SessionLogs.AdminQuery(ctx, sessionLogArgs{since, until, kernelIds, stream, contains, order, first, after}.input())
 	if err != nil {
 		return nil, err
