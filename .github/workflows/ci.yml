@@ -822,28 +822,6 @@ jobs:
         path: .pants.d/workdir/pants.log
       if: always()  # We want the log even on failures.
 
-  build-isla-sorna-image:
-    needs: [build-scies, build-wheels]
-    # `build-scies` may fail for a single platform without holding back the release, so
-    # depend on its completion rather than its success.
-    if: |
-      !cancelled()
-      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-      && needs.build-wheels.result == 'success'
-    runs-on: ubuntu-latest
-
-    env:
-      TAG: ${{ github.ref_name }}
-    steps:
-      - name: Trigger Isla Sorna repo image build
-        run: |
-          gh api /repos/lablup/isla-sorna/dispatches \
-              --method POST \
-              -f 'event_type=build-images' \
-              -F "client_payload[version]=$TAG"
-        env:
-          GITHUB_TOKEN: ${{ secrets.WORKFLOW_PAT }}
-
   make-final-release:
     needs: [build-scies, build-wheels, build-supergraph]
     # `build-scies` is not a release blocker: publish with the scies that did build, and
