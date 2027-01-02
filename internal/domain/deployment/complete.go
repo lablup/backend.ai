@@ -12,8 +12,8 @@ import (
 
 // RevisionDraft is what completion reads of a revision whose content is not complete.
 type RevisionDraft struct {
-	// HasSlots and HasMounts are whether the revision has a resource slot and a mount of its own,
-	// the model folder included.
+	// HasSlots and HasMounts are whether the revision has a resource slot and a mount of its own.
+	// The model folder is not a mount here.
 	HasSlots, HasMounts bool
 	// Environ and ResourceOpts are the JSON objects of the revision.
 	Environ, ResourceOpts []byte
