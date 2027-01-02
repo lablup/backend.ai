@@ -86,8 +86,8 @@
 //   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim and the environ Secret last. An
 //     absent object is success.
 //   - ReleaseSession: deletes the PodGroup and `ss-<session id>` of the session. Their names are the
-//     session id, which a restart keeps, so PrepareKernel of a main kernel marks the PodGroup and
-//     CreateKernel the policy with its id (`backend.ai/main-kernel-id`), and one marked by another
+//     session id, which a restart keeps, so PrepareKernel of a main kernel marks both with its id
+//     (`backend.ai/main-kernel-id`), before any Pod of its run is made, and one marked by another
 //     run is left. One with no mark is deleted only while no kernel of the session has an environ
 //     Secret. The delete has the UID and the resourceVersion as preconditions.
 //

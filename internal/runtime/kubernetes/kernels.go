@@ -114,6 +114,13 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 			}
 		}
 	}
+	// The environ Secret makes the kernel prepared, and every kernel of a session is prepared
+	// before one is created: no Pod of a new run meets the policy with the mark of an earlier one.
+	if isMainKernel(req) {
+		if err := r.ensureSessionPolicy(ctx, req); err != nil {
+			return err
+		}
+	}
 	env, err := r.environ(req, rec)
 	if err != nil {
 		return err

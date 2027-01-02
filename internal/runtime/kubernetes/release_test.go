@@ -233,3 +233,28 @@ func wantMark(t *testing.T, e *env, id entity.SessionID, main session.KernelRequ
 		t.Errorf("pod group = %+v, %v, want the mark %s", group, err, main.Kernel)
 	}
 }
+
+// A kernel other than the main one is created before it, and the release of the earlier run comes
+// between the two.
+func TestTheSessionPolicyOfARestartedSessionSurvivesBeforeTheMainKernelIsCreated(t *testing.T) {
+	e := newEnv(t, nil)
+	id := newID[entity.SessionKind]()
+	oldMain, oldSub := e.run(id)
+	prepareAndCreate(t, e, oldMain)
+	prepareAndCreate(t, e, oldSub)
+	terminate(t, e, oldMain, oldSub)
+	main, sub := e.run(id)
+	ctx, k := t.Context(), e.rt.Kernels()
+	for _, r := range []session.KernelRequest{main, sub} {
+		if reply, err := k.PrepareKernel(ctx, r); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+		}
+	}
+	if reply, err := k.CreateKernel(ctx, sub); err != nil || reply.Rejected {
+		t.Fatalf("CreateKernel = %+v, %v, want accepted", reply, err)
+	}
+	releaseRun(t, e, oldMain)
+	if g, p := shared(t, e, id); g != 1 || p != 1 {
+		t.Errorf("after the release of the earlier run = %d groups, %d policies, want both kept", g, p)
+	}
+}
