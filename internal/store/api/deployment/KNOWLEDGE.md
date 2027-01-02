@@ -109,3 +109,12 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 
 - `replicas.ports_declared` tells whether the revision of the replica had ports when `worker/deployment` made it, and `worker/session` puts the revision ports in the request of the main kernel only when it is true. A replica made before the column has false and is replaced when its revision has ports. No replica is replaced while the revision is incomplete.
 - The model values of a deployment revision are in `model_revisions`. The revision of a deployment that names no model has no model revision.
+
+## Replica groups an environment runs
+
+- A group of an environment that places its replicas is marked in `runtime_objects` (`replica_group_runtime`). A marked group gets no session, whether or not the environment is known now.
+- A deployment with a marked group is not purged: the environment may still hold the group.
+- The mark of an ended group goes after a deletion, a second one once twice the call timeout passed, and an absent report, so that an apply that arrived late is deleted too.
+- The apply plans, calls and records one group at a time. The wait of the deletion (twice the call timeout) holds only when `applying_at` of the mark is the time right before its call.
+- A query that matches a mark with its environment casts the text side to uuid, not the `id` column, so that the primary key serves it.
+- Once a call to an environment runs out of time, the other groups of that environment in the batch are not called and get no mark and no failure row. The worker wakes the scans of the replica groups after its first read of the execution environments.

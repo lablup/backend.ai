@@ -293,10 +293,13 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
                 AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
                 AND NOT EXISTS (
                     SELECT 1 FROM replica_groups r
-                    WHERE r.deployment_id = d.id AND NOT EXISTS (
+                    WHERE r.deployment_id = d.id AND (NOT EXISTS (
                         SELECT 1 FROM runtime_objects o
                         WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
-                    )
+                    ) OR EXISTS (
+                        SELECT 1 FROM runtime_objects m
+                        WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
+                    ))
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM deployment_group_components c
@@ -1126,10 +1129,13 @@ WHERE d.project_id = $1 AND d.state = 'terminated'
     AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
     AND NOT EXISTS (
         SELECT 1 FROM replica_groups r
-        WHERE r.deployment_id = d.id AND NOT EXISTS (
+        WHERE r.deployment_id = d.id AND (NOT EXISTS (
             SELECT 1 FROM runtime_objects o
             WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
-        )
+        ) OR EXISTS (
+            SELECT 1 FROM runtime_objects m
+            WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
+        ))
     )
     AND NOT EXISTS (
         SELECT 1 FROM deployment_group_components c
@@ -1545,10 +1551,13 @@ WHERE d.id = ANY($1::uuid[]) AND d.project_id = $2 AND d.state = 'terminated'
     AND NOT EXISTS (SELECT 1 FROM ingresses i WHERE i.entity_type = 'deployment' AND i.entity_id = d.id)
     AND NOT EXISTS (
         SELECT 1 FROM replica_groups r
-        WHERE r.deployment_id = d.id AND NOT EXISTS (
+        WHERE r.deployment_id = d.id AND (NOT EXISTS (
             SELECT 1 FROM runtime_objects o
             WHERE o.external_kind = 'app_service' AND o.external_id = r.id::text AND o.observed_state = 'deleted'
-        )
+        ) OR EXISTS (
+            SELECT 1 FROM runtime_objects m
+            WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
+        ))
     )
     AND NOT EXISTS (
         SELECT 1 FROM deployment_group_components c

@@ -1651,6 +1651,28 @@ func (q *Queries) FreeAllocations(ctx context.Context, db DBTX, kernelIds []uuid
 	return err
 }
 
+const getReplicaDeviceMemory = `-- name: GetReplicaDeviceMemory :one
+SELECT COALESCE(min(d.memory), 0)::bigint AS memory
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = $1 AND d.gone_at IS NULL
+    AND ($2::uuid IS NULL OR d.device_model_id = $2::uuid)
+`
+
+type GetReplicaDeviceMemoryParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	DeviceModelID   uuid.NullUUID
+}
+
+// The memory of the smallest GPU of the agents of the resource group, of the device model when
+// one is asked for; 0 when there is none.
+func (q *Queries) GetReplicaDeviceMemory(ctx context.Context, db DBTX, arg GetReplicaDeviceMemoryParams) (int64, error) {
+	row := db.QueryRow(ctx, getReplicaDeviceMemory, arg.ResourceGroupID, arg.DeviceModelID)
+	var memory int64
+	err := row.Scan(&memory)
+	return memory, err
+}
+
 const getReplicaDomain = `-- name: GetReplicaDomain :one
 SELECT d.resource_policy_id
 FROM domains d
@@ -1699,6 +1721,29 @@ func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, arg GetReplicaIm
 		&i.Cmd,
 		&i.ServicePorts,
 	)
+	return i, err
+}
+
+const getReplicaImageSource = `-- name: GetReplicaImageSource :one
+SELECT COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
+    COALESCE(CASE WHEN i.label_overrides ? 'ai.backend.runtime-path' THEN i.label_overrides->>'ai.backend.runtime-path'
+        ELSE i.labels->>'ai.backend.runtime-path' END, '')::text AS runtime_path
+FROM images i
+LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+WHERE i.id = $1
+`
+
+type GetReplicaImageSourceRow struct {
+	RegistryID  uuid.UUID
+	RuntimePath string
+}
+
+// The registry of the image and its runtime path: the label an administrator set, or else the
+// scanned one.
+func (q *Queries) GetReplicaImageSource(ctx context.Context, db DBTX, id entity.ImageID) (GetReplicaImageSourceRow, error) {
+	row := db.QueryRow(ctx, getReplicaImageSource, id)
+	var i GetReplicaImageSourceRow
+	err := row.Scan(&i.RegistryID, &i.RuntimePath)
 	return i, err
 }
 
@@ -1809,6 +1854,62 @@ func (q *Queries) GetReplicaResourceGroup(ctx context.Context, db DBTX, id entit
 		&i.CudaShareUnitMemory,
 	)
 	return i, err
+}
+
+const getReplicaRevisionServing = `-- name: GetReplicaRevisionServing :one
+SELECT r.termination_grace_period,
+    ARRAY(SELECT p.port FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.id
+        ORDER BY p.position)::integer[] AS ports,
+    r.health_check_port, r.health_check_path, r.health_check_interval, r.health_check_max_retries,
+    r.health_check_initial_delay, r.health_check_max_wait_time, r.health_check_expected_status_code
+FROM deployment_revisions r
+WHERE r.id = $1
+`
+
+type GetReplicaRevisionServingRow struct {
+	TerminationGracePeriod        float64
+	Ports                         []int32
+	HealthCheckPort               pgtype.Int4
+	HealthCheckPath               pgtype.Text
+	HealthCheckInterval           pgtype.Float8
+	HealthCheckMaxRetries         pgtype.Int4
+	HealthCheckInitialDelay       pgtype.Float8
+	HealthCheckMaxWaitTime        pgtype.Float8
+	HealthCheckExpectedStatusCode pgtype.Int4
+}
+
+func (q *Queries) GetReplicaRevisionServing(ctx context.Context, db DBTX, id uuid.UUID) (GetReplicaRevisionServingRow, error) {
+	row := db.QueryRow(ctx, getReplicaRevisionServing, id)
+	var i GetReplicaRevisionServingRow
+	err := row.Scan(
+		&i.TerminationGracePeriod,
+		&i.Ports,
+		&i.HealthCheckPort,
+		&i.HealthCheckPath,
+		&i.HealthCheckInterval,
+		&i.HealthCheckMaxRetries,
+		&i.HealthCheckInitialDelay,
+		&i.HealthCheckMaxWaitTime,
+		&i.HealthCheckExpectedStatusCode,
+	)
+	return i, err
+}
+
+const hasReplicaDependencies = `-- name: HasReplicaDependencies :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_group_components c
+    JOIN deployment_group_dependencies d ON d.component_id = c.id
+    WHERE c.deployment_id = $1
+) AS found
+`
+
+// Whether the deployment is a component that depends on another one.
+func (q *Queries) HasReplicaDependencies(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, hasReplicaDependencies, deploymentID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
@@ -2566,6 +2667,79 @@ func (q *Queries) ListLiveVFolders(ctx context.Context, db DBTX, ids []uuid.UUID
 	for rows.Next() {
 		var i ListLiveVFoldersRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplicaDeviceModelNames = `-- name: ListReplicaDeviceModelNames :many
+SELECT driver, model_name
+FROM device_model_names
+WHERE device_model_id = $1
+ORDER BY driver, model_name
+`
+
+type ListReplicaDeviceModelNamesRow struct {
+	Driver    string
+	ModelName string
+}
+
+func (q *Queries) ListReplicaDeviceModelNames(ctx context.Context, db DBTX, deviceModelID devicemodel.DeviceModelID) ([]ListReplicaDeviceModelNamesRow, error) {
+	rows, err := db.Query(ctx, listReplicaDeviceModelNames, deviceModelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaDeviceModelNamesRow{}
+	for rows.Next() {
+		var i ListReplicaDeviceModelNamesRow
+		if err := rows.Scan(&i.Driver, &i.ModelName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplicaMountPlaces = `-- name: ListReplicaMountPlaces :many
+SELECT v.id, v.storage_volume_id, v.relative_path,
+    (v.name = '.local' AND COALESCE(p.type, 'personal') <> 'personal')::bool AS user_directory
+FROM vfolders v
+LEFT JOIN projects p ON p.id = v.project_id
+WHERE v.id = ANY($1::uuid[])
+`
+
+type ListReplicaMountPlacesRow struct {
+	ID              entity.VFolderID
+	StorageVolumeID *entity.StorageVolumeID
+	RelativePath    pgtype.Text
+	UserDirectory   bool
+}
+
+// Where the vfolders are. user_directory is as in KernelGroupMounts.
+func (q *Queries) ListReplicaMountPlaces(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListReplicaMountPlacesRow, error) {
+	rows, err := db.Query(ctx, listReplicaMountPlaces, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaMountPlacesRow{}
+	for rows.Next() {
+		var i ListReplicaMountPlacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StorageVolumeID,
+			&i.RelativePath,
+			&i.UserDirectory,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

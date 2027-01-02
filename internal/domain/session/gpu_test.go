@@ -159,3 +159,25 @@ func TestSharesRoundUpToWholeBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestAZeroOfGPUMemoryAsksForNoGPU(t *testing.T) {
+	t.Parallel()
+	mem := func(q string) []session.SlotInput {
+		return []session.SlotInput{{SlotName: "cpu", Quantity: "1"}, {SlotName: session.SlotCudaMem, Quantity: q}}
+	}
+	for _, c := range []struct {
+		name  string
+		group session.PlannedGroup
+		want  bool
+	}{
+		{"no slot of a GPU", session.PlannedGroup{Resources: mem("0")[:1]}, false},
+		{"a memory of 0, as of a request of 0 devices", session.PlannedGroup{Resources: mem("0")}, false},
+		{"a stored memory of 0", session.PlannedGroup{Resources: mem("0.000000")}, false},
+		{"a share", session.PlannedGroup{Resources: mem("1073741824")}, true},
+		{"whole devices", session.PlannedGroup{Resources: mem("0"), CudaDevices: 2}, true},
+	} {
+		if got := c.group.AsksGPU(); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

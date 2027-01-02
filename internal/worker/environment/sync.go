@@ -30,6 +30,9 @@ type SyncOptions struct {
 	Interval time.Duration
 	// Leases deletes the lease rows of removed environments after each read. Nil keeps them.
 	Leases LeasePruner
+	// FirstRead is called once, after the first read that filled the registry, so that work
+	// that left out everything before it does not wait for its poll. Nil calls nothing.
+	FirstRead func()
 }
 
 // Validate checks the options.
@@ -84,7 +87,11 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	first := !s.reg.Loaded()
 	err = s.reg.Sync(ctx, regs)
+	if first && s.opts.FirstRead != nil {
+		s.opts.FirstRead()
+	}
 	if s.opts.Leases != nil {
 		if _, pruneErr := s.opts.Leases.DeleteRemovedEnvironmentLeases(ctx, executionenvironment.LeasePrefix); pruneErr != nil {
 			err = errors.Join(err, pruneErr)

@@ -151,3 +151,24 @@ func TestPurgeAModelDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	}
 	e.wantGone(t, m.dep)
 }
+
+// A mark of a replica group an environment runs holds the purge off until the worker has deleted
+// the group from the environment.
+func TestPurgeWaitsForTheReplicaGroupsOfTheEnvironment(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	e.provision(t, id.Runtime())
+	group := e.replicaGroup(t, id, e.revision(t, id, 1))
+	e.exec(t, `UPDATE replica_groups SET session_group_id = NULL WHERE id = $1`, group)
+	e.terminateNow(t, id)
+	e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('replica_group_runtime', $1::text, 'replica_group', $2)`,
+		group.String(), group)
+
+	_, err := e.store.Purge(e.admin, id)
+	wantKind(t, err, errcode.Conflict)
+	e.exec(t, `DELETE FROM runtime_objects WHERE external_kind = 'replica_group_runtime'`)
+	if _, err := e.store.Purge(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, id)
+}

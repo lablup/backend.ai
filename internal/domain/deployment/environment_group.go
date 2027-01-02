@@ -1,0 +1,159 @@
+package deployment
+
+import (
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/container"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
+)
+
+// A replica group an execution environment runs (one that places its replicas) is marked with a
+// runtime object. The worker applies its content and its number to the environment instead of
+// making a session for each replica.
+const (
+	// EnvironmentGroupObjectKind is the external_kind of the mark; its name is the group id.
+	EnvironmentGroupObjectKind = "replica_group_runtime"
+
+	// The observed states of the mark.
+	EnvironmentGroupApplying = "applying"
+	EnvironmentGroupApplied  = "applied"
+	EnvironmentGroupDeleting = "deleting"
+
+	// PhaseApply is the phase of the apply of a replica group to its environment.
+	PhaseApply = "apply"
+
+	// CodeGroupDesignatedAgents and CodeGroupCluster refuse a group no environment runs.
+	CodeGroupDesignatedAgents = "replica_group_designated_agents"
+	CodeGroupCluster          = "replica_group_cluster"
+	// CodeGroupRefused is a group the rules of the session creation refuse.
+	CodeGroupRefused = "replica_group_refused"
+	// CodeGroupWaiting is a revision that needs what the worker does not prepare yet.
+	CodeGroupWaiting = "replica_group_waiting"
+	// CodeGroupUnreached is a call to the environment that failed.
+	CodeGroupUnreached = "replica_group_unreached"
+)
+
+// EnvironmentGroupRecord is the JSON of the observed column of the mark. It holds no secret.
+type EnvironmentGroupRecord struct {
+	EnvironmentID entity.ExecutionEnvironmentID `json:"execution_environment_id"`
+	// ApplyingAt is when the last call to apply was about to start.
+	ApplyingAt time.Time `json:"applying_at"`
+	// Applied is what the environment accepted last; nil before.
+	Applied *AppliedGroup `json:"applied,omitempty"`
+	// DeleteRequestedAt is when the first deletion was asked.
+	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
+}
+
+// AppliedGroup is what a group was applied with.
+type AppliedGroup struct {
+	Target         deploymententity.RevisionID `json:"target"`
+	MaxSurge       int32                       `json:"max_surge"`
+	MaxUnavailable int32                       `json:"max_unavailable"`
+	Replicas       int32                       `json:"replicas"`
+	At             time.Time                   `json:"at"`
+}
+
+// GroupCounts are what the number of replicas of a group an environment runs is made from.
+type GroupCounts struct {
+	Primary bool
+	// Replacing is set when the deployment has a target group beside the primary one.
+	Replacing bool
+	Strategy  string
+	// Replicas is the number of replicas of the deployment.
+	Replicas                      int32
+	DesiredCurrent, DesiredTarget int32
+}
+
+// Number is the number of replicas the environment runs.
+func (c GroupCounts) Number() int32 {
+	if c.Primary && (!c.Replacing || c.Strategy == StrategyRolling) {
+		return c.Replicas
+	}
+	return c.DesiredCurrent + c.DesiredTarget
+}
+
+// GroupSteps are the steps of the replacement of the replicas of a group.
+type GroupSteps struct{ MaxSurge, MaxUnavailable int32 }
+
+// StepsOf returns the steps for n replicas: those of the rolling settings, the default ones for
+// another strategy. At least one of them is above 0.
+func StepsOf(strategy string, settings []byte, n int32) (GroupSteps, error) {
+	if strategy != StrategyRolling {
+		settings = nil
+	}
+	rolling, err := ParseRolling(settings)
+	if err != nil {
+		return GroupSteps{}, err
+	}
+	out := GroupSteps{MaxSurge: rolling.MaxSurge.Surge(n), MaxUnavailable: rolling.MaxUnavailable.Unavailable(n)}
+	if out.MaxSurge == 0 && out.MaxUnavailable == 0 {
+		out.MaxUnavailable = 1
+	}
+	return out, nil
+}
+
+// Due reports whether a group applied with a is applied again: something changed or recheck has
+// passed since.
+func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
+	return a == nil || a.Target != want.Target || a.MaxSurge != want.MaxSurge || a.MaxUnavailable != want.MaxUnavailable ||
+		a.Replicas != want.Replicas || want.At.Sub(a.At) >= recheck
+}
+
+// ContainerResult is the content of the container of a revision, or why there is none.
+type ContainerResult struct {
+	Spec container.ContainerSpec
+	// Drain is how long a replica waits for its termination after it left the requests.
+	Drain time.Duration
+	// Refusal is the reason the rules refuse the revision; empty when they do not.
+	Refusal string
+	// Waiting is the reason the revision cannot be applied yet; empty when it can.
+	Waiting string
+}
+
+// GroupApply is one group to apply to its environment.
+type GroupApply struct {
+	EnvironmentID entity.ExecutionEnvironmentID
+	Spec          replicagroup.ReplicaGroupSpec
+	Applied       AppliedGroup
+}
+
+// GroupApplies are the groups to apply, those a rule refused, whose failure row is written, and
+// those held back because their environment was to be left out, of which nothing is written.
+type GroupApplies struct {
+	Applies []GroupApply
+	Refused []ReplicaGroupID
+	Held    []ReplicaGroupID
+}
+
+// GroupApplyResult is what the calls of one apply gave. Code is empty for success.
+type GroupApplyResult struct {
+	Apply         GroupApply
+	Code, Message string
+}
+
+// DueGroupDeletion is a marked group that ended and whose environment has work.
+type DueGroupDeletion struct {
+	ID            ReplicaGroupID
+	EnvironmentID entity.ExecutionEnvironmentID
+	// ApplyingAt and DeleteRequestedAt are those of the mark when it was read; the mark ends
+	// only when they did not change meanwhile.
+	ApplyingAt        time.Time
+	DeleteRequestedAt *time.Time
+	// Confirm is set when enough time passed since the first deletion and the last apply, so that
+	// an absent group ends the mark. Without it the deletion is the first one.
+	Confirm bool
+}
+
+// GroupDeletionResult is what one pass did to a marked group that ended.
+type GroupDeletionResult int
+
+const (
+	// GroupDeletionFailed asked nothing the environment accepted.
+	GroupDeletionFailed GroupDeletionResult = iota
+	// GroupDeletionAsked had the deletion accepted and the group not yet confirmed absent.
+	GroupDeletionAsked
+	// GroupDeletionGone confirmed the group absent.
+	GroupDeletionGone
+)

@@ -333,6 +333,7 @@ func (p modelPurger) Conflicts() []row.Conflict {
 		inDeploymentGroup{s: p.s, id: p.id, op: errcode.Purge},
 		hasUnreleasedIngresses(p),
 		hasIngresses(p),
+		hasEnvironmentGroups(p),
 	}
 }
 

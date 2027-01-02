@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
@@ -60,6 +61,9 @@ type machineDeps struct {
 	metricStore metricpresetservice.MetricStore
 	// registry reads the container registries.
 	registry registryclient.Client
+	// environments runs replica groups on the execution environments that place their replicas;
+	// nil when the worker has none.
+	environments *environment.Registry
 	// storageProxy asks the Storage Proxies for the folders of the vfolder Machine. Nil is the fake
 	// one.
 	storageProxy vfoldermachine.StorageProxy

@@ -68,9 +68,10 @@
 //     `executionenvironment.Change` hints, which may be lost or repeated. It sets them before
 //     it runs the routine.
 //   - Until the cache is shared, the worker must run on one server for each environment: the
-//     kernel and network Machines that observe an environment and the lease of that environment
-//     must be on the same server. Another server does not run the routine, so its `Observe`
-//     leaves the environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
+//     kernel and network Machines and the released replica group job that observe an environment
+//     and the lease of that environment must be on the same server. Another server does not run
+//     the routine, so until it holds the lease its `Observe` leaves the environment out, or fails
+//     for a replica group, and `Options.UnsyncedWarnAfter` makes it log a
 //     warning when that lasts. Sharing the cache is a follow-up.
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the

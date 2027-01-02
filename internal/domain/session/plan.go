@@ -282,3 +282,12 @@ func ShmemFits(shmem *int64, slots []SlotInput) bool {
 	}
 	return true
 }
+
+// AsksGPU reports whether the group asks for whole devices or for a share of one. A cuda.mem of
+// 0 with no whole device asks for none, as the scheduler takes it.
+func (g PlannedGroup) AsksGPU() bool {
+	return g.CudaDevices > 0 || slices.ContainsFunc(g.Resources, func(s SlotInput) bool {
+		q, ok := new(big.Rat).SetString(s.Quantity)
+		return s.SlotName == SlotCudaMem && ok && q.Sign() > 0
+	})
+}
