@@ -18,7 +18,7 @@ BEP-1094. `Options.StandbyURL` is optional: without it `OpenPools` returns the p
 - The role of the primary pool needs `pg_monitor`: without it PostgreSQL shows a NULL lag, which reads as no lag.
 - `Probe` checks the membership with `pg_has_role` before the first lag read and remembers a confirmed one.
 - Without it, or when the check fails, `Probe` discards the record and returns an error (`Watch` logs one warning), so the standby is not used. The next probe checks again, so a grant needs no restart. The server starts either way.
-- A read runs in a `REPEATABLE READ READ ONLY` transaction, with the permission decision in it, on the pool `Pools.Pick` returns. `store/api/pipeline` opens it (`store/api/AGENTS.md`).
+- A read runs in a `REPEATABLE READ READ ONLY` transaction, with the permission decision in it, on the pool `Pools.Pick` returns. `store/api/pipeline` opens it (`store/api/pipeline/KNOWLEDGE.md`).
 - The positions come from `requestctx.WritePositionsFrom`, which the `api/middleware` `WritePositions` middleware fills after authentication from `writepos.Recorder.Read`.
 - A request with no positions in its context reads from the primary, so a standby is never read without checking them.
 - Targets of `store/api/history`: `GlobalSearch`, `ScopedSearch`, `GlobalCursorSearch` and `ScopedCursorSearch` are `ReadStandbyPermissionOnly`.

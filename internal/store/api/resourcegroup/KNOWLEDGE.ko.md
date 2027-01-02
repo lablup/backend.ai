@@ -4,7 +4,7 @@ resource group 의 purge, update, search 를 다룹니다. 여러 package 에 �
 
 ## state 가 없는 entity 는 바로 purge 한다
 
-`state` 가 없는 entity(자원 그룹)의 purge 는 `internal/store/api/AGENTS.md` 의 `Immediate` row 를 따른다. 아래는 자원 그룹의 충돌 검사다.
+`state` 가 없는 entity(자원 그룹)의 purge 는 [standard](../standard/KNOWLEDGE.ko.md) 의 즉시 purge(`Immediate`)를 따른다. 아래는 자원 그룹의 충돌 검사다.
 
 - 삭제를 거부하는 외래 키(`agents`, `sessions`, `deployments`)는 `db.TranslateError` 로 충돌이 된다. 외래 키가 null 로 변경하는 column(`deployment_revisions.resource_group_id`, `session_templates.resource_group_id`)은 DB 가 거부하지 않으므로 `row.Conflict` 로 검사한다.
 - `resource_groups.network_driver`(null 허용, 1~64자, `^[a-z0-9][a-z0-9._-]*$`)는 기본 network driver 이름이다. 자원 그룹 API 가 create 로 정하고 update 가 변경하며 null 로 해제한다. 값이 없는 자원 그룹의 세션은 자기 network 를 만들지 않는다. 이름은 형식만 검증하고 지금의 Kubernetes runtime 은 driver 를 보지 않는다. 세션이 `network_id` 로 붙을 때도 driver 일치를 검사하지 않고, network 의 driver 는 생성할 때 값으로 고정된다. driver 가 없어서 다중 커널 volatile 세션이 network 없이 만들어지면 Warn 로그를 한 줄 남긴다(세션은 거부하지 않는다).

@@ -68,6 +68,8 @@ Decisions of the domains and jobs listed below are in the documents of their pac
 
 ## Ownership and permission keep the structure of main
 
+The gate and the audit rows of each Requirement are in the [pipeline document](store/api/pipeline/KNOWLEDGE.md).
+
 | Decision | Where it is fixed |
 |---|---|
 | A polymorphic owner is the composite FK `(entity_type, entity_id)` to `virtual_entities` | `migrations/0001_initial_schema.sql` (`fk_*_entity_type_virtual_entities`) |

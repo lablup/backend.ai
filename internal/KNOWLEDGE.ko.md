@@ -21,6 +21,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 
 ## 소유와 권한은 main 의 구조를 그대로 둔다
 
+Requirement 마다의 gate 와 감사 row 는 [pipeline 문서](store/api/pipeline/KNOWLEDGE.ko.md)에 있습니다.
+
 | 결정 | 고정된 위치 |
 |---|---|
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |

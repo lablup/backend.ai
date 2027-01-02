@@ -11,3 +11,7 @@
 - `Rows` 가 `BulkRows`(`ReadMany(ctx, tx, ids, op)`)도 구현하면 `standard.BulkGet` 은 요청의 id 를 한 번에 읽습니다. 돌려주지 않은 id 는 `Read` 로 읽어 단건과 같은 에러를 냅니다. 다른 `Rows` 는 id 마다 `Read` 합니다.
 - standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
 - standard 의 동작은 `store/api/standard` 에서 entity 패키지 없이 테스트용 table `widgets` 로 확인합니다(`widget_test.go`). `standard`, `pipeline`, `search` 의 테스트 파일이 entity 패키지를 import 하면 depguard 가 실패합니다.
+- entity 는 `Rows`, `Lifetime`, `Edit`, `Searchable` 을 unexported 타입 하나로 구현하고, relation 은 검색용 `Searchable` 을 구현합니다. statement 는 entity 의 것이고 `standard` 가 `pipeline` 으로 실행합니다.
+- `PurgeNow` 와 `PartialBulkPurgeNow` 는 전이 기록을 쓰지 않고 깨우기를 보내지 않습니다.
+- `standard.Purge` 는 `desired_state` 를 변경한 경우 알리고 반복 요청은 알리지 않습니다. `PartialBulkPurge` 는 성공한 item 이 변경한 경우 한 번 알립니다. 깨우기는 `pipeline` 이 아니라 `standard` 가 보냅니다([wakeup](../../common/wakeup/AGENTS.md)).
+- `bai` 분석기 `standardop` 는 store 의 다른 표준 동작을 호출하는 method, 다른 패키지의 타입에서 온 표준 동작, export 된 `*Store` 타입이 없는 entity store 패키지, 필요 없어진 예외도 실패시킵니다.

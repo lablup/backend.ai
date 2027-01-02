@@ -1,6 +1,6 @@
 # store/api/audit: Guardrails
 
-`audit.Store` (`audit.New(masker)`) is the `audit.Recorder`. `Record(ctx, tx, entry)` takes everything from the `audit.Entry` and writes `audit_logs` and `audit_log_scopes` in the transaction of the operation. `store/api/pipeline` builds the entry (`store/api/AGENTS.md`).
+`audit.Store` (`audit.New(masker)`) is the `audit.Recorder`. `Record(ctx, tx, entry)` takes everything from the `audit.Entry` and writes `audit_logs` and `audit_log_scopes` in the transaction of the operation. `store/api/pipeline` builds the entry (`store/api/pipeline/KNOWLEDGE.md`).
 
 - The client address is stored as the `audit.Masker` makes of it, read in the same transaction. `New` fails without one.
 - The assembly puts in `clientipmaskingstore.AuditMasker` (`newAuditRecorder` of `internal/manager/app`). `store/api/audit` imports no entity domain.
