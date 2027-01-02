@@ -75,7 +75,7 @@ func NewReplicaSessions() *ReplicaSessions {
 
 // Create makes the session of a replica.
 func (r *ReplicaSessions) Create(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (deployment.SessionResult, error) {
-	c, err := r.settle(ctx, tx, in)
+	c, err := r.settle(ctx, tx, in, admitSession)
 	if err != nil {
 		return deployment.SessionResult{}, err
 	}
@@ -154,9 +154,19 @@ type settled struct {
 	images        map[entity.ImageID]sqlgen.GetReplicaImageRow
 }
 
+// admission is what the resource policies are checked for.
+type admission int
+
+const (
+	// admitSession counts the new session as a pending one.
+	admitSession admission = iota
+	// admitContent checks the values of the content alone: it makes no session.
+	admitContent
+)
+
 // settle builds the plan of the session of a replica and reads what it refers to. A rule that
 // refuses the request sets settled.refusal.
-func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (settled, error) {
+func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession, admit admission) (settled, error) {
 	var c settled
 	owner, found, err := db.Optional(r.q.GetReplicaOwner(ctx, tx, in.OwnerID))
 	if err != nil {
@@ -210,7 +220,7 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 		c.refusal = err.Error()
 		return c, nil
 	}
-	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, assigned: assigned}
+	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, assigned: assigned, admit: admit}
 	if c.refusal, err = r.checkPolicies(ctx, tx, scope, c.plan); err != nil || c.refusal != "" {
 		return c, err
 	}
@@ -541,13 +551,8 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 // the API server does, from the ports the revision holds.
 func (w replicaCreate) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
 	main := w.c.plan.MainGroup()
-	ports := w.in.Content.ServicePorts
-	var declared []session.App
-	for _, p := range image.ServicePorts(ports) {
-		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
-	}
 	params := sqlgen.CreateSessionAppsParams{SessionID: id}
-	for _, a := range session.Apps(main.PreopenPorts, declared) {
+	for _, a := range replicaApps(w.in.Content, main) {
 		params.Names = append(params.Names, a.Name)
 		params.Protocols = append(params.Protocols, string(a.Protocol))
 		params.Ports = append(params.Ports, a.Port)
@@ -556,6 +561,24 @@ func (w replicaCreate) insertApps(ctx context.Context, tx pgx.Tx, id entity.Sess
 		return fmt.Errorf("insert the apps of the session: %w", err)
 	}
 	return nil
+}
+
+// imageCommand is the command of the image: the one the revision holds, else, when it is not
+// known, the one of the image as it is now.
+func imageCommand(content deployment.RevisionContent, img sqlgen.GetReplicaImageRow) []string {
+	if content.ImageCommand != nil {
+		return content.ImageCommand
+	}
+	return session.ImageCommand(img.Entrypoint, img.Cmd)
+}
+
+// replicaApps are the apps of the main group of a replica, from the ports the revision holds.
+func replicaApps(content deployment.RevisionContent, main session.PlannedGroup) []session.App {
+	var declared []session.App
+	for _, p := range image.ServicePorts(content.ServicePorts) {
+		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
+	}
+	return session.Apps(main.PreopenPorts, declared)
 }
 
 // insertGroups writes the kernel groups of the plan with their environment, slots and mounts,
@@ -584,10 +607,7 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 		// A group with no startup command runs the command of its image: the one a complete
 		// revision holds, else the one of the image as it is now.
 		if g.StartupCommand == nil || *g.StartupCommand == "" {
-			p.RunsImageCommand, p.ImageCommand = true, session.ImageCommand(img.Entrypoint, img.Cmd)
-			if command := w.in.Content.ImageCommand; command != nil {
-				p.ImageCommand = command
-			}
+			p.RunsImageCommand, p.ImageCommand = true, imageCommand(w.in.Content, img)
 		}
 		gid, err := q.CreateKernelGroup(ctx, tx, p)
 		if err != nil {

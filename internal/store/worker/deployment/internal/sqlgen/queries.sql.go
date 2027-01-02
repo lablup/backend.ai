@@ -120,7 +120,10 @@ func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCan
 
 const addressGroups = `-- name: AddressGroups :many
 SELECT g.id, g.traffic_weight,
-    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')::boolean AS receiving
+    -- The Pods of a marked group have no replica row: their Ready decides who receives.
+    (EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')
+        OR EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text
+            AND (m.observed->'applied'->>'replicas')::int > 0))::boolean AS receiving
 FROM replica_groups g
 WHERE g.deployment_id = $1::uuid AND g.state IN ('deploying', 'ready')
 ORDER BY g.id
@@ -524,6 +527,18 @@ func (q *Queries) DatabaseClock(ctx context.Context, db DBTX) (pgtype.Timestampt
 	return at, err
 }
 
+const deleteLostEnvironmentGroups = `-- name: DeleteLostEnvironmentGroups :exec
+DELETE FROM runtime_objects o
+WHERE o.external_kind = $1::text AND NOT EXISTS (
+    SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id')
+`
+
+// The marks whose execution environment is deleted: nothing can delete their groups.
+func (q *Queries) DeleteLostEnvironmentGroups(ctx context.Context, db DBTX, groupKind string) error {
+	_, err := db.Exec(ctx, deleteLostEnvironmentGroups, groupKind)
+	return err
+}
+
 const deploymentsOfGroups = `-- name: DeploymentsOfGroups :many
 SELECT DISTINCT deployment_id
 FROM replica_groups
@@ -559,6 +574,181 @@ WHERE id = $1
 func (q *Queries) DropTargetGroup(ctx context.Context, db DBTX, id entity.DeploymentID) error {
 	_, err := db.Exec(ctx, dropTargetGroup, id)
 	return err
+}
+
+const endedEnvironmentGroups = `-- name: EndedEnvironmentGroups :many
+SELECT g.id, o.observed
+FROM runtime_objects o
+JOIN replica_groups g ON g.id::text = o.external_id
+WHERE o.external_kind = $1::text AND g.state IN ('terminating', 'terminated')
+    AND COALESCE(GREATEST(CAST(o.observed->>'delete_requested_at' AS timestamptz), CAST(o.observed->>'applying_at' AS timestamptz))
+        <= $2::timestamptz OR o.observed->>'delete_requested_at' IS NULL, TRUE)
+ORDER BY o.observed_at, g.id
+LIMIT $3
+`
+
+type EndedEnvironmentGroupsParams struct {
+	GroupKind string
+	DueBefore pgtype.Timestamptz
+	Lim       int32
+}
+
+type EndedEnvironmentGroupsRow struct {
+	ID       uuid.UUID
+	Observed []byte
+}
+
+// The marked replica groups that ended or end, whose environment may still hold them. Only those
+// with a deletion to ask now: none asked yet, or the confirmation is due.
+func (q *Queries) EndedEnvironmentGroups(ctx context.Context, db DBTX, arg EndedEnvironmentGroupsParams) ([]EndedEnvironmentGroupsRow, error) {
+	rows, err := db.Query(ctx, endedEnvironmentGroups, arg.GroupKind, arg.DueBefore, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EndedEnvironmentGroupsRow{}
+	for rows.Next() {
+		var i EndedEnvironmentGroupsRow
+		if err := rows.Scan(&i.ID, &i.Observed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const environmentGroups = `-- name: EnvironmentGroups :many
+SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
+    g.desired_target_replica_count, g.session_group_id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
+    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
+    COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
+    COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
+    o.observed
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
+LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = g.id::text
+WHERE g.state IN ('deploying', 'ready') AND g.state = $2::text AND d.desired_state = 'ready'
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
+    AND (o.id IS NOT NULL OR (
+        rg.execution_environment_id = ANY($3::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)))
+    AND COALESCE(g.target_revision_id, g.current_revision_id) IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM deployment_revisions v
+        WHERE v.id IN (g.current_revision_id, g.target_revision_id)
+            AND (NOT v.content_complete OR EXISTS (
+                SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)))
+    )
+    AND ($4::uuid[] IS NULL OR g.id = ANY($4::uuid[]))
+    AND ($5::uuid IS NULL OR g.id > $5::uuid)
+    AND ($6::uuid[] IS NULL OR NOT g.id = ANY($6::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'apply')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST($7::float8 * power(2, LEAST(l.attempts - 1, $8::int)), $9::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT $10
+`
+
+type EnvironmentGroupsParams struct {
+	GroupKind    string
+	FromState    string
+	Environments []uuid.UUID
+	Ids          []uuid.UUID
+	After        uuid.NullUUID
+	Skip         []uuid.UUID
+	BaseSeconds  float64
+	MaxExponent  int32
+	MaxSeconds   float64
+	Lim          int32
+}
+
+type EnvironmentGroupsRow struct {
+	ID                         uuid.UUID
+	DeploymentID               entity.DeploymentID
+	CurrentRevisionID          uuid.NullUUID
+	TargetRevisionID           uuid.NullUUID
+	DesiredCurrentReplicaCount int32
+	DesiredTargetReplicaCount  int32
+	SessionGroupID             *entity.SessionGroupID
+	IsPrimary                  bool
+	DomainID                   entity.DomainID
+	ProjectID                  entity.ProjectID
+	OwnerID                    entity.UserID
+	ResourceGroupID            entity.ResourceGroupID
+	AgentSelectionPolicy       string
+	Strategy                   string
+	StrategySettings           []byte
+	Replicas                   int32
+	EnvironmentID              uuid.UUID
+	Observed                   []byte
+}
+
+// The replica groups of a state that an environment runs: the marked ones, and those with no
+// session replica in an environment that places its replicas. A revision of the group whose
+// content is not complete, or whose ports are not filled, waits.
+func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg EnvironmentGroupsParams) ([]EnvironmentGroupsRow, error) {
+	rows, err := db.Query(ctx, environmentGroups,
+		arg.GroupKind,
+		arg.FromState,
+		arg.Environments,
+		arg.Ids,
+		arg.After,
+		arg.Skip,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EnvironmentGroupsRow{}
+	for rows.Next() {
+		var i EnvironmentGroupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeploymentID,
+			&i.CurrentRevisionID,
+			&i.TargetRevisionID,
+			&i.DesiredCurrentReplicaCount,
+			&i.DesiredTargetReplicaCount,
+			&i.SessionGroupID,
+			&i.IsPrimary,
+			&i.DomainID,
+			&i.ProjectID,
+			&i.OwnerID,
+			&i.ResourceGroupID,
+			&i.AgentSelectionPolicy,
+			&i.Strategy,
+			&i.StrategySettings,
+			&i.Replicas,
+			&i.EnvironmentID,
+			&i.Observed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const failedTargets = `-- name: FailedTargets :many
@@ -862,6 +1052,13 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_state = 'ready'
     AND g.session_group_id IS NOT NULL
+    -- A group an environment runs makes no session: a marked one, and one with no session
+    -- replica in an environment that places its replicas.
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = $2::text AND m.external_id = g.id::text)
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($3::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+    )
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
         ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
@@ -879,9 +1076,9 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
         OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
             AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id)))
     )
-    AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
-    AND ($3::uuid IS NULL OR g.id > $3::uuid)
-    AND ($4::uuid[] IS NULL OR NOT g.id = ANY($4::uuid[]))
+    AND ($4::uuid[] IS NULL OR g.id = ANY($4::uuid[]))
+    AND ($5::uuid IS NULL OR g.id > $5::uuid)
+    AND ($6::uuid[] IS NULL OR NOT g.id = ANY($6::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -893,26 +1090,30 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($7::float8 * power(2, LEAST(l.attempts - 1, $8::int)), $9::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $8
+LIMIT $10
 `
 
 type GroupScaleTargetsParams struct {
-	FromState   string
-	Ids         []uuid.UUID
-	After       uuid.NullUUID
-	Skip        []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	FromState    string
+	GroupKind    string
+	Environments []uuid.UUID
+	Ids          []uuid.UUID
+	After        uuid.NullUUID
+	Skip         []uuid.UUID
+	BaseSeconds  float64
+	MaxExponent  int32
+	MaxSeconds   float64
+	Lim          int32
 }
 
 func (q *Queries) GroupScaleTargets(ctx context.Context, db DBTX, arg GroupScaleTargetsParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, groupScaleTargets,
 		arg.FromState,
+		arg.GroupKind,
+		arg.Environments,
 		arg.Ids,
 		arg.After,
 		arg.Skip,
@@ -1199,6 +1400,8 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state = 'terminating'
     AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state <> 'terminated')
+    -- A marked group ends once its environment has deleted it.
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text)
     AND ($1::uuid[] IS NULL OR g.id = ANY($1::uuid[]))
     AND NOT EXISTS (
         SELECT 1

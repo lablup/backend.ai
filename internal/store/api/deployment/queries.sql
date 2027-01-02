@@ -776,3 +776,10 @@ SELECT EXISTS (
     SELECT 1 FROM ingresses
     WHERE entity_type = 'deployment' AND entity_id = @id::uuid AND (NOT @unrequested::bool OR desired_state IS NULL)
 ) AS found;
+
+-- name: DeploymentHasEnvironmentGroups :one
+SELECT EXISTS (
+    SELECT 1 FROM replica_groups r
+    JOIN runtime_objects m ON m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
+    WHERE r.deployment_id = @deployment_id
+) AS found;

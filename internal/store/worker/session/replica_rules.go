@@ -67,6 +67,7 @@ type policyScope struct {
 	owners owners
 	// assigned are the policies of the resource group assignments of the owners.
 	assigned sessionprofile.Policies
+	admit    admission
 }
 
 // checkPolicies reads the resource policies that apply and the pending sessions of the owners and
@@ -76,9 +77,11 @@ func (r *ReplicaSessions) checkPolicies(ctx context.Context, tx pgx.Tx, sc polic
 	ids := sc.ids
 	// The lock of a creation by a scale is held already; an advisory lock stays until the
 	// transaction ends, also when the savepoint of the creation is rolled back.
-	lock := []uuid.UUID{ids.user.UUID(), ids.project.UUID(), ids.domain.UUID()}
-	if err := r.q.LockReplicaOwners(ctx, tx, lock); err != nil {
-		return "", fmt.Errorf("lock the owners: %w", err)
+	if sc.admit == admitSession {
+		lock := []uuid.UUID{ids.user.UUID(), ids.project.UUID(), ids.domain.UUID()}
+		if err := r.q.LockReplicaOwners(ctx, tx, lock); err != nil {
+			return "", fmt.Errorf("lock the owners: %w", err)
+		}
 	}
 	refs := policyRefs(ids, sc.owners, sc.assigned)
 	policies := make([]session.Policy, 0, len(refs))
@@ -86,6 +89,9 @@ func (r *ReplicaSessions) checkPolicies(ctx context.Context, tx pgx.Tx, sc polic
 		p, err := r.policy(ctx, tx, ref)
 		if err != nil {
 			return "", err
+		}
+		if sc.admit == admitContent {
+			p.MaxPendingSessionCount, p.PendingLimits = nil, nil
 		}
 		policies = append(policies, p)
 	}
