@@ -148,9 +148,11 @@ the pull request the change came from, and carries the ``backport`` label and th
 labels of the original.
 
 An agent resolves the conflicts of the cherry-pick, and the ``## Conflicts``
-section of the description states the resolution of each file.  The pull request
-is a draft when a file is left unresolved or a check of the App fails.
-Auto-merge is not set, so a person merges it.
+section of the description states the resolution of each resolved file.  The pull
+request is a draft when a file is left unresolved or a check of the App fails, and
+the ``## Needs a human`` section states why.  An unresolved file can keep its
+conflict markers, committed to the branch.  Auto-merge is not set, so a person
+merges it.
 
 The App opens no pull request in these cases:
 

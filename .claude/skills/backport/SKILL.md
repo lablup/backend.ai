@@ -14,8 +14,9 @@ Fixes a backport pull request, or makes one by hand. Runs five phases: find the 
 When a pull request is merged into `main`, the `lablup-hejo` GitHub App cherry-picks it for each target release branch and opens a backport pull request from `backport/<PR>-to-<version>`:
 
 - The title is the original commit title, and the labels are `backport` and the labels of the original.
-- An agent resolves the conflicts. The `## Conflicts` section of the description states the resolution of each file.
-- The pull request is a draft when a file is left unresolved or a check of the App fails.
+- An agent resolves the conflicts. The `## Conflicts` section of the description states the resolution of each resolved file.
+- The pull request is a draft when a file is left unresolved or a check of the App fails. The `## Needs a human` section states why.
+- An unresolved file can keep its conflict markers, committed to the branch.
 - Auto-merge is not enabled.
 
 Use this skill for:
@@ -33,7 +34,7 @@ Use this skill for:
 
 ## Phase 1: Find the cause
 
-For a backport by hand, read the comment of the App on the original pull request, then go to Phase 3.
+For a backport by hand, read the comment of the App on the original pull request, then start the cherry-pick in Phase 3. When it conflicts, classify the conflicts in Phase 2, then continue Phase 3.
 
 1. Find the pull request for each branch, read its description, then list the failed checks:
    ```bash
@@ -50,8 +51,13 @@ For a backport by hand, read the comment of the App on the original pull request
    git fetch origin "backport/<PR>-to-${ver}:refs/remotes/bp/${ver}" "${ver}:refs/remotes/bp/base-${ver}"
    ```
 4. Take the conflicted files and their resolutions from the `## Conflicts` section of the description.
+5. For a draft, read why in the `## Needs a human` section.
+6. List the committed markers:
+   ```bash
+   git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' "bp/${ver}" -- src tests
+   ```
 
-If the description lists no conflict, the backported change itself breaks on the release branch. Skip to Phase 3 and fix it as an ordinary change.
+If the description lists no conflict and no marker exists, the backported change itself breaks on the release branch. Skip to Phase 3 and fix it as an ordinary change.
 
 ## Phase 2: Classify the conflicts
 
