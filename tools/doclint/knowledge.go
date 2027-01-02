@@ -76,7 +76,7 @@ func checkSourcesChanged(sc *scope, knowledge []string) ([]string, error) {
 	var problems []string
 	for _, rel := range knowledge {
 		translation := strings.TrimSuffix(rel, sc.spec.Documents.Extension) + sc.spec.Documents.TranslationSuffix
-		if changedSet[rel] || changedSet[translation] {
+		if changedSet[rel] || changedSet[translation] || !sc.covers(rel) && !sc.covers(translation) {
 			continue
 		}
 		data, err := sc.read(rel)

@@ -80,7 +80,7 @@ func guideLineNumbers(sc *scope, selected []string) (map[string]map[int]bool, er
 		return nil, err
 	}
 	for _, rel := range selected {
-		if slices.Contains(sc.files, rel) {
+		if !sc.worktree && slices.Contains(sc.files, rel) {
 			continue
 		}
 		if numbers[rel] = added[rel]; numbers[rel] == nil {

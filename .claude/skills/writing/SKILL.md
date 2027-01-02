@@ -84,6 +84,7 @@ Applies to every generated text: documents, code comments, BEPs, PR descriptions
 ```bash
 go run ./tools/doclint check <file>              # the changed files
 go run ./tools/doclint check --base origin/v2    # the lines the branch adds
+go run ./tools/doclint check --worktree [<file>]  # the uncommitted changes, untracked files included
 ```
 
 - Fix each line as the output `<file>:<line>: "<word>" -> "<word to write>": <reason>` says, and run it again.
@@ -91,14 +92,18 @@ go run ./tools/doclint check --base origin/v2    # the lines the branch adds
 - A `review:` line is not a failure. The word has other valid meanings, so decide by context.
 - The criteria (line counts, BEP limits, frontmatter) are in `doclint.yaml`, the words to avoid in `glossary/registry/`. Add an entry there to reject a new word.
 - To check against another spec, pass `--spec <file>`. The file paths in it (`words.registry`, `rules`, `terms`) are relative to the spec file; the path patterns are matched against the path from `--root`.
-- To check a text that is not a file, pipe it: `echo "<text>" | go run ./tools/doclint check --spec <file> --stdin`. It runs the `words` check only, names the text `<stdin>` and takes no files, `--base` or `--staged`.
+- To check a text that is not a file, pipe it: `echo "<text>" | go run ./tools/doclint check --spec <file> --stdin`. It runs the `words` check only, names the text `<stdin>` and takes no files, `--base`, `--staged` or `--worktree`.
 
 #### The spec
 
 | Key | Meaning |
 |---|---|
-| `documents`, `agents`, `bep`, `knowledge`, `pairs`, `words`, `guides` | Each part is optional. A check runs when its part is present; `--only` for a missing part is an error. `documents` is required by every check except `--stdin` |
-| `guides` | `paths`, and `max_line_chars` and/or `max_file_chars` in characters. The line limit skips fenced code blocks, and covers the added lines with `--base` or `--staged` |
+| `documents`, `agents`, `bep`, `knowledge`, `pairs`, `words`, `guides`, `rules` | Each part is optional. A check runs when its part is present; `--only` for a missing part is an error. `documents` is required by every check except `--stdin` |
+| `guides` | `paths`, and `max_line_chars` and/or `max_file_chars` in characters. The line limit skips fenced code blocks, and covers the added lines with `--base`, `--staged` or `--worktree` |
+| `rules` | `limits`, a list of `paths`, `max_rule_chars`, `notice_file_chars`, `max_file_chars` (`rule-chars`); the first entry matching a document applies. `max_file_chars` needs a smaller `notice_file_chars` |
+| `rules.limits[].max_rule_chars` | Characters of a new or changed list item, paragraph or table cell, wrapped lines joined. Code blocks, headings, frontmatter, comments and link addresses are not counted |
+| `rules.limits[].notice_file_chars`, `max_file_chars` | A document growing past the notice fails. One already past it gets a `review:` line, and fails when it grows past the max |
+| `rules.generated` | Optional. `begin` and `end`, patterns of the first and the last line of a generated block, which is counted in neither limit |
 | `documents.language` | The language of a document without the translation suffix: `en` (default), `ko`, or `hangul` (a line with a Hangul syllable follows the Korean rules) |
 | `words.registry` | Stands for `rules: [<registry>/rules.yaml]` and `terms: <registry>/terms`. Do not use it with `rules` or `terms` |
 | `words.rules`, `words.terms` | The rule files, read in path order, and the directory of the term files. The same expression in two files is an error; `korean` and `english` are in exactly one file |

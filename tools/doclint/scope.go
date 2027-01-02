@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,6 +22,8 @@ type scope struct {
 	base   string
 	staged bool
 	files  []string
+	// worktree compares the working tree with HEAD. files then narrows the run.
+	worktree bool
 	// allowOneSide turns a change to one document of a pair into a review line.
 	allowOneSide bool
 	// specFile is the spec file, for the messages.
@@ -70,20 +75,49 @@ func newScope(root, specPath, base string, args []string) (*scope, error) {
 			}
 			path = rel
 		}
-		sc.files = append(sc.files, filepath.ToSlash(filepath.Clean(path)))
+		if path, err = followSymlink(absRoot, filepath.Clean(path)); err != nil {
+			return nil, err
+		}
+		if path = filepath.ToSlash(path); !slices.Contains(sc.files, path) {
+			sc.files = append(sc.files, path)
+		}
 	}
 	return sc, nil
 }
 
-// diffing reports whether the run compares two versions: base with HEAD, or HEAD with the index.
+// followSymlink returns the target of rel when a symlink is on its path, else rel.
+func followSymlink(root, rel string) (string, error) {
+	target, err := filepath.EvalSymlinks(filepath.Join(root, rel))
+	if errors.Is(err, fs.ErrNotExist) {
+		return rel, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	result, err := filepath.Rel(realRoot, target)
+	if err != nil || result == ".." || strings.HasPrefix(result, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%s is outside the root", rel)
+	}
+	return result, nil
+}
+
+// diffing reports whether the run compares two versions: base with HEAD, HEAD with the index,
+// or HEAD with the working tree.
 func (s *scope) diffing() bool {
-	return s.staged || s.base != ""
+	return s.staged || s.worktree || s.base != ""
 }
 
 // diffRange is the git diff argument naming the two versions.
 func (s *scope) diffRange() string {
 	if s.staged {
 		return "--cached"
+	}
+	if s.worktree {
+		return "HEAD"
 	}
 	return s.base + "...HEAD"
 }
@@ -142,10 +176,16 @@ func (s *scope) selected(candidates []string) ([]string, error) {
 	return result, nil
 }
 
-// changedSet returns the changed documents and the given files.
+// covers reports whether the path is in the run, which --worktree with files narrows.
+func (s *scope) covers(rel string) bool {
+	return !s.worktree || len(s.files) == 0 || slices.Contains(s.files, rel)
+}
+
+// changedSet returns the changed documents and the given files; in a --worktree run with
+// files, the files.
 func (s *scope) changedSet() (map[string]bool, error) {
 	set := map[string]bool{}
-	if s.diffing() {
+	if s.diffing() && (!s.worktree || len(s.files) == 0) {
 		changed, err := changedFiles(s)
 		if err != nil {
 			return nil, err

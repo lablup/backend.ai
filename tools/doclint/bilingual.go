@@ -120,7 +120,7 @@ func checkAddedKorean(sc *scope) ([]string, error) {
 	for _, line := range strings.Split(diff, "\n") {
 		if match := diffFile.FindStringSubmatch(line); match != nil {
 			current = match[1]
-		} else if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") &&
+		} else if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") && sc.covers(current) &&
 			!strings.HasSuffix(current, suffix) && sc.spec.Pairs.TranslationCharacters.MatchString(line) {
 			problems = append(problems, fmt.Sprintf("%s: Korean added, move it to the %s file: %s",
 				current, suffix, strings.TrimSpace(line[1:])))
@@ -179,16 +179,23 @@ func frontMatterOnlyPaths(sc *scope, changes []oneSided) (map[string]bool, error
 		return nil, nil
 	}
 	before, after := "HEAD", ""
-	if !sc.staged {
+	if sc.base != "" {
 		base, err := git(sc.root, "merge-base", sc.base, "HEAD")
 		if err != nil {
 			return nil, err
 		}
 		before, after = strings.TrimSpace(base), "HEAD"
 	}
-	names := make([]string, 0, 2*len(english))
+	// A --worktree run reads the current version from the working tree.
+	versions := []string{before, after}
+	if sc.worktree {
+		versions = versions[:1]
+	}
+	names := make([]string, 0, len(versions)*len(english))
 	for _, change := range english {
-		names = append(names, before+":./"+change.path, after+":./"+change.path)
+		for _, version := range versions {
+			names = append(names, version+":./"+change.path)
+		}
 	}
 	contents, err := gitObjects(sc.root, names)
 	if err != nil {
@@ -196,7 +203,17 @@ func frontMatterOnlyPaths(sc *scope, changes []oneSided) (map[string]bool, error
 	}
 	paths := map[string]bool{}
 	for i, change := range english {
-		same, err := frontMatterOnly(sc, change.partner, contents[2*i], contents[2*i+1])
+		old, current := contents[len(versions)*i], ""
+		if sc.worktree {
+			data, err := sc.read(change.path)
+			if err != nil {
+				return nil, err
+			}
+			current = string(data)
+		} else {
+			current = contents[len(versions)*i+1]
+		}
+		same, err := frontMatterOnly(sc, change.partner, old, current)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +272,7 @@ func checkPairUpdates(sc *scope) ([]string, error) {
 				continue
 			}
 		}
-		if !changed[partner] {
+		if !changed[partner] && sc.covers(path) {
 			english := !strings.HasSuffix(path, sc.spec.Documents.TranslationSuffix)
 			changes = append(changes, oneSided{path, partner, english && modified[path]})
 		}
