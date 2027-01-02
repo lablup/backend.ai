@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -76,13 +77,17 @@ func scopeLabels(req session.KernelRequest) map[string]string {
 	return l
 }
 
-// annotateMetrics writes the metrics endpoint of the request on the Pod. Like declareRevisionPorts
-// it is called after stamp.
-func annotateMetrics(pod *corev1.Pod, req session.KernelRequest) {
-	if m := req.Metrics; m != nil {
-		pod.Annotations[AnnotationMetricsPort] = strconv.Itoa(int(m.Port))
-		pod.Annotations[AnnotationMetricsPath] = m.Path
+// annotateMetrics writes the metrics endpoint on a Pod or a Pod template, and nothing for nil.
+// For the Pod of a kernel it is called after stamp, like declareRevisionPorts.
+func annotateMetrics(meta *metav1.ObjectMeta, m *metricsendpoint.Endpoint) {
+	if m == nil {
+		return
 	}
+	if meta.Annotations == nil {
+		meta.Annotations = map[string]string{}
+	}
+	meta.Annotations[AnnotationMetricsPort] = strconv.Itoa(int(m.Port))
+	meta.Annotations[AnnotationMetricsPath] = m.Path
 }
 
 // declareRevisionPorts declares the revision ports of the request on the kernel container, the
@@ -138,7 +143,7 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 		return nil, err
 	}
 	maps.Copy(pod.Labels, scopeLabels(req))
-	annotateMetrics(pod, req)
+	annotateMetrics(&pod.ObjectMeta, req.Metrics)
 	declareRevisionPorts(&pod.Spec, req)
 	if pod.Spec.Affinity, err = r.affinity(ctx, req); err != nil {
 		return nil, err
