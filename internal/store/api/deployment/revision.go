@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 )
 
 // revisionColumns are the columns revisionScanner reads, in order. The slots, the mounts and the
@@ -445,6 +446,12 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		if next, err = s.serveModel(ctx, tx, op, next); err != nil {
 			return out, err
 		}
+	}
+	next, err = s.completeRevision(ctx, tx, op, next, sessionprofile.Targets{
+		Project: cur.ProjectID, User: cur.OwnerID, Domain: cur.DomainID, ResourceGroup: cur.ResourceGroupID,
+	})
+	if err != nil {
+		return out, err
 	}
 	if out.revision, err = s.insertRevision(ctx, tx, op, next); err != nil {
 		return out, err
