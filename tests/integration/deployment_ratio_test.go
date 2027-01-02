@@ -22,8 +22,6 @@ const (
 	ratioTargetMax = 170
 	// ratioSamplesBefore is the number of requests before the weight is raised.
 	ratioSamplesBefore = 50
-	// ratioDeployingTimeout covers the wait for a manual promotion, which counts as deploying.
-	ratioDeployingTimeout = 1800
 )
 
 func TestDeploymentSetRatio(t *testing.T) {
@@ -37,9 +35,8 @@ func TestDeploymentSetRatio(t *testing.T) {
 				made := createAddressedDeployment(t, s, addressedDeploymentSpec{
 					address: address, groupID: ingressGatewayGroupOfDomain(t, setup, address.Domain()), revision: first, replicas: 1,
 					strategy: ratioStrategy, strategySettings: map[string]any{"auto_promote": false},
-					deployingTimeoutSeconds: ratioDeployingTimeout,
 				})
-				added := deploymentTarget{setup, ProtocolREST, made.id}.addRevisionOf(t, second.input(ProtocolREST, made.image))
+				added := deploymentTarget{setup, ProtocolREST, made.id}.addRevisionOf(t, second.input(made.image))
 
 				checked := deploymentTarget{s.Call(PhaseScenario), protocol, made.id}
 				checked.activate(t, added)

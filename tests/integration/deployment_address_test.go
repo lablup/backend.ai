@@ -39,8 +39,6 @@ type addressedDeploymentSpec struct {
 	// strategy is the default of the server when empty.
 	strategy         string
 	strategySettings map[string]any
-	// deployingTimeoutSeconds is the default of the server when 0.
-	deployingTimeoutSeconds int
 }
 
 // addressedDeployment is a ready deployment whose address answers its first revision.
@@ -52,20 +50,16 @@ type addressedDeployment struct {
 	revisionID string
 }
 
-// input is the revision as a create or an add of the protocol takes it.
-func (r servingRevision) input(protocol Protocol, image string) map[string]any {
-	in := deploymentRevisionInput(protocol, image, r.body)
+// input is the revision as a REST create or add takes it.
+func (r servingRevision) input(image string) map[string]any {
+	in := deploymentRevisionInput(ProtocolREST, image, r.body)
 	command := fmt.Sprintf("mkdir -p /tmp/www && echo %s >/tmp/www/index.html && exec httpd -f -p %d -h /tmp/www",
 		r.body, addressAppPort)
-	commandKey, checkKey, retriesKey, waitKey, httpProtocol := "startup_command", "health_check", "max_retries", "max_wait_time", "http"
-	if protocol == ProtocolGraphQL {
-		commandKey, checkKey, retriesKey, waitKey, httpProtocol = "startupCommand", "healthCheck", "maxRetries", "maxWaitTime", "HTTP"
-	}
-	in[commandKey] = command
-	in["ports"] = []map[string]any{{"port": addressAppPort, "protocol": httpProtocol}}
-	in[checkKey] = map[string]any{
+	in["startup_command"] = command
+	in["ports"] = []map[string]any{{"port": addressAppPort, "protocol": "http"}}
+	in["health_check"] = map[string]any{
 		"port": addressAppPort, "path": r.healthPath, "interval": servingHealthInterval,
-		retriesKey: servingHealthMaxRetries, waitKey: servingHealthMaxWait,
+		"max_retries": servingHealthMaxRetries, "max_wait_time": servingHealthMaxWait,
 	}
 	return in
 }
@@ -96,16 +90,13 @@ func createAddressedDeployment(t *testing.T, s *Scenario, spec addressedDeployme
 	})
 	in := map[string]any{
 		"project_id": project, "resource_group_id": group, "name": name, "replica_count": spec.replicas,
-		"initial_revision": spec.revision.input(ProtocolREST, image),
+		"initial_revision": spec.revision.input(image),
 		"ingress_frontends": []map[string]any{
 			{"target_port": addressAppPort, "ingress_gateway_group_id": spec.groupID, "subdomain": made.subdomain},
 		},
 	}
 	if spec.strategy != "" {
 		in["strategy"], in["strategy_settings"] = spec.strategy, spec.strategySettings
-	}
-	if spec.deployingTimeoutSeconds != 0 {
-		in["deploying_timeout_seconds"] = spec.deployingTimeoutSeconds
 	}
 	var created struct {
 		ID string `json:"id"`

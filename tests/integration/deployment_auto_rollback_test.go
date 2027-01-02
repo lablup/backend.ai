@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	// rollbackDeployingTimeout bounds the first revision too, whose image the cluster holds. The
-	// API takes 1 second or more.
+	// rollbackDeployingTimeout is set once the first revision is ready, so that it bounds the
+	// broken one alone. The API takes 1 second or more.
 	rollbackDeployingTimeout = 90
 	// missingHealthPath is a path httpd answers 404 for.
 	missingHealthPath = "/missing"
@@ -38,9 +38,9 @@ func TestDeploymentAutoRollback(t *testing.T) {
 				broken := servingRevision{body: s.Name("it-rev2"), healthPath: missingHealthPath}
 				made := createAddressedDeployment(t, s, addressedDeploymentSpec{
 					address: address, groupID: ingressGatewayGroupOfDomain(t, setup, address.Domain()), revision: first, replicas: 1,
-					deployingTimeoutSeconds: rollbackDeployingTimeout,
 				})
-				added := deploymentTarget{setup, ProtocolREST, made.id}.addRevisionOf(t, broken.input(ProtocolREST, made.image))
+				setDeployingTimeout(t, setup, made.id, rollbackDeployingTimeout)
+				added := deploymentTarget{setup, ProtocolREST, made.id}.addRevisionOf(t, broken.input(made.image))
 
 				checked := deploymentTarget{s.Call(PhaseScenario), protocol, made.id}
 				checked.activate(t, added)
@@ -60,6 +60,22 @@ func TestDeploymentAutoRollback(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// setDeployingTimeout changes the deploying timeout of the deployment, which a create does not
+// take, and checks the value of the response.
+func setDeployingTimeout(t *testing.T, c Caller, id string, seconds int) {
+	t.Helper()
+	var got struct {
+		DeployingTimeoutSeconds int `json:"deploying_timeout_seconds"`
+	}
+	route := Route{Method: http.MethodPatch, Path: "/v2/deployments/{deployment_id}", Args: []string{id}}
+	if err := c.REST(t.Context(), route, map[string]any{"deploying_timeout_seconds": seconds}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DeployingTimeoutSeconds != seconds {
+		t.Fatalf("deploying timeout = %d, want %d", got.DeployingTimeoutSeconds, seconds)
 	}
 }
 
