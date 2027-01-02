@@ -65,9 +65,10 @@ func TestConfirmAbsentReadsTheClusterAndNotTheCache(t *testing.T) {
 	if got, err := e.rt.Kernels().ConfirmAbsent(t.Context(), []string{"never-made", "made-later"}); err == nil {
 		t.Fatalf("ConfirmAbsent = %v with the read failing, want an error", got)
 	}
+	// The requests for what ConfirmAbsent reads; the maintenance sends none of these.
 	n := 0
-	for _, a := range e.client.Actions() {
-		if a.Matches("list", "pods") {
+	for _, a := range requests(e) {
+		if r := a.GetResource().Resource; r == "pods" || r == "jobs" {
 			n++
 		}
 	}
