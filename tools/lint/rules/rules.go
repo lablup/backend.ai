@@ -19,11 +19,7 @@ const modulePath = "github.com/lablup/backend.ai/"
 // All returns the analyzers of the rules.
 func All() []*analysis.Analyzer {
 	return []*analysis.Analyzer{
-		PackageVar(),
-		Goroutine(),
 		NameConversion(),
-		AnyUse(),
-		SiblingImport(),
 		StandardOperation(),
 		LayerImport(),
 		UngatedEntry(),
@@ -67,20 +63,4 @@ func report(pass *analysis.Pass, found []finding) {
 	for _, f := range found {
 		pass.Reportf(f.pos, "%s", f.msg)
 	}
-}
-
-func isIdent(e ast.Expr, name string) bool {
-	id, ok := e.(*ast.Ident)
-	return ok && id.Name == name
-}
-
-// methodCall returns the selector `x.M` of a call `x.M(...)`: X is the receiver
-// expression and Sel the method name.
-func methodCall(e ast.Expr) (*ast.SelectorExpr, bool) {
-	call, ok := e.(*ast.CallExpr)
-	if !ok {
-		return nil, false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	return sel, ok
 }

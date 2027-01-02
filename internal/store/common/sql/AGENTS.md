@@ -20,7 +20,7 @@ The generation, the query rules, the typed columns and the checks of the SQL of 
 - Each store owns one `queries.sql` and its generated package `internal/sqlgen` in its own directory: `common/graph/`, `store/api/<entity>/`, `store/worker/<entity>/`. Only the store imports its `internal/sqlgen`.
 - `sqlc.yaml` has one `sql:` entry per store: shared settings are anchors of the first entry, `sqlc/db-prepare` is on every entry.
 - `TestQueriesAreListed` (`-short`) fails on a `queries.sql` without an entry and on an entry without a file.
-- `store/api/<entity>` is the store the API server uses (the name is the server, not a layer); `store/worker/<entity>` is the store of the worker. Packages of different entities under `store/api/` and under `store/worker/` do not import each other; the `bai` analyzer `siblingimport` checks it.
+- `store/api/<entity>` is the store the API server uses (the name is the server, not a layer); `store/worker/<entity>` is the store of the worker. Packages of different entities under `store/api/` and under `store/worker/` do not import each other; the `devflow` analyzer `siblingimport` checks it.
 - A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Lock<Entity>` (reads the row `FOR UPDATE` to serialize the writes of one entity), `Update<Entity>`, `SoftDelete<Entity>`, `Restore<Entity>`, `RequestPurge<Entity>`. Write no other lookup.
 - `Update<Entity>` changes user-editable fields only, never intent or status.
 - `SoftDelete`, `Restore` and `RequestPurge` are each one UPDATE whose WHERE holds the state it needs, with `desired_state IS NULL`: soft delete `state = 'ready'`, restore and purge request `state = 'deleted'`.
