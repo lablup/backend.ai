@@ -37,6 +37,16 @@ func ParseSize(expr string) (int64, error) {
 // only key is shmem, a size as text or as a number of bytes. It returns the shared memory in
 // bytes, or nil when the options give none.
 func Shmem(raw []byte) (*int64, error) {
+	n, err := StoredShmem(raw)
+	if err == nil && n != nil && *n == 0 {
+		return nil, errors.New("the resource option shmem: the size 0 is not a positive size")
+	}
+	return n, err
+}
+
+// StoredShmem is Shmem of the options a complete revision stores: it also takes the number 0,
+// the shared memory of 0 a session profile may set.
+func StoredShmem(raw []byte) (*int64, error) {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 || string(t) == "null" {
 		return nil, nil
@@ -61,6 +71,9 @@ func Shmem(raw []byte) (*int64, error) {
 			return nil, errors.New("the resource option shmem is not a size")
 		}
 		expr = json.Number(text)
+	}
+	if string(v) == "0" {
+		return new(int64), nil
 	}
 	n, err := ParseSize(expr.String())
 	if err != nil {

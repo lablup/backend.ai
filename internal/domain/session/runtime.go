@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/container"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/sessionvalues"
 )
 
 // KernelObjectKind is the external_kind of the runtime object of a kernel; its name
@@ -170,13 +171,9 @@ type KernelRequest struct {
 	HealthCheck *HealthCheck
 }
 
-// ImageCommand returns the command of an image: its ENTRYPOINT followed by its CMD. It is nil
-// when either is not saved, and empty for an image that has neither.
+// ImageCommand is sessionvalues.ImageCommand.
 func ImageCommand(entrypoint, cmd []string) []string {
-	if entrypoint == nil || cmd == nil {
-		return nil
-	}
-	return append(append([]string{}, entrypoint...), cmd...)
+	return sessionvalues.ImageCommand(entrypoint, cmd)
 }
 
 // HealthCheck is the HTTP check of the application a kernel serves.
