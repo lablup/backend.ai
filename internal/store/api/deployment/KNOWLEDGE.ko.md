@@ -95,3 +95,4 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 - 사용량을 아직 기록하지 않은 종료한 replica 가 있는 deployment 는 purge 하지 않습니다.
 - 환경에 group 이 없음을 확인해 표시를 삭제할 때 남은 replica 를 종료로 기록하고 할당을 해제합니다.
 - group 을 적용하기 전에 replica 수를 사용량 한도로 판정해 `replica_groups.approved_replica_count` 에 저장합니다. 교체 중의 surge 를 포함하고, 환경에는 surge 를 뺀 수를 전달합니다. 거부하면 저장한 수를 유지합니다. group 이 terminating 이 되거나 강제 종료되면 0 입니다.
+- 늘리는 요청이 거부된 group 은 target 이 적용한 리비전이고 승인한 수가 1 이상이면 승인한 수로 계속 적용합니다. 이 적용은 phase 완료를 기록하지 않아 거부의 사유와 시도 횟수가 남고, 다시 판정하는 시각은 그 row 의 backoff 를 따릅니다.

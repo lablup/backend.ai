@@ -17,5 +17,6 @@
 // Before a group is applied, its number is judged against the usage limits of the owner, the
 // project and the domain and stored in replica_groups.approved_replica_count, the surge of a
 // replacement included; the environment is scaled to the number without the surge. A number past
-// a limit keeps the approved one and fails the apply with replica_group_limit.
+// a limit keeps the approved one and fails the apply with replica_group_limit; a revision applied
+// already runs on with the approved number.
 package replicagroupmachine

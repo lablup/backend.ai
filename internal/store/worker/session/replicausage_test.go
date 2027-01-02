@@ -113,7 +113,7 @@ func TestAReplicaNumberIsJudgedOnlyWhenItGrows(t *testing.T) {
 		t.Errorf("cpu held while the replicas end = %s, want 3", got)
 	}
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `UPDATE replicas SET terminated_at = now() WHERE replica_group_id = @p1`, pgx.NamedArgs{"p1": g.group})
+		e.Exec(tx, `UPDATE replicas SET state = 'terminated', terminated_at = now() WHERE replica_group_id = @p1`, pgx.NamedArgs{"p1": g.group})
 	})
 	if got := cpuHeld(e); got != "1" {
 		t.Errorf("cpu held after the replicas ended = %s, want 1", got)

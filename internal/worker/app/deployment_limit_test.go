@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 )
@@ -84,5 +86,104 @@ func TestAReplicaGroupPastTheLimitsKeepsItsApprovedNumberAndRecordsWhy(t *testin
 	}
 	if total := approved(groups[0]) + approved(groups[1]); total != 2 {
 		t.Errorf("approved = %d, want 2", total)
+	}
+}
+
+// limitCPU limits the cpu of the project of the harness and returns the policy.
+func (e *envHarness) limitCPU(cpu int) uuid.UUID {
+	e.t.Helper()
+	policy := e.scan(`INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id`)
+	e.exec(`INSERT INTO resource_policy_slots (resource_policy_id, resource_slot_type_id, limit_type, quantity)
+		SELECT $1, id, 'total', $2 FROM resource_slot_types WHERE slot_name = 'cpu'`, policy, cpu)
+	e.exec(`UPDATE projects SET resource_policy_id = $2 WHERE id = $1`, e.proj, policy)
+	return policy
+}
+
+func (e *envHarness) approved(group uuid.UUID) int {
+	return e.count(`SELECT approved_replica_count FROM replica_groups WHERE id = $1`, group)
+}
+
+// recheck makes the last apply of the group old enough to be applied again.
+func (e *envHarness) recheck(group uuid.UUID) {
+	e.exec(`UPDATE runtime_objects SET observed = jsonb_set(observed, '{applied,at}', to_jsonb(now() - interval '1 hour'))
+		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, group.String())
+}
+
+func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	policy := e.limitCPU(3)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+
+	e.exec(`UPDATE deployments SET replica_count = 5 WHERE id = $1`, d.id)
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
+	// A long backoff, so that the refusal is not judged again during the test.
+	e.exec(`UPDATE transition_history SET attempts = 20, updated_at = now() WHERE target_id = $1 AND result = 'failure'`, d.group)
+
+	calls := len(e.groups.applied)
+	e.rounds(3)
+	if len(e.groups.applied) != calls {
+		t.Errorf("applied %d times within the recheck", len(e.groups.applied)-calls)
+	}
+	e.recheck(d.group)
+	e.rounds(1)
+	if len(e.groups.applied) != calls+1 {
+		t.Errorf("applied %d times after the recheck, want once", len(e.groups.applied)-calls)
+	}
+	if e.number(d.group) != 3 || e.approved(d.group) != 3 {
+		t.Errorf("number = %d, approved = %d, want 3", e.number(d.group), e.approved(d.group))
+	}
+	latest := e.text(`SELECT result || ' ' || COALESCE(error_code, '') || ' ' || attempts FROM transition_history
+		WHERE target_id = $1 AND phase = 'apply' ORDER BY created_at DESC, id DESC LIMIT 1`, d.group)
+	if want := "failure " + deployment.CodeGroupLimit + " 20"; latest != want {
+		t.Errorf("latest row = %q, want %q", latest, want)
+	}
+
+	e.exec(`UPDATE resource_policy_slots SET quantity = 5 WHERE resource_policy_id = $1`, policy)
+	e.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1 AND result = 'failure'`, d.group)
+	e.settle(false, func() bool { return e.number(d.group) == 5 })
+	if got := e.approved(d.group); got != 5 {
+		t.Errorf("approved = %d, want 5", got)
+	}
+}
+
+func TestTheApprovedNumberIsDroppedWhenADeploymentEnds(t *testing.T) {
+	cases := map[string]string{
+		"terminated": `UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`,
+		"forced":     `UPDATE deployments SET desired_state = 'terminated', force_requested_at = now() WHERE id = $1`,
+	}
+	for name, end := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnvHarness(t, true)
+			d := e.fresh()
+			e.settle(false, func() bool { return e.number(d.group) == 3 })
+			if got := e.approved(d.group); got != 3 {
+				t.Fatalf("approved = %d, want 3", got)
+			}
+			e.exec(end, d.id)
+			e.settle(false, func() bool { return e.approved(d.group) == 0 })
+		})
+	}
+}
+
+func TestAnApprovedNumberIsHeldWhileItsCallFails(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	e.groups.err = errors.New("unreachable")
+	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupUnreached) > 0 })
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu := ""
+	for _, s := range total.Slots {
+		if s.Name == "cpu" {
+			cpu = s.Quantity.RatString()
+		}
+	}
+	if e.approved(d.group) != 3 || total.Replicas != 3 || cpu != "3" {
+		t.Errorf("approved = %d, replicas = %v, cpu = %s, want 3", e.approved(d.group), total.Replicas, cpu)
 	}
 }

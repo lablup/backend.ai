@@ -128,3 +128,4 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A deployment with an ended replica whose usage is not recorded yet is not purged.
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.
 - Before a group is applied, its replica number is judged against the usage limits and stored in `replica_groups.approved_replica_count`. It includes the surge of a replacement; the environment gets the number without it. A refusal keeps the stored number. It is 0 once the group is terminating or forced to end.
+- A group whose increase is rejected keeps being applied with the approved number when its target is the applied revision and that number is 1 or more. Such an apply records no completion of the phase, so the reason and the attempts of the rejection stay, and the backoff of that row times the next judgement.
