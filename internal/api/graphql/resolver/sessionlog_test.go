@@ -125,6 +125,19 @@ func TestSessionLogConnectionAnswersNullForALineWithNoCursor(t *testing.T) {
 	}
 }
 
+func TestSessionLogConnectionAnswersNullIDsForAReplicaWithoutASession(t *testing.T) {
+	ops := &sessionLogFake{result: sessionlog.Result{Lines: []sessionlog.Line{{Body: "a"}}}}
+	res := postSessionLog(t, ops, `{ scopedSessionLogConnection(scope: {sessionId: "`+sessionLogSession+`"}, first: 1) {
+		edges { node { sessionId kernelId } } } }`, nil)
+	if len(res.Errors) > 0 {
+		t.Fatalf("errors = %+v", res.Errors)
+	}
+	want := `{"edges":[{"node":{"sessionId":null,"kernelId":null}}]}`
+	if got := string(res.Data["scopedSessionLogConnection"]); got != want {
+		t.Errorf("data = %s", got)
+	}
+}
+
 func TestSessionLogConnectionLeavesTheDefaultsToTheService(t *testing.T) {
 	ops := &sessionLogFake{}
 	res := postSessionLog(t, ops, `query { adminSessionLogConnection { edges { cursor } } }`, nil)

@@ -6,7 +6,8 @@
 |---|---|
 | 커서는 data source 마다의 위치와 scope, 기간, kernel, stream, 포함 문자열, 순서의 해시를 담는다. 줄 수는 담지 않아 페이지마다 다를 수 있다 | `internal/domain/sessionlog/cursor.go` |
 | 커서는 최신 순 조회의 첫 페이지에서 정한 조회 상한 시각도 담고, 이 시각은 해시에 넣지 않는다. 오래된 순 조회는 실행 중인 세션을 이어 읽으므로 상한을 두지 않는다 | `internal/domain/sessionlog/cursor.go` |
-| global scope 에는 session id label 이 비어 있지 않다는 조건을 붙여, 같은 저장소의 노드 로그를 읽지 않는다. 값도 `Present` 도 없는 `Condition` 은 plugin 을 호출하기 전에 거부한다 | `internal/domain/sessionlog/sessionlog.go`, `internal/datasourceplugin/logs.go` |
+| user, project, domain scope 는 세션과 별도로, 남은 deployment 가 없어도 deployment READ 를 함께 판정한다. 세션 없는 replica 의 줄은 `backendai_sessionless_deployment_id` 로 읽고, 그 줄의 `sessionId`, `kernelId` 는 null 이다 | `internal/domain/sessionlog/sessionlog.go`, `internal/store/api/logquery` |
+| global scope 에는 project id label 이 비어 있지 않다는 조건을 붙여, 같은 저장소의 노드 로그는 읽지 않고 세션 없는 replica 의 로그는 읽는다. 값도 `Present` 도 없는 `Condition` 은 plugin 을 호출하기 전에 거부한다 | `internal/domain/sessionlog/sessionlog.go`, `internal/datasourceplugin/logs.go` |
 | 커서는 서명하지 않는다. 해시는 다른 조건의 조회에 잘못 사용한 요청을 거부할 뿐 권한을 주지 않는다. scope 조건은 요청마다 권한 판정에서 나온다. 조회 service 는 상한 시각, 입력의 `Until`, 수집 지연 상한 중 가장 이른 값을 사용한다. plugin 은 자기 위치를 client 의 입력으로 검사한다 | `internal/domain/sessionlog/cursor.go`, `internal/domain/logquery/query.go` |
 | session scope 의 기본값(main kernel, 세션의 생성과 끝)은 판정 결과에 담긴다. 판정 transaction 에서 읽어 service 가 DB 를 한 번만 읽는다. 기본 시작은 `started_at` 이 아니라 생성 시각이다. 모든 kernel 이 실행 중이 되기 전에도 출력이 있고, 재시작하면 `started_at` 을 다시 기록한다. main kernel 이 없는 세션은 입력에 kernel 이 없는 경우 빈 결과다. kernel 조건이 없으면 모든 kernel 을 읽기 때문이다 | `internal/domain/sessionlog/sessionlog.go` |
 | data source 마다의 줄을 하나씩 비교해 합친다. 시각이 같으면 data source id 순이고 최신 순은 그 역순이다. 시각이 없는 줄은 두 순서 모두 먼저다. 저장소 안의 순서는 저장소를 따른다. 남은 줄이 있다고 답한 저장소의 줄을 다 쓰면 페이지를 끝낸다 | `internal/service/logquery/merge.go` |

@@ -34,6 +34,8 @@ type Condition struct {
 	Values []string
 	// Present reads only the lines whose label is not empty. Values is not read.
 	Present bool
+	// Or, when set, is an alternative: a line that meets it meets this Condition too.
+	Or *Condition
 }
 
 // Filter is what a user limits the lines of a query with. A field not set limits nothing.
@@ -75,8 +77,10 @@ type Query struct {
 // of the server, not of the input of a client.
 func (q Query) Validate() error {
 	for _, c := range q.Conditions {
-		if !c.Present && (len(c.Values) == 0 || slices.Contains(c.Values, "")) {
-			return invalidCondition(c.Label)
+		for a := &c; a != nil; a = a.Or {
+			if !a.Present && (len(a.Values) == 0 || slices.Contains(a.Values, "")) {
+				return invalidCondition(a.Label)
+			}
 		}
 	}
 	return nil

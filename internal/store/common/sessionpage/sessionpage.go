@@ -145,3 +145,81 @@ func IDs(ids []entity.RuntimeID) ([]entity.SessionID, error) {
 	})
 	return out, nil
 }
+
+// SessionlessDeployments returns at most limit deployments of scope that ran a replica without a
+// session between Since and Until, or are approved to run such replicas.
+func (l Lister) SessionlessDeployments(ctx context.Context, tx pgx.Tx, scope Scope, limit int) ([]entity.DeploymentID, error) {
+	since, until := bound(scope.Since, pgtype.NegativeInfinity), bound(scope.Until, pgtype.Infinity)
+	var ids []entity.DeploymentID
+	var err error
+	switch scope.Kind {
+	case OfUser:
+		ids, err = l.q.SessionlessDeploymentsOfUser(ctx, tx, sqlgen.SessionlessDeploymentsOfUserParams{
+			UserID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	case OfProject:
+		ids, err = l.q.SessionlessDeploymentsOfProject(ctx, tx, sqlgen.SessionlessDeploymentsOfProjectParams{
+			ProjectID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	case OfDomain:
+		ids, err = l.q.SessionlessDeploymentsOfDomain(ctx, tx, sqlgen.SessionlessDeploymentsOfDomainParams{
+			DomainID: scope.ID, Since: since, Until: until, PageSize: int32(limit),
+		})
+	default:
+		err = fmt.Errorf("%d is not a kind of session scope", scope.Kind)
+	}
+	if err != nil {
+		return nil, db.TranslateError(err, entity.DeploymentKind{}.Type(), errcode.Read)
+	}
+	return ids, nil
+}
+
+// DeploymentPages are the pages of SessionlessDeployments of one scope. The list is read at the
+// first page, at most most of it. It is a pipeline.CandidatePager.
+type DeploymentPages struct {
+	l      Lister
+	scope  Scope
+	most   int
+	listed bool
+	rest   []entity.DeploymentID
+}
+
+// DeploymentPages returns the pages of at most most SessionlessDeployments of scope.
+func (l Lister) DeploymentPages(scope Scope, most int) *DeploymentPages {
+	return &DeploymentPages{l: l, scope: scope, most: most}
+}
+
+// Next returns at most limit ids after those returned before.
+func (p *DeploymentPages) Next(ctx context.Context, tx pgx.Tx, limit int) ([]entity.RuntimeID, error) {
+	if !p.listed {
+		ids, err := p.l.SessionlessDeployments(ctx, tx, p.scope, p.most)
+		if err != nil {
+			return nil, err
+		}
+		p.rest, p.listed = ids, true
+	}
+	n := min(limit, len(p.rest))
+	var out []entity.RuntimeID
+	for _, id := range p.rest[:n] {
+		out = append(out, id.Runtime())
+	}
+	p.rest = p.rest[n:]
+	return out, nil
+}
+
+// DeploymentIDs returns the deployment ids of ids in the order of their bytes.
+func DeploymentIDs(ids []entity.RuntimeID) ([]entity.DeploymentID, error) {
+	var out []entity.DeploymentID
+	for _, rt := range ids {
+		id, err := entity.As[entity.DeploymentKind](rt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	slices.SortFunc(out, func(a, b entity.DeploymentID) int {
+		x, y := a.UUID(), b.UUID()
+		return bytes.Compare(x[:], y[:])
+	})
+	return out, nil
+}

@@ -115,9 +115,9 @@ func (s *Sessions) authorizer(scope sessionmetric.Scope, asked *datasourceentity
 		if err != nil {
 			return grant{}, err
 		}
-		if len(d.Grant.Sessions) > o.MaxSessions {
+		if len(d.Grant.Sessions)+len(d.Grant.Deployments) > o.MaxSessions {
 			return grant{}, sessionmetric.Invalid(fmt.Sprintf(
-				"you read only some sessions of the scope and they are over %d: query a smaller scope", o.MaxSessions))
+				"you read only some sessions and deployments of the scope and they are over %d: query a smaller scope", o.MaxSessions))
 		}
 		return grant{Conditions: sessionmetric.Conditions(scope, d.Grant), Source: d.Source}, nil
 	}

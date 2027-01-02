@@ -13,6 +13,135 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const sessionlessDeploymentsOfDomain = `-- name: SessionlessDeploymentsOfDomain :many
+SELECT d.id FROM deployments d
+WHERE EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.domain_id = $1::uuid)
+  AND (EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id AND g.approved_replica_count > 0)
+    OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL
+      AND r.created_at <= $2::timestamptz AND (r.terminated_at IS NULL OR r.terminated_at >= $3::timestamptz)))
+ORDER BY d.id
+LIMIT $4
+`
+
+type SessionlessDeploymentsOfDomainParams struct {
+	DomainID uuid.UUID
+	Until    pgtype.Timestamptz
+	Since    pgtype.Timestamptz
+	PageSize int32
+}
+
+func (q *Queries) SessionlessDeploymentsOfDomain(ctx context.Context, db DBTX, arg SessionlessDeploymentsOfDomainParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, sessionlessDeploymentsOfDomain,
+		arg.DomainID,
+		arg.Until,
+		arg.Since,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sessionlessDeploymentsOfProject = `-- name: SessionlessDeploymentsOfProject :many
+SELECT d.id FROM deployments d
+WHERE d.project_id = $1::uuid
+  AND (EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id AND g.approved_replica_count > 0)
+    OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL
+      AND r.created_at <= $2::timestamptz AND (r.terminated_at IS NULL OR r.terminated_at >= $3::timestamptz)))
+ORDER BY d.id
+LIMIT $4
+`
+
+type SessionlessDeploymentsOfProjectParams struct {
+	ProjectID uuid.UUID
+	Until     pgtype.Timestamptz
+	Since     pgtype.Timestamptz
+	PageSize  int32
+}
+
+func (q *Queries) SessionlessDeploymentsOfProject(ctx context.Context, db DBTX, arg SessionlessDeploymentsOfProjectParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, sessionlessDeploymentsOfProject,
+		arg.ProjectID,
+		arg.Until,
+		arg.Since,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sessionlessDeploymentsOfUser = `-- name: SessionlessDeploymentsOfUser :many
+
+SELECT d.id FROM deployments d
+WHERE d.owner_id = $1::uuid
+  AND (EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id AND g.approved_replica_count > 0)
+    OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL
+      AND r.created_at <= $2::timestamptz AND (r.terminated_at IS NULL OR r.terminated_at >= $3::timestamptz)))
+ORDER BY d.id
+LIMIT $4
+`
+
+type SessionlessDeploymentsOfUserParams struct {
+	UserID   uuid.UUID
+	Until    pgtype.Timestamptz
+	Since    pgtype.Timestamptz
+	PageSize int32
+}
+
+// The deployments of a scope that ran a replica without a session in the time of the query, or are
+// approved to run such replicas (a replica is recorded only after its Pod started).
+func (q *Queries) SessionlessDeploymentsOfUser(ctx context.Context, db DBTX, arg SessionlessDeploymentsOfUserParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, sessionlessDeploymentsOfUser,
+		arg.UserID,
+		arg.Until,
+		arg.Since,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sessionsOfDomain = `-- name: SessionsOfDomain :many
 SELECT c.id, c.created_at FROM (
   (SELECT s.id, s.created_at FROM sessions s JOIN projects p ON p.id = s.project_id

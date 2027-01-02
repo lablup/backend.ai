@@ -51,7 +51,7 @@ const dockerHost = "host.docker.internal"
 // configs are those of deploy/k8s/local; the test changes the ports of the kubelet and of
 // node-exporter alone. The certificate, the token and the addresses of the kube API and of the
 // store are those a Pod of the cluster has. Containers of the network then send metrics over OTLP,
-// their addresses being the Pod IPs: a kernel Pod, a Pod Backend.AI did not make and no Pod.
+// their addresses being the Pod IPs: a kernel Pod, a replica Pod, a Pod Backend.AI did not make and no Pod.
 func TestCollectorMetrics(t *testing.T) {
 	var daemonSet appsv1.DaemonSet
 	var logs, metrics, nodeMetrics corev1.ConfigMap
@@ -75,16 +75,25 @@ func TestCollectorMetrics(t *testing.T) {
 	docker(t, "network", "create", network)
 	t.Cleanup(func() { docker(t, "network", "rm", network) })
 	kernel, unmanaged, unknown := newOTLPSender(t, network), newOTLPSender(t, network), newOTLPSender(t, network)
+	replicaSender := newOTLPSender(t, network)
 
 	// The node: its kubelet and the kube API, one TLS server.
 	a, b := kernelPod("kernel-a", ""), kernelPod("kernel-b", uuid.Must(uuid.NewV7()).String())
+	// A replica without a session is of a deployment and of no session or kernel.
+	replica := kernelPod("replica", uuid.Must(uuid.NewV7()).String())
+	delete(replica.Labels, kubernetes.LabelSession)
+	delete(replica.Labels, kubernetes.LabelKernel)
+	replica.Labels[kubernetes.LabelWorkload] = replica.Labels[kubernetes.LabelDeployment]
+	replica.Labels[kubernetes.LabelReplicaGroup] = uuid.Must(uuid.NewV7()).String()
+	replica.Labels[kubernetes.LabelRevision] = uuid.Must(uuid.NewV7()).String()
+	replica.Status.PodIP = replicaSender.address
 	stray := kernelPod("stray", "")
 	delete(stray.Labels, kubernetes.LabelManaged)
 	// The address of b is one no container here has.
 	a.Status.PodIP, b.Status.PodIP, stray.Status.PodIP = kernel.address, "192.0.2.2", unmanaged.address
 	agent := uuid.Must(uuid.NewV7()).String()
 	group := uuid.Must(uuid.NewV7()).String()
-	node := newFakeNode(t, []corev1.Pod{a, b, stray}, map[string]map[string]string{
+	node := newFakeNode(t, []corev1.Pod{a, b, replica, stray}, map[string]map[string]string{
 		"node": {kubernetes.LabelAgent: agent, kubernetes.LabelResourceGroup: group},
 		"bare": {kubernetes.LabelResourceGroup: group},
 	})
@@ -194,6 +203,7 @@ func TestCollectorMetrics(t *testing.T) {
 	// stored by the time its series is.
 	unmanaged.send(t, "unmanaged", claims(a), a.Status.PodIP)
 	unknown.send(t, "unknown", claims(a), a.Status.PodIP)
+	replicaSender.send(t, "replica", claims(a), a.Status.PodIP)
 	kernel.send(t, "kernel", claims(b), b.Status.PodIP)
 
 	// Two scrapes give the rate; the third gets the samples of the second again, and is stored by
@@ -203,7 +213,7 @@ func TestCollectorMetrics(t *testing.T) {
 	waitUntil(t, "three scrapes of node-exporter", 2*time.Minute, func() bool {
 		return exporterScrapes.Load() >= 3 && bareScrapes.Load() >= 3
 	})
-	const want = 16 + 6 + 1
+	const want = 16 + 6 + 2
 	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= want })
 
 	type sample struct {
@@ -244,6 +254,7 @@ func TestCollectorMetrics(t *testing.T) {
 		} {
 			labels[label] = pod.Labels[key]
 		}
+		labels["backendai_workload_id"] = pod.Labels[kubernetes.LabelSession]
 		labels["backendai_agent_id"] = agent
 		labels["backendai_deployment_id"] = "undefined"
 		if id := pod.Labels[kubernetes.LabelDeployment]; id != "" {
@@ -297,7 +308,8 @@ func TestCollectorMetrics(t *testing.T) {
 		t.Errorf("series:\n got %v\nwant %v", got, expected)
 	}
 
-	// The one series of OTLP is that of the kernel, with the ids of its Pod: none of what it claimed.
+	// The series of OTLP are those of the kernel and of the replica, with the ids of their Pods: none
+	// of what they claimed.
 	wantOTLP := map[string]string{
 		"__name__": otlpMetric, "sender": "kernel", "backendai_agent_id": agent, "backendai_deployment_id": "undefined",
 	}
@@ -308,8 +320,25 @@ func TestCollectorMetrics(t *testing.T) {
 	} {
 		wantOTLP[label] = a.Labels[key]
 	}
-	if len(gotOTLP) != 1 || !maps.Equal(gotOTLP[0], wantOTLP) {
-		t.Errorf("series of OTLP:\n got %v\nwant %v", gotOTLP, wantOTLP)
+	wantOTLP["backendai_workload_id"] = a.Labels[kubernetes.LabelSession]
+	deployment := replica.Labels[kubernetes.LabelDeployment]
+	wantReplica := map[string]string{
+		"__name__": otlpMetric, "sender": "replica", "backendai_agent_id": agent,
+		"backendai_deployment_id": deployment, "backendai_workload_id": deployment,
+		"backendai_replica_group_id":          replica.Labels[kubernetes.LabelReplicaGroup],
+		"backendai_revision_id":               replica.Labels[kubernetes.LabelRevision],
+		"backendai_runtime_id":                string(replica.UID),
+		"backendai_sessionless_deployment_id": replica.Labels[kubernetes.LabelDeployment],
+	}
+	for label, key := range map[string]string{
+		"backendai_domain_id": kubernetes.LabelDomain, "backendai_project_id": kubernetes.LabelProject,
+		"backendai_user_id": kubernetes.LabelUser, "backendai_resource_group_id": kubernetes.LabelResourceGroup,
+	} {
+		wantReplica[label] = replica.Labels[key]
+	}
+	slices.SortFunc(gotOTLP, func(x, y map[string]string) int { return strings.Compare(x["sender"], y["sender"]) })
+	if !slices.EqualFunc(gotOTLP, []map[string]string{wantOTLP, wantReplica}, maps.Equal[map[string]string, map[string]string]) {
+		t.Errorf("series of OTLP:\n got %v\nwant %v", gotOTLP, []map[string]string{wantOTLP, wantReplica})
 	}
 
 	// The names and the labels of node-exporter with the ids of the Node: no label of the target of

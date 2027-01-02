@@ -460,6 +460,91 @@ func TestSessionPagesCoverEveryState(t *testing.T) {
 	}
 }
 
+// replicaWithoutASession inserts a deployment of e.member with a replica without a session.
+func (e *env) replicaWithoutASession(node uuid.UUID) entity.DeploymentID {
+	e.t.Helper()
+	id := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	e.provision(id.Runtime(), entity.NewID[entity.ProjectKind](e.project).Runtime())
+	e.tx(func(tx pgx.Tx) error {
+		ctx := e.t.Context()
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO deployments (id, name, owner_id, domain_id, project_id, resource_group_id, desired_state, state, state_changed_at, replica_count, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, 'ready', 'ready', now(), 1, now())`, id.UUID(), id.UUID().String(), e.member, e.domain, e.project, e.group); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id, agent_id)
+			VALUES (gen_random_uuid(), $1, gen_random_uuid(), gen_random_uuid(), 'running', now(), 'active', gen_random_uuid()::text, $2)`, id.UUID(), node)
+		return err
+	})
+	return id
+}
+
+// The project query of a user that reads only sessions or only deployments holds the ids of what
+// it reads, and the deployment scope reads the nodes of the replicas without a session.
+func TestAuthorizeReplicasWithoutASession(t *testing.T) {
+	e := newEnv(t)
+	other := e.scan(`INSERT INTO data_sources (name, signal, kind, is_default) VALUES ('other', 'metric', 'prometheus', false) RETURNING id`)
+	node := e.agent("linked", &other)
+	id := e.replicaWithoutASession(node)
+	mine := e.session(e.member)
+	window := sessionmetric.Request{Scope: e.projectScope(), From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour), MaxSessions: 200, MaxScanned: 100}
+	grantRead := func(user uuid.UUID, entityType entity.Type) {
+		role := e.scan(`INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES (gen_random_uuid()::text, 'custom', 'ready', 'project', $1) RETURNING id`, e.project)
+		e.scan(`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true) RETURNING role_id`, role, string(entityType), int16(rbac.PermissionRead))
+		e.scan(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2) RETURNING role_id`, user, role)
+	}
+
+	// The own sessions only: no deployment.
+	member := e.as(e.member, rbac.User, entity.NewID[entity.UserKind](e.member).Runtime())
+	got, err := e.authorize(member, window)
+	if err != nil || !got.Partial || !slices.Equal(got.Sessions, []entity.SessionID{mine}) ||
+		!got.PartialDeployments || len(got.Deployments) != 0 {
+		t.Fatalf("sessions only = %+v, %v", got, err)
+	}
+	// The READ of deployments of the project only: every deployment, no session.
+	grantRead(e.outsider, id.Type())
+	got, err = e.authorize(e.as(e.outsider, rbac.User), window)
+	if err != nil || !got.Partial || len(got.Sessions) != 0 || got.PartialDeployments {
+		t.Fatalf("every deployment only = %+v, %v", got, err)
+	}
+
+	scope := sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeDeployment, ID: id.UUID()}, From: window.From, To: window.To}
+	got, err = e.authorize(e.as(e.outsider, rbac.User), scope)
+	if err != nil || got.DataSource.UUID() != other {
+		t.Fatalf("deployment scope = %+v, %v", got, err)
+	}
+	_, err = e.authorize(member, scope)
+	wantKind(t, err, errcode.Forbidden)
+}
+
+// A user that reads every session and no deployment is limited to the sessions also when the
+// scope has no deployment left: the series of a purged one are still stored.
+func TestAuthorizeEverySessionAndNoDeployment(t *testing.T) {
+	e := newEnv(t)
+	e.session(e.member)
+	member := e.as(e.member, rbac.User, e.projectScope().Runtime())
+	window := sessionmetric.Request{Scope: e.projectScope(), From: time.Now().Add(-time.Hour), To: time.Now(), MaxSessions: 200, MaxScanned: 100}
+	got, err := e.authorize(member, window)
+	if err != nil || got.Partial || !got.PartialDeployments || len(got.Deployments) != 0 {
+		t.Fatalf("got = %+v, %v", got, err)
+	}
+}
+
+// Deployments the user does not read do not count against the limit of the ids.
+func TestAuthorizeMoreUnreadableDeploymentsThanTheLimit(t *testing.T) {
+	e := newEnv(t)
+	node := e.agent("linked", &e.source)
+	e.replicaWithoutASession(node)
+	e.replicaWithoutASession(node)
+	window := sessionmetric.Request{Scope: e.projectScope(), From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour), MaxSessions: 1, MaxScanned: 100}
+	got, err := e.authorize(e.as(e.outsider, rbac.User), window)
+	if err != nil || !got.PartialDeployments || len(got.Deployments) != 0 {
+		t.Fatalf("got = %+v, %v", got, err)
+	}
+}
+
 // A deployment with a model_deployments row is owned: its scope is decided by the READ of the
 // deployment, as that of one nothing owns.
 func TestAuthorizeAnOwnedDeployment(t *testing.T) {
