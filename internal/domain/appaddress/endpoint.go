@@ -8,11 +8,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 )
 
-// SessionRun is one run of a session. A restarted session has another main kernel.
-type SessionRun struct {
-	Session    entity.SessionID
-	MainKernel entity.KernelID
-}
+// SessionRun is one run of a session.
+type SessionRun = entity.SessionRun
 
 // EndpointTarget has one of Session and Group.
 type EndpointTarget struct {

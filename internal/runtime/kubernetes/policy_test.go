@@ -315,8 +315,9 @@ func TestASessionOfSeveralKernelsHasAPolicyThatLivesWithTheSession(t *testing.T)
 	if err := e.rt.Kernels().TerminateKernel(t.Context(), multi.Kernel.String()); err != nil {
 		t.Fatal(err)
 	}
+	releaseRun(t, e, multi)
 	if _, ok := policies(t, e)["ss-"+multi.SessionID.String()]; ok {
-		t.Error("the session policy is left after the session was terminated")
+		t.Error("the session policy is left after the run was released")
 	}
 }
 
@@ -412,4 +413,31 @@ func TestCreateKernelMakesTheSessionPolicyEvenWhenTheCacheHoldsOne(t *testing.T)
 		}
 	}
 	t.Error("CreateKernel made no create request for the session policy that the cache holds")
+}
+
+func TestTheSyncKeepsThePolicyOfAPreparedSessionWithNoPod(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod })
+	main := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), main); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+	}
+	name := "ss-" + main.SessionID.String()
+	kept := func() bool { _, ok := policies(t, e)[name]; return ok }
+	// A sync asks for the environ Secrets of the session only before it would delete the policy.
+	asked := func() (n int) {
+		for _, a := range e.client.Actions() {
+			l, ok := a.(clienttesting.ListAction)
+			if ok && a.GetResource().Resource == "secrets" && strings.Contains(l.GetListRestrictions().Labels.String(), main.SessionID.String()) {
+				n++
+			}
+		}
+		return n
+	}
+	e.start(t)
+	eventually(t, "several syncs keep or delete the policy", func() bool { return asked() >= 3 || !kept() })
+	if !kept() {
+		t.Fatal("the policy of the prepared session is deleted")
+	}
+	terminate(t, e, main)
+	eventually(t, "the policy is deleted once no environ Secret is left", func() bool { return !kept() })
 }

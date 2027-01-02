@@ -915,13 +915,12 @@ ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: KernelEnvironments :many
 -- The execution environment of the agent of each kernel of ids; a kernel with no agent or an
--- agent no environment reported has none. session_ended is true for a current kernel of a session
--- that is ending.
-SELECT k.id, a.execution_environment_id,
-    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended,
+-- agent no environment reported has none. is_main is true for the main kernel of a run, the first
+-- kernel of the role main; its local rank follows the order of the groups.
+SELECT k.id, k.session_id, a.execution_environment_id,
+    (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'))::bool AS is_main,
     (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
-JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.id = ANY(@ids::uuid[])
 ORDER BY k.id;
@@ -1133,7 +1132,10 @@ LIMIT @lim;
 -- name: ReleaseCandidates :many
 -- The terminated kernels whose release is not recorded: the runtime may still hold what the kernel
 -- left (a finished Pod or Job, its claim and its environ Secret), because no termination request
--- reached it. A current kernel is released once its session ends. While a log data source is
+-- reached it, or what its run left. A current kernel is released once its session stops or ends.
+-- The main kernel of a run is left out while another kernel of the run is not released: its
+-- release releases the run too. The kernels of a run are those of the session created together
+-- (the create, or one restart or start). While a log data source is
 -- registered, a kernel that ended on its own is left out until grace_seconds after it ended, so the
 -- collector reads the last lines of its Pod. It ended on its own when its session still desires
 -- running (a sibling that ended moved it to terminating, and no request was sent as it was observed
@@ -1143,7 +1145,15 @@ SELECT k.id
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY(@skip::uuid[]))
-    AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
+    AND (NOT k.is_current OR s.state IN ('stopping', 'stopped', 'terminating', 'terminated', 'cancelled'))
+    AND NOT (
+        k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
+        AND EXISTS (
+            SELECT 1 FROM kernels o
+            WHERE o.session_id = k.session_id AND o.created_at = k.created_at AND o.id <> k.id
+                AND o.state <> 'cancelled' AND (o.state <> 'terminated' OR o.released_at IS NULL)
+        )
+    )
     AND NOT COALESCE(
         k.terminated_at + sqlc.arg(grace_seconds)::float8 * interval '1 second' > now()
         AND (s.force_requested_at IS NULL OR s.force_requested_at > k.terminated_at)
@@ -1171,6 +1181,13 @@ LIMIT @lim;
 
 -- name: MarkReleased :exec
 UPDATE kernels SET released_at = now() WHERE id = ANY(@ids::uuid[]) AND released_at IS NULL;
+
+-- name: MarkTerminationReleased :exec
+-- Records the release of the kernels whose termination was requested, except the main kernel of a
+-- run, which is released with the run.
+UPDATE kernels k SET released_at = now()
+WHERE k.id = ANY(@ids::uuid[]) AND k.released_at IS NULL
+    AND NOT (k.cluster_idx = 1 AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main'));
 
 -- name: RequestOwnedNetworkPurge :many
 -- Requests the purge of the network each session of ids owns. A network whose purge is requested

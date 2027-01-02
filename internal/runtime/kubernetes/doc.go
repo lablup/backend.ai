@@ -88,11 +88,16 @@
 //     command gets `--` and that command as the arguments of its container; PrepareKernel rejects
 //     such a replica whose command is not saved or is empty. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
-//     The Secret owns the Pod or Job (ownerReference by UID): one made after a TerminateKernel or
-//     ReleaseKernel that ran during the request, which did not see it, is deleted by the garbage
+//     The Secret owns the Pod or Job (ownerReference by UID): one made after a TerminateKernel
+//     that ran during the request, which did not see it, is deleted by the garbage
 //     collector of the cluster, also when the process that asked for it stopped.
-//   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
-//     and the environ Secret last. An absent object is success.
+//   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim and the environ Secret last. An
+//     absent object is success.
+//   - ReleaseSession: deletes the PodGroup and `ss-<session id>` of the session. Their names are the
+//     session id, which a restart keeps, so PrepareKernel of a main kernel marks both with its id
+//     (`backend.ai/main-kernel-id`), before any Pod of its run is made, and one marked by another
+//     run is left. One with no mark is deleted only while no kernel of the session has an environ
+//     Secret. The delete has the UID and the resourceVersion as preconditions.
 //
 // App commands (BEP-1090, BEP-1099): StartApp and StopApp run `app start <name>` and `app stop
 // <name>` of the kernel entrypoint in the kernel container through `pods/exec` over a WebSocket
@@ -118,7 +123,7 @@
 // project. CreateKernel and the Apply of a replica group ensure the three namespace policies
 // before they make the Pods, the watch routine ensures them again. Networks.Apply creates the Service and the policy of a network and
 // restores the ones changed in the cluster, and Networks.Delete deletes both. A session of more
-// than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
+// than one kernel has `ss-<session id>`, which lets its kernel Pods connect; ReleaseSession deletes it with the PodGroup. A policy is compared with the
 // cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
 // policy is absent, the isolated policy of each existing network is made before it. A Forbidden
 // request for a policy names the networkpolicies RBAC and the isolation switch. The sessions that

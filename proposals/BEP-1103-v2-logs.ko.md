@@ -10,7 +10,7 @@
 | scope 별 로그 조회 | 아직 없음(`api/graphql/`) | project scope 조회에 session READ 가 있는 세션의 로그만 나옴 | (이슈 미정) |
 | 노드 로그 조회 | 아직 없음(`api/graphql/`) | superadmin, monitor 가 agent scope 로 그 노드의 로그를 조회 | (이슈 미정) |
 | 로그 data source | 아직 없음(`internal/manager/app/app.go` 에 지표 저장소 주소만) | VictoriaLogs 를 log data source 로 등록하고 조회 | (이슈 미정) |
-| Kubernetes 로그 수집 | 아직 없음(`internal/runtime/kubernetes/kernels.go` 의 `ReleaseKernel`) | 스스로 끝난 kernel 의 마지막 출력이 저장소에 남음 | (이슈 미정) |
+| Kubernetes 로그 수집 | 아직 없음(`internal/runtime/kubernetes/kernels.go` 의 `TerminateKernel`) | 스스로 끝난 kernel 의 마지막 출력이 저장소에 남음 | (이슈 미정) |
 
 ## 목표가 아닌 것
 
