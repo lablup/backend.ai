@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 462" width="960" height="462" role="img" aria-label="Permissions of recipes: save, suggestion and start are each decided by the permissions of the user who sends the request, and a purged image is kept as a deleted reference"><style>
+.bg{fill:#f6f7f9}.pan{fill:#ffffff;stroke:#dfe3ea;stroke-width:1.2}.box{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.2}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.ok{fill:#dcfce7}.wa{fill:#fef3c7}.no{fill:#e2e8f0}.okt{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#166534}.wat{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#92400e}.not{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}
+.h{font:700 14px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#55617a}.ln{fill:none;stroke:#64748b;stroke-width:1.5}.ah{fill:#64748b}.gr{fill:none;stroke:#e2e6ec;stroke-width:1}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.pan{fill:#121826;stroke:#263041}.box{fill:#182132;stroke:#334155}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.ok{fill:#14532d}.wa{fill:#713f12}.no{fill:#334155}.okt{fill:#bbf7d0}.wat{fill:#fde68a}.not{fill:#cbd5e1}.h{fill:#e5e7eb}.t{fill:#e5e7eb}.s{fill:#a3afc2}.ln{stroke:#94a3b8}.ah{fill:#94a3b8}.gr{stroke:#263041}}
+</style>
+<rect class="bg" width="960" height="462" rx="12"/>
+<rect class="acc" x="20" y="20" width="920" height="54" rx="9"/>
+<text class="h" x="480" y="43" text-anchor="middle">The user who sends the request</text>
+<text class="s" x="480" y="62" text-anchor="middle">Save, suggestion and start are each decided by this user's permissions</text>
+<path class="ln" d="M480 74V84M168 84H792"/>
+<path class="ln" d="M168 84V90"/><path class="ah" d="M168 96l-4 -6h8z"/>
+<path class="ln" d="M480 84V90"/><path class="ah" d="M480 96l-4 -6h8z"/>
+<path class="ln" d="M792 84V90"/><path class="ah" d="M792 96l-4 -6h8z"/>
+<rect class="pan" x="20" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="34" y="120">Save</text>
+<rect class="box" x="30" y="132" width="276" height="47" rx="9"/>
+<text class="t" x="40" y="151">Public recipe</text>
+<text class="s" x="40" y="170">superadmin creates, edits, verifies</text>
+<rect class="box" x="30" y="185" width="276" height="64" rx="9"/>
+<text class="t" x="40" y="204">Project and user recipes</text>
+<text class="s" x="40" y="223">The recipe bits of the scope</text>
+<text class="s" x="40" y="240">Verifying needs UPDATE</text>
+<rect class="box" x="30" y="255" width="276" height="47" rx="9"/>
+<text class="t" x="40" y="274">Referenced images and vfolders</text>
+<text class="s" x="40" y="293">READ</text>
+<rect class="pan" x="332" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="346" y="120">Suggestion</text>
+<rect class="box" x="342" y="132" width="276" height="64" rx="9"/>
+<text class="t" x="352" y="151">Recipe</text>
+<text class="s" x="352" y="170">READ</text>
+<text class="s" x="352" y="187">Public: any authenticated user</text>
+<rect class="box" x="342" y="202" width="276" height="81" rx="9"/>
+<text class="t" x="352" y="221">In the project</text>
+<text class="s" x="352" y="240">Session recipe: CREATE of session</text>
+<text class="s" x="352" y="257">Deployment and model deployment</text>
+<text class="s" x="352" y="274">recipes: CREATE of deployment</text>
+<rect class="box" x="342" y="289" width="276" height="47" rx="9"/>
+<text class="t" x="352" y="308">Adding a revision</text>
+<text class="s" x="352" y="327">UPDATE on the deployment</text>
+<rect class="pan" x="644" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="658" y="120">Start</text>
+<rect class="box" x="654" y="132" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="151">Recipe</text>
+<text class="s" x="664" y="170">READ</text>
+<rect class="box" x="654" y="185" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="204">Create or add-revision request</text>
+<text class="s" x="664" y="223">Its existing permission</text>
+<rect class="box" x="654" y="238" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="257">Applied images and vfolders</text>
+<text class="s" x="664" y="276">Permissions on them</text>
+<rect class="ext" x="20" y="356" width="920" height="30" rx="8"/>
+<text class="t" x="480" y="376" text-anchor="middle">A recipe gives no permission on its images and vfolders</text>
+<rect class="box" x="20" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="126" y="417" text-anchor="middle">Referenced image</text>
+<text class="s" x="126" y="435" text-anchor="middle">purged</text>
+<rect class="box" x="256" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="362" y="425" text-anchor="middle">Marked as a deleted reference</text>
+<rect class="box" x="492" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="598" y="417" text-anchor="middle">Configuration left out</text>
+<text class="s" x="598" y="435" text-anchor="middle">of the suggestions</text>
+<rect class="box" x="728" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="834" y="417" text-anchor="middle">Start returns 400</text>
+<text class="s" x="834" y="435" text-anchor="middle">unless the request has a value</text>
+<path class="ln" d="M232 421H250"/><path class="ah" d="M256 421l-6 -4v8z"/>
+<path class="ln" d="M468 421H486"/><path class="ah" d="M492 421l-6 -4v8z"/>
+<path class="ln" d="M704 421H722"/><path class="ah" d="M728 421l-6 -4v8z"/>
+</svg>

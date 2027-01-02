@@ -230,6 +230,23 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/migrations
               desc: only the packages of tools/migrationdeps/allowed.go depend on the migrations
+        # A test that assembles a whole server is in a package listed here, so a change of a server
+        # rebuilds these packages and not the tests of the others.
+        server-apps:
+          files:
+            - $all
+            - "!${base-path}/cmd/manager/*.go"
+            - "!${base-path}/cmd/worker/*.go"
+            - "!${base-path}/internal/manager/app/*.go"
+            - "!${base-path}/internal/worker/app/*.go"
+            - "!${base-path}/internal/dbtest/migrationtest/*.go"
+            - "!${base-path}/tools/v1db/*.go"
+            - "!${base-path}/tests/integration/*.go"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/manager/app$
+              desc: only the binary, the integration tests and the packages of this rule import the manager app
+            - pkg: github.com/lablup/backend.ai/internal/worker/app$
+              desc: only the binary, the integration tests and the packages of this rule import the worker app
         errgroup:
           files:
             - $all

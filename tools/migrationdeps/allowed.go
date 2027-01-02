@@ -19,7 +19,6 @@ func allowed() []entry {
 		{pkg: "internal/api/graphql/resolver", reason: "its tests run on an installed database"},
 		{pkg: "internal/api/rest/datasources", reason: "its tests run on an installed database"},
 		{pkg: "internal/api/rest/domains", reason: "its tests run on an installed database"},
-		{pkg: "internal/datasourceplugin/datasourceplugintest", reason: "its tests run on an installed database"},
 		{pkg: "internal/worker/app", reason: "its tests run the Manager worker on an installed database"},
 		{pkg: "internal/worker/historyimport", reason: "its tests run on an installed database"},
 		{pkg: "tests/integration", reason: "runs the servers on an installed database"},
