@@ -208,12 +208,16 @@ func TestTheRegistryChecksTheConfigAndTheSecret(t *testing.T) {
 		config, secret string
 		ok             bool
 	}{
-		"an address":              {`{"query_url":"http://prometheus:9090"}`, `{"username":"u","password":"p"}`, true},
-		"no address":              {`{}`, ``, false},
-		"not an http address":     {`{"query_url":"prometheus:9090"}`, ``, false},
-		"user information in it":  {`{"query_url":"http://u:p@prometheus:9090"}`, ``, false},
-		"an unknown config field": {`{"query_url":"http://p:9090","x":1}`, ``, false},
-		"an unknown secret field": {`{"query_url":"http://p:9090"}`, `{"token":"t"}`, false},
+		"an address":                                      {`{"query_url":"http://prometheus:9090"}`, `{"username":"u","password":"p"}`, true},
+		"no address":                                      {`{}`, ``, false},
+		"not an http address":                             {`{"query_url":"prometheus:9090"}`, ``, false},
+		"user information in it":                          {`{"query_url":"http://u:p@prometheus:9090"}`, ``, false},
+		"an unknown config field":                         {`{"query_url":"http://p:9090","x":1}`, ``, false},
+		"an unknown secret field":                         {`{"query_url":"http://p:9090"}`, `{"token":"t"}`, false},
+		"a remote write address":                          {`{"query_url":"http://p:9090","remote_write_url":"https://p:9090/api/v1/write"}`, ``, true},
+		"user information in the remote write address":    {`{"query_url":"http://p:9090","remote_write_url":"http://u:p@p:9090"}`, ``, false},
+		"a remote write address of another scheme":        {`{"query_url":"http://p:9090","remote_write_url":"ftp://p"}`, ``, false},
+		"a remote write query string that does not parse": {`{"query_url":"http://p:9090","remote_write_url":"http://p:9090/w?a=%zz"}`, ``, false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -175,6 +176,11 @@ func (e *env) Nodes(ctx context.Context) ([]agent.Report, error) { return e.rt.N
 
 func (e *env) LabelNode(ctx context.Context, id entity.AgentID, group entity.ResourceGroupID) error {
 	return e.rt.LabelNode(ctx, id, group)
+}
+
+// ApplyCollectorFile implements environment.CollectorRuntime.
+func (e *env) ApplyCollectorFile(ctx context.Context, file datasource.CollectorFile) (datasource.CollectorWrite, error) {
+	return e.rt.ApplyCollectorFile(ctx, file)
 }
 
 // Synced reports whether the cache of the runtime has listed the cluster.

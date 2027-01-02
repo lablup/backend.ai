@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
@@ -150,6 +151,16 @@ type Environment interface {
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.
 	Close() error
+}
+
+// CollectorRuntime is implemented by an Environment whose cluster has a Collector that reads its
+// config files from Secrets, such as the Kubernetes runtime.
+type CollectorRuntime interface {
+	// ApplyCollectorFile writes the content to the key of the Secret when it differs, and the hash
+	// of the content to an annotation of the Pod template of the DaemonSet, which restarts its
+	// Pods. It creates neither: a cluster without them, or one the worker may not write, is
+	// CollectorWrite.Unavailable.
+	ApplyCollectorFile(ctx context.Context, file datasource.CollectorFile) (datasource.CollectorWrite, error)
 }
 
 // Watcher is implemented by an Environment that keeps a cache a routine fills, such as the

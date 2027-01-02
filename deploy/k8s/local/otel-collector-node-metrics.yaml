@@ -1,6 +1,6 @@
 # The metrics of nodes (BEP-1097), applied with BAI_K8S_NODE_METRICS=1. The Collector takes this
-# config as a third --config after otel-collector-metrics.yaml, whose exporter the pipeline here
-# uses. Each Collector reads the node-exporter of its node (node-exporter.yaml) and stores the
+# config as a --config after otel-collector-metrics.yaml, to whose connector routing/metrics the
+# pipeline here sends. Each Collector reads the node-exporter of its node (node-exporter.yaml) and stores the
 # series with their names and labels and backendai_agent_id and backendai_resource_group_id of the
 # labels of the Node. The ClusterRole of otel-collector-metrics.yaml reads the Node.
 apiVersion: v1
@@ -68,4 +68,4 @@ data:
         metrics/node:
           receivers: [prometheus/node]
           processors: [memory_limiter, transform/node, filter/node]
-          exporters: [prometheus_remote_write]
+          exporters: [routing/metrics]
