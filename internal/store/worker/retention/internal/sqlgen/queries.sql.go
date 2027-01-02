@@ -110,6 +110,44 @@ func (q *Queries) DeleteErrorLogs(ctx context.Context, db DBTX, arg DeleteErrorL
 	return result.RowsAffected(), nil
 }
 
+const deleteFinishedReplicas = `-- name: DeleteFinishedReplicas :execrows
+DELETE FROM replicas
+WHERE id IN (
+    SELECT r.id
+    FROM replicas r
+    WHERE r.runtime_id IS NOT NULL AND r.state = 'terminated'
+        AND r.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1)
+        AND NOT EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id AND a.freed_at IS NULL)
+        AND NOT EXISTS (
+            SELECT 1
+            FROM deployments d
+            JOIN resource_groups g ON g.id = d.resource_group_id
+            JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+            WHERE d.id = r.deployment_id AND r.started_at IS NOT NULL
+                AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+                AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+        )
+    ORDER BY r.terminated_at, r.id
+    LIMIT $2
+)
+`
+
+type DeleteFinishedReplicasParams struct {
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
+}
+
+// The ended replicas that run without a session, kept as long as sessions. One with an
+// allocation that is not freed, or whose usage is not recorded up to its end within the lookback
+// of fair share, is kept.
+func (q *Queries) DeleteFinishedReplicas(ctx context.Context, db DBTX, arg DeleteFinishedReplicasParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteFinishedReplicas, arg.PolicyID, arg.Lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteKernelUsageRecords = `-- name: DeleteKernelUsageRecords :execrows
 DELETE FROM kernel_usage_records
 WHERE id IN (SELECT k.id FROM kernel_usage_records k WHERE k.period_end < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY k.period_end, k.id LIMIT $2)

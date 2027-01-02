@@ -49,6 +49,7 @@ func (p deploymentPurger) Conflicts() []row.Conflict {
 		hasUnreleasedIngresses(p),
 		hasIngresses(p),
 		hasEnvironmentGroups(p),
+		hasUnrecordedUsage(p),
 	}
 }
 
@@ -162,6 +163,26 @@ func (c hasEnvironmentGroups) Exists(ctx context.Context, tx pgx.Tx) (bool, erro
 func (hasEnvironmentGroups) Err() error {
 	return deployment.Conflict(errcode.Purge,
 		"the replica groups of the deployment are not deleted from the execution environment yet; purge it later")
+}
+
+// hasUnrecordedUsage is the conflict of the purge of a deployment with an ended replica whose
+// usage is not recorded yet: the delete takes the replica with it.
+type hasUnrecordedUsage struct {
+	s  *Store
+	id entity.DeploymentID
+}
+
+func (c hasUnrecordedUsage) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	found, err := c.s.q.DeploymentHasUnrecordedReplicaUsage(ctx, tx, c.id.UUID())
+	if err != nil {
+		return false, db.TranslateError(err, deployment.Type(), errcode.Purge)
+	}
+	return found, nil
+}
+
+func (hasUnrecordedUsage) Err() error {
+	return deployment.Conflict(errcode.Purge,
+		"the usage of the replicas of the deployment is not recorded yet; purge it later")
 }
 
 func (s *Store) hasIngress(ctx context.Context, tx pgx.Tx, p sqlgen.DeploymentHasIngressesParams) (bool, error) {

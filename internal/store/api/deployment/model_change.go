@@ -334,6 +334,7 @@ func (p modelPurger) Conflicts() []row.Conflict {
 		hasUnreleasedIngresses(p),
 		hasIngresses(p),
 		hasEnvironmentGroups(p),
+		hasUnrecordedUsage(p),
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/replicaallocation"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -161,6 +162,9 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 		replicaList = append(replicaList, r.ID)
 	}
 	if len(replicaList) > 0 {
+		if err := replicaallocation.New().Free(ctx, tx, replicaList); err != nil {
+			return nil, err
+		}
 		if err := s.purgeReplicaObjects(ctx, tx, replicaList); err != nil {
 			return nil, err
 		}

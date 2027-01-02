@@ -253,7 +253,7 @@ WITH old AS (
     FOR NO KEY UPDATE
 )
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
 FROM old
 WHERE r.id = old.id
 RETURNING r.id, old.state AS from_state;
@@ -529,6 +529,11 @@ WHERE g.state = 'deploying' AND d.state NOT IN ('rolling_back', 'terminating', '
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id) AND (
         (g.target_revision_id IS NOT NULL AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count) AND g.desired_current_replica_count = 0
             AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = 0)
+        -- The environment makes the replicas of a marked group, so the counts of the steps do not
+        -- gate its first deployment.
+        OR (g.current_revision_id IS NULL AND g.target_revision_id IS NOT NULL
+            AND EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = 'replica_group_runtime' AND m.external_id = g.id::text)
+            AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id) >= COALESCE(d.desired_replica_count, d.replica_count))
         OR (g.target_revision_id IS NULL AND g.desired_current_replica_count = COALESCE(d.desired_replica_count, d.replica_count)
             AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count))
     )
@@ -816,7 +821,7 @@ ORDER BY g.id;
 -- name: ScaleVictims :many
 SELECT r.id, r.state
 FROM replicas r
-WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running')
+WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running') AND r.runtime_id IS NULL
     AND r.revision_id IS NOT DISTINCT FROM sqlc.narg(revision_id)::uuid
     AND (sqlc.narg(ports_declared)::boolean IS NULL OR r.ports_declared = sqlc.narg(ports_declared)::boolean)
 ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
@@ -838,7 +843,7 @@ WHERE id = ANY(@ids::uuid[]);
 WITH old AS (
     SELECT r.id, r.state
     FROM replicas r
-    WHERE r.id = ANY(@ids::uuid[]) AND r.state IN ('creating', 'running')
+    WHERE r.id = ANY(@ids::uuid[]) AND r.state IN ('creating', 'running') AND r.runtime_id IS NULL
     ORDER BY r.id
     FOR NO KEY UPDATE
 )
@@ -904,7 +909,7 @@ WHERE r.id = ANY(@ids::uuid[]);
 -- name: ReplicaStepBeginRunning :many
 SELECT r.id
 FROM replicas r
-WHERE r.state = 'creating' AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = 'running')
+WHERE r.state = 'creating' AND r.runtime_id IS NULL AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = 'running')
     AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -925,7 +930,7 @@ LIMIT @lim;
 -- name: ReplicaStepFailCreating :many
 SELECT r.id
 FROM replicas r
-WHERE r.state = 'creating' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
+WHERE r.state = 'creating' AND r.runtime_id IS NULL AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
     AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -947,7 +952,7 @@ LIMIT @lim;
 SELECT r.id, NOT (g.state IN ('terminating', 'terminated') OR (r.revision_id IS DISTINCT FROM g.current_revision_id AND r.revision_id IS DISTINCT FROM g.target_revision_id)) AS failed
 FROM replicas r
 JOIN replica_groups g ON g.id = r.replica_group_id
-WHERE r.state IN ('creating', 'running') AND r.state = @from_state::text AND (
+WHERE r.state IN ('creating', 'running') AND r.runtime_id IS NULL AND r.state = @from_state::text AND (
         (r.state = 'creating' AND (g.state IN ('terminating', 'terminated') OR (r.revision_id IS DISTINCT FROM g.current_revision_id AND r.revision_id IS DISTINCT FROM g.target_revision_id))
             AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
             AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = 'running'))
@@ -972,7 +977,7 @@ LIMIT @lim;
 -- name: ReplicaStepFinishTerminating :many
 SELECT r.id
 FROM replicas r
-WHERE r.state = 'terminating' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
+WHERE r.state = 'terminating' AND r.runtime_id IS NULL AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
     AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -994,7 +999,7 @@ LIMIT @lim;
 SELECT r.id
 FROM replicas r
 JOIN deployment_revisions v ON v.id = r.revision_id
-WHERE r.state = 'running' AND v.health_check_port IS NOT NULL
+WHERE r.state = 'running' AND r.runtime_id IS NULL AND v.health_check_port IS NOT NULL
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT r.id = ANY(sqlc.narg(skip)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -1021,7 +1026,7 @@ JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'termi
 JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
 JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
 JOIN agents a ON a.id = k.agent_id
-WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running';
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running' AND r.runtime_id IS NULL;
 
 -- name: ReplicaLabelCandidates :many
 -- The replicas of the state with a live session whose Pod is not recorded to have the label of
@@ -1029,7 +1034,7 @@ WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running';
 SELECT r.id
 FROM replicas r
 LEFT JOIN runtime_objects o ON o.external_kind = @label_kind::text AND o.external_id = r.id::text
-WHERE r.state IN ('running', 'terminating') AND r.state = @from_state::text
+WHERE r.state IN ('running', 'terminating') AND r.state = @from_state::text AND r.runtime_id IS NULL
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
     -- A running replica that takes no traffic and was never labelled has no label to remove.
@@ -1070,7 +1075,7 @@ JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'termi
 LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0 AND k.agent_id IS NOT NULL
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
-WHERE r.id = @id AND r.state = @from_state::text
+WHERE r.id = @id AND r.state = @from_state::text AND r.runtime_id IS NULL
     AND (NOT (r.state = 'running' AND r.traffic = 'inactive') OR EXISTS (
         SELECT 1 FROM runtime_objects n
         WHERE n.external_kind = @label_kind::text AND n.external_id = r.id::text AND n.observed_state IS NOT NULL
@@ -1107,7 +1112,7 @@ SELECT clock_timestamp()::timestamptz AS at;
 -- traffic. A replica with no health check object has no row.
 SELECT o.target_id, COALESCE(o.observed_state, '')::text AS observed_state, r.traffic
 FROM runtime_objects o
-JOIN replicas r ON r.id = o.target_id AND r.state = 'running'
+JOIN replicas r ON r.id = o.target_id AND r.state = 'running' AND r.runtime_id IS NULL
 WHERE o.external_kind = @health_kind::text AND o.target_type = 'replica' AND o.target_id = ANY(@ids::uuid[]);
 
 -- name: SetReplicaTraffic :many
@@ -1115,7 +1120,7 @@ WHERE o.external_kind = @health_kind::text AND o.target_type = 'replica' AND o.t
 -- Returns the ones it changed.
 UPDATE replicas r
 SET traffic = CASE WHEN r.id = ANY(@healthy_ids::uuid[]) THEN 'active' ELSE 'inactive' END, updated_at = now()
-WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running'
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running' AND r.runtime_id IS NULL
     AND r.traffic <> CASE WHEN r.id = ANY(@healthy_ids::uuid[]) THEN 'active' ELSE 'inactive' END
 RETURNING r.id;
 
@@ -1146,7 +1151,7 @@ RETURNING r.id;
 
 -- name: MoveReplicasToTerminated :many
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
 WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text
 RETURNING r.id;
 
@@ -1160,7 +1165,7 @@ RETURNING r.id;
 SELECT r.id, s.id AS session_id
 FROM replicas r
 JOIN sessions s ON s.replica_id = r.id
-WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'terminating'
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'terminating' AND r.runtime_id IS NULL
     AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
 ORDER BY r.id;
 
@@ -1168,7 +1173,7 @@ ORDER BY r.id;
 SELECT r.id
 FROM replicas r
 LEFT JOIN deployment_revisions v ON v.id = r.revision_id
-WHERE r.state = 'terminating'
+WHERE r.state = 'terminating' AND r.runtime_id IS NULL
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND (
         -- The grace period counts from the write that stopped the requests to the Pod.
@@ -1477,3 +1482,87 @@ WHERE o.external_kind = @group_kind::text AND NOT EXISTS (
 
 -- name: LockGroup :many
 SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;
+
+-- name: ObservableGroups :many
+-- The marked replica groups an environment is asked about, in the order of their ids: those that
+-- run or end, and the ended ones with a replica that has not ended.
+SELECT g.id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
+FROM replica_groups g
+JOIN runtime_objects m ON m.external_kind = @group_kind::text AND m.external_id = g.id::text
+WHERE (g.state IN ('deploying', 'ready', 'terminating')
+        OR EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state <> 'terminated' AND r.runtime_id IS NOT NULL))
+    AND (sqlc.narg(after)::uuid IS NULL OR g.id > sqlc.narg(after)::uuid)
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: LockObservedGroup :one
+-- The group an observation is recorded for, held until the commit as every writer of its
+-- replicas holds it first.
+SELECT g.deployment_id, g.state, d.state AS deployment_state
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.id = @id
+FOR NO KEY UPDATE OF g;
+
+-- name: ObservedReplica :one
+-- A replica of the group by the id its environment has for it.
+SELECT r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
+    EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
+    COALESCE((SELECT o.observed_state FROM runtime_objects o
+        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health
+FROM replicas r
+WHERE r.replica_group_id = @group_id AND r.runtime_id = @runtime_id::text
+FOR NO KEY UPDATE OF r;
+
+-- name: UnfinishedRuntimeReplicas :many
+SELECT r.runtime_id::text AS runtime_id
+FROM replicas r
+WHERE r.replica_group_id = @group_id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+ORDER BY r.id;
+
+-- name: ObservedRevision :one
+-- The revision of the deployment and whether it asks for a GPU; no row for a revision of
+-- another deployment.
+SELECT (v.cuda_devices > 0 OR EXISTS (
+        SELECT 1 FROM deployment_revision_resource_slots s
+        JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+        WHERE s.deployment_revision_id = v.id AND t.slot_name = 'cuda.mem' AND s.quantity > 0))::boolean AS wants_gpu
+FROM deployment_revisions v
+WHERE v.id = @revision_id AND v.deployment_id = @deployment_id;
+
+-- name: ObservedRevisionSlots :many
+SELECT t.slot_name, s.quantity::text AS quantity
+FROM deployment_revision_resource_slots s
+JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
+WHERE s.deployment_revision_id = @revision_id
+ORDER BY t.slot_name;
+
+-- name: AgentOfEnvironment :one
+SELECT EXISTS (SELECT 1 FROM agents a WHERE a.id = @agent_id::uuid AND a.execution_environment_id = @environment_id::uuid)::boolean AS found;
+
+-- name: ObservedDevice :one
+SELECT d.id, d.memory::text AS memory
+FROM agent_devices d
+WHERE d.agent_id = @agent_id::uuid AND d.driver = @driver::text AND d.pool = @pool::text
+    AND d.device_name = @device_name::text AND d.gone_at IS NULL;
+
+-- name: InsertObservedReplica :one
+INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, ports_declared,
+    runtime_id, agent_id, reason, started_at, terminated_at)
+VALUES (@deployment_id, @replica_group_id, @revision_id::uuid, @state::text, now(), @traffic::text,
+    EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = @revision_id::uuid),
+    @runtime_id::text, sqlc.narg(agent_id)::uuid, sqlc.narg(reason)::text, sqlc.narg(started_at)::timestamptz,
+    CASE WHEN @state::text = 'terminated' THEN sqlc.narg(ended_at)::timestamptz END)
+RETURNING id;
+
+-- name: UpdateObservedReplica :exec
+-- The agent and the start of a replica stay once known. The end is not before the time up to
+-- which its usage is recorded.
+UPDATE replicas r
+SET state = @state::text, traffic = @traffic::text,
+    state_changed_at = CASE WHEN r.state <> @state::text THEN now() ELSE r.state_changed_at END,
+    agent_id = COALESCE(r.agent_id, sqlc.narg(agent_id)::uuid), reason = sqlc.narg(reason)::text,
+    started_at = COALESCE(r.started_at, sqlc.narg(started_at)::timestamptz),
+    terminated_at = CASE WHEN @state::text = 'terminated' THEN GREATEST(sqlc.narg(ended_at)::timestamptz, r.last_observed_at) END,
+    updated_at = now()
+WHERE r.id = @id;

@@ -140,7 +140,8 @@ func (s *Store) deleteLogin(ctx context.Context, b batch) (retentionsweep.Result
 	return retentionsweep.Result{Deleted: int(history + sessions), More: sessions >= int64(rest), Complete: true}, nil
 }
 
-// deleteSessionRecords deletes the finished app requests and then the finished sessions.
+// deleteSessionRecords deletes the finished app requests, the ended replicas that run without a
+// session and then the finished sessions.
 func (s *Store) deleteSessionRecords(ctx context.Context, b batch) (retentionsweep.Result, error) {
 	requests, err := s.q.DeleteSessionAppRequests(ctx, s.pool, sqlgen.DeleteSessionAppRequestsParams{PolicyID: b.id, Lim: b.lim})
 	if err != nil {
@@ -149,8 +150,16 @@ func (s *Store) deleteSessionRecords(ctx context.Context, b batch) (retentionswe
 	if requests >= int64(b.lim) {
 		return retentionsweep.Result{Deleted: int(requests), More: true, Complete: true}, nil
 	}
-	res, err := s.deleteSessions(ctx, batch{id: b.id, lim: b.lim - int32(requests)})
-	res.Deleted += int(requests)
+	replicas, err := s.q.DeleteFinishedReplicas(ctx, s.pool, sqlgen.DeleteFinishedReplicasParams{PolicyID: b.id, Lim: b.lim - int32(requests)})
+	if err != nil {
+		return retentionsweep.Result{Deleted: int(requests)}, err
+	}
+	done := int32(requests + replicas)
+	if done >= b.lim {
+		return retentionsweep.Result{Deleted: int(done), More: true, Complete: true}, nil
+	}
+	res, err := s.deleteSessions(ctx, batch{id: b.id, lim: b.lim - done})
+	res.Deleted += int(done)
 	return res, err
 }
 

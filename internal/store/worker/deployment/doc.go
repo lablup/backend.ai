@@ -95,4 +95,12 @@
 //     healthy, and none before its first report; a replica with no report keeps what it has.
 //     The change of the state moves the traffic in the same transaction and wakes the replica
 //     group, replica, deployment and deployment group Machines.
+//
+// # Replicas of the groups an environment runs
+//
+// A replica with a runtime id has no session: the steps that read sessions leave it, and
+// RecordObservation writes it from what its environment reports, one transaction per replica
+// under the lock of its group, with its allocation, its health and its history. A terminated
+// replica does not come back, a terminating one does not run again, and a replica written after
+// the environment was asked is left. Every write to terminated sets terminated_at and frees.
 package workerdeployment
