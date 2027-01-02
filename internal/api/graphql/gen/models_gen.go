@@ -17097,6 +17097,8 @@ type SessionLog struct {
 	SessionID *uuid.UUID `json:"sessionId,omitempty"`
 	// UUID of the kernel, null for a line of a replica without a session.
 	KernelID *uuid.UUID `json:"kernelId,omitempty"`
+	// UUID of the replica the line is of (`Replica.fieldId`), null for a line of no replica and of a replica that is not recorded.
+	ReplicaID *uuid.UUID `json:"replicaId,omitempty"`
 	// The output the line was written to, null when the log store does not know it.
 	Stream *SessionLogStream `json:"stream,omitempty"`
 	// The text of the line.

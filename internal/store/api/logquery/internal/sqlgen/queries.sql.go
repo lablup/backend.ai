@@ -14,6 +14,60 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 )
 
+const logLineReplicas = `-- name: LogLineReplicas :many
+SELECT r.id, NULL::uuid AS session_id, r.replica_group_id, r.runtime_id, r.deployment_id
+FROM replicas r
+WHERE r.replica_group_id = ANY($1::uuid[]) AND r.runtime_id = ANY($2::text[])
+  AND (r.replica_group_id, r.runtime_id) IN (SELECT unnest($1::uuid[]), unnest($2::text[]))
+UNION ALL
+SELECT r.id, s.id, r.replica_group_id, r.runtime_id, r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY($3::uuid[])
+`
+
+type LogLineReplicasParams struct {
+	GroupIds   []uuid.UUID
+	RuntimeIds []string
+	SessionIds []uuid.UUID
+}
+
+type LogLineReplicasRow struct {
+	ID             uuid.UUID
+	SessionID      uuid.NullUUID
+	ReplicaGroupID uuid.UUID
+	RuntimeID      pgtype.Text
+	DeploymentID   entity.DeploymentID
+}
+
+// The replicas recorded by the pairs of group_ids and runtime_ids, and those of the sessions of
+// session_ids. The two ANY conditions read the unique index of the pair, which the IN matches.
+func (q *Queries) LogLineReplicas(ctx context.Context, db DBTX, arg LogLineReplicasParams) ([]LogLineReplicasRow, error) {
+	rows, err := db.Query(ctx, logLineReplicas, arg.GroupIds, arg.RuntimeIds, arg.SessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LogLineReplicasRow{}
+	for rows.Next() {
+		var i LogLineReplicasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.ReplicaGroupID,
+			&i.RuntimeID,
+			&i.DeploymentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const logMainKernels = `-- name: LogMainKernels :many
 SELECT k.id
 FROM kernels k
@@ -38,6 +92,41 @@ func (q *Queries) LogMainKernels(ctx context.Context, db DBTX, sessionID entity.
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const logReplicaTargets = `-- name: LogReplicaTargets :many
+SELECT COALESCE(s.id, '00000000-0000-0000-0000-000000000000')::uuid AS session_id, r.runtime_id
+FROM replicas r
+LEFT JOIN sessions s ON s.replica_id = r.id
+WHERE r.id = ANY($1::uuid[])
+ORDER BY r.id
+`
+
+type LogReplicaTargetsRow struct {
+	SessionID uuid.UUID
+	RuntimeID pgtype.Text
+}
+
+// What tells the lines of the replicas of replica_ids: the session of one that runs as a session
+// (the nil UUID for none), the runtime_id of one that runs without.
+func (q *Queries) LogReplicaTargets(ctx context.Context, db DBTX, replicaIds []uuid.UUID) ([]LogReplicaTargetsRow, error) {
+	rows, err := db.Query(ctx, logReplicaTargets, replicaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LogReplicaTargetsRow{}
+	for rows.Next() {
+		var i LogReplicaTargetsRow
+		if err := rows.Scan(&i.SessionID, &i.RuntimeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

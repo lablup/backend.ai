@@ -116,6 +116,17 @@ func TestVictoriaLogsQuery(t *testing.T) {
 	if got := readAll(t, source, query); len(got) != 7 {
 		t.Errorf("one time: %q", got)
 	}
+	// Two conditions with alternatives on the same label, as the permission of some sessions and
+	// the replicas of a query are.
+	either := func(values []string, runtime string) logquery.Condition {
+		return logquery.Condition{Label: logquery.LabelSession, Values: values,
+			Or: &logquery.Condition{Label: logquery.LabelRuntime, Values: []string{runtime}}}
+	}
+	query.Conditions = []logquery.Condition{either([]string{session, other}, "none"), either([]string{other}, "none")}
+	query.Order, query.Filter = logquery.OldestFirst, logquery.Filter{}
+	if got := readAll(t, source, query); !slices.Equal(got, append([]string{syntax}, texts...)) {
+		t.Errorf("two conditions with alternatives: %q", got)
+	}
 	checkBounds(t, boundLines{source: source, session: exact, base: base, offsets: offsets})
 }
 

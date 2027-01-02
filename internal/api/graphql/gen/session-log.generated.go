@@ -93,6 +93,29 @@ func (ec *executionContext) fieldContext_SessionLog_kernelId(_ context.Context, 
 	return graphql.NewScalarFieldContext("SessionLog", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _SessionLog_replicaId(ctx context.Context, field graphql.CollectedField, obj *SessionLog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionLog_replicaId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReplicaID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionLog_replicaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionLog", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _SessionLog_stream(ctx context.Context, field graphql.CollectedField, obj *SessionLog) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -363,6 +386,11 @@ func (ec *executionContext) _SessionLog(ctx context.Context, sel ast.SelectionSe
 			}
 		case "kernelId":
 			out.Values[i] = ec._SessionLog_kernelId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "replicaId":
+			out.Values[i] = ec._SessionLog_replicaId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

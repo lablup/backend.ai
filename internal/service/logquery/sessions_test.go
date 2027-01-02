@@ -26,9 +26,26 @@ import (
 type fakeAuthorizer struct {
 	decided datasource.DecidedSources[sessionlog.Grant]
 	err     error
+	// request is the last one decided.
+	request sessionlog.Request
 }
 
-func (a *fakeAuthorizer) AuthorizeSessionLogs(context.Context, sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
+// fakeReplicas answers the replicas of the lines and keeps the keys of each read.
+type fakeReplicas struct {
+	found sessionlog.LineReplicas
+	reads []sessionlog.LineKeys
+	// requests are the ones each read decided.
+	requests []sessionlog.Request
+	err      error
+}
+
+func (f *fakeReplicas) ReplicasOfLines(_ context.Context, req sessionlog.Request, keys sessionlog.LineKeys) (sessionlog.LineReplicas, error) {
+	f.requests, f.reads = append(f.requests, req), append(f.reads, keys)
+	return f.found, f.err
+}
+
+func (a *fakeAuthorizer) AuthorizeSessionLogs(_ context.Context, req sessionlog.Request) (datasource.DecidedSources[sessionlog.Grant], error) {
+	a.request = req
 	return a.decided, a.err
 }
 
@@ -100,6 +117,7 @@ func (c *fixedClock) Now() time.Time { return c.now }
 type fixture struct {
 	authorizer *fakeAuthorizer
 	logs       *fakeLogs
+	replicas   *fakeReplicas
 	clock      *fixedClock
 	a, b       datasourceentity.DataSourceID
 }
@@ -116,7 +134,7 @@ func newFixture() *fixture {
 	a := entity.NewID[datasourceentity.Kind](uuid.MustParse("0192a000-0000-7000-8000-00000000000a"))
 	b := entity.NewID[datasourceentity.Kind](uuid.MustParse("0192a000-0000-7000-8000-00000000000b"))
 	return &fixture{
-		a: a, b: b,
+		a: a, b: b, replicas: &fakeReplicas{},
 		authorizer: &fakeAuthorizer{decided: datasource.DecidedSources[sessionlog.Grant]{
 			Sources: []datasource.Source{{Connection: datasource.Connection{ID: a}}, {Connection: datasource.Connection{ID: b}}},
 		}},
@@ -136,7 +154,7 @@ func merged() []string {
 func (f *fixture) service(t *testing.T, o logqueryservice.Options) *logqueryservice.Sessions {
 	t.Helper()
 	o.Clock = f.clock
-	s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: f.authorizer, Logs: f.logs}, o)
+	s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: f.authorizer, Logs: f.logs, Replicas: f.replicas}, o)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -270,8 +270,8 @@ type QueryResolver interface {
 	SessionGroup(ctx context.Context, id uuid.UUID) (*SessionGroup, error)
 	AdminSessionGroups(ctx context.Context, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) (*SessionGroupPage, error)
 	ScopedSessionGroups(ctx context.Context, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) (*SessionGroupPage, error)
-	ScopedSessionLogConnection(ctx context.Context, scope SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) (*SessionLogConnection, error)
-	AdminSessionLogConnection(ctx context.Context, since *time.Time, until *time.Time, kernelIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) (*SessionLogConnection, error)
+	ScopedSessionLogConnection(ctx context.Context, scope SessionLogScope, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) (*SessionLogConnection, error)
+	AdminSessionLogConnection(ctx context.Context, since *time.Time, until *time.Time, kernelIds []uuid.UUID, replicaIds []uuid.UUID, stream *SessionLogStream, contains *string, order *SessionLogOrder, first *int, after *string) (*SessionLogConnection, error)
 	ScopedSessionMetric(ctx context.Context, scope SessionMetricScope, input SessionMetricQueryInput) (*SessionMetricResult, error)
 	AdminSessionMetric(ctx context.Context, input SessionMetricQueryInput) (*SessionMetricResult, error)
 	ScopedSessionMetricNames(ctx context.Context, scope SessionMetricScope, input SessionMetricNamesInput) ([]string, error)
@@ -3909,46 +3909,54 @@ func (ec *executionContext) field_Query_adminSessionLogConnection_args(ctx conte
 		return nil, err
 	}
 	args["kernelIds"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "stream",
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "replicaIds",
+		func(ctx context.Context, v any) ([]uuid.UUID, error) {
+			return ec.unmarshalOUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["replicaIds"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "stream",
 		func(ctx context.Context, v any) (*SessionLogStream, error) {
 			return ec.unmarshalOSessionLogStream2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionLogStream(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["stream"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "contains",
+	args["stream"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "contains",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["contains"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "order",
+	args["contains"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "order",
 		func(ctx context.Context, v any) (*SessionLogOrder, error) {
 			return ec.unmarshalOSessionLogOrder2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionLogOrder(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["order"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+	args["order"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg6
-	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	args["first"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg7
+	args["after"] = arg8
 	return args, nil
 }
 
@@ -8971,46 +8979,54 @@ func (ec *executionContext) field_Query_scopedSessionLogConnection_args(ctx cont
 		return nil, err
 	}
 	args["kernelIds"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "stream",
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "replicaIds",
+		func(ctx context.Context, v any) ([]uuid.UUID, error) {
+			return ec.unmarshalOUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["replicaIds"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "stream",
 		func(ctx context.Context, v any) (*SessionLogStream, error) {
 			return ec.unmarshalOSessionLogStream2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionLogStream(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["stream"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "contains",
+	args["stream"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "contains",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["contains"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "order",
+	args["contains"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "order",
 		func(ctx context.Context, v any) (*SessionLogOrder, error) {
 			return ec.unmarshalOSessionLogOrder2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionLogOrder(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["order"] = arg6
-	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+	args["order"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg7
-	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	args["first"] = arg8
+	arg9, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg8
+	args["after"] = arg9
 	return args, nil
 }
 
@@ -21170,7 +21186,7 @@ func (ec *executionContext) _Query_scopedSessionLogConnection(ctx context.Contex
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().ScopedSessionLogConnection(ctx, fc.Args["scope"].(SessionLogScope), fc.Args["since"].(*time.Time), fc.Args["until"].(*time.Time), fc.Args["kernelIds"].([]uuid.UUID), fc.Args["stream"].(*SessionLogStream), fc.Args["contains"].(*string), fc.Args["order"].(*SessionLogOrder), fc.Args["first"].(*int), fc.Args["after"].(*string))
+			return ec.Resolvers.Query().ScopedSessionLogConnection(ctx, fc.Args["scope"].(SessionLogScope), fc.Args["since"].(*time.Time), fc.Args["until"].(*time.Time), fc.Args["kernelIds"].([]uuid.UUID), fc.Args["replicaIds"].([]uuid.UUID), fc.Args["stream"].(*SessionLogStream), fc.Args["contains"].(*string), fc.Args["order"].(*SessionLogOrder), fc.Args["first"].(*int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *SessionLogConnection) graphql.Marshaler {
@@ -21214,7 +21230,7 @@ func (ec *executionContext) _Query_adminSessionLogConnection(ctx context.Context
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().AdminSessionLogConnection(ctx, fc.Args["since"].(*time.Time), fc.Args["until"].(*time.Time), fc.Args["kernelIds"].([]uuid.UUID), fc.Args["stream"].(*SessionLogStream), fc.Args["contains"].(*string), fc.Args["order"].(*SessionLogOrder), fc.Args["first"].(*int), fc.Args["after"].(*string))
+			return ec.Resolvers.Query().AdminSessionLogConnection(ctx, fc.Args["since"].(*time.Time), fc.Args["until"].(*time.Time), fc.Args["kernelIds"].([]uuid.UUID), fc.Args["replicaIds"].([]uuid.UUID), fc.Args["stream"].(*SessionLogStream), fc.Args["contains"].(*string), fc.Args["order"].(*SessionLogOrder), fc.Args["first"].(*int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *SessionLogConnection) graphql.Marshaler {

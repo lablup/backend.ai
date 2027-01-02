@@ -51,10 +51,7 @@ func TestConditionsLimitToTheReadableSessionsAndDeployments(t *testing.T) {
 		},
 		"no session, every deployment": {
 			sessionmetric.Grant{Partial: true},
-			[]metric.Condition{
-				of(metric.LabelSession, metric.Equal, ""),
-				of(metric.LabelSessionlessDeployment, metric.NotEqual, ""),
-			},
+			[]metric.Condition{of(metric.LabelSessionlessDeployment, metric.NotEqual, "")},
 		},
 		"no session, some deployments": {
 			sessionmetric.Grant{Partial: true, PartialDeployments: true, Deployments: deployments},

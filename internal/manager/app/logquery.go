@@ -37,6 +37,7 @@ func (s *logQuerySlot) build(d storeDeps) error {
 	}
 	deps := logqueryservice.Deps{
 		Authorizer: store,
+		Replicas:   store,
 		Logs:       logs,
 	}
 	s.sessions, err = logqueryservice.NewSessions(deps, logqueryservice.Options{IngestDelay: d.logIngestDelay})

@@ -18,13 +18,10 @@ type ReplicaGroupKind = replicagroup.ReplicaGroupKind
 type ReplicaGroupID = replicagroup.ReplicaGroupID
 
 // ReplicaKind is the kind of a replica, a field of a deployment that serves through one session.
-type ReplicaKind struct{}
-
-// Type returns "replica".
-func (ReplicaKind) Type() entity.Type { return "replica" }
+type ReplicaKind = replicagroup.ReplicaKind
 
 // ReplicaID identifies a replica.
-type ReplicaID = entity.ID[ReplicaKind]
+type ReplicaID = replicagroup.ReplicaID
 
 // GroupState is the state of a replica group.
 type GroupState string

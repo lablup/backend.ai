@@ -1,7 +1,8 @@
 // Package logqueryservice runs the queries of session logs (Sessions) (BEP-1103). It checks the
 // input and the cursor, asks the Authorizer for the decision of the scope and the log data
 // sources, queries every data source through the LogStore and merges their lines in time order.
-// It imports internal/domain, and reaches the database only through the Authorizer it defines.
+// It imports internal/domain, and reaches the database only through two interfaces it defines:
+// the Authorizer, and the ReplicaReader that reads the replicas of the lines of a page.
 //
 // The answers of an error come in this order: the input and the cursor (400), the refusal of the
 // scope, then the log store. A partial result is not returned: one data source that fails fails

@@ -27,7 +27,7 @@
 //	some      every        session=~"S|"
 //	some      some         session=~"S|", sessionless=~"D|"
 //	some      none         session=~"S"
-//	none      every        session="", sessionless!=""
+//	none      every        sessionless!=""
 //	none      some         sessionless=~"D"
 //	none      none         session=~the nil UUID
 package sessionmetric
