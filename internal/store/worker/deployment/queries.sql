@@ -1474,11 +1474,13 @@ WHERE o.external_kind = @group_kind::text AND g.state IN ('terminating', 'termin
 ORDER BY o.observed_at, g.id
 LIMIT @lim;
 
--- name: DeleteLostEnvironmentGroups :exec
--- The marks whose execution environment is deleted: nothing can delete their groups.
-DELETE FROM runtime_objects o
+-- name: LostEnvironmentGroups :many
+-- The marked groups whose execution environment is deleted: nothing can delete them there.
+SELECT (o.external_id::uuid)::uuid AS id
+FROM runtime_objects o
 WHERE o.external_kind = @group_kind::text AND NOT EXISTS (
-    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid);
+    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
+ORDER BY 1;
 
 -- name: LockGroup :many
 SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;
@@ -1505,28 +1507,39 @@ WHERE g.id = @id
 FOR NO KEY UPDATE OF g;
 
 -- name: ObservedReplica :one
--- A replica of the group by the id its environment has for it.
-SELECT r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
+-- A replica of the group by the id its environment has for it. The columns are those of
+-- RuntimeReplicas.
+SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
     EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
     COALESCE((SELECT o.observed_state FROM runtime_objects o
-        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health
+        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health,
+    EXISTS (SELECT 1 FROM deployment_revisions v
+        WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL) AS has_health_check
 FROM replicas r
 WHERE r.replica_group_id = @group_id AND r.runtime_id = @runtime_id::text
 FOR NO KEY UPDATE OF r;
 
--- name: UnfinishedRuntimeReplicas :many
-SELECT r.runtime_id::text AS runtime_id
+-- name: RuntimeReplicas :many
+-- Every replica of the group that an environment reported, read with no lock to find the ones a
+-- report changes.
+SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
+    EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
+    COALESCE((SELECT o.observed_state FROM runtime_objects o
+        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health,
+    EXISTS (SELECT 1 FROM deployment_revisions v
+        WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL) AS has_health_check
 FROM replicas r
-WHERE r.replica_group_id = @group_id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+WHERE r.replica_group_id = @group_id AND r.runtime_id IS NOT NULL
 ORDER BY r.id;
 
 -- name: ObservedRevision :one
--- The revision of the deployment and whether it asks for a GPU; no row for a revision of
--- another deployment.
+-- The revision of the deployment, whether it asks for a GPU and whether it has a health check;
+-- no row for a revision of another deployment.
 SELECT (v.cuda_devices > 0 OR EXISTS (
         SELECT 1 FROM deployment_revision_resource_slots s
         JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
-        WHERE s.deployment_revision_id = v.id AND t.slot_name = 'cuda.mem' AND s.quantity > 0))::boolean AS wants_gpu
+        WHERE s.deployment_revision_id = v.id AND t.slot_name = 'cuda.mem' AND s.quantity > 0))::boolean AS wants_gpu,
+    (v.health_check_port IS NOT NULL)::boolean AS has_health_check
 FROM deployment_revisions v
 WHERE v.id = @revision_id AND v.deployment_id = @deployment_id;
 

@@ -53,35 +53,24 @@ type observation struct {
 	report    *replicagroup.ReplicaReport
 }
 
-// RecordObservation records the replicas of the report of a group, each in a transaction of its
-// own that holds the group first. A replica of the group that the report does not have ended.
+// RecordObservation records the replicas of the report of a group. The replicas are read once
+// with no lock, and each one the report changes is recorded in a transaction of its own that
+// holds the group first. A replica of the group that the report does not have ended.
 func (s *Store) RecordObservation(ctx context.Context, group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) error {
-	recent, err := s.recentlyApplied(ctx, group)
-	if err != nil {
-		return err
-	}
 	// An absent group right after an apply may not be made yet.
-	if report.Absent && recent {
-		return nil
+	if report.Absent {
+		recent, err := s.recentlyApplied(ctx, group)
+		if err != nil || recent {
+			return err
+		}
 	}
-	present := make(map[string]bool, len(report.Replicas))
-	observations := make([]observation, 0, len(report.Replicas))
-	for _, r := range report.Replicas {
-		present[r.ID] = true
-		observations = append(observations, observation{group: group, runtimeID: r.ID, report: &r})
-	}
-	unfinished, err := s.q.UnfinishedRuntimeReplicas(ctx, s.pool, group.ID.UUID())
+	rows, err := s.q.RuntimeReplicas(ctx, s.pool, group.ID.UUID())
 	if err != nil {
 		return fmt.Errorf("read the replicas of the replica group %s: %w", group.ID, err)
 	}
-	for _, id := range unfinished {
-		if !present[id] {
-			observations = append(observations, observation{group: group, runtimeID: id})
-		}
-	}
 	changed := false
 	var failed []error
-	for _, o := range observations {
+	for _, o := range changedBy(group, report, rows) {
 		done, err := s.recordReplica(ctx, o)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("record the replica %s of the replica group %s: %w", o.runtimeID, group.ID, err))
@@ -92,6 +81,62 @@ func (s *Store) RecordObservation(ctx context.Context, group deployment.Observed
 		s.notify(groupType(), replicaType(), deploymentType(), deploymentGroupType())
 	}
 	return errors.Join(failed...)
+}
+
+// changedBy are the observations of the report that differ from the replicas of rows.
+func changedBy(group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport, rows []sqlgen.RuntimeReplicasRow) []observation {
+	known := make(map[string]sqlgen.ObservedReplicaRow, len(rows))
+	for _, r := range rows {
+		known[r.RuntimeID] = sqlgen.ObservedReplicaRow(r)
+	}
+	present := make(map[string]bool, len(report.Replicas))
+	out := make([]observation, 0, len(report.Replicas))
+	add := func(o observation) {
+		want, ok := valuesOf(o.report)
+		if !ok || o.runtimeID == "" {
+			return
+		}
+		row, found := known[o.runtimeID]
+		if found && (row.State == string(deployment.ReplicaTerminated) || !differs(row, o.report, want.after(row.State))) {
+			return
+		}
+		out = append(out, o)
+	}
+	for _, r := range report.Replicas {
+		present[r.ID] = true
+		add(observation{group: group, runtimeID: r.ID, report: &r})
+	}
+	for _, r := range rows {
+		if !present[r.RuntimeID] {
+			add(observation{group: group, runtimeID: r.RuntimeID})
+		}
+	}
+	return out
+}
+
+// differs reports whether recording want and the report would write something of the replica.
+func differs(row sqlgen.ObservedReplicaRow, report *replicagroup.ReplicaReport, want replicaValues) bool {
+	if row.State != string(want.state) || row.Traffic != string(want.traffic) {
+		return true
+	}
+	if report == nil {
+		return false
+	}
+	if reasonOf(report) != row.Reason || (!row.StartedAt.Valid && report.StartedAt != nil) ||
+		(row.AgentID == nil && !report.Agent.IsZero()) {
+		return true
+	}
+	if want.state == deployment.ReplicaTerminated {
+		return false
+	}
+	if health, ok := healthOf(report.State); ok && row.HasHealthCheck && row.Health != string(health) {
+		return true
+	}
+	return !row.Allocated && (row.AgentID != nil || !report.Agent.IsZero())
+}
+
+func reasonOf(report *replicagroup.ReplicaReport) pgtype.Text {
+	return pgtype.Text{String: report.Reason, Valid: report.Reason != ""}
 }
 
 // recentlyApplied reports whether an apply of the group began within AbsentWait of the question.
@@ -136,12 +181,17 @@ func valuesOf(report *replicagroup.ReplicaReport) (v replicaValues, ok bool) {
 	return v, v.state != ""
 }
 
+// after are the values for a replica in the state: one that is ending does not run again.
+func (v replicaValues) after(state string) replicaValues {
+	if state == string(deployment.ReplicaTerminating) && v.state != deployment.ReplicaTerminated {
+		return replicaValues{state: deployment.ReplicaTerminating, traffic: deployment.TrafficInactive}
+	}
+	return v
+}
+
 // recordReplica records one observation and reports whether it changed the replica.
 func (s *Store) recordReplica(ctx context.Context, o observation) (changed bool, err error) {
-	want, ok := valuesOf(o.report)
-	if !ok || o.runtimeID == "" {
-		return false, nil
-	}
+	want, _ := valuesOf(o.report)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		group, found, err := db.Optional(s.q.LockObservedGroup(ctx, tx, o.group.ID.UUID()))
 		if err != nil {
@@ -164,7 +214,8 @@ func (s *Store) recordReplica(ctx context.Context, o observation) (changed bool,
 			return err
 		}
 		// A replica does not come back, and an older answer does not overwrite a newer write.
-		if row.State == string(deployment.ReplicaTerminated) || row.UpdatedAt.Time.After(o.group.At) {
+		if row.State == string(deployment.ReplicaTerminated) || row.UpdatedAt.Time.After(o.group.At) ||
+			!differs(row, o.report, want.after(row.State)) {
 			return nil
 		}
 		changed, err = s.updateObserved(ctx, tx, observed{observation: o, want: want, deploymentID: group.DeploymentID, row: &row})
@@ -187,26 +238,27 @@ type observed struct {
 
 // placement is what the report says of the place of a replica of a revision.
 type placement struct {
-	revisionFound bool
-	wantsGPU      bool
-	agent         uuid.NullUUID
+	revisionFound  bool
+	wantsGPU       bool
+	hasHealthCheck bool
+	agent          uuid.NullUUID
 }
 
 // placementOf checks the revision and the agent of a report. A revision of another deployment
 // and an agent of another environment are logged.
 func (s *Store) placementOf(ctx context.Context, tx pgx.Tx, o observed) (placement, error) {
 	var p placement
-	wantsGPU, found, err := db.Optional(s.q.ObservedRevision(ctx, tx, sqlgen.ObservedRevisionParams{
+	revision, found, err := db.Optional(s.q.ObservedRevision(ctx, tx, sqlgen.ObservedRevisionParams{
 		RevisionID: o.report.Revision.UUID(), DeploymentID: o.deploymentID}))
 	if err != nil {
 		return p, fmt.Errorf("read the revision of the replica: %w", err)
 	}
-	if !found {
-		slog.WarnContext(ctx, "a replica of a revision of another deployment is not recorded",
+	if found {
+		p.revisionFound, p.wantsGPU, p.hasHealthCheck = true, revision.WantsGpu, revision.HasHealthCheck
+	} else {
+		slog.WarnContext(ctx, "the revision of a replica is not of the deployment",
 			"replica_group", o.group.ID, "runtime_id", o.runtimeID, "revision", o.report.Revision)
-		return p, nil
 	}
-	p.revisionFound, p.wantsGPU = true, wantsGPU
 	if o.report.Agent.IsZero() {
 		return p, nil
 	}
@@ -247,7 +299,7 @@ func (s *Store) insertObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 	id, err := s.q.InsertObservedReplica(ctx, tx, sqlgen.InsertObservedReplicaParams{
 		DeploymentID: o.deploymentID, ReplicaGroupID: o.group.ID.UUID(), RevisionID: o.report.Revision.UUID(),
 		State: string(o.want.state), Traffic: string(o.want.traffic), RuntimeID: o.runtimeID, AgentID: p.agent,
-		Reason: pgtype.Text{String: o.report.Reason, Valid: o.report.Reason != ""}, StartedAt: timestampOf(o.report.StartedAt),
+		Reason: reasonOf(o.report), StartedAt: timestampOf(o.report.StartedAt),
 		EndedAt: endOf(o),
 	})
 	if err != nil {
@@ -255,8 +307,10 @@ func (s *Store) insertObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 	}
 	replica := replicaIDs([]uuid.UUID{id})[0]
 	if o.want.state != deployment.ReplicaTerminated {
-		if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
-			return false, err
+		if p.hasHealthCheck {
+			if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
+				return false, err
+			}
 		}
 		if err := s.allocate(ctx, tx, allocation{replica: id, placement: p, observed: o}); err != nil {
 			return false, err
@@ -272,20 +326,17 @@ func (s *Store) insertObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 }
 
 func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool, error) {
-	row, want := o.row, o.want
-	// A replica that is ending does not run again.
-	if row.State == string(deployment.ReplicaTerminating) && want.state != deployment.ReplicaTerminated {
-		want = replicaValues{state: deployment.ReplicaTerminating, traffic: deployment.TrafficInactive}
-	}
+	row := o.row
+	want := o.want.after(row.State)
 	o.want = want
 	var p placement
 	reason, startedAt := row.Reason, row.StartedAt
 	if o.report != nil {
 		var err error
-		if p, err = s.placementOf(ctx, tx, o); err != nil || !p.revisionFound {
+		if p, err = s.placementOf(ctx, tx, o); err != nil {
 			return false, err
 		}
-		reason = pgtype.Text{String: o.report.Reason, Valid: o.report.Reason != ""}
+		reason = reasonOf(o.report)
 		if !startedAt.Valid {
 			startedAt = timestampOf(o.report.StartedAt)
 		}
@@ -312,10 +363,13 @@ func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 			return false, err
 		}
 	} else if o.report != nil {
-		if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
-			return false, err
+		if row.HasHealthCheck {
+			if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
+				return false, err
+			}
 		}
-		if !row.Allocated {
+		// The quantities come from the reported revision.
+		if !row.Allocated && p.revisionFound {
 			if row.AgentID != nil {
 				p.agent = uuid.NullUUID{UUID: row.AgentID.UUID(), Valid: true}
 			}
@@ -339,14 +393,27 @@ func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 		States: []history.StateChange{stateChange(replica.Runtime(), row.State, string(want.state))}})
 }
 
-// recordReadiness records the reported readiness as the health of the replica, where the health
-// of every replica is read, when it differs from the one it has.
-func (s *Store) recordReadiness(ctx context.Context, tx pgx.Tx, id deployment.ReplicaID, o observed) error {
-	health := session.KernelUnhealthy
-	if o.report.State == replicagroup.ReplicaReady {
-		health = session.KernelHealthy
+// healthOf is the health a reported state tells of a replica with a health check: a replica
+// that is not running yet, or no more, has none to tell.
+func healthOf(state replicagroup.ReplicaState) (session.KernelHealth, bool) {
+	switch state {
+	case replicagroup.ReplicaReady:
+		return session.KernelHealthy, true
+	case replicagroup.ReplicaRunning:
+		return session.KernelUnhealthy, true
+	case replicagroup.ReplicaPending, replicagroup.ReplicaTerminating, replicagroup.ReplicaTerminated,
+		replicagroup.ReplicaLost, replicagroup.ReplicaUnknown:
+		return "", false
 	}
-	if o.row != nil && o.row.Health == string(health) {
+	return "", false
+}
+
+// recordReadiness records the reported readiness as the health of the replica, where the health
+// of every replica is read, when it differs from the one it has. A replica of a revision with
+// no health check has none, as one made with a session.
+func (s *Store) recordReadiness(ctx context.Context, tx pgx.Tx, id deployment.ReplicaID, o observed) error {
+	health, ok := healthOf(o.report.State)
+	if !ok || (o.row != nil && o.row.Health == string(health)) {
 		return nil
 	}
 	key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
@@ -444,4 +511,28 @@ func (s *Store) endRuntimeReplicas(ctx context.Context, tx pgx.Tx, id deployment
 		return err
 	}
 	return s.history.Record(ctx, tx, c)
+}
+
+// removeLostGroups removes the marks of the groups of deleted execution environments. No one
+// asks about such a group any more, so its replicas end with the mark.
+func (s *Store) removeLostGroups(ctx context.Context) error {
+	ids, err := s.q.LostEnvironmentGroups(ctx, s.pool, deployment.EnvironmentGroupObjectKind)
+	if err != nil {
+		return fmt.Errorf("find the groups of the deleted execution environments: %w", err)
+	}
+	for _, id := range groupIDs(ids) {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := s.endRuntimeReplicas(ctx, tx, id); err != nil {
+				return err
+			}
+			return s.objects.Delete(ctx, tx, groupKey(id))
+		})
+		if err != nil {
+			return fmt.Errorf("remove the mark of the replica group %s: %w", id, err)
+		}
+	}
+	if len(ids) > 0 {
+		s.notify(groupType(), replicaType(), deploymentType(), deploymentGroupType())
+	}
+	return nil
 }

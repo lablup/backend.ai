@@ -374,8 +374,8 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 // deletion to do: the first one, or the confirmation once wait passed since it and since the last
 // apply. It removes the marks of deleted execution environments.
 func (s *Store) DueGroupDeletions(ctx context.Context, wait time.Duration, limit int) ([]deployment.DueGroupDeletion, error) {
-	if err := s.q.DeleteLostEnvironmentGroups(ctx, s.pool, deployment.EnvironmentGroupObjectKind); err != nil {
-		return nil, fmt.Errorf("remove the marks of the deleted execution environments: %w", err)
+	if err := s.removeLostGroups(ctx); err != nil {
+		return nil, err
 	}
 	now, err := s.q.DatabaseClock(ctx, s.pool)
 	if err != nil {

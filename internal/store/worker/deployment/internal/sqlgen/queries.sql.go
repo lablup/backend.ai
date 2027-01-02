@@ -543,18 +543,6 @@ func (q *Queries) DatabaseClock(ctx context.Context, db DBTX) (pgtype.Timestampt
 	return at, err
 }
 
-const deleteLostEnvironmentGroups = `-- name: DeleteLostEnvironmentGroups :exec
-DELETE FROM runtime_objects o
-WHERE o.external_kind = $1::text AND NOT EXISTS (
-    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
-`
-
-// The marks whose execution environment is deleted: nothing can delete their groups.
-func (q *Queries) DeleteLostEnvironmentGroups(ctx context.Context, db DBTX, groupKind string) error {
-	_, err := db.Exec(ctx, deleteLostEnvironmentGroups, groupKind)
-	return err
-}
-
 const deploymentsOfGroups = `-- name: DeploymentsOfGroups :many
 SELECT DISTINCT deployment_id
 FROM replica_groups
@@ -2450,6 +2438,35 @@ func (q *Queries) LockUnfinishedReplicas(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const lostEnvironmentGroups = `-- name: LostEnvironmentGroups :many
+SELECT (o.external_id::uuid)::uuid AS id
+FROM runtime_objects o
+WHERE o.external_kind = $1::text AND NOT EXISTS (
+    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
+ORDER BY 1
+`
+
+// The marked groups whose execution environment is deleted: nothing can delete them there.
+func (q *Queries) LostEnvironmentGroups(ctx context.Context, db DBTX, groupKind string) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lostEnvironmentGroups, groupKind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveDeployments = `-- name: MoveDeployments :many
 UPDATE deployments d
 SET state = $1::text,
@@ -2823,10 +2840,12 @@ func (q *Queries) ObservedDevice(ctx context.Context, db DBTX, arg ObservedDevic
 }
 
 const observedReplica = `-- name: ObservedReplica :one
-SELECT r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
+SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
     EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
     COALESCE((SELECT o.observed_state FROM runtime_objects o
-        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health
+        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health,
+    EXISTS (SELECT 1 FROM deployment_revisions v
+        WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL) AS has_health_check
 FROM replicas r
 WHERE r.replica_group_id = $1 AND r.runtime_id = $2::text
 FOR NO KEY UPDATE OF r
@@ -2838,22 +2857,26 @@ type ObservedReplicaParams struct {
 }
 
 type ObservedReplicaRow struct {
-	ID        uuid.UUID
-	State     string
-	Traffic   string
-	AgentID   *entity.AgentID
-	Reason    pgtype.Text
-	StartedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Allocated bool
-	Health    string
+	RuntimeID      string
+	ID             uuid.UUID
+	State          string
+	Traffic        string
+	AgentID        *entity.AgentID
+	Reason         pgtype.Text
+	StartedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	Allocated      bool
+	Health         string
+	HasHealthCheck bool
 }
 
-// A replica of the group by the id its environment has for it.
+// A replica of the group by the id its environment has for it. The columns are those of
+// RuntimeReplicas.
 func (q *Queries) ObservedReplica(ctx context.Context, db DBTX, arg ObservedReplicaParams) (ObservedReplicaRow, error) {
 	row := db.QueryRow(ctx, observedReplica, arg.GroupID, arg.RuntimeID)
 	var i ObservedReplicaRow
 	err := row.Scan(
+		&i.RuntimeID,
 		&i.ID,
 		&i.State,
 		&i.Traffic,
@@ -2863,6 +2886,7 @@ func (q *Queries) ObservedReplica(ctx context.Context, db DBTX, arg ObservedRepl
 		&i.UpdatedAt,
 		&i.Allocated,
 		&i.Health,
+		&i.HasHealthCheck,
 	)
 	return i, err
 }
@@ -2871,7 +2895,8 @@ const observedRevision = `-- name: ObservedRevision :one
 SELECT (v.cuda_devices > 0 OR EXISTS (
         SELECT 1 FROM deployment_revision_resource_slots s
         JOIN resource_slot_types t ON t.id = s.resource_slot_type_id
-        WHERE s.deployment_revision_id = v.id AND t.slot_name = 'cuda.mem' AND s.quantity > 0))::boolean AS wants_gpu
+        WHERE s.deployment_revision_id = v.id AND t.slot_name = 'cuda.mem' AND s.quantity > 0))::boolean AS wants_gpu,
+    (v.health_check_port IS NOT NULL)::boolean AS has_health_check
 FROM deployment_revisions v
 WHERE v.id = $1 AND v.deployment_id = $2
 `
@@ -2881,13 +2906,18 @@ type ObservedRevisionParams struct {
 	DeploymentID entity.DeploymentID
 }
 
-// The revision of the deployment and whether it asks for a GPU; no row for a revision of
-// another deployment.
-func (q *Queries) ObservedRevision(ctx context.Context, db DBTX, arg ObservedRevisionParams) (bool, error) {
+type ObservedRevisionRow struct {
+	WantsGpu       bool
+	HasHealthCheck bool
+}
+
+// The revision of the deployment, whether it asks for a GPU and whether it has a health check;
+// no row for a revision of another deployment.
+func (q *Queries) ObservedRevision(ctx context.Context, db DBTX, arg ObservedRevisionParams) (ObservedRevisionRow, error) {
 	row := db.QueryRow(ctx, observedRevision, arg.RevisionID, arg.DeploymentID)
-	var wants_gpu bool
-	err := row.Scan(&wants_gpu)
-	return wants_gpu, err
+	var i ObservedRevisionRow
+	err := row.Scan(&i.WantsGpu, &i.HasHealthCheck)
+	return i, err
 }
 
 const observedRevisionSlots = `-- name: ObservedRevisionSlots :many
@@ -3918,6 +3948,66 @@ func (q *Queries) RolloutDeploymentsOfReplicas(ctx context.Context, db DBTX, ids
 	return items, nil
 }
 
+const runtimeReplicas = `-- name: RuntimeReplicas :many
+SELECT r.runtime_id::text AS runtime_id, r.id, r.state, r.traffic, r.agent_id, r.reason, r.started_at, r.updated_at,
+    EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id) AS allocated,
+    COALESCE((SELECT o.observed_state FROM runtime_objects o
+        WHERE o.external_kind = 'health_check' AND o.external_id = r.id::text), '')::text AS health,
+    EXISTS (SELECT 1 FROM deployment_revisions v
+        WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL) AS has_health_check
+FROM replicas r
+WHERE r.replica_group_id = $1 AND r.runtime_id IS NOT NULL
+ORDER BY r.id
+`
+
+type RuntimeReplicasRow struct {
+	RuntimeID      string
+	ID             uuid.UUID
+	State          string
+	Traffic        string
+	AgentID        *entity.AgentID
+	Reason         pgtype.Text
+	StartedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	Allocated      bool
+	Health         string
+	HasHealthCheck bool
+}
+
+// Every replica of the group that an environment reported, read with no lock to find the ones a
+// report changes.
+func (q *Queries) RuntimeReplicas(ctx context.Context, db DBTX, groupID uuid.UUID) ([]RuntimeReplicasRow, error) {
+	rows, err := db.Query(ctx, runtimeReplicas, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RuntimeReplicasRow{}
+	for rows.Next() {
+		var i RuntimeReplicasRow
+		if err := rows.Scan(
+			&i.RuntimeID,
+			&i.ID,
+			&i.State,
+			&i.Traffic,
+			&i.AgentID,
+			&i.Reason,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.Allocated,
+			&i.Health,
+			&i.HasHealthCheck,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const scaleAgents = `-- name: ScaleAgents :many
 SELECT a.agent_id
 FROM agent_deployment_relations a
@@ -4803,33 +4893,6 @@ func (q *Queries) TrafficTargets(ctx context.Context, db DBTX, arg TrafficTarget
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const unfinishedRuntimeReplicas = `-- name: UnfinishedRuntimeReplicas :many
-SELECT r.runtime_id::text AS runtime_id
-FROM replicas r
-WHERE r.replica_group_id = $1 AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
-ORDER BY r.id
-`
-
-func (q *Queries) UnfinishedRuntimeReplicas(ctx context.Context, db DBTX, groupID uuid.UUID) ([]string, error) {
-	rows, err := db.Query(ctx, unfinishedRuntimeReplicas, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var runtime_id string
-		if err := rows.Scan(&runtime_id); err != nil {
-			return nil, err
-		}
-		items = append(items, runtime_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
