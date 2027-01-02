@@ -46,6 +46,25 @@ The stores of a deployment and of a deployment group, on the API server and the 
 
 - A mount needs the READ of the folder, and a read write mount its UPDATE too, both asked by the gate. `checkFolders`, which every path that creates a revision goes through, then decides the mount cap and the storage policy of the acting user with `vfolder.CheckMount` on the values `store/common/vfoldermount` reads. The asked permission is read with `vfolder.RequestedMountPermission`. A mount is never lowered to read only, and no role is exempt.
 
+## Complete revisions
+
+The creation of a replica takes no value of a session profile for a revision with `content_complete` true (BEP-1110). With false it reads none of the columns below and merges the profiles. A path that copies a revision copies these columns too.
+
+| Column | Meaning | NULL or empty |
+|---|---|---|
+| `content_complete` | The content is complete | false: not complete |
+| `container_uid` | The uid the kernels run as | NULL: the agent decides |
+| `container_main_gid` | The main gid | NULL: the agent decides |
+| `supplementary_gids` | The supplementary gids | empty array: none |
+| `use_sudo` | Sudo is allowed | false: not allowed |
+| `interpolation_delimiters` | The delimiters for filling in environment variables, `[{"start","end"}]` | NULL: the default delimiters |
+| `image_command` | The ENTRYPOINT followed by the CMD of the image | NULL: not known, read from the image at the creation. Empty array: the image has neither |
+| `image_service_ports` | The value of the label `ai.backend.service-ports` of the image (the one an administrator set first) | empty string: no app |
+
+- A complete revision also stores the values merged from the profiles in its resource slots, mounts, `environ`, `shmem` of `resource_opts` and `bootstrap_script`. An empty one is a value it does not have.
+- `image_command` is not used when `startup_command` is set.
+- `store/worker/deployment` passes the columns to the session creation as `ReplicaSession.Content` for a complete revision, and no content for the others.
+
 ## Rows of a deployment group
 
 - Deleting a group row removes its components and their dependencies by cascade (`migrations/0089_deployment_groups.sql`). The access tokens of the dependencies are deleted first in the same transaction, as they are when a component is deleted. The purge of a project and of a user waits while a group row is left.

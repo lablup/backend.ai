@@ -118,3 +118,28 @@ func TestReplicaSessionsAskForTheDevicesOfTheRevision(t *testing.T) {
 		t.Errorf("cuda_devices = %d, want 2", n)
 	}
 }
+
+// The worker reads the content of a complete revision and makes the session of the replica from
+// it, not from the session profile of the project.
+func TestReplicaSessionsOfACompleteRevisionTakeItsContent(t *testing.T) {
+	h := newHarnessWith(t, workersession.NewReplicaSessions())
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	h.realSessions(d.current)
+	profile := h.scan(`INSERT INTO session_profiles (name, container_uid, use_sudo, kernel_environ)
+		VALUES ('sp-'||gen_random_uuid()::text, 3000, false, '{"FROM":"profile"}') RETURNING id`)
+	h.exec(`UPDATE projects SET session_profile_id = $2 WHERE id = $1`, h.proj, profile)
+	h.exec(`UPDATE deployment_revisions SET content_complete = true, container_uid = 5000, container_main_gid = 5001,
+		supplementary_gids = '{5002}', use_sudo = true, interpolation_delimiters = '[{"start":"<<","end":">>"}]',
+		image_command = '{/stored,run}', image_service_ports = 'stored:http:9000' WHERE id = $1`, d.current)
+	sessions := `SELECT count(*) FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`
+	h.settle(false, func() bool { return h.count(sessions, d.id) > 0 })
+	matched := `SELECT count(*) FROM sessions s JOIN replicas r ON r.id = s.replica_id
+		JOIN kernel_groups g ON g.session_id = s.id JOIN kernels k ON k.kernel_group_id = g.id
+		WHERE r.deployment_id = $1 AND k.uid = 5000 AND k.main_gid = 5001 AND k.supplementary_gids = '{5002}' AND s.use_sudo
+			AND s.interpolation = '{"delimiters":[{"start":"<<","end":">>"}]}'::jsonb AND g.image_command = '{/stored,run}'
+			AND EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = 'stored' AND a.port = 9000)
+			AND NOT EXISTS (SELECT 1 FROM kernel_group_environ e WHERE e.kernel_group_id = g.id)`
+	if n := h.count(matched, d.id); n == 0 {
+		t.Error("no session of the replicas holds the content of the revision")
+	}
+}

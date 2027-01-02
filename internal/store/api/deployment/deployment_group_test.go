@@ -361,6 +361,10 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	if m := r.MetricsEndpoint; m != nil {
 		want["metrics_port"], want["metrics_path"] = m.Port, m.Path
 	}
+	// A creation writes an incomplete revision: the content columns keep their defaults.
+	want["content_complete"], want["use_sudo"], want["supplementary_gids"] = false, false, []int32{}
+	want["image_service_ports"] = ""
+	want["container_uid"], want["container_main_gid"], want["interpolation_delimiters"], want["image_command"] = nil, nil, nil, nil
 	same(t, "revision", []columns{want}, e.wholeRows(t, rowsOf{table: "deployment_revisions", owner: "deployment_id", id: id, ignored: []string{"revision_number"}}))
 	revision := e.scan(t, `SELECT id FROM deployment_revisions WHERE deployment_id = $1`, id)
 	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id", id: revision})

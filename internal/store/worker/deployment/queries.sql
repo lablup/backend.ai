@@ -836,7 +836,8 @@ ORDER BY a.agent_id;
 
 -- name: RevisionForSession :one
 SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.device_model_id, v.cuda_devices
+    v.callback_url, v.device_model_id, v.cuda_devices, v.content_complete, v.container_uid, v.container_main_gid,
+    v.supplementary_gids, v.use_sudo, v.interpolation_delimiters, v.image_command, v.image_service_ports
 FROM deployment_revisions v
 WHERE v.id = @id;
 

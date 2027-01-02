@@ -48,22 +48,42 @@ type assignment struct {
 	policy  *entity.ResourcePolicyID
 }
 
+// AssignedPolicies returns the resource policies of the resource group assignments of the
+// targets, without reading a session profile.
+func (r *Reader) AssignedPolicies(ctx context.Context, tx pgx.Tx, t Targets) (Policies, error) {
+	a, err := r.assignments(ctx, tx, t)
+	return a.policies(), err
+}
+
+// assignments are the resource group assignments of the targets.
+type assignments struct{ project, user, domain assignment }
+
+func (a assignments) policies() Policies {
+	return Policies{Project: a.project.policy, User: a.user.policy, Domain: a.domain.policy}
+}
+
+func (r *Reader) assignments(ctx context.Context, tx pgx.Tx, t Targets) (assignments, error) {
+	var out assignments
+	var err error
+	if out.project, err = r.projectAssignment(ctx, tx, t); err != nil {
+		return out, err
+	}
+	if out.user, err = r.userAssignment(ctx, tx, t); err != nil {
+		return out, err
+	}
+	out.domain, err = r.domainAssignment(ctx, tx, t)
+	return out, err
+}
+
 // Read returns the profiles of the targets. A target that does not exist is an error.
 func (r *Reader) Read(ctx context.Context, tx pgx.Tx, t Targets) (Result, error) {
 	var out Result
-	project, err := r.projectAssignment(ctx, tx, t)
+	a, err := r.assignments(ctx, tx, t)
 	if err != nil {
 		return out, err
 	}
-	user, err := r.userAssignment(ctx, tx, t)
-	if err != nil {
-		return out, err
-	}
-	domain, err := r.domainAssignment(ctx, tx, t)
-	if err != nil {
-		return out, err
-	}
-	out.AssignedPolicies = Policies{Project: project.policy, User: user.policy, Domain: domain.policy}
+	project, user, domain := a.project, a.user, a.domain
+	out.AssignedPolicies = a.policies()
 
 	projectOwn, err := r.q.GetProjectProfile(ctx, tx, t.Project)
 	if err != nil {
