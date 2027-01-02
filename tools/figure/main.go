@@ -28,6 +28,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -90,12 +91,12 @@ func run(args []string) error {
 	if err := errors.Join(problems...); err != nil {
 		return err
 	}
-	code, err := drawCode(filepath.Join(*root, *dir, "code"))
+	code, err := drawCode(*root, path.Join(filepath.ToSlash(*dir), "code", "config.yaml"))
 	if err != nil {
 		return err
 	}
-	for path, svg := range code {
-		if err := os.WriteFile(path, []byte(svg), 0o644); err != nil {
+	for name, svg := range code {
+		if err := os.WriteFile(name, []byte(svg), 0o644); err != nil {
 			return err
 		}
 	}

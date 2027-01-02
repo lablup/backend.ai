@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/lablup/backend.ai/tools/internal/codemap"
 )
 
 func TestCodeFiguresAreDrawnFromTheirData(t *testing.T) {
-	drawn, err := drawCode(filepath.Join("..", "..", "docs", "architecture", "code"))
+	drawn, err := drawCode(filepath.Join("..", ".."), codemap.Config)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@ The manager and the worker are built from the layers below (BEP-1107). Layers ex
 - The layer of a package is its box in the code structure figures (`docs/architecture/AGENTS.md`).
 - Module imports follow the solid lines of the figures (`layerimport`).
 - `depguard` limits external libraries and some module imports.
-- The rules apply to test files too. What a test may also import is in `tools/lint/rules/layerimport.go`.
+- The rules apply to test files too. A box lists what its tests may also import in `test_imports`.
 
 ## Layers
 

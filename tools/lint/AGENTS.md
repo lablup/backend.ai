@@ -13,14 +13,14 @@
 
 | Path | Content |
 |---|---|
-| `main.go` | Registers `bai` and `devflow` and runs the golangci-lint commands. A change of `docs/architecture/code/` changes the reported version, so the cache is not reused |
+| `main.go` | Registers `bai` and `devflow`, runs golangci-lint. Its version hashes the binary and the layer files |
 | `bai/` | The plugin: returns `rules.All()` |
 | `rules/` | One file per analyzer, with its constructor and the data of the rule. A large exception list goes in `<name>_exceptions.go` |
 | `rules/rules_test.go` | `analysistest` cases of the analyzers |
 | `rules/golangci_test.go` | Compares the `devflow` settings of `.golangci.yml` with `rules/` and checks `anyuse.allow` |
 | `lint_test.go` | Runs the real command with `.golangci.yml` on a fixture module: the rules set in `.golangci.yml` |
 
-golangci-lint's cache does not see the code of `rules/`: after you change an analyzer, run `go tool lint cache clean`, or point `GOLANGCI_LINT_CACHE` at an empty directory. CI separates its cache by a file hash (`.github/AGENTS.md`).
+An analyzer or data change changes the version, so golangci-lint does not reuse its cache.
 
 ## Shared rules
 

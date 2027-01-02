@@ -127,6 +127,8 @@ linters:
         type: module
         description: The shared code rules of github.com/lablup/devflow.
         settings:
+          layerimport:
+            config: docs/architecture/code/config.yaml
           # The reasons are in `lint.exceptions` of .devflow.yaml.
           disable: [globalstate, concretetype]
           packagevar:
@@ -205,8 +207,8 @@ linters:
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
       # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.
-      # `_test.go` is outside most layer rules here; the `bai` analyzer `layerimport` checks the
-      # imports of the module in test files.
+      # `_test.go` is outside most layer rules here; the `devflow` analyzer `layerimport` checks
+      # the imports of the module in test files.
       rules:
         # `//go:embed` needs the embed package.
         embed:

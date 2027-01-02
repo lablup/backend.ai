@@ -91,7 +91,7 @@ func checkClientIssues(t *testing.T, root string, files map[string]string, want 
 }
 
 // TestClientsRejected runs the real rules: a client imports no store, no operation and no DB
-// driver, and the API server does not import clients/kubernetes (BEP-1107).
+// driver, the API server does not import clients/kubernetes (BEP-1107) and a package is in a box.
 func TestClientsRejected(t *testing.T) {
 	root := t.TempDir()
 	writeRealRules(t, root, func(_, data string) string { return data })
@@ -108,9 +108,10 @@ func TestClientsRejected(t *testing.T) {
 		"internal/manager/app/k.go":             useSrc(kubernetes, "G"),
 		"internal/manager/app/k_test.go":        useSrc(kubernetes, "H"),
 		"internal/api/widgetapi/k.go":           useSrc(kubernetes, "I"),
+		"internal/nobox/x.go":                   "package p\n",
 	}
 	// layerimport reports the imports of the module, depguard the DB driver and the rule of api.
-	var want []string
+	want := []string{"internal/nobox/x.go:1:devflow"}
 	for _, name := range []string{
 		"internal/clients/ldap/apistore.go",
 		"internal/clients/ldap/workerstore.go",
@@ -120,7 +121,7 @@ func TestClientsRejected(t *testing.T) {
 		"internal/manager/app/k_test.go",
 		"internal/api/widgetapi/k.go",
 	} {
-		want = append(want, name+":3:bai")
+		want = append(want, name+":3:devflow")
 	}
 	for _, name := range []string{
 		"internal/clients/ldap/pgx.go",

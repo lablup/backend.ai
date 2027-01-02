@@ -21,7 +21,6 @@ func All() []*analysis.Analyzer {
 	return []*analysis.Analyzer{
 		NameConversion(),
 		StandardOperation(),
-		LayerImport(),
 		UngatedEntry(),
 	}
 }

@@ -40,3 +40,6 @@ boxes:
     servers: [worker]
     state: deprecated
     imports: [old-historystore, domain]
+    # Deprecated: goes away with the history migration.
+    # Its test checks the copy through the history store of the API server, the other server.
+    test_imports: ["*"]

@@ -7,16 +7,20 @@ boxes:
     packages: [manager/app, apiserver/app]
     servers: [api]
     imports: [roleseed, middleware, rest, graphql, entity-api, old-service, store-api, store-api-shared, store-common, old-auth, old-providers, old-clients, domain, domain-common, routine, api-shared, old-contracts, old-modeldefinition]
+    # The API server imports no runtime, its tests included.
+    test_imports: [roleseed, app-worker, kernel-entrypoint, middleware, rest, graphql, reconcile, entity-api, old-service, machines, periodic, old-periodic, historyimport, store-api, store-api-shared, store-worker, store-worker-shared, store-common, old-historystore, clients, providers, old-auth, old-providers, old-clients, domain, domain-common, routine, api-shared, contracts, old-contracts, specbuilder, old-modeldefinition, storageproxy, storageproxy-api]
   - id: roleseed
     label: {en: "Role seed", ko: "역할 seed"}
     packages: [manager/roleseed]
     servers: [api]
     imports: [domain, domain-common]
+    test_imports: [app-api, app-worker, kernel-entrypoint, middleware, rest, graphql, reconcile, entity-api, old-service, machines, periodic, old-periodic, historyimport, store-api, store-api-shared, store-worker, store-worker-shared, store-common, old-historystore, clients, providers, old-auth, old-providers, old-clients, domain, domain-common, routine, api-shared, contracts, old-contracts, specbuilder, old-modeldefinition, storageproxy, storageproxy-api]
   - id: app-worker
     label: {en: "Worker assembly", ko: "worker 조립"}
     packages: [worker/app]
     servers: [worker]
     imports: [reconcile, machines, periodic, old-periodic, historyimport, store-worker, store-worker-shared, store-common, old-historystore, old-auth, old-providers, old-clients, old-runtime, domain, domain-common, routine, old-contracts]
+    test_imports: ["*"]
   - id: kernel-entrypoint
     label: {en: "Kernel entrypoint", ko: "kernel entrypoint"}
     packages: ["kernelentrypoint/**"]

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/lablup/backend.ai/tools/internal/codemap"
 )
 
 // helperEnv makes the test binary run as the lint command, so the test runs the real golangci-lint
@@ -258,15 +260,6 @@ func markDepguard(src string, lines ...int) string {
 	return strings.Join(parts, "\n")
 }
 
-// markBai appends `// want bai` to the given lines of src.
-func markBai(src string, lines ...int) string {
-	parts := strings.Split(src, "\n")
-	for _, n := range lines {
-		parts[n-1] += " // want bai"
-	}
-	return strings.Join(parts, "\n")
-}
-
 // markLines appends `// want forbidigo` to the given lines of src.
 func markLines(src string, lines ...int) string {
 	parts := strings.Split(src, "\n")
@@ -304,7 +297,7 @@ boxes:
 const codemapAssemblySrc = `title: {en: a, ko: a}
 layer: assembly
 boxes:
-  - {id: app-api, label: {en: a, ko: a}, packages: [manager/app], servers: [api], imports: [all]}
+  - {id: app-api, label: {en: a, ko: a}, packages: [manager/app], servers: [api], imports: [all], test_imports: [store-api, store-worker]}
 `
 
 const codemapStoreSrc = `title: {en: a, ko: a}
@@ -394,9 +387,9 @@ func fixtureFiles() map[string]string {
 		"internal/layeredtest/x.go":                  "package p\n\nconst N = 1\n",
 		"internal/store/api/layered/x.go":            "package p\n\nconst N = 1\n\ntype Store struct{}\n",
 		"internal/store/worker/layered/x.go":         "package p\n\nconst N = 1\n",
-		"internal/store/api/layered/x_test.go":       markBai(strings.Replace(layerSrc("store/worker/layered"), "N0", "X0", 1), 4),
-		"internal/store/worker/layered/x_test.go":    markBai(strings.Replace(layerSrc("store/api/layered"), "N0", "X0", 1), 4),
-		"internal/store/api/layered/tool.go":         markBai(strings.Replace(layerSrc("layeredtest"), "import (\n", "import (\n\t// want-below depguard\n", 1), 5),
+		"internal/store/api/layered/x_test.go":       markDevflow(strings.Replace(layerSrc("store/worker/layered"), "N0", "X0", 1), 4),
+		"internal/store/worker/layered/x_test.go":    markDevflow(strings.Replace(layerSrc("store/api/layered"), "N0", "X0", 1), 4),
+		"internal/store/api/layered/tool.go":         markDevflow(strings.Replace(layerSrc("layeredtest"), "import (\n", "import (\n\t// want-below depguard\n", 1), 5),
 		"internal/store/worker/layered/tool_test.go": strings.Replace(layerSrc("layeredtest"), "N0", "M0", 1),
 		"internal/manager/app/layer_test.go":         layerSrc("store/api/layered", "store/worker/layered"),
 		"internal/domain/errcode/errcode.go":         "package errcode\n\nfunc KindOf(err error) int { return 0 }\n",
@@ -477,13 +470,13 @@ func fixtureFiles() map[string]string {
 		"internal/worker/appwrite/x.go": constSrc,
 		"internal/service/apps/x_test.go": strings.Replace(
 			markDepguard(layerSrc("manager/app", "worker/app", "worker/appwrite"), 4, 5),
-			"import (\n", "import (\n\t// want-below bai\n", 1),
+			"import (\n", "import (\n\t// want-below devflow\n", 1),
 		"cmd/manager/apps.go":               layerSrc("manager/app"),
 		"cmd/worker/apps.go":                layerSrc("worker/app"),
 		"internal/manager/app/apps_test.go": strings.Replace(inTest(layerSrc("manager/app")), "package p", "package p_test", 1),
 		"internal/worker/app/apps_test.go":  strings.Replace(inTest(layerSrc("worker/app")), "package p", "package p_test", 1),
 		"internal/dbtest/migrationtest/apps_test.go": strings.Replace(
-			inTest(layerSrc("manager/app", "worker/app")), "import (\n", "import (\n\t// want-below bai\n", 1),
+			inTest(layerSrc("manager/app", "worker/app")), "import (\n", "import (\n\t// want-below devflow\n", 1),
 		"tools/v1db/apps_test.go":        inTest(layerSrc("manager/app", "worker/app")),
 		"tests/integration/apps_test.go": layerSrc("manager/app", "worker/app"),
 
@@ -552,7 +545,7 @@ func TestFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for src, dst := range map[string]string{"../../go.sum": "go.sum", "../../.golangci.yml": ".golangci.yml"} {
+	for src, dst := range map[string]string{"../../go.sum": "go.sum", "../../.golangci.yml": ".golangci.yml", "../../" + codemap.Config: codemap.Config} {
 		data, err := os.ReadFile(src)
 		if err != nil {
 			t.Fatal(err)
@@ -594,6 +587,11 @@ func TestCodeStructureChangeInvalidatesCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, root, ".golangci.yml", string(rules))
+	config, err := os.ReadFile("../../" + codemap.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, codemap.Config, string(config))
 	writeFile(t, root, "go.mod", "module github.com/lablup/backend.ai\n\ngo 1.27\n")
 	writeFile(t, root, "internal/a/x.go", useSrc(internalPath+"b", "A"))
 	writeFile(t, root, "internal/b/x.go", "package p\n\nconst N = 1\n")
@@ -605,7 +603,7 @@ boxes:
   - {id: b, label: {en: a, ko: a}, packages: [b]}
 `
 	writeFile(t, root, "docs/architecture/code/all.yaml", fmt.Sprintf(data, ""))
-	if got, want := lint(t, root), []string{"internal/a/x.go:3:bai"}; !slices.Equal(got, want) {
+	if got, want := lint(t, root), []string{"internal/a/x.go:3:devflow"}; !slices.Equal(got, want) {
 		t.Fatalf("without the line: got %v, want %v", got, want)
 	}
 	writeFile(t, root, "docs/architecture/code/all.yaml", fmt.Sprintf(data, ", imports: [b]"))
