@@ -465,7 +465,11 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: p.row.ResourceGroupID.UUID(), Valid: true}
 		}
-		filter, err := scopeFilter(pol.Scope, pol.ScopeID.UUID(), rg)
+		var ofGroup *entity.ResourceGroupID
+		if pol.PerGroup {
+			ofGroup = &p.row.ResourceGroupID
+		}
+		filter, err := scopeFilter(pol.Scope, pol.ScopeID.UUID(), ofGroup)
 		if err != nil {
 			return nil, err
 		}

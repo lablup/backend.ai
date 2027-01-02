@@ -97,7 +97,7 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 		params.AfterCreatedAt.Time, params.AfterCreatedAt.Valid = last.createdAt, true
 	}
 	s.resume.Store(next)
-	if err := s.recordScanWaits(ctx, scanWaits{noRoom: noRoomFor, limit: sc.Limit}); err != nil {
+	if err := s.recordScanWaits(ctx, scanWaits{noRoom: noRoomFor, limit: sc.Limit, replicas: held}); err != nil {
 		return nil, err
 	}
 	return out, nil

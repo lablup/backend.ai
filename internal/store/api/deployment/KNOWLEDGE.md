@@ -136,6 +136,7 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
   - When the approved number is above the applied one (the answer of a call is unknown), the larger of the applied number and the largest number that with its surge stays within the approved one is applied.
   - When a decrease of the approved number is not applied yet, the largest number that with its surge stays within the approved one is applied.
   - When the requested revision is the current one of the group (a revert), the kept number is judged and applied with it; the applied revision stays when that is rejected.
+  - A revert that was approved and whose call failed is applied again after the recheck with the stored number and no new judgement, during the backoff of the rejection too.
   - When the approved revision is not the applied one, the applied number is judged again first.
   - A kept number below the approved one lowers the approved one. A decrease during a replacement lowers what is counted of the replaced revision too.
 - An apply under a rejection records no completion of the phase. A failed call writes no failure row, so the reason and the attempts of the rejection stay. The mark keeps its code and message, the next rejection row carries them, and the call is made again after the recheck.

@@ -181,7 +181,8 @@ func TestAnApprovedNumberIsHeldWhileItsCallFails(t *testing.T) {
 	d := e.fresh()
 	e.groups.err = errors.New("unreachable")
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupUnreached) > 0 })
-	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	owner := entity.NewID[entity.UserKind](e.owner)
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: &owner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +260,8 @@ func TestAReplacementByASmallerRevisionHoldsTheReplacedOneAndTheSurge(t *testing
 	e.replace(d.id, d.group, d.current, 0.5)
 	e.settle(false, func() bool { return e.approved(d.group) > 3 })
 
-	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	owner := entity.NewID[entity.UserKind](e.owner)
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: &owner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +397,8 @@ func TestADecreaseDuringAReplacementLowersWhatIsHeld(t *testing.T) {
 	e.expire(d.group)
 	e.settle(false, func() bool { return e.approved(d.group) == 2 })
 
-	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.owner, Valid: true}})
+	owner := entity.NewID[entity.UserKind](e.owner)
+	total, err := replicausage.New().Total(e.ctx, e.pool, replicausage.Filter{Owner: &owner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,5 +430,37 @@ func TestARefusedGroupIsNotPinnedToItsEnvironment(t *testing.T) {
 	e.rounds(3)
 	if e.marks(d.group) != 0 || len(e.groups.applied) != 0 {
 		t.Errorf("marks = %d, calls = %d, want the group left to its sessions", e.marks(d.group), len(e.groups.applied))
+	}
+}
+
+// A revert approved under a refusal whose call failed is sent again during the backoff.
+func TestAnApprovedRevertIsSentAgainAfterItsCallFails(t *testing.T) {
+	e := newEnvHarness(t, true)
+	e.retry = true
+	d := e.fresh()
+	policy := e.limitCPU(20)
+	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	next := e.replace(d.id, d.group, d.current, 0.5)
+	e.settle(false, func() bool { return e.groups.applied[len(e.groups.applied)-1].Target.UUID() == next })
+
+	e.exec(`UPDATE resource_policy_slots SET quantity = 6 WHERE resource_policy_id = $1`, policy)
+	e.groups.err = errors.New("unreachable")
+	e.exec(`UPDATE replica_groups SET target_revision_id = $2 WHERE id = $1`, d.group, d.current)
+	e.exec(`UPDATE deployments SET target_revision_id = $2, replica_count = 10, updated_at = now() WHERE id = $1`, d.id, d.current)
+	const failed = `SELECT count(*) FROM runtime_objects WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text
+		AND observed ? 'held_failure'`
+	e.settle(false, func() bool { return e.count(failed, d.group.String()) == 1 })
+
+	// The refusal backs off for long, and the recheck of the failed call has passed.
+	e.groups.err = nil
+	e.exec(`UPDATE transition_history SET attempts = 20, updated_at = now() WHERE target_id = $1 AND result = 'failure'`, d.group)
+	e.exec(`UPDATE runtime_objects SET observed = jsonb_set(observed, '{held_failure,at}', to_jsonb(now() - interval '1 hour'))
+		WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, d.group.String())
+	e.settle(false, func() bool {
+		return e.text(`SELECT observed->'applied'->>'target' FROM runtime_objects
+			WHERE external_kind = 'replica_group_runtime' AND external_id = $1::text`, d.group.String()) == d.current.String()
+	})
+	if e.approved(d.group) != 3 {
+		t.Errorf("approved = %d, want 3", e.approved(d.group))
 	}
 }

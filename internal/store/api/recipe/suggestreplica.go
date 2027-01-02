@@ -3,7 +3,6 @@ package recipestore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -32,16 +31,16 @@ func (s *Store) suggestReplicas(ctx context.Context, tx pgx.Tx, owners replicaOw
 		scope  string
 		filter replicausage.Filter
 	}{
-		{scopeUser, replicausage.Filter{Owner: uuid.NullUUID{UUID: owners.user.UUID(), Valid: true}}},
-		{scopeProject, replicausage.Filter{Project: uuid.NullUUID{UUID: owners.project.UUID(), Valid: true}}},
-		{scopeDomain, replicausage.Filter{Domain: uuid.NullUUID{UUID: owners.domain.UUID(), Valid: true}}},
+		{scopeUser, replicausage.Filter{Owner: &owners.user}},
+		{scopeProject, replicausage.Filter{Project: &owners.project}},
+		{scopeDomain, replicausage.Filter{Domain: &owners.domain}},
 	} {
 		groups, err := s.usage.Groups(ctx, tx, sc.filter)
 		if err != nil {
 			return out, err
 		}
 		for _, g := range groups {
-			rg := entity.NewID[entity.ResourceGroupKind](g.ResourceGroup)
+			rg := g.ResourceGroup
 			out.counts = append(out.counts, sqlgen.ListSuggestionSessionCountsRow{Scope: sc.scope, ResourceGroupID: rg, Sessions: g.Replicas})
 			for _, slot := range g.Slots {
 				out.occupied = append(out.occupied, sqlgen.ListSuggestionOccupiedRow{

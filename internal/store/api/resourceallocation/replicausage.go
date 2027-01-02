@@ -6,9 +6,9 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 )
 
@@ -16,18 +16,18 @@ import (
 // the sessions in by.
 func (s *Store) addReplicas(ctx context.Context, tx pgx.Tx, by map[string]string, sc occupiedScope) error {
 	var filter replicausage.Filter
-	id := uuid.NullUUID{UUID: sc.id, Valid: true}
 	switch sc.kind {
 	case scopeUser:
-		filter.Owner = id
+		owner := entity.NewID[entity.UserKind](sc.id)
+		filter.Owner = &owner
 	case scopeProject:
-		filter.Project = id
+		project := entity.NewID[entity.ProjectKind](sc.id)
+		filter.Project = &project
 	default:
-		filter.Domain = id
+		domain := entity.NewID[entity.DomainKind](sc.id)
+		filter.Domain = &domain
 	}
-	if sc.group != nil {
-		filter.ResourceGroup = uuid.NullUUID{UUID: sc.group.UUID(), Valid: true}
-	}
+	filter.ResourceGroup = sc.group
 	total, err := s.usage.Total(ctx, tx, filter)
 	if err != nil {
 		return err

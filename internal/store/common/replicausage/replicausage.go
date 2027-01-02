@@ -9,15 +9,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	sqlgen "github.com/lablup/backend.ai/internal/store/common/replicausage/internal/sqlgen"
 )
 
-// Filter selects the replica groups of Groups. A zero field selects every one.
+// Filter selects the replica groups of Groups. A nil or zero field selects every one.
 type Filter struct {
-	Owner         uuid.NullUUID
-	Project       uuid.NullUUID
-	Domain        uuid.NullUUID
-	ResourceGroup uuid.NullUUID
+	Owner         *entity.UserID
+	Project       *entity.ProjectID
+	Domain        *entity.DomainID
+	ResourceGroup *entity.ResourceGroupID
 	// Only reads this group alone, even when it holds nothing; Except leaves a group out.
 	Only, Except uuid.NullUUID
 	// Approved, Revision and DeviceMemory replace the stored approval, approved revision and
@@ -41,7 +42,11 @@ type Slot struct {
 
 // Group is what one replica group holds.
 type Group struct {
-	ID, Owner, Project, Domain, ResourceGroup uuid.UUID
+	ID            uuid.UUID
+	Owner         entity.UserID
+	Project       entity.ProjectID
+	Domain        entity.DomainID
+	ResourceGroup entity.ResourceGroupID
 	// Replicas is the number of replicas the group holds.
 	Replicas int64
 	// Slots are ordered by name.
@@ -67,6 +72,14 @@ func (t *Total) Add(g Group) {
 	}
 }
 
+// nullable is the argument of an id filter, null for none.
+func nullable[T interface{ UUID() uuid.UUID }](id *T) uuid.NullUUID {
+	if id == nil {
+		return uuid.NullUUID{}
+	}
+	return uuid.NullUUID{UUID: (*id).UUID(), Valid: true}
+}
+
 // decimals is the scale of the quantity columns.
 const decimals = 6
 
@@ -84,7 +97,8 @@ func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group,
 	rows, err := r.q.Groups(ctx, db, sqlgen.GroupsParams{
 		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, DeviceMemory: f.DeviceMemory, ExceptGroup: f.Except,
 		Surge: f.Surge, PreviousRevision: f.PreviousRevision, PreviousReplicas: f.PreviousReplicas, PreviousMemory: f.PreviousMemory,
-		OwnerID: f.Owner, ProjectID: f.Project, DomainID: f.Domain, ResourceGroupID: f.ResourceGroup,
+		OwnerID: nullable(f.Owner), ProjectID: nullable(f.Project), DomainID: nullable(f.Domain),
+		ResourceGroupID: nullable(f.ResourceGroup),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read what the replicas hold: %w", err)
@@ -93,8 +107,9 @@ func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group,
 	for _, row := range rows {
 		if len(out) == 0 || out[len(out)-1].ID != row.ID {
 			out = append(out, Group{
-				ID: row.ID, Owner: row.OwnerID, Project: row.ProjectID, Domain: row.DomainID,
-				ResourceGroup: row.ResourceGroupID, Replicas: int64(row.Replicas),
+				ID: row.ID, Owner: entity.NewID[entity.UserKind](row.OwnerID), Project: entity.NewID[entity.ProjectKind](row.ProjectID),
+				Domain: entity.NewID[entity.DomainKind](row.DomainID), ResourceGroup: entity.NewID[entity.ResourceGroupKind](row.ResourceGroupID),
+				Replicas: int64(row.Replicas),
 			})
 		}
 		if row.SlotName == "" {

@@ -211,14 +211,14 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	if err != nil || !due {
 		return none, err
 	}
-	made, err := s.groupSpec(ctx, tx, r, next.apply)
+	made, err := s.groupSpec(ctx, tx, r, next.Apply)
 	if err != nil || made.refusal != nil {
 		return planned{refusal: made.refusal}, err
 	}
 	// refusal is the refusal of the usage limits of this plan.
 	var refusal *rejection
-	if !next.held {
-		a := approvalOf(r, record, next.apply, made.spec)
+	if !next.Held {
+		a := approvalOf(r, record, next.Apply, made.spec)
 		if refusal, err = s.approve(ctx, tx, r, a); err != nil {
 			return none, err
 		}
@@ -230,19 +230,19 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 				return planned{refusal: refusal}, err
 			}
 			appendFailure(refusal, record.HeldFailure)
-			if back, ok := reverted(r, w, held); ok {
+			if back, ok := deployment.PlanRevert(heldGroup(r, w), held); ok {
 				made, err = s.judged(ctx, tx, r, heldJudge{record: &record, next: back})
 				if err != nil {
 					return none, err
 				}
 				if made.refusal == nil {
 					next = back
-					next.rejudge = false
+					next.Rejudge = false
 				}
 			}
-			if !next.held {
+			if !next.Held {
 				next = held
-				if made, err = s.groupSpec(ctx, tx, r, next.apply); err != nil || made.refusal != nil {
+				if made, err = s.groupSpec(ctx, tx, r, next.Apply); err != nil || made.refusal != nil {
 					return planned{refusal: refusal}, err
 				}
 			}
@@ -255,19 +255,19 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	}
 	record.EnvironmentID = env
 	switch {
-	case next.rejudge:
+	case next.Rejudge:
 		again, err := s.judged(ctx, tx, r, heldJudge{record: &record, next: next})
 		if err != nil || again.refusal != nil {
 			return planned{refusal: refusal}, err
 		}
 		made = again
-	case next.held && next.apply.Approved < r.ApprovedReplicaCount:
+	case next.Held && next.Apply.Approved < r.ApprovedReplicaCount:
 		// A held number below the approved one lowers what the group holds.
-		if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: next.apply.Approved, ID: r.ID}); err != nil {
+		if err := s.q.SetApprovedReplicas(ctx, tx, sqlgen.SetApprovedReplicasParams{Approved: next.Apply.Approved, ID: r.ID}); err != nil {
 			return none, fmt.Errorf("lower the approved number of the replica group %s: %w", id, err)
 		}
-		record.ApprovedSurge = max(next.apply.Approved-next.apply.Replicas, 0)
-		record.Previous = lowered(record.Previous, next.apply.Replicas)
+		record.ApprovedSurge = max(next.Apply.Approved-next.Apply.Replicas, 0)
+		record.Previous = deployment.LowerPrevious(record.Previous, next.Apply.Replicas)
 	}
 	// A refused plan with nothing new to send calls nothing, so that a failure of the call does
 	// not end the count of the refusals.
@@ -275,14 +275,14 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 		return planned{refusal: refusal}, s.keepMark(ctx, tx, id, groupMark{record: record, at: now})
 	}
 	record.ApplyingAt = now
-	state, err := s.applyState(ctx, tx, id, record.Applied.Same(next.apply))
+	state, err := s.applyState(ctx, tx, id, record.Applied.Same(next.Apply))
 	if err != nil {
 		return none, err
 	}
 	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: now}); err != nil {
 		return none, err
 	}
-	apply := deployment.GroupApply{EnvironmentID: env, Spec: made.spec, Applied: next.apply, Held: next.held}
+	apply := deployment.GroupApply{EnvironmentID: env, Spec: made.spec, Applied: next.Apply, Held: next.Held}
 	return planned{apply: apply, refusal: refusal}, nil
 }
 
@@ -295,17 +295,17 @@ func keepApproval(record *deployment.EnvironmentGroupRecord, a approval) {
 // heldJudge is a held apply to judge and the record an approval is kept in.
 type heldJudge struct {
 	record *deployment.EnvironmentGroupRecord
-	next   effective
+	next   deployment.HeldApply
 }
 
 // judged makes the content of a held apply and judges it; the refusal of the result is that of
 // the content or of the usage limits. An approval is stored and kept in record.
 func (s *Store) judged(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, in heldJudge) (groupResult, error) {
-	made, err := s.groupSpec(ctx, tx, r, in.next.apply)
+	made, err := s.groupSpec(ctx, tx, r, in.next.Apply)
 	if err != nil || made.refusal != nil {
 		return made, err
 	}
-	a := approvalOf(r, *in.record, in.next.apply, made.spec)
+	a := approvalOf(r, *in.record, in.next.Apply, made.spec)
 	if made.refusal, err = s.approve(ctx, tx, r, a); err != nil || made.refusal != nil {
 		return made, err
 	}

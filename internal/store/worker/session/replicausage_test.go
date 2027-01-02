@@ -112,7 +112,8 @@ func cpuHeld(e *sessiontest.Env) string {
 // held is what the replicas of the user hold of a slot.
 func held(e *sessiontest.Env, slot string) string {
 	e.T.Helper()
-	total, err := replicausage.New().Total(e.T.Context(), e.Pool, replicausage.Filter{Owner: uuid.NullUUID{UUID: e.User, Valid: true}})
+	owner := entity.NewID[entity.UserKind](e.User)
+	total, err := replicausage.New().Total(e.T.Context(), e.Pool, replicausage.Filter{Owner: &owner})
 	if err != nil {
 		e.T.Fatal(err)
 	}

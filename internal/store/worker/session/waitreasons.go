@@ -19,6 +19,8 @@ type scanWaits struct {
 	noRoom []entity.SessionID
 	// limit is the most reasons one scan writes of each source.
 	limit int
+	// replicas are the ones the scan read for its candidates.
+	replicas heldReplicas
 }
 
 // recordScanWaits records the wait reasons of the pending sessions the scan leaves out. A failure
@@ -46,11 +48,8 @@ func (s *Store) writeScanWaits(ctx context.Context, w scanWaits) error {
 			return fmt.Errorf("record the sessions no agent has room for: %w", err)
 		}
 	}
-	held, err := readHeldReplicas(ctx, s.usage, s.pool)
-	if err != nil {
-		return err
-	}
-	err = s.q.RecordWaitReasons(ctx, s.pool, sqlgen.RecordWaitReasonsParams{
+	held := w.replicas
+	err := s.q.RecordWaitReasons(ctx, s.pool, sqlgen.RecordWaitReasonsParams{
 		Holding: holdingStates(), NoCapacityMessage: session.NoCapacityMessage, Lim: lim(w.limit),
 		ReplicaUserIds: held.users, ReplicaProjectIds: held.projects, ReplicaGroupIds: held.groups, ReplicaDomainIds: held.domains,
 	})

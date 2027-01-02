@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
@@ -29,26 +30,28 @@ func readHeldReplicas(ctx context.Context, usage *replicausage.Reader, db sqlgen
 	}
 	for _, g := range groups {
 		for range g.Replicas {
-			out.users = append(out.users, g.Owner)
-			out.projects = append(out.projects, g.Project)
-			out.groups = append(out.groups, g.ResourceGroup)
-			out.domains = append(out.domains, g.Domain)
+			out.users = append(out.users, g.Owner.UUID())
+			out.projects = append(out.projects, g.Project.UUID())
+			out.groups = append(out.groups, g.ResourceGroup.UUID())
+			out.domains = append(out.domains, g.Domain.UUID())
 		}
 	}
 	return out, nil
 }
 
 // scopeFilter selects the replica groups a policy counts.
-func scopeFilter(scope string, id uuid.UUID, group uuid.NullUUID) (replicausage.Filter, error) {
+func scopeFilter(scope string, id uuid.UUID, group *entity.ResourceGroupID) (replicausage.Filter, error) {
 	out := replicausage.Filter{ResourceGroup: group}
-	owner := uuid.NullUUID{UUID: id, Valid: true}
 	switch scope {
 	case scopeUser:
-		out.Owner = owner
+		owner := entity.NewID[entity.UserKind](id)
+		out.Owner = &owner
 	case scopeProject:
-		out.Project = owner
+		project := entity.NewID[entity.ProjectKind](id)
+		out.Project = &project
 	case scopeDomain:
-		out.Domain = owner
+		domain := entity.NewID[entity.DomainKind](id)
+		out.Domain = &domain
 	default:
 		return out, fmt.Errorf("unknown scope %q of a resource policy", scope)
 	}
@@ -112,7 +115,11 @@ func (r *ReplicaSessions) CheckReplicas(ctx context.Context, tx pgx.Tx, in deplo
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: in.ResourceGroup.UUID(), Valid: true}
 		}
-		filter, err := scopeFilter(pol.Scope, pol.ScopeID.UUID(), rg)
+		var ofGroup *entity.ResourceGroupID
+		if pol.PerGroup {
+			ofGroup = &in.ResourceGroup
+		}
+		filter, err := scopeFilter(pol.Scope, pol.ScopeID.UUID(), ofGroup)
 		if err != nil {
 			return "", err
 		}
