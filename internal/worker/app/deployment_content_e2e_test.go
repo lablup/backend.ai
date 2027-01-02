@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -16,7 +17,7 @@ import (
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerrevisioncontent "github.com/lablup/backend.ai/internal/store/worker/revisioncontent"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
-	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/revisioncontent"
+	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/periodic/revisioncontent"
 )
 
 // incomplete is a pending deployment whose target revision has no content yet, as one made from
@@ -112,7 +113,7 @@ func TestAnIncompleteRevisionIsCompletedAndServed(t *testing.T) {
 		AND mount_permission = 'ro'`, d.current, kept); n != 1 {
 		t.Error("the readable vfolder is not mounted read only")
 	}
-	omitted := `SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'complete_content' AND result = 'success'
+	omitted := `SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase LIKE 'complete_content:%' AND result = 'success'
 		AND message LIKE '%' || $2::text || '%' AND message LIKE '%' || $3::text || '%'`
 	if n := h.count(omitted, d.id, unreadable.String(), readOnly.String()); n != 1 {
 		t.Error("the history does not name the vfolders left out")
@@ -142,12 +143,74 @@ func TestARevisionThatCannotBeCompletedKeepsItsReason(t *testing.T) {
 	if n := h.count(`SELECT count(*) FROM deployment_revisions WHERE id = $1 AND NOT content_complete`, d.current); n != 1 {
 		t.Error("the revision is complete")
 	}
-	failure := `SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'complete_content' AND result = 'failure'`
+	failure := `SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase LIKE 'complete_content:%' AND result = 'failure'`
 	if n := h.count(failure, d.id); n != 1 {
 		t.Errorf("%d rows of the failure, want 1", n)
 	}
 	if n := h.count(failure+` AND attempts = 2`, d.id); n != 1 {
 		t.Error("the row does not count the two attempts")
+	}
+}
+
+// A value the database or a decoder rejects is a reason as well: it is recorded, and the
+// deploying timeout applies to the revision.
+func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
+	for name, spoil := range map[string]func(h *harness, profile uuid.UUID){
+		"a mount destination too long for its column": func(h *harness, profile uuid.UUID) {
+			h.folder(profile, "/"+strings.Repeat("a", 1024), "", rbac.PermissionRead)
+		},
+		"an environment value that is no text": func(h *harness, profile uuid.UUID) {
+			h.exec(`UPDATE session_profiles SET kernel_environ = '{"A":1}' WHERE id = $1`, profile)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			d, profile := h.incomplete()
+			spoil(h, profile)
+
+			h.complete()
+			if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure'
+				AND phase = 'complete_content:' || $2::text`, d.id, d.current.String()); n != 1 {
+				t.Fatalf("%d rows of the failure, want 1", n)
+			}
+			h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 day' WHERE id = $1`, d.id)
+			h.settle(false, func() bool { return h.depState(d.id) != "deploying" })
+		})
+	}
+}
+
+// The failure of another revision does not end the wait for the target revision.
+func TestTheFailureOfAnotherRevisionDoesNotTimeOutTheTarget(t *testing.T) {
+	h := newHarness(t)
+	d, _ := h.incomplete()
+	h.exec(`INSERT INTO transition_history (target_type, target_id, category, to_state, actor_type, phase, result)
+		VALUES ('deployment', $1, 'state', 'deploying', 'worker', 'complete_content:' || gen_random_uuid()::text, 'failure')`, d.id)
+	h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 day' WHERE id = $1`, d.id)
+	for range 5 {
+		h.round(false)
+	}
+	if s := h.depState(d.id); s != "deploying" {
+		t.Errorf("deployment = %s, want deploying", s)
+	}
+}
+
+// Each revision of a deployment keeps its own reason.
+func TestEachRevisionKeepsItsOwnReason(t *testing.T) {
+	h := newHarness(t)
+	d, _ := h.incomplete()
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.exec(`UPDATE deployment_revisions SET content_complete = false, resource_opts = '"x"' WHERE id = $1`, next)
+	h.exec(`UPDATE deployment_revisions SET environ = '[1]' WHERE id = $1`, d.current)
+
+	h.complete()
+	h.complete()
+	reason := `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND attempts = 2
+		AND phase = 'complete_content:' || $2::text AND message LIKE '%' || $3::text || '%'`
+	if n := h.count(reason, d.id, d.current.String(), "environment"); n != 1 {
+		t.Error("the reason of the first revision is not kept")
+	}
+	if n := h.count(reason, d.id, next.String(), "resource options"); n != 1 {
+		t.Error("the reason of the second revision is not kept")
 	}
 }
 
@@ -201,7 +264,7 @@ func TestCompletionRecordsThatNoProfileWasRead(t *testing.T) {
 	if n := h.count(`SELECT count(*) FROM deployment_revisions WHERE id = $1 AND content_complete AND container_uid IS NULL`, d.current); n != 1 {
 		t.Error("the revision is not complete without the values of the profile")
 	}
-	if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'complete_content' AND result = 'success'
+	if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase LIKE 'complete_content:%' AND result = 'success'
 		AND message LIKE '%no session profile is read%'`, d.id); n != 1 {
 		t.Error("the history does not say that no profile was read")
 	}

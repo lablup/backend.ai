@@ -76,7 +76,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/worker/lease`, `listen`, `history` | worker 가 같이 쓰는 lease, 깨우기 알림 수신, 실패 기록. `listen` 의 `Options.Validate` 는 `New` 와 같은 검사이고 `worker/app` 이 설정을 검사할 때 사용한다 | `worker/app` |
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
 | `store/common/graph`, `history`, `wakeup` | 권한 graph, 전이 기록, 깨우기 | 두 서버 |
-| `store/common/readable` | 사용자의 권한 bit 로 row 를 거르는 SQL 조건 | `store/api/rbac`, `store/worker/revisioncontent` |
+| `store/common/readable` | 사용자의 권한 bit 로 row 를 거르는 SQL 조건과 사용자가 가진 id 조회 | `store/api/rbac`, `store/worker/revisioncontent` |
 | `store/common/db`, `schema`, `migrate` | pool, 트랜잭션, LSN, 에러 변환, 테이블, migration | 두 서버 |
 | `store/common/secretcol` | `secret` column 을 `domain/secret`(BEP-1065 저장 형식)으로 암호화, 복호화. `Config` 는 `secret-encryption` 설정이고 pool 을 만든다. 파일은 `secretcol/secretfile` 이 읽는다. `NewRowBound` 는 login secret(`user_identities.refresh_token`, `login_sessions.id_token`, `login_challenges.carry`)의 associated data 에 row id 를 넣어(`<table>.<column>#<row id>`) 다른 row 로 옮긴 값이 복호화되지 않게 한다(`user_identities.refresh_token` 은 저장된 값이 읽은 값과 같을 때만 교체한다) | `store/api/<entity>` |
 

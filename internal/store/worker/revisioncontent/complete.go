@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	// phaseComplete is the phase of the history rows of the completion.
-	phaseComplete = "complete_content"
+	// phaseComplete and the id of the revision are the phase of its history rows, so each
+	// revision keeps its own reason. StepBeginRollingBack of store/worker/deployment reads it.
+	phaseComplete = "complete_content:"
 	// codeInvalid is the error code of a revision whose values cannot be stored.
 	codeInvalid = "revision_content_invalid"
 	// ownerReady is the state of a user that may mount.
@@ -49,19 +50,41 @@ type slotRow struct {
 	quantity string
 }
 
-func (s *Store) complete(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, error) {
-	// No row is a revision that was removed or completed after it was listed.
+// lock locks the deployment and then the revision and reads it. No row is a revision that was
+// removed or completed after it was listed.
+func (s *Store) lock(ctx context.Context, tx pgx.Tx, id uuid.UUID) (sqlgen.GetRevisionToCompleteRow, bool, error) {
+	var rev sqlgen.GetRevisionToCompleteRow
 	owners, err := s.q.LockDeploymentOfRevision(ctx, tx, id)
 	if err != nil || len(owners) == 0 {
-		return "", err
+		return rev, false, err
 	}
 	locked, err := s.q.LockIncompleteRevision(ctx, tx, id)
 	if err != nil || len(locked) == 0 {
-		return "", err
+		return rev, false, err
 	}
-	rev, err := s.q.GetRevisionToComplete(ctx, tx, id)
-	if err != nil {
-		return "", fmt.Errorf("read the revision: %w", err)
+	if rev, err = s.q.GetRevisionToComplete(ctx, tx, id); err != nil {
+		return rev, false, fmt.Errorf("read the revision: %w", err)
+	}
+	return rev, true, nil
+}
+
+// refusal is why the values of a revision cannot be stored.
+type refusal struct {
+	revision uuid.UUID
+	reason   string
+}
+
+// refuse records the failure of a revision read by lock.
+func (s *Store) refuse(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToCompleteRow, r refusal) error {
+	return s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{{
+		Target: rev.DeploymentID.Runtime(), State: lifecycle.State(rev.DeploymentState), ErrorCode: codeInvalid,
+		Phase: phaseComplete + r.revision.String(), Message: fmt.Sprintf("revision %s: %s", r.revision, r.reason)}}})
+}
+
+func (s *Store) complete(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, error) {
+	rev, found, err := s.lock(ctx, tx, id)
+	if err != nil || !found {
+		return "", err
 	}
 	c, err := s.settle(ctx, tx, rev)
 	if err != nil {
@@ -70,9 +93,7 @@ func (s *Store) complete(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, 
 	target := rev.DeploymentID.Runtime()
 	state := lifecycle.State(rev.DeploymentState)
 	if c.refusal != "" {
-		return c.refusal, s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{{
-			Target: target, State: state, Phase: phaseComplete, ErrorCode: codeInvalid,
-			Message: fmt.Sprintf("revision %s: %s", id, c.refusal)}}})
+		return c.refusal, s.refuse(ctx, tx, rev, refusal{revision: id, reason: c.refusal})
 	}
 	if err := s.write(ctx, tx, id, c); err != nil {
 		return "", err
@@ -84,7 +105,7 @@ func (s *Store) complete(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, 
 		return "", nil
 	}
 	return "", s.history.RecordState(ctx, tx, history.StateChange{
-		Target: target, From: state, To: state, Phase: phaseComplete,
+		Target: target, From: state, To: state, Phase: phaseComplete + id.String(),
 		Message: fmt.Sprintf("revision %s: %s", id, strings.Join(c.omitted, "; "))})
 }
 
@@ -204,6 +225,14 @@ func (s *Store) settleMounts(ctx context.Context, tx pgx.Tx, c *completion, owne
 	if err != nil {
 		return fmt.Errorf("read the mount access of the owner: %w", err)
 	}
+	readable, err := s.held(ctx, tx, readableGrant(owner, rbac.PermissionRead, ids))
+	if err != nil {
+		return err
+	}
+	updatable, err := s.held(ctx, tx, readableGrant(owner, rbac.PermissionUpdate, ids))
+	if err != nil {
+		return err
+	}
 	var kept []sessionvalues.MountInput
 	for _, m := range c.values.Mounts {
 		omit := func(reason string) {
@@ -218,23 +247,13 @@ func (s *Store) settleMounts(ctx context.Context, tx pgx.Tx, c *completion, owne
 			continue
 		}
 		requested := vfolder.RequestedMountPermission(m.Permission)
-		read, err := s.holds(ctx, tx, owner, m.VFolderID, rbac.PermissionRead)
-		if err != nil {
-			return err
-		}
-		if !read {
+		if !readable[m.VFolderID] {
 			omit("the owner of the deployment may not read it")
 			continue
 		}
-		if requested == vfolder.MountReadWrite {
-			update, err := s.holds(ctx, tx, owner, m.VFolderID, rbac.PermissionUpdate)
-			if err != nil {
-				return err
-			}
-			if !update {
-				omit("the owner of the deployment may not update it")
-				continue
-			}
+		if requested == vfolder.MountReadWrite && !updatable[m.VFolderID] {
+			omit("the owner of the deployment may not update it")
+			continue
 		}
 		a := access[m.VFolderID]
 		check := vfolder.MountAccess{
@@ -261,16 +280,29 @@ func (s *Store) settleMounts(ctx context.Context, tx pgx.Tx, c *completion, owne
 	return nil
 }
 
-// holds reports whether the user holds the bit on the vfolder, as the gate of the API server
+// ownerGrant is a permission bit asked for the owner on the vfolders ids.
+type ownerGrant struct {
+	owner mountOwner
+	readable.Grant
+}
+
+func readableGrant(owner mountOwner, bit rbac.Permission, ids []uuid.UUID) ownerGrant {
+	return ownerGrant{owner: owner, Grant: readable.Grant{Type: (entity.VFolderKind{}).Type(), User: owner.id, Bit: bit, IDs: ids}}
+}
+
+// held returns the vfolders of g the owner holds the bit on, as the gate of the API server
 // decides: a superadmin holds every bit and a monitor the READ.
-func (s *Store) holds(ctx context.Context, tx pgx.Tx, owner mountOwner, folder entity.VFolderID, bit rbac.Permission) (bool, error) {
-	if owner.role == user.RoleSuperadmin || (owner.role == user.RoleMonitor && bit == rbac.PermissionRead) {
-		return true, nil
+func (s *Store) held(ctx context.Context, tx pgx.Tx, g ownerGrant) (map[entity.VFolderID]bool, error) {
+	ids := g.IDs
+	if g.owner.role != user.RoleSuperadmin && (g.owner.role != user.RoleMonitor || g.Bit != rbac.PermissionRead) {
+		var err error
+		if ids, err = readable.HeldIDs(ctx, tx, g.Grant); err != nil {
+			return nil, err
+		}
 	}
-	var held bool
-	query := "SELECT " + readable.SQL(readable.Refs{ID: "$1::uuid", Type: "'vfolder'", User: "$2::uuid", Bit: "$3::smallint"})
-	if err := tx.QueryRow(ctx, query, folder.UUID(), owner.id.UUID(), int16(bit)).Scan(&held); err != nil {
-		return false, fmt.Errorf("read the permission of the owner: %w", err)
+	held := make(map[entity.VFolderID]bool, len(ids))
+	for _, id := range ids {
+		held[entity.NewID[entity.VFolderKind](id)] = true
 	}
 	return held, nil
 }

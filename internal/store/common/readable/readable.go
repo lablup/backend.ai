@@ -1,5 +1,6 @@
 // Package readable holds the condition of a statement that filters rows by a permission bit of a
-// user, which the API server (`store/api/rbac`) and the worker stores share.
+// user, which the API server (`store/api/rbac`) and the worker stores share, and HeldIDs, which
+// runs it for the ids of a worker store.
 package readable
 
 import "fmt"

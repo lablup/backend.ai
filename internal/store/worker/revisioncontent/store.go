@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/sessionprofile"
 	"github.com/lablup/backend.ai/internal/store/common/vfoldermount"
@@ -48,15 +49,28 @@ func (s *Store) Incomplete(ctx context.Context, after deployment.RevisionID, lim
 
 // Complete writes the content of the revision, unless it is complete or gone. It returns the
 // reason the values of the revision cannot be stored, empty when they were or nothing was to do.
+// A value the database or a decoder rejects is such a reason too; it is recorded in a
+// transaction of its own, after the one it broke.
 func (s *Store) Complete(ctx context.Context, id deployment.RevisionID) (string, error) {
-	var refusal string
+	var reason string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		refusal, err = s.complete(ctx, tx, id.UUID())
+		reason, err = s.complete(ctx, tx, id.UUID())
 		return err
 	})
+	if db.ValueRejected(err) {
+		r := refusal{revision: id.UUID(), reason: err.Error()}
+		reason = r.reason
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			rev, found, err := s.lock(ctx, tx, r.revision)
+			if err != nil || !found {
+				return err
+			}
+			return s.refuse(ctx, tx, rev, r)
+		})
+	}
 	if err != nil {
 		return "", fmt.Errorf("complete the revision %s: %w", id.UUID(), err)
 	}
-	return refusal, nil
+	return reason, nil
 }

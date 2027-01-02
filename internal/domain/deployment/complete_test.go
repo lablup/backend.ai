@@ -66,3 +66,19 @@ func TestCompleteRevisionStoresTheSharedMemoryAsText(t *testing.T) {
 		})
 	}
 }
+
+// A value a replica cannot read is refused, also when no profile sets it.
+func TestCompleteRevisionRefusesValuesAReplicaCannotRead(t *testing.T) {
+	for name, d := range map[string]deployment.RevisionDraft{
+		"an environment that is no object":     {Environ: []byte(`[1]`)},
+		"an environment value that is no text": {Environ: []byte(`{"A":1}`)},
+		"resource options that are no object":  {ResourceOpts: []byte(`"x"`)},
+		"a resource option that is not known":  {ResourceOpts: []byte(`{"other":1}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := deployment.CompleteRevision(d, nil); err == nil {
+				t.Error("err = nil, want a refusal")
+			}
+		})
+	}
+}

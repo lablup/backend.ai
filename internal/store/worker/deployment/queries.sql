@@ -71,7 +71,8 @@ WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_
             AND NOT EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
             AND NOT EXISTS (SELECT 1 FROM transition_history f
-                WHERE f.target_id = d.id AND f.target_type = 'deployment' AND f.result = 'failure' AND f.phase = 'complete_content')
+                WHERE f.target_id = d.id AND f.target_type = 'deployment' AND f.result = 'failure'
+                AND f.phase = 'complete_content:' || v.id::text)
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (

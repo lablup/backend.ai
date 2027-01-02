@@ -1,6 +1,7 @@
 package db
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -23,6 +24,8 @@ const (
 	sqlstateInvalidText    = "22P02"
 	sqlstateUntranslatable = "22P05"
 	sqlstateDeadlock       = "40P01"
+	// The class of the data exceptions.
+	sqlstateDataException = "22"
 )
 
 // The suffixes of the CHECK constraints of a `settings` column (migrations/AGENTS.md,
@@ -126,6 +129,19 @@ func TranslateErrorMsgs(err error, owner entity.Type, op errcode.Operation, msgs
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err
+}
+
+// ValueRejected reports whether err is caused by a stored value and stays for the same rows: a
+// data exception (SQLSTATE class 22, such as a text too long for its column), a check
+// violation, or a JSON value that does not decode into its type.
+func ValueRejected(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return strings.HasPrefix(pgErr.Code, sqlstateDataException) || pgErr.Code == sqlstateCheck
+	}
+	var syntax *json.SyntaxError
+	var typed *json.UnmarshalTypeError
+	return errors.As(err, &syntax) || errors.As(err, &typed)
 }
 
 // UniqueViolated reports whether err is a unique violation.

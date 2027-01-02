@@ -24,8 +24,8 @@ import (
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/periodic/revisioncontent"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
-	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/revisioncontent"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
 	volumeusagejob "github.com/lablup/backend.ai/internal/worker/volumeusage"
 )
