@@ -172,3 +172,18 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 결정 | 정해 둔 곳 |
 |---|---|
 | 정책 없이 만든 user 와 project 는 `is_user_default` 또는 `is_project_default` 가 true 인 resource policy 와 storage policy 를 받고, 표시마다 부분 unique index 가 정책 하나로 제한한다. `0072_default_policies.sql` 은 표시를 가진 정책이 없으면 `default` 정책을 만든다. resource policy 는 `default_for_unspecified` 가 `UNLIMITED`, 모든 count column 이 NULL, slot 행이 없고, storage policy 는 두 한도가 NULL 이고 `permissions` 가 8개 동작 전부이다. node 가 없는 정책에는 global scope 에서 만든 정책과 같은 node 와 간선도 만든다. 정책 수정으로 표시를 두는 방식은 `artifact_storages.is_default` 와 같고(advisory lock, 앞의 정책은 같은 transaction 에서 표시를 잃고 audit 대상에 남는다), 정책의 UPDATE 에 더해 superadmin 이 필요하다. `false` 와 `null` 은 invalid input 이라 API 로 기본값이 없는 상태를 만들 수 없고, 표시를 가진 정책의 purge 는 conflict 이다. 묶음 수정에서 표시를 두는 항목은 invalid input 이다. 기본 정책이 없을 때 user 생성은 빠진 정책을 적은 invalid input 이다 | `migrations/0072_default_policies.sql`, `internal/store/api/resourcepolicy/specs.go`, `internal/store/api/storagepolicy/specs.go`, `internal/store/api/user/specs.go` |
+
+## lint 가 검사하는 코드 규칙의 예외
+
+`go tool lint run` 이 검사한다. 생성 파일은 대상이 아니다.
+
+| 규칙 | 예외와 세부 | 고정된 위치 |
+|---|---|---|
+| package 변수, `init()`, blank import, `//go:embed` 금지. main package 와 테스트 파일도 같다 | `errors.New`, `fmt.Errorf` 로 만든 `Err` sentinel 과 `migrations` package 의 `//go:embed` 변수는 허용한다. `var _ I = ...` 는 예외가 아니다. regexp, map, table 은 함수나 `main` 에서 만들어 전달한다 | `.golangci.yml`, devflow `packagevar`, `blankimport` |
+| `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` 와 `context.With*` 의 cancel 은 `defer` 나 deferred func literal 안에서만 호출한다 | `Lock`, `RLock` 바로 다음에 같은 receiver 의 해제를 defer 하고, cancel 은 바로 다음에 defer 한다. 함수가 cancel 을 반환하거나 field 에 저장하면 제외한다. `Close`, `Stop` method 가 자기 field 를 해제하는 것과 `Cleanup` 에 전달한 func literal 은 허용한다. HTTP body 와 `database/sql` rows 는 `bodyclose`, `rowserrcheck` 가 본다 | devflow `deferrelease` |
+| `go`, `sync.WaitGroup.Go`, `errgroup` 금지 | 테스트 파일은 goroutine 을 시작할 수 있다. 사용하는 법과 import 하는 package 는 `internal/routine/doc.go` 에 있다 | devflow `goroutine`, depguard `errgroup` |
+| `any`, `interface{}` 금지. field, 인자, 결과, 변수, map, slice, type alias, type argument, type assertion, conversion 모두다 | generic constraint(`[T any]`), `Scan(any) error`, `anyuse.allow` 의 디렉터리(pgx, gqlgen, validator, oapi-codegen 등 외부 API 가 요구하는 곳)는 허용한다. `internal/domain/**`, entity 의 store 와 api package 는 `anyuse.allow` 에 넣지 않는다 | `.golangci.yml` `anyuse`, `tools/lint/rules` |
+| 결과는 2개까지, 3개는 `(T, bool, error)` 만 | 없음 | devflow `resultcount` |
+| 인자는 `ctx` 포함 4개까지 | gqlgen resolver package 는 경로로 제외한다 | `revive` `argument-limit` |
+| 이 저장소 enum 의 `switch` 와 map literal 은 모든 값을 작성한다. `default` 로 대신하지 않는다 | `schema.Table`, `rbac.Permission`, `tools/` 는 제외한다 | `exhaustive` |
+| `database/sql/driver` 의 `Value` 를 id 타입에 두지 않는다 | id 는 `Scan` 으로 읽고 bind 인자로 사용한다. `domain` 은 `database/sql/driver` 를 import 하지 않는다 | `internal/domain/entity`, depguard `domain` |

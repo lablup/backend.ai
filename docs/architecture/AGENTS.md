@@ -28,7 +28,7 @@
 - `go tool lint run` (the `bai` analyzer `layerimport`) checks the code and test files of `internal/` against the boxes, generated files excepted.
   - A package in no box or in two fails. So does an import that neither stays in its box nor follows a solid line.
   - A box of `test-tools.yaml` has no import limit.
-  - A test file may import more than its box: the list is in `internal/AGENTS.md`. It names boxes by `id` (`tools/lint/rules/layerimport.go`).
+  - A test file may import more than its box: the list is in `tools/lint/rules/layerimport.go`. It names boxes by `id`.
   - `TestEveryPackageIsInOneBox` checks the box of every package, one with generated files only included.
 
 - Every package of `internal/` is in exactly one box. A test of `tools/internal/codemap` names the ones that are not.

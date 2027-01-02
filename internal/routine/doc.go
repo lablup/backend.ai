@@ -16,7 +16,7 @@
 //   - A context.Canceled error returned after the context of the group is done is not
 //     an error: a routine that stops with its context does not fail the group.
 //
-// Only binary assembly (internal/manager/app, internal/worker/app,
-// internal/kernelentrypoint/app) and the reconcile and runtime base packages import it. It
-// wraps golang.org/x/sync/errgroup, which only this package imports.
+// Only the app packages, the reconcile and runtime base packages, internal/worker/environment,
+// internal/worker/kubernetesenv and internal/clients import it (the bai analyzer layerimport).
+// It wraps golang.org/x/sync/errgroup, which only this package imports.
 package routine

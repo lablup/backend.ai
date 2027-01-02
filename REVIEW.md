@@ -10,7 +10,7 @@ A change that breaks a structure criterion is Must fix. The rule is in the secti
 |---|---|
 | Layer responsibility: code with no import that does the work of another layer (permission decision, SQL, business rule) | `internal/<directory>/AGENTS.md`, Does not column (plugins: `internal/AGENTS.md`, "Plugins") |
 | A change that widens a `depguard` rule or an exception in `.golangci.yml` to let an import pass | `internal/AGENTS.md`, "Assembly", the item on not changing a `depguard` rule |
-| Assembly: a setting read outside `Options`, an object built inside a method, a DI library, a global service | `internal/AGENTS.md`, "Assembly", the `Options` and Construction items |
+| Assembly: a setting read outside `Options`, an object built inside a method, a DI library, a global service | `internal/AGENTS.md`, "Assembly", the items on `Options`, object construction, DI libraries and global services |
 | Store pattern: the one transaction order (permission decision, read and write, permission graph, history, audit) is not followed | `internal/store/api/AGENTS.md`, table |
 | Store pattern: query name and method | `internal/store/common/sql/AGENTS.md`, "Query rules" |
 | Store pattern: search frame (`Spec`, `Cond`, scope, page, order) | `internal/store/api/search/AGENTS.md` |
