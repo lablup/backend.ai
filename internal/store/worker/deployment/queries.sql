@@ -1473,7 +1473,7 @@ LIMIT @lim;
 -- The marks whose execution environment is deleted: nothing can delete their groups.
 DELETE FROM runtime_objects o
 WHERE o.external_kind = @group_kind::text AND NOT EXISTS (
-    SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id');
+    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid);
 
 -- name: LockGroup :many
 SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;

@@ -530,7 +530,7 @@ func (q *Queries) DatabaseClock(ctx context.Context, db DBTX) (pgtype.Timestampt
 const deleteLostEnvironmentGroups = `-- name: DeleteLostEnvironmentGroups :exec
 DELETE FROM runtime_objects o
 WHERE o.external_kind = $1::text AND NOT EXISTS (
-    SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id')
+    SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
 `
 
 // The marks whose execution environment is deleted: nothing can delete their groups.

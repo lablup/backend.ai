@@ -116,3 +116,4 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A deployment with a marked group is not purged: the environment may still hold the group.
 - The mark of an ended group goes after a deletion, a second one once twice the call timeout passed, and an absent report, so that an apply that arrived late is deleted too.
 - The apply plans, calls and records one group at a time. The wait of the deletion (twice the call timeout) holds only when `applying_at` of the mark is the time right before its call.
+- A query that matches a mark with its environment casts the text side to uuid, not the `id` column, so that the primary key serves it.
