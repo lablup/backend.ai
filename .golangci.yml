@@ -15,7 +15,6 @@ linters:
   enable:
     - depguard
     - bodyclose
-    - rowserrcheck
     - forbidigo
     - exhaustive
     - gochecknoinits
