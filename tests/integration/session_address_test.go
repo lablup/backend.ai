@@ -230,10 +230,11 @@ type addressMove struct {
 }
 
 // moveUnderRequests moves the address and requests the previous one until the new one answers 200.
-// When a request of the previous address does not answer 200, a request of the new one started
-// after it decides: another answer than 200 is an outage and fails the test. A 200 leaves it open
-// whether both were closed in between, so it is logged and ends the move. The wait of a round is
-// before the request of the new address, so that the previous one is requested right after it.
+// A closed previous address answers 404, so another answer than 200 and 404, or no answer, fails
+// the test. On a 404, a request of the new address started after it decides: another answer than
+// 200 is an outage and fails the test. A 200 leaves it open whether both were closed in between, so
+// it is logged and ends the move. The wait of a round is before the request of the new address, so
+// that the previous one is requested right after it.
 func moveUnderRequests(t *testing.T, m addressMove) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), addressMoveTimeout)
@@ -266,7 +267,8 @@ func moveUnderRequests(t *testing.T, m addressMove) {
 		}
 		if err != nil || res.Status != http.StatusOK {
 			newRes, newErr := m.to.Get(ctx, m.subdomain, "/", nil)
-			if !started || newErr != nil || newRes.Status != http.StatusOK {
+			closed := err == nil && res.Status == http.StatusNotFound
+			if !started || !closed || newErr != nil || newRes.Status != http.StatusOK {
 				t.Fatalf("request %d of the previous address: %s; the new address before it: %s; right after it: %s",
 					call, describeAnswer(res, err), last, describeAnswer(newRes, newErr))
 			}
