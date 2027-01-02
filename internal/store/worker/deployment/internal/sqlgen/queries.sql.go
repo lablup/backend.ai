@@ -579,7 +579,7 @@ func (q *Queries) DropTargetGroup(ctx context.Context, db DBTX, id entity.Deploy
 const endedEnvironmentGroups = `-- name: EndedEnvironmentGroups :many
 SELECT g.id, o.observed
 FROM runtime_objects o
-JOIN replica_groups g ON g.id::text = o.external_id
+JOIN replica_groups g ON o.target_type = 'replica_group' AND g.id = o.target_id
 WHERE o.external_kind = $1::text AND g.state IN ('terminating', 'terminated')
     AND COALESCE(GREATEST(CAST(o.observed->>'delete_requested_at' AS timestamptz), CAST(o.observed->>'applying_at' AS timestamptz))
         <= $2::timestamptz OR o.observed->>'delete_requested_at' IS NULL, TRUE)
@@ -623,6 +623,7 @@ func (q *Queries) EndedEnvironmentGroups(ctx context.Context, db DBTX, arg Ended
 const environmentGroups = `-- name: EnvironmentGroups :many
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
     g.desired_target_replica_count, g.session_group_id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
+    (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group,
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
@@ -686,6 +687,7 @@ type EnvironmentGroupsRow struct {
 	DesiredTargetReplicaCount  int32
 	SessionGroupID             *entity.SessionGroupID
 	IsPrimary                  bool
+	HasTargetGroup             bool
 	DomainID                   entity.DomainID
 	ProjectID                  entity.ProjectID
 	OwnerID                    entity.UserID
@@ -730,6 +732,7 @@ func (q *Queries) EnvironmentGroups(ctx context.Context, db DBTX, arg Environmen
 			&i.DesiredTargetReplicaCount,
 			&i.SessionGroupID,
 			&i.IsPrimary,
+			&i.HasTargetGroup,
 			&i.DomainID,
 			&i.ProjectID,
 			&i.OwnerID,
@@ -1467,8 +1470,13 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
-    AND ($1::uuid[] IS NULL OR g.id = ANY($1::uuid[]))
-    AND ($2::uuid[] IS NULL OR NOT g.id = ANY($2::uuid[]))
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = $1::text AND m.external_id = g.id::text)
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY($2::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+    )
+    AND ($3::uuid[] IS NULL OR g.id = ANY($3::uuid[]))
+    AND ($4::uuid[] IS NULL OR NOT g.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -1480,19 +1488,21 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY g.id
-LIMIT $6
+LIMIT $8
 `
 
 type GroupStepTargetsParams struct {
-	Ids         []uuid.UUID
-	Skip        []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	GroupKind    string
+	Environments []uuid.UUID
+	Ids          []uuid.UUID
+	Skip         []uuid.UUID
+	BaseSeconds  float64
+	MaxExponent  int32
+	MaxSeconds   float64
+	Lim          int32
 }
 
 type GroupStepTargetsRow struct {
@@ -1508,6 +1518,8 @@ type GroupStepTargetsRow struct {
 
 func (q *Queries) GroupStepTargets(ctx context.Context, db DBTX, arg GroupStepTargetsParams) ([]GroupStepTargetsRow, error) {
 	rows, err := db.Query(ctx, groupStepTargets,
+		arg.GroupKind,
+		arg.Environments,
 		arg.Ids,
 		arg.Skip,
 		arg.BaseSeconds,
@@ -2167,6 +2179,30 @@ func (q *Queries) LockDeployments(ctx context.Context, db DBTX, arg LockDeployme
 	items := []entity.DeploymentID{}
 	for rows.Next() {
 		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockGroup = `-- name: LockGroup :many
+SELECT g.id FROM replica_groups g WHERE g.id = $1::uuid FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockGroup(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockGroup, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

@@ -1651,6 +1651,28 @@ func (q *Queries) FreeAllocations(ctx context.Context, db DBTX, kernelIds []uuid
 	return err
 }
 
+const getReplicaDeviceMemory = `-- name: GetReplicaDeviceMemory :one
+SELECT COALESCE(min(d.memory), 0)::bigint AS memory
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = $1 AND d.gone_at IS NULL
+    AND ($2::uuid IS NULL OR d.device_model_id = $2::uuid)
+`
+
+type GetReplicaDeviceMemoryParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	DeviceModelID   uuid.NullUUID
+}
+
+// The memory of the smallest GPU of the agents of the resource group, of the device model when
+// one is asked for; 0 when there is none.
+func (q *Queries) GetReplicaDeviceMemory(ctx context.Context, db DBTX, arg GetReplicaDeviceMemoryParams) (int64, error) {
+	row := db.QueryRow(ctx, getReplicaDeviceMemory, arg.ResourceGroupID, arg.DeviceModelID)
+	var memory int64
+	err := row.Scan(&memory)
+	return memory, err
+}
+
 const getReplicaDomain = `-- name: GetReplicaDomain :one
 SELECT d.resource_policy_id
 FROM domains d

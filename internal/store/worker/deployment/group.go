@@ -165,6 +165,9 @@ func (s *Store) finishGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 // rolling deployment: the target revision settled at its count, and the current one has no more
 // replicas than its count.
 func (s *Store) StepCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaGroupKind]) ([]deployment.ReplicaGroupID, error) {
+	if _, loaded := s.placing(); !loaded {
+		return nil, nil
+	}
 	rows, err := s.stepScan(ctx, s.pool, candidates(nil, groupUUIDs(in.Skip), in.Backoff, in.Limit))
 	if err != nil {
 		return nil, fmt.Errorf("find the replica groups to step: %w", err)
@@ -177,7 +180,9 @@ func (s *Store) StepCandidates(ctx context.Context, in deployment.Scan[deploymen
 }
 
 func (s *Store) stepScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]sqlgen.GroupStepTargetsRow, error) {
+	environments, _ := s.placing()
 	return s.q.GroupStepTargets(ctx, db, sqlgen.GroupStepTargetsParams{
+		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
 		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 

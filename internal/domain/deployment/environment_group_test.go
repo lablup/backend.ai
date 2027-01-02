@@ -13,6 +13,14 @@ func TestGroupNumberAndSteps(t *testing.T) {
 	if got := rolling.Number(); got != 3 {
 		t.Errorf("number of the rolling primary group = %d, want 3", got)
 	}
+	blueGreen := deployment.GroupCounts{Primary: true, Strategy: "blue_green", Replicas: 3, DesiredCurrent: 2}
+	if got := blueGreen.Number(); got != 3 {
+		t.Errorf("number with no target group = %d, want 3", got)
+	}
+	blueGreen.Replacing = true
+	if got := blueGreen.Number(); got != 2 {
+		t.Errorf("number during a replacement = %d, want 2", got)
+	}
 	other := deployment.GroupCounts{Strategy: deployment.StrategyRolling, Replicas: 3, DesiredCurrent: 1, DesiredTarget: 1}
 	if got := other.Number(); got != 2 {
 		t.Errorf("number of another group = %d, want 2", got)

@@ -57,8 +57,10 @@ type AppliedGroup struct {
 
 // GroupCounts are what the number of replicas of a group an environment runs is made from.
 type GroupCounts struct {
-	Primary  bool
-	Strategy string
+	Primary bool
+	// Replacing is set when the deployment has a target group beside the primary one.
+	Replacing bool
+	Strategy  string
 	// Replicas is the number of replicas of the deployment.
 	Replicas                      int32
 	DesiredCurrent, DesiredTarget int32
@@ -66,7 +68,7 @@ type GroupCounts struct {
 
 // Number is the number of replicas the environment runs.
 func (c GroupCounts) Number() int32 {
-	if c.Primary && c.Strategy == StrategyRolling {
+	if c.Primary && (!c.Replacing || c.Strategy == StrategyRolling) {
 		return c.Replicas
 	}
 	return c.DesiredCurrent + c.DesiredTarget
@@ -133,7 +135,23 @@ type GroupApplyResult struct {
 type DueGroupDeletion struct {
 	ID            ReplicaGroupID
 	EnvironmentID entity.ExecutionEnvironmentID
+	// ApplyingAt and DeleteRequestedAt are those of the mark when it was read; the mark ends
+	// only when they did not change meanwhile.
+	ApplyingAt        time.Time
+	DeleteRequestedAt *time.Time
 	// Confirm is set when enough time passed since the first deletion and the last apply, so that
 	// an absent group ends the mark. Without it the deletion is the first one.
 	Confirm bool
 }
+
+// GroupDeletionResult is what one pass did to a marked group that ended.
+type GroupDeletionResult int
+
+const (
+	// GroupDeletionFailed asked nothing the environment accepted.
+	GroupDeletionFailed GroupDeletionResult = iota
+	// GroupDeletionAsked had the deletion accepted and the group not yet confirmed absent.
+	GroupDeletionAsked
+	// GroupDeletionGone confirmed the group absent.
+	GroupDeletionGone
+)

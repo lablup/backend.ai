@@ -82,3 +82,4 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 - replica 를 스스로 배치하는 환경의 group 은 `runtime_objects`(`replica_group_runtime`)로 표시합니다. 표시가 있으면 환경을 지금 아는지와 관계없이 세션을 만들지 않습니다.
 - 표시가 남은 group 의 deployment 는 purge 하지 않습니다. 환경이 아직 group 을 가지고 있을 수 있습니다.
 - 종료한 group 은 삭제를 호출하고 호출 제한의 두 배가 지난 후 다시 호출한 뒤 없음을 확인해야 표시를 삭제합니다. 늦게 도착한 apply 까지 삭제하기 위해서입니다.
+- apply 는 한 group 씩 계획, 호출, 기록합니다. 표시의 `applying_at` 이 그 호출 직전의 시각이어야 삭제 확인의 대기(호출 제한의 두 배)가 성립합니다.

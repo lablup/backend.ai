@@ -1984,3 +1984,12 @@ SELECT EXISTS (
     JOIN deployment_group_dependencies d ON d.component_id = c.id
     WHERE c.deployment_id = @deployment_id
 ) AS found;
+
+-- name: GetReplicaDeviceMemory :one
+-- The memory of the smallest GPU of the agents of the resource group, of the device model when
+-- one is asked for; 0 when there is none.
+SELECT COALESCE(min(d.memory), 0)::bigint AS memory
+FROM agent_devices d
+JOIN agents a ON a.id = d.agent_id
+WHERE a.resource_group_id = @resource_group_id AND d.gone_at IS NULL
+    AND (sqlc.narg(device_model_id)::uuid IS NULL OR d.device_model_id = sqlc.narg(device_model_id)::uuid);

@@ -115,3 +115,4 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
 - A group of an environment that places its replicas is marked in `runtime_objects` (`replica_group_runtime`). A marked group gets no session, whether or not the environment is known now.
 - A deployment with a marked group is not purged: the environment may still hold the group.
 - The mark of an ended group goes after a deletion, a second one once twice the call timeout passed, and an absent report, so that an apply that arrived late is deleted too.
+- The apply plans, calls and records one group at a time. The wait of the deletion (twice the call timeout) holds only when `applying_at` of the mark is the time right before its call.

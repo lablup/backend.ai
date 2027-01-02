@@ -692,6 +692,11 @@ WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
     AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
     AND d.state IN ('deploying')
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects m WHERE m.external_kind = @group_kind::text AND m.external_id = g.id::text)
+    AND NOT (
+        EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = d.resource_group_id AND rg.execution_environment_id = ANY(@environments::uuid[]))
+        AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.runtime_id IS NULL)
+    )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
     AND NOT EXISTS (
@@ -1411,6 +1416,7 @@ SELECT EXISTS (
 -- content is not complete, or whose ports are not filled, waits.
 SELECT g.id, g.deployment_id, g.current_revision_id, g.target_revision_id, g.desired_current_replica_count,
     g.desired_target_replica_count, g.session_group_id, (g.id = d.primary_replica_group_id)::boolean AS is_primary,
+    (d.target_replica_group_id IS NOT NULL)::boolean AS has_target_group,
     d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy, d.strategy, d.strategy_settings,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
     COALESCE(rg.execution_environment_id, '00000000-0000-0000-0000-000000000000')::uuid AS environment_id,
@@ -1456,7 +1462,7 @@ LIMIT @lim;
 -- with a deletion to ask now: none asked yet, or the confirmation is due.
 SELECT g.id, o.observed
 FROM runtime_objects o
-JOIN replica_groups g ON g.id::text = o.external_id
+JOIN replica_groups g ON o.target_type = 'replica_group' AND g.id = o.target_id
 WHERE o.external_kind = @group_kind::text AND g.state IN ('terminating', 'terminated')
     AND COALESCE(GREATEST(CAST(o.observed->>'delete_requested_at' AS timestamptz), CAST(o.observed->>'applying_at' AS timestamptz))
         <= sqlc.arg(due_before)::timestamptz OR o.observed->>'delete_requested_at' IS NULL, TRUE)
@@ -1468,3 +1474,6 @@ LIMIT @lim;
 DELETE FROM runtime_objects o
 WHERE o.external_kind = @group_kind::text AND NOT EXISTS (
     SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id');
+
+-- name: LockGroup :many
+SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;

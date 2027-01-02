@@ -131,9 +131,12 @@ func (r *ReplicaSessions) containerSpec(ctx context.Context, tx pgx.Tx, s contai
 			SlotTypeID: s.settled.slotTypes[res.SlotName], SlotName: res.SlotName, Quantity: res.Quantity,
 		})
 	}
-	if cuda {
-		if out.Devices, err = r.deviceRequest(ctx, tx, main); err != nil {
+	if cuda || main.CudaDevices > 0 {
+		if out.Devices, err = r.deviceRequest(ctx, tx, in.ResourceGroupID, main); err != nil {
 			return none, err
+		}
+		if main.CudaDevices > 0 && out.Devices.MemoryBytes == 0 {
+			return deployment.ContainerResult{Refusal: "no agent of the resource group has a GPU of the asked model"}, nil
 		}
 	}
 	for _, m := range main.Mounts {
@@ -159,10 +162,22 @@ func (r *ReplicaSessions) containerSpec(ctx context.Context, tx pgx.Tx, s contai
 	return deployment.ContainerResult{Spec: out, Drain: time.Duration(serving.TerminationGracePeriod * float64(time.Second))}, nil
 }
 
-// deviceRequest is the condition of the GPUs. No node is known yet, so it has no memory
-// condition: a share asks for the memory of its slot.
-func (r *ReplicaSessions) deviceRequest(ctx context.Context, tx pgx.Tx, main session.PlannedGroup) (*container.DeviceRequest, error) {
+// deviceRequest is the condition of the GPUs. No node is known yet, so whole devices take the
+// memory of the smallest device of the resource group that fits the model, as the claim of a
+// session takes the memory of a device. A share asks for the memory of its slot only.
+func (r *ReplicaSessions) deviceRequest(ctx context.Context, tx pgx.Tx, group entity.ResourceGroupID, main session.PlannedGroup) (*container.DeviceRequest, error) {
 	out := &container.DeviceRequest{Count: main.CudaDevices}
+	if main.CudaDevices > 0 {
+		var model uuid.NullUUID
+		if main.DeviceModelID != nil {
+			model = uuid.NullUUID{UUID: main.DeviceModelID.UUID(), Valid: true}
+		}
+		memory, err := r.q.GetReplicaDeviceMemory(ctx, tx, sqlgen.GetReplicaDeviceMemoryParams{ResourceGroupID: group, DeviceModelID: model})
+		if err != nil {
+			return nil, fmt.Errorf("read the memory of the devices of the resource group: %w", err)
+		}
+		out.MemoryBytes = memory
+	}
 	if main.DeviceModelID == nil {
 		return out, nil
 	}

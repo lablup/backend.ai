@@ -28,8 +28,8 @@ type Runtime interface {
 	Scale(ctx context.Context, env entity.ExecutionEnvironmentID, group replicagroup.ReplicaGroupID, scale replicagroup.Scale) (replicagroup.Reply, error)
 }
 
-// defaultCallTimeout is the default of Options.CallTimeout.
-const defaultCallTimeout = 10 * time.Second
+// DefaultCallTimeout is the default of Options.CallTimeout.
+const DefaultCallTimeout = 10 * time.Second
 
 // Options tunes the apply Action.
 type Options struct {
@@ -46,7 +46,7 @@ func (m *Machine) RunEnvironments(store ApplyStore, runtime Runtime, opts Option
 	case opts.CallTimeout < 0:
 		return errors.New("replica group machine: the call timeout is negative")
 	}
-	timeout := cmp.Or(opts.CallTimeout, defaultCallTimeout)
+	timeout := cmp.Or(opts.CallTimeout, DefaultCallTimeout)
 	for _, from := range []deployment.GroupState{deployment.GroupDeploying, deployment.GroupReady} {
 		m.actions = append(m.actions, apply{store: store, runtime: runtime, from: from, timeout: timeout})
 	}
@@ -76,42 +76,50 @@ func (a apply) Candidates(ctx context.Context, b reconcile.Backoff, skip []entit
 }
 
 // Apply returns Applied for a group its environment accepted, Retry for one that was refused or
-// whose call failed (the store wrote its failure row) and Stale for any other.
+// whose call failed (the store wrote its failure row) and Stale for any other. It plans, calls
+// and records one group at a time, so that the time a mark keeps for a call is the time right
+// before it. An error ends the batch; the loop applies its halves again, and a group recorded
+// already is not due.
 func (a apply) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
 		return nil, err
 	}
-	plans, err := a.store.PlanApplies(ctx, a.from, ids)
-	if err != nil {
-		return nil, err
-	}
-	calls := make([]deployment.GroupApplyResult, 0, len(plans.Applies))
-	failed := plans.Refused
-	for _, p := range plans.Applies {
-		res := a.call(ctx, p)
-		if res.Code != "" {
-			failed = append(failed, p.Spec.Group)
-		}
-		calls = append(calls, res)
-	}
-	var done []deployment.ReplicaGroupID
-	if len(calls) > 0 {
-		if done, err = a.store.RecordApplies(ctx, a.from, calls); err != nil {
+	out := results(rows, nil, reconcile.Applied)
+	for i, id := range ids {
+		kind, err := a.one(ctx, id)
+		if err != nil {
 			return nil, err
 		}
-	}
-	out := results(rows, done, reconcile.Applied)
-	retry := make(map[entity.RuntimeID]struct{}, len(failed))
-	for _, id := range failed {
-		retry[id.Runtime()] = struct{}{}
-	}
-	for i, r := range rows {
-		if _, ok := retry[r.ID]; ok {
-			out[i] = reconcile.Result{Kind: reconcile.Retry}
-		}
+		out[i] = reconcile.Result{Kind: kind}
 	}
 	return out, nil
+}
+
+// one applies one group.
+func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID) (reconcile.ResultKind, error) {
+	var none reconcile.ResultKind
+	plans, err := a.store.PlanApplies(ctx, a.from, []deployment.ReplicaGroupID{id})
+	if err != nil {
+		return none, err
+	}
+	if len(plans.Refused) > 0 {
+		return reconcile.Retry, nil
+	}
+	if len(plans.Applies) == 0 {
+		return reconcile.Stale, nil
+	}
+	res := a.call(ctx, plans.Applies[0])
+	done, err := a.store.RecordApplies(ctx, a.from, []deployment.GroupApplyResult{res})
+	switch {
+	case err != nil:
+		return none, err
+	case res.Code != "":
+		return reconcile.Retry, nil
+	case len(done) == 0:
+		return reconcile.Stale, nil
+	}
+	return reconcile.Applied, nil
 }
 
 // call applies the content of one group and then its number.

@@ -52,8 +52,8 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 		}
 		for _, r := range rows {
 			// A group whose wanted values cannot be made is work too: applying it records why.
-			want, record, err := s.wanted(r, now.Time)
-			if err != nil || record.Applied.Due(want, s.applyRecheck) {
+			w, err := s.wanted(r, now.Time)
+			if err != nil || w.record.Applied.Due(w.apply, s.applyRecheck) {
 				out = append(out, r.ID)
 			}
 		}
@@ -71,30 +71,37 @@ func (s *Store) applyScan(ctx context.Context, db sqlgen.DBTX, from deployment.G
 		FromState: string(from), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
+// wantedGroup is what a group is to be applied with, and its mark.
+type wantedGroup struct {
+	apply  deployment.AppliedGroup
+	record deployment.EnvironmentGroupRecord
+}
+
 // wanted is what a group is to be applied with now, and its mark.
-func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (deployment.AppliedGroup, deployment.EnvironmentGroupRecord, error) {
+func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGroup, error) {
 	var record deployment.EnvironmentGroupRecord
+	none := wantedGroup{}
 	if r.Observed != nil {
 		if err := json.Unmarshal(r.Observed, &record); err != nil {
-			return deployment.AppliedGroup{}, record, fmt.Errorf("read the mark of the replica group %s: %w", r.ID, err)
+			return none, fmt.Errorf("read the mark of the replica group %s: %w", r.ID, err)
 		}
 	}
 	number := deployment.GroupCounts{
-		Primary: r.IsPrimary, Strategy: r.Strategy, Replicas: r.Replicas,
+		Primary: r.IsPrimary, Replacing: r.HasTargetGroup, Strategy: r.Strategy, Replicas: r.Replicas,
 		DesiredCurrent: r.DesiredCurrentReplicaCount, DesiredTarget: r.DesiredTargetReplicaCount,
 	}.Number()
 	steps, err := deployment.StepsOf(r.Strategy, r.StrategySettings, number)
 	if err != nil {
-		return deployment.AppliedGroup{}, record, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
+		return none, fmt.Errorf("read the rolling settings of the replica group %s: %w", r.ID, err)
 	}
 	target := r.TargetRevisionID
 	if !target.Valid {
 		target = r.CurrentRevisionID
 	}
-	return deployment.AppliedGroup{
+	return wantedGroup{record: record, apply: deployment.AppliedGroup{
 		Target: entity.NewFieldID[deploymententity.RevisionKind](target.UUID), Replicas: number,
 		MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable, At: now,
-	}, record, nil
+	}}, nil
 }
 
 // planned is one group of an apply: what to apply, or why it is not applied.
@@ -154,10 +161,11 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 // planApply plans one group; the zero plan is a group that is applied already.
 func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, now time.Time) (planned, error) {
 	var none planned
-	want, record, err := s.wanted(r, now)
+	w, err := s.wanted(r, now)
 	if err != nil {
 		return none, err
 	}
+	want, record := w.apply, w.record
 	if !record.Applied.Due(want, s.applyRecheck) {
 		return none, nil
 	}
@@ -363,27 +371,34 @@ func (s *Store) DueGroupDeletions(ctx context.Context, wait time.Duration, limit
 		}
 		out = append(out, deployment.DueGroupDeletion{
 			ID: groupIDs([]uuid.UUID{r.ID})[0], EnvironmentID: record.EnvironmentID, Confirm: record.DeleteRequestedAt != nil,
+			ApplyingAt: record.ApplyingAt, DeleteRequestedAt: record.DeleteRequestedAt,
 		})
 	}
 	return out, nil
 }
 
-// RecordGroupDeletion records one deletion of a group: gone removes the mark; otherwise the
-// first asked time is kept and the group is taken again later.
-func (s *Store) RecordGroupDeletion(ctx context.Context, id deployment.ReplicaGroupID, gone bool) error {
+// RecordGroupDeletion records one pass over an ended group, under the lock of the group.
+// GroupDeletionGone removes the mark when it did not change since due was read. Otherwise the
+// time of the first accepted deletion is kept and the group is taken again after the others.
+func (s *Store) RecordGroupDeletion(ctx context.Context, due deployment.DueGroupDeletion, result deployment.GroupDeletionResult) error {
+	id := due.ID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := s.q.LockGroup(ctx, tx, id.UUID()); err != nil {
+			return fmt.Errorf("lock the replica group: %w", err)
+		}
 		record, marked, err := s.markOf(ctx, tx, id)
 		if err != nil || !marked {
 			return err
 		}
-		if gone {
+		unchanged := record.ApplyingAt.Equal(due.ApplyingAt) && sameTime(record.DeleteRequestedAt, due.DeleteRequestedAt)
+		if result == deployment.GroupDeletionGone && unchanged {
 			return s.objects.Delete(ctx, tx, groupKey(id))
 		}
 		now, err := s.q.DatabaseClock(ctx, tx)
 		if err != nil {
 			return fmt.Errorf("read the database clock: %w", err)
 		}
-		if record.DeleteRequestedAt == nil {
+		if result != deployment.GroupDeletionFailed && record.DeleteRequestedAt == nil {
 			record.DeleteRequestedAt = &now.Time
 		}
 		return s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupDeleting, record: record, at: now.Time})
@@ -393,4 +408,11 @@ func (s *Store) RecordGroupDeletion(ctx context.Context, id deployment.ReplicaGr
 	}
 	s.notify(groupType())
 	return nil
+}
+
+func sameTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }

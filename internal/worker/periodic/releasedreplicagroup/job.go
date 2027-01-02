@@ -49,7 +49,7 @@ func (o Options) Complete() (Options, error) {
 // Store is what the job reads and writes; `store/worker/deployment` implements it.
 type Store interface {
 	DueGroupDeletions(ctx context.Context, wait time.Duration, limit int) ([]deployment.DueGroupDeletion, error)
-	RecordGroupDeletion(ctx context.Context, id deployment.ReplicaGroupID, gone bool) error
+	RecordGroupDeletion(ctx context.Context, d deployment.DueGroupDeletion, result deployment.GroupDeletionResult) error
 }
 
 // Groups deletes and observes replica groups; `environment.ReplicaGroupRouter` implements it.
@@ -120,20 +120,19 @@ func (j *Job) Once(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		gone := false
+		result := deployment.GroupDeletionFailed
 		if !stalled[d.EnvironmentID] {
-			gone, stalled[d.EnvironmentID] = j.delete(ctx, d)
+			result, stalled[d.EnvironmentID] = j.delete(ctx, d)
 		}
-		if err := j.deps.Store.RecordGroupDeletion(ctx, d.ID, gone); err != nil {
+		if err := j.deps.Store.RecordGroupDeletion(ctx, d, result); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// delete deletes one group. gone is set when it was confirmed absent, timedOut when the
-// environment did not answer in time.
-func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (gone, timedOut bool) {
+// delete deletes one group. timedOut is set when the environment did not answer in time.
+func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (result deployment.GroupDeletionResult, timedOut bool) {
 	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
 	defer cancel()
 	err := j.deps.Groups.Delete(call, d.EnvironmentID, d.ID)
@@ -143,10 +142,10 @@ func (j *Job) delete(ctx context.Context, d deployment.DueGroupDeletion) (gone, 
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "delete the replica group failed", "replica_group", d.ID, "error", err)
-		return false, call.Err() != nil
+		return deployment.GroupDeletionFailed, call.Err() != nil
 	}
-	absent := slices.ContainsFunc(reports, func(r replicagroup.ReplicaGroupReport) bool {
-		return r.Group == d.ID && r.Absent
-	})
-	return absent, false
+	if slices.ContainsFunc(reports, func(r replicagroup.ReplicaGroupReport) bool { return r.Group == d.ID && r.Absent }) {
+		return deployment.GroupDeletionGone, false
+	}
+	return deployment.GroupDeletionAsked, false
 }
