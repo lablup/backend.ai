@@ -3,9 +3,9 @@ package migrate_test
 import "testing"
 
 // The revisions that exist are incomplete and set none of the values of a complete one.
-func TestMigration0159LeavesTheRevisionsThatExistIncomplete(t *testing.T) {
+func TestMigration0160LeavesTheRevisionsThatExistIncomplete(t *testing.T) {
 	t.Parallel()
-	const revision = "0192a1b2-0159-7000-8000-000000000001"
+	const revision = "0192a1b2-0160-7000-8000-000000000001"
 	db := openBefore(t, "revision_content")
 	db.SetMaxOpenConns(1)
 	// The revision names a deployment that is not a row of the database.
