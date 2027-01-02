@@ -141,6 +141,10 @@ func TestTheRunOfAMainKernelBehindTheOtherGroupsIsReleased(t *testing.T) {
 	main.LocalRank, worker.ClusterRole, worker.LocalRank = 2, "worker", 0
 	prepareAndCreate(t, e, worker)
 	prepareAndCreate(t, e, main)
+	wantMark(t, e, main.SessionID, main)
+	if got := policies(t, e)["ss-"+main.SessionID.String()].Labels[kubernetes.LabelMainKernel]; got != main.Kernel.String() {
+		t.Errorf("mark of the policy = %q, want %q", got, main.Kernel)
+	}
 	terminate(t, e, worker, main)
 	releaseRun(t, e, main)
 	if g, p := shared(t, e, main.SessionID); g != 0 || p != 0 {

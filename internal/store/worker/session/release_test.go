@@ -324,7 +324,7 @@ func TestTheMainKernelBehindTheOtherGroupsHoldsTheRun(t *testing.T) {
 			pgx.NamedArgs{"worker": worker, "group": group, "main": main})
 	})
 	end(e, main)
-	endSessionOf(e, "terminated", main)
+	endSessionOf(e, "stopped", main)
 	if got := releaseSet(t, s); len(got) != 0 {
 		t.Fatalf("candidates while a kernel of the run runs = %v, want none", got)
 	}
