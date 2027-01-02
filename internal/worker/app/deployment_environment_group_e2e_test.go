@@ -34,8 +34,10 @@ import (
 type envGroups struct {
 	*fake.MemoryReplicaGroups
 	applied []replicagroup.ReplicaGroupSpec
-	reply   replicagroup.Reply
-	err     error
+	// scales counts the calls of Scale.
+	scales int
+	reply  replicagroup.Reply
+	err    error
 }
 
 func (g *envGroups) Apply(ctx context.Context, spec replicagroup.ReplicaGroupSpec) (replicagroup.Reply, error) {
