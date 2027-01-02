@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"slices"
 
@@ -94,8 +95,7 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 		if e.cause == nil {
 			return false, nil
 		}
-		p.tx = a.tx
-		if err := p.recordPlacementWait(ctx, *e.cause); err != nil {
+		if err := a.recordWait(ctx, p, *e.cause); err != nil {
 			return false, fmt.Errorf("place the session %s: %w", row.ID, err)
 		}
 		return false, nil
@@ -110,6 +110,24 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 	a.changes.States = append(a.changes.States, a.sessionChange(row.ID))
 	a.kernels = a.kernels || len(moved) > 0
 	return true, nil
+}
+
+// recordWait writes the wait reason of the session of p in a savepoint of its own. A failure
+// rolls back that savepoint alone and is logged, so the sessions already placed stay placed; a
+// canceled context is returned.
+func (a *applying) recordWait(ctx context.Context, p placing, c waitCause) error {
+	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
+		p.tx = sub
+		return p.recordPlacementWait(ctx, c)
+	})
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("record the wait reason: %w", ctx.Err())
+	}
+	slog.WarnContext(ctx, "the wait reason of a session is not recorded", "session_id", p.row.ID, "error", err)
+	return nil
 }
 
 // placing places the kernels of one session in the transaction of its savepoint.

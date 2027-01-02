@@ -171,9 +171,11 @@ LIMIT @lim;
 -- apart, and writes the reason of at most @lim of those whose reason changed, in the order of the
 -- scan; only_id restricts it to one session. The first of these holds: a dependency that ended
 -- without success, a dependency that has not ended, the requested start time, the limit of
--- concurrent sessions, no agent. A session none of them holds loses a reason of these kinds, and
--- keeps one that only the placement finds. The session and the dependency are locked, one another
--- transaction holds is skipped, and a session that left pending is not written.
+-- concurrent sessions, no agent with free capacity. A session none of them holds loses a reason of
+-- the first four kinds, and a no_agent reason with the message of this statement; a no_agent reason
+-- of the placement or of the GPU scan has another message and stays. The session and the
+-- dependency are locked, one another transaction holds is skipped, and a session that left pending
+-- is not written.
 WITH held AS (
     SELECT hs.user_id, hs.project_id, hs.resource_group_id, hp.domain_id
     FROM sessions hs
@@ -186,7 +188,7 @@ by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, c
 by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
 by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
 by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id),
-verdicts AS (
+verdicts AS MATERIALIZED (
     SELECT s.id, s.tier, s.created_at,
         CASE
             WHEN dep.id IS NOT NULL THEN CASE WHEN dep.ended THEN 'dependency_failed' ELSE 'dependency' END
@@ -223,7 +225,7 @@ verdicts AS (
             WHEN dep.id IS NOT NULL THEN format('Waiting for the session "%s" (%s) it depends on to succeed.', dep.name, dep.id)
             WHEN s.requested_starts_at > now() THEN format('Waiting for the requested start time %s.', to_char(s.requested_starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
             WHEN lim.scope IS NOT NULL THEN format('The %s is at the limit of %s concurrent sessions%s.', lim.scope, lim.most, CASE WHEN lim.per_group THEN ' for this resource group' ELSE '' END)
-            ELSE sqlc.arg(no_agent_message)::text
+            ELSE sqlc.arg(no_capacity_message)::text
         END::text AS message,
         dep.id AS depends_on,
         CASE WHEN dep.id IS NULL AND (s.requested_starts_at IS NULL OR s.requested_starts_at <= now()) THEN lim.scope END AS limit_scope
@@ -288,7 +290,8 @@ changed AS (
     LEFT JOIN session_wait_reasons w ON w.session_id = v.id
     WHERE (v.kind IS NOT NULL AND (w.kind, w.message, w.depends_on, w.limit_scope)
             IS DISTINCT FROM (v.kind, v.message, v.depends_on, v.limit_scope))
-        OR (v.kind IS NULL AND w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit'))
+        OR (v.kind IS NULL AND (w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit')
+            OR (w.kind = 'no_agent' AND w.message = sqlc.arg(no_capacity_message)::text)))
     ORDER BY v.tier DESC, v.created_at, v.id
     LIMIT @lim
 ),

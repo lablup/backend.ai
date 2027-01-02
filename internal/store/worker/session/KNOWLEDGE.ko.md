@@ -15,10 +15,11 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 
 - `session_wait_reasons` 는 worker 가 마지막으로 확인한 사유를 담는다. `ScheduleCandidates` 의 조건에서 제외된 세션은 Apply 에 오지 않으므로, 스캔의 끝에서 한 문장(`RecordWaitReasons`)이 분류한다. 조건이 그 문장과 `ScheduleCandidates` 두 곳에 있으므로 함께 수정한다.
 - 이 문장은 달라진 사유만 기록한다. 그래서 설명에는 주기마다 바뀌는 값(현재 사용량, 남은 시간)을 넣지 않는다. 넣으면 스캔마다 모든 row 를 기록한다.
-- 배치에서만 알 수 있는 사유(slot 한도, 아키텍처나 지정 때문에 제외된 agent)는 분류가 사유를 찾지 못해도 남긴다. 분류가 직접 찾는 사유는 삭제한다.
+- `no_agent` 의 설명은 두 가지다. 분류는 빈 용량을 가진 agent 가 없음을, 배치와 GPU scan 은 GPU, 아키텍처, 지정 agent 조건에 맞는 agent 가 없음을 기록한다. 분류가 사유를 찾지 못하면 자기 설명의 row 와 자기가 찾는 다른 종류를 삭제하고, slot 한도와 배치나 GPU scan 의 `no_agent` 는 남긴다. 설명이 하나면 두 쪽이 서로의 row 를 번갈아 기록하거나, 후보 한도 밖 세션에 틀린 사유가 남는다.
 - 동시 세션 수 한도는 Apply 에서도 같은 문장으로 기록하여 설명이 같다.
 - 기록은 세션 row 를 기다리지 않는다. 다른 트랜잭션이 잠근 세션이나 의존 세션은 건너뛰고 다음 스캔이 기록한다. Apply 는 scheduler lock 아래에서 세션을 `FOR UPDATE` 로 잠그므로, 기다리면 교착할 수 있다. 잠근 후 상태를 다시 읽으므로 시작한 세션에는 사유가 남지 않는다.
-- 기록이 실패하면 로그를 남기고 스케줄은 계속한다.
+- 스캔은 GPU scan 의 세션을 분류보다 먼저 기록한다. 그래서 스캔이 읽은 후 생긴 앞선 사유는 `no_agent` 로 덮이지 않는다.
+- 기록이 실패하면 로그를 남기고 스케줄은 계속한다. Apply 는 사유를 savepoint 에서 기록하므로, 실패해도 이미 배치한 세션은 되돌리지 않는다.
 - `pending` 을 벗어나는 세션의 row 는 이동하는 트랜잭션에서 삭제한다. 모든 이동은 `MoveSessions` 이고 `applying.move` 와 `placing.run` 이 호출한다. 호출하는 곳을 더하면 row 삭제도 함께 한다.
 
 ## replica session 은 API 의 규칙을 따른다

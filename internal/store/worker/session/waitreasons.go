@@ -35,21 +35,22 @@ func (s *Store) recordScanWaits(ctx context.Context, w scanWaits) error {
 	return nil
 }
 
+// writeScanWaits writes the sessions of the GPU scan first: a session that reached an earlier
+// reason after the scan read it keeps the one the classification writes over no_agent.
 func (s *Store) writeScanWaits(ctx context.Context, w scanWaits) error {
+	if len(w.noRoom) > 0 {
+		err := s.q.WriteWaitReason(ctx, s.pool, sqlgen.WriteWaitReasonParams{
+			Ids: sessionUUIDs(w.noRoom), Kind: string(session.WaitNoAgent), Message: session.NoAgentMessage, Lim: lim(w.limit),
+		})
+		if err != nil {
+			return fmt.Errorf("record the sessions no agent has room for: %w", err)
+		}
+	}
 	err := s.q.RecordWaitReasons(ctx, s.pool, sqlgen.RecordWaitReasonsParams{
-		Holding: holdingStates(), NoAgentMessage: session.NoAgentMessage, Lim: lim(w.limit),
+		Holding: holdingStates(), NoCapacityMessage: session.NoCapacityMessage, Lim: lim(w.limit),
 	})
 	if err != nil {
 		return fmt.Errorf("classify the pending sessions: %w", err)
-	}
-	if len(w.noRoom) == 0 {
-		return nil
-	}
-	err = s.q.WriteWaitReason(ctx, s.pool, sqlgen.WriteWaitReasonParams{
-		Ids: sessionUUIDs(w.noRoom), Kind: string(session.WaitNoAgent), Message: session.NoAgentMessage, Lim: lim(w.limit),
-	})
-	if err != nil {
-		return fmt.Errorf("record the sessions no agent has room for: %w", err)
 	}
 	return nil
 }
@@ -69,7 +70,7 @@ func (p placing) recordPlacementWait(ctx context.Context, c waitCause) error {
 	switch c.kind {
 	case session.WaitSessionLimit:
 		err := p.q.RecordWaitReasons(ctx, p.tx, sqlgen.RecordWaitReasonsParams{
-			Holding: holdingStates(), NoAgentMessage: session.NoAgentMessage, OnlyID: uuid.NullUUID{UUID: id, Valid: true}, Lim: 1,
+			Holding: holdingStates(), NoCapacityMessage: session.NoCapacityMessage, OnlyID: uuid.NullUUID{UUID: id, Valid: true}, Lim: 1,
 		})
 		if err != nil {
 			return fmt.Errorf("record the limit of concurrent sessions: %w", err)

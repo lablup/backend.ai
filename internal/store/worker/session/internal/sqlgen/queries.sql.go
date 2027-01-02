@@ -3685,7 +3685,7 @@ by_project AS (SELECT project_id AS scope_id, NULL::uuid AS resource_group_id, c
 by_project_group AS (SELECT project_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY project_id, resource_group_id),
 by_domain AS (SELECT domain_id AS scope_id, NULL::uuid AS resource_group_id, count(*) AS n FROM held GROUP BY domain_id),
 by_domain_group AS (SELECT domain_id AS scope_id, resource_group_id, count(*) AS n FROM held GROUP BY domain_id, resource_group_id),
-verdicts AS (
+verdicts AS MATERIALIZED (
     SELECT s.id, s.tier, s.created_at,
         CASE
             WHEN dep.id IS NOT NULL THEN CASE WHEN dep.ended THEN 'dependency_failed' ELSE 'dependency' END
@@ -3787,7 +3787,8 @@ changed AS (
     LEFT JOIN session_wait_reasons w ON w.session_id = v.id
     WHERE (v.kind IS NOT NULL AND (w.kind, w.message, w.depends_on, w.limit_scope)
             IS DISTINCT FROM (v.kind, v.message, v.depends_on, v.limit_scope))
-        OR (v.kind IS NULL AND w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit'))
+        OR (v.kind IS NULL AND (w.kind IN ('dependency', 'dependency_failed', 'start_time', 'session_limit')
+            OR (w.kind = 'no_agent' AND w.message = $2::text)))
     ORDER BY v.tier DESC, v.created_at, v.id
     LIMIT $4
 ),
@@ -3820,23 +3821,25 @@ SET kind = excluded.kind, message = excluded.message, depends_on = excluded.depe
 `
 
 type RecordWaitReasonsParams struct {
-	Holding        []string
-	NoAgentMessage string
-	OnlyID         uuid.NullUUID
-	Lim            int32
+	Holding           []string
+	NoCapacityMessage string
+	OnlyID            uuid.NullUUID
+	Lim               int32
 }
 
 // Classifies the pending sessions that the conditions of ScheduleCandidates leave out, the backoff
 // apart, and writes the reason of at most @lim of those whose reason changed, in the order of the
 // scan; only_id restricts it to one session. The first of these holds: a dependency that ended
 // without success, a dependency that has not ended, the requested start time, the limit of
-// concurrent sessions, no agent. A session none of them holds loses a reason of these kinds, and
-// keeps one that only the placement finds. The session and the dependency are locked, one another
-// transaction holds is skipped, and a session that left pending is not written.
+// concurrent sessions, no agent with free capacity. A session none of them holds loses a reason of
+// the first four kinds, and a no_agent reason with the message of this statement; a no_agent reason
+// of the placement or of the GPU scan has another message and stays. The session and the
+// dependency are locked, one another transaction holds is skipped, and a session that left pending
+// is not written.
 func (q *Queries) RecordWaitReasons(ctx context.Context, db DBTX, arg RecordWaitReasonsParams) error {
 	_, err := db.Exec(ctx, recordWaitReasons,
 		arg.Holding,
-		arg.NoAgentMessage,
+		arg.NoCapacityMessage,
 		arg.OnlyID,
 		arg.Lim,
 	)

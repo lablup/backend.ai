@@ -29,10 +29,11 @@ The placement of sessions and the replica sessions of a deployment. Background a
 
 - `session_wait_reasons` holds the last reason the worker found. The sessions that the conditions of `ScheduleCandidates` leave out never reach Apply, so the end of the scan classifies them in one statement (`RecordWaitReasons`). The conditions are written twice, there and in `ScheduleCandidates`: change both.
 - The statement writes only a reason that differs, so its message holds no value that changes every cycle (the current usage, the time left). Otherwise every scan writes every row.
-- The reasons only the placement finds (a slot limit, an agent rejected for its architecture or designation) stay when the classification finds no reason; the ones it finds itself are deleted.
+- A `no_agent` reason has one of two messages: the classification finds no agent with free capacity, the placement and the GPU scan find no agent that meets the GPU, architecture and designated agent conditions. When the classification finds no reason it deletes the ones with its own message and its other kinds, and keeps a slot limit and a `no_agent` of the placement or the GPU scan. Without the two messages the two writers would write each other's row in turn, or a reason of a session past the limit of the candidates would stay wrong.
 - A limit of concurrent sessions is written by that statement from Apply too, so both write the same message.
 - The write never waits for a session row: a session or dependency another transaction holds is skipped, and the row is written by a later scan. Apply locks its sessions `FOR UPDATE` under the scheduler lock, and waiting there could deadlock with it. The state is read again under the lock, so a session that started gets no reason.
-- A failure of the write is logged and the scheduling goes on.
+- The scan writes the sessions of the GPU scan before the classification, so a reason the session reached after the scan read it stays over `no_agent`.
+- A failure of the write is logged and the scheduling goes on. Apply writes a reason in a savepoint, so a failure does not undo the sessions it placed.
 - A session that leaves `pending` loses its row in the transaction of the move: every move is `MoveSessions`, which `applying.move` and `placing.run` call. A new caller deletes the row too.
 
 ## A replica session follows the rules of the API

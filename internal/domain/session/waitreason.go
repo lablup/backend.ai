@@ -15,8 +15,14 @@ const (
 	WaitResourceLimit    WaitKind = "resource_limit"
 )
 
-// NoAgentMessage is the message of WaitNoAgent.
-const NoAgentMessage = "No schedulable agent of the resource group has room for the requested resources."
+// The messages of WaitNoAgent. They differ, so the classification of the scan deletes only the
+// reasons it wrote.
+const (
+	// NoCapacityMessage is what the classification of the pending sessions finds.
+	NoCapacityMessage = "No schedulable agent of the resource group has free capacity for the requested resources."
+	// NoAgentMessage is what the placement and the GPU scan find.
+	NoAgentMessage = "No agent of the resource group with room for the request meets its GPU, architecture and designated agent conditions."
+)
 
 // ResourceLimit is the limit of a slot in a resource policy that a request goes past.
 type ResourceLimit struct {
