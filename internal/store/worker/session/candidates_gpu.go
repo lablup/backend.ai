@@ -59,6 +59,11 @@ func (s *Store) scheduleCandidates(ctx context.Context, t session.Transition, sc
 	var next *scheduleCursor
 	scan := gpuScan{q: s.q, devices: s.devices, agentPage: s.agentPage, db: s.pool, nodes: map[entity.AgentID]gpufit.Node{}, seen: map[string]bool{}}
 	params := scheduleParams(t, sc)
+	held, err := readHeldReplicas(ctx, s.usage, s.pool)
+	if err != nil {
+		return nil, err
+	}
+	params.ReplicaUserIds, params.ReplicaProjectIds, params.ReplicaGroupIds, params.ReplicaDomainIds = held.users, held.projects, held.groups, held.domains
 	saved := s.resume.Load()
 	for page := range maxSchedulePages {
 		rows, err := s.q.ScheduleCandidates(ctx, s.pool, params)

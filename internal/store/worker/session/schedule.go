@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
 
@@ -75,7 +76,7 @@ func (a *applying) schedule(ctx context.Context, rows []sqlgen.LockSessionsRow) 
 // placed. The wait reason of a session that waits is written after the rollback.
 func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool, error) {
 	var moved []uuid.UUID
-	p := placing{q: a.s.q, devices: a.s.devices, agentPage: a.s.agentPage, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
+	p := placing{q: a.s.q, usage: a.s.usage, devices: a.s.devices, agentPage: a.s.agentPage, row: row, to: a.t.To, from: a.t.From, desired: a.t.Desired}
 	err := pgx.BeginFunc(ctx, a.tx, func(sub pgx.Tx) error {
 		inner := p
 		inner.tx = sub
@@ -133,6 +134,7 @@ func (a *applying) recordWait(ctx context.Context, p placing, c waitCause) error
 // placing places the kernels of one session in the transaction of its savepoint.
 type placing struct {
 	q       *sqlgen.Queries
+	usage   *replicausage.Reader
 	devices *devicecount.Store
 	// agentPage is Options.AgentPage.
 	agentPage int
@@ -463,7 +465,15 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: p.row.ResourceGroupID.UUID(), Valid: true}
 		}
-		got, err := p.exceeds(ctx, pol, rg, kernels)
+		filter, err := scopeFilter(pol.Scope, pol.ScopeID.UUID(), rg)
+		if err != nil {
+			return nil, err
+		}
+		replicas, err := p.usage.Total(ctx, p.tx, filter)
+		if err != nil {
+			return nil, err
+		}
+		got, err := exceeds(ctx, p.q, p.tx, limitCheck{policy: pol, group: rg, kernels: kernels, replicas: replicas.Replicas, replicaSlots: replicas.Slots})
 		if err != nil {
 			return nil, err
 		}
@@ -479,26 +489,50 @@ func (p placing) overLimit(ctx context.Context, kernels []uuid.UUID) (*waitCause
 	return nil, nil
 }
 
-// exceeds checks one policy against the kernels.
-func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (sqlgen.UserExceedsRow, error) {
+// limitCheck is one policy to check: the demand of the kernels or of a replica group, and what
+// the replicas without a session already hold.
+type limitCheck struct {
+	policy sqlgen.ApplicablePoliciesRow
+	// group is set for a policy of the assignment to a resource group.
+	group   uuid.NullUUID
+	kernels []uuid.UUID
+	demand  []replicausage.Slot
+	// replicas and replicaSlots are what is held by replicas.
+	replicas     int64
+	replicaSlots []replicausage.Slot
+}
+
+// exceeds checks one policy.
+func exceeds(ctx context.Context, q *sqlgen.Queries, tx pgx.Tx, c limitCheck) (sqlgen.UserExceedsRow, error) {
 	holding := holdingStates()
+	pol := c.policy
 	scope := pol.ScopeID.UUID()
+	demandIDs, demandQuantities := quantityArrays(c.demand)
+	replicaIDs, replicaQuantities := quantityArrays(c.replicaSlots)
 	var out sqlgen.UserExceedsRow
 	var err error
 	switch pol.Scope {
 	case scopeUser:
 		id := entity.NewID[entity.UserKind](scope)
-		out, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
+		out, err = q.UserExceeds(ctx, tx, sqlgen.UserExceedsParams{
+			ScopeID: &id, ResourceGroupID: c.group, Holding: holding, KernelIds: c.kernels, PolicyID: pol.PolicyID,
+			ReplicaCount: c.replicas, ReplicaSlotIds: replicaIDs, ReplicaQuantities: replicaQuantities,
+			DemandSlotIds: demandIDs, DemandQuantities: demandQuantities,
+		})
 	case scopeProject:
 		var row sqlgen.ProjectExceedsRow
-		row, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
-			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
+		row, err = q.ProjectExceeds(ctx, tx, sqlgen.ProjectExceedsParams{
+			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: c.group, Holding: holding, KernelIds: c.kernels, PolicyID: pol.PolicyID,
+			ReplicaCount: c.replicas, ReplicaSlotIds: replicaIDs, ReplicaQuantities: replicaQuantities,
+			DemandSlotIds: demandIDs, DemandQuantities: demandQuantities,
 		})
 		out = sqlgen.UserExceedsRow(row)
 	case scopeDomain:
 		var row sqlgen.DomainExceedsRow
-		row, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
-			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
+		row, err = q.DomainExceeds(ctx, tx, sqlgen.DomainExceedsParams{
+			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: c.group, Holding: holding, KernelIds: c.kernels, PolicyID: pol.PolicyID,
+			ReplicaCount: c.replicas, ReplicaSlotIds: replicaIDs, ReplicaQuantities: replicaQuantities,
+			DemandSlotIds: demandIDs, DemandQuantities: demandQuantities,
 		})
 		out = sqlgen.UserExceedsRow(row)
 	default:

@@ -45,6 +45,9 @@ type Sessions interface {
 // transaction of the caller.
 type ReplicaContents interface {
 	Container(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, in deployment.ReplicaSession) (deployment.ContainerResult, error)
+	// CheckReplicas says why the usage limits do not allow a number of replicas, empty when they
+	// do. It locks what the limit checks of the sessions lock until the transaction ends.
+	CheckReplicas(ctx context.Context, tx pgx.Tx, in deployment.ReplicaCheck) (string, error)
 }
 
 // Environments tells which execution environments place their replicas, false while the

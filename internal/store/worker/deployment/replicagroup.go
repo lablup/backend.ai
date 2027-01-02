@@ -52,8 +52,7 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 		}
 		for _, r := range rows {
 			// A group whose wanted values cannot be made is work too: applying it records why.
-			w, err := s.wanted(r, now.Time)
-			if err != nil || w.record.Applied.Due(w.apply, s.applyRecheck) {
+			if s.due(r, now.Time) {
 				out = append(out, r.ID)
 			}
 		}
@@ -64,11 +63,21 @@ func (s *Store) ApplyCandidates(ctx context.Context, from deployment.GroupState,
 	}
 }
 
+// due reports whether the group of r has an apply to do.
+func (s *Store) due(r sqlgen.EnvironmentGroupsRow, now time.Time) bool {
+	w, err := s.wanted(r, now)
+	if err != nil {
+		return true
+	}
+	_, ok, err := s.asked(r, w)
+	return err != nil || ok
+}
+
 func (s *Store) applyScan(ctx context.Context, db sqlgen.DBTX, from deployment.GroupState, sc scan) ([]sqlgen.EnvironmentGroupsRow, error) {
 	environments, _ := s.placing()
 	return s.q.EnvironmentGroups(ctx, db, sqlgen.EnvironmentGroupsParams{
 		GroupKind: deployment.EnvironmentGroupObjectKind, Environments: environments,
-		FromState: string(from), Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		FromState: string(from), LimitCode: deployment.CodeGroupLimit, Ids: sc.ids, After: sc.after, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 }
 
 // wantedGroup is what a group is to be applied with, and its mark.
@@ -98,8 +107,13 @@ func (s *Store) wanted(r sqlgen.EnvironmentGroupsRow, now time.Time) (wantedGrou
 	if !target.Valid {
 		target = r.CurrentRevisionID
 	}
+	approved := number
+	// The surge runs only while a revision replaces another one.
+	if r.TargetRevisionID.Valid && r.CurrentRevisionID.Valid && r.TargetRevisionID.UUID != r.CurrentRevisionID.UUID && number > 0 {
+		approved += steps.MaxSurge
+	}
 	return wantedGroup{record: record, apply: deployment.AppliedGroup{
-		Target: entity.NewFieldID[deploymententity.RevisionKind](target.UUID), Replicas: number,
+		Target: entity.NewFieldID[deploymententity.RevisionKind](target.UUID), Replicas: number, Approved: approved,
 		MaxSurge: steps.MaxSurge, MaxUnavailable: steps.MaxUnavailable, At: now,
 	}}, nil
 }
@@ -127,7 +141,9 @@ type planned struct {
 
 // PlanApplies makes the content of the replica groups of ids in from and marks them as run by
 // their environment. A group that is refused or has to wait gets a failure row instead, and one
-// of an environment in leftOut is only held. The caller applies the rest outside a transaction.
+// of an environment in leftOut is only held. A group whose increase the usage limits refuse gets
+// the failure row and, for a revision applied already, is applied with its approved number too.
+// The caller applies the rest outside a transaction.
 func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID, leftOut []entity.ExecutionEnvironmentID) (deployment.GroupApplies, error) {
 	var out deployment.GroupApplies
 	if _, loaded := s.placing(); !loaded || s.collab.Contents == nil {
@@ -167,7 +183,6 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 			if p.refusal != nil {
 				out.Refused = append(out.Refused, id)
 				c.Failures = append(c.Failures, failure(id.Runtime(), phaseKey{string(from), deployment.PhaseApply}, p.refusal.code, p.refusal.message))
-				continue
 			}
 			if p.apply.Spec.Group == id {
 				out.Applies = append(out.Applies, p.apply)
@@ -181,17 +196,19 @@ func (s *Store) PlanApplies(ctx context.Context, from deployment.GroupState, ids
 	return out, nil
 }
 
-// planApply plans one group; the zero plan is a group that is applied already.
+// planApply plans one group; the zero plan is a group with nothing to apply.
 func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGroupsRow, now time.Time) (planned, error) {
 	var none planned
 	w, err := s.wanted(r, now)
 	if err != nil {
 		return none, err
 	}
-	want, record := w.apply, w.record
-	if !record.Applied.Due(want, s.applyRecheck) {
-		return none, nil
+	record := w.record
+	next, due, err := s.asked(r, w)
+	if err != nil || !due {
+		return none, err
 	}
+	want := next.apply
 	id := groupIDs([]uuid.UUID{r.ID})[0]
 	spec := replicagroup.ReplicaGroupSpec{
 		Group: id, Deployment: r.DeploymentID, Target: want.Target, ResourceGroup: r.ResourceGroupID,
@@ -211,6 +228,22 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 		}
 		spec.Revisions = append(spec.Revisions, made.spec)
 	}
+	var refusal *rejection
+	if !next.held {
+		if refusal, err = s.approve(ctx, tx, r, want); err != nil {
+			return none, err
+		}
+	}
+	if refusal != nil {
+		held, ok, err := limited(r, w)
+		if err != nil || !ok {
+			return planned{refusal: refusal}, err
+		}
+		next, want = held, held.apply
+		spec.MaxSurge, spec.MaxUnavailable = want.MaxSurge, want.MaxUnavailable
+	} else if !next.held {
+		record.ApprovedRevision = &want.Target
+	}
 	env, err := s.environmentOf(r)
 	if err != nil {
 		return none, err
@@ -223,7 +256,7 @@ func (s *Store) planApply(ctx context.Context, tx pgx.Tx, r sqlgen.EnvironmentGr
 	if err := s.mark(ctx, tx, id, groupMark{state: state, record: record, at: now}); err != nil {
 		return none, err
 	}
-	return planned{apply: deployment.GroupApply{EnvironmentID: env, Spec: spec, Applied: want}}, nil
+	return planned{apply: deployment.GroupApply{EnvironmentID: env, Spec: spec, Applied: want, Held: next.held}, refusal: refusal}, nil
 }
 
 // revisionResult is the content of one revision of a group, or why it is not applied.
@@ -371,7 +404,12 @@ func (s *Store) RecordApplies(ctx context.Context, from deployment.GroupState, r
 			if err := s.mark(ctx, tx, id, groupMark{state: deployment.EnvironmentGroupApplied, record: record, at: now.Time}); err != nil {
 				return err
 			}
-			done, out = append(done, id.Runtime()), append(out, id)
+			out = append(out, id)
+			// A held number does not complete the phase: the reason and the attempts of the
+			// refusal stay.
+			if !res.Apply.Held {
+				done = append(done, id.Runtime())
+			}
 		}
 		if err := s.history.Record(ctx, tx, c); err != nil {
 			return err

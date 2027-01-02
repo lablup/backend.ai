@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/resourceallocation/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -32,6 +33,8 @@ type Deps struct {
 type Store struct {
 	env pipeline.Env
 	q   *sqlgen.Queries
+	// usage reads what the replicas without a session hold against the limits.
+	usage *replicausage.Reader
 	// spec is of the searches, which read the allocations of kernels alone. aggregateSpec is of
 	// the aggregates, which read those of replicas too.
 	spec          *search.Spec
@@ -78,6 +81,7 @@ func New(d Deps) (*Store, error) {
 	}
 	return &Store{
 		env:           d.Pipeline,
+		usage:         replicausage.New(),
 		q:             sqlgen.New(),
 		spec:          spec,
 		aggregateSpec: aggregateSpec,

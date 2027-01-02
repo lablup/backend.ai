@@ -127,3 +127,4 @@ The job `worker/periodic/revisioncontent` (`store/worker/revisioncontent`) build
   - Nothing is recorded for a group with no mark: no one asks about it again.
 - A deployment with an ended replica whose usage is not recorded yet is not purged.
 - When the mark is removed because the environment has no group, its remaining replicas are recorded as terminated and their allocations freed.
+- Before a group is applied, its replica number is judged against the usage limits and stored in `replica_groups.approved_replica_count`. It includes the surge of a replacement; the environment gets the number without it. A refusal keeps the stored number. It is 0 once the group is terminating or forced to end.

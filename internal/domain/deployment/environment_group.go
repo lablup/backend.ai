@@ -31,6 +31,9 @@ const (
 	CodeGroupRefused = "replica_group_refused"
 	// CodeGroupWaiting is a revision that needs what the worker does not prepare yet.
 	CodeGroupWaiting = "replica_group_waiting"
+	// CodeGroupLimit is a number of replicas the usage limits of the owner, the project or the
+	// domain do not allow; the approved number stays.
+	CodeGroupLimit = "replica_group_limit"
 	// CodeGroupUnreached is a call to the environment that failed.
 	CodeGroupUnreached = "replica_group_unreached"
 )
@@ -42,6 +45,8 @@ type EnvironmentGroupRecord struct {
 	ApplyingAt time.Time `json:"applying_at"`
 	// Applied is what the environment accepted last; nil before.
 	Applied *AppliedGroup `json:"applied,omitempty"`
+	// ApprovedRevision is the revision the approved number of the group was last approved with.
+	ApprovedRevision *deploymententity.RevisionID `json:"approved_revision_id,omitempty"`
 	// DeleteRequestedAt is when the first deletion was asked.
 	DeleteRequestedAt *time.Time `json:"delete_requested_at,omitempty"`
 }
@@ -51,8 +56,13 @@ type AppliedGroup struct {
 	Target         deploymententity.RevisionID `json:"target"`
 	MaxSurge       int32                       `json:"max_surge"`
 	MaxUnavailable int32                       `json:"max_unavailable"`
-	Replicas       int32                       `json:"replicas"`
-	At             time.Time                   `json:"at"`
+	// Replicas is the number the environment is scaled to.
+	Replicas int32 `json:"replicas"`
+	// Approved is the number approved against the usage limits and stored in
+	// replica_groups.approved_replica_count: Replicas, plus MaxSurge while the group replaces a
+	// revision, as the environment may run that many more of them.
+	Approved int32     `json:"approved,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 // GroupCounts are what the number of replicas of a group an environment runs is made from.
@@ -97,13 +107,27 @@ func StepsOf(strategy string, settings []byte, n int32) (GroupSteps, error) {
 // Due reports whether a group applied with a is applied again: something changed or recheck has
 // passed since.
 func (a *AppliedGroup) Due(want AppliedGroup, recheck time.Duration) bool {
-	return !a.Same(want) || want.At.Sub(a.At) >= recheck
+	return !a.Same(want) || a.Approved != want.Approved || want.At.Sub(a.At) >= recheck
 }
 
-// Same reports whether a group applied with a holds what want asks for, whenever that was.
+// Same reports whether a group applied with a holds what want asks for, whenever that was. The
+// approved number is not sent to the environment and is not part of it.
 func (a *AppliedGroup) Same(want AppliedGroup) bool {
 	return a != nil && a.Target == want.Target && a.MaxSurge == want.MaxSurge && a.MaxUnavailable == want.MaxUnavailable &&
 		a.Replicas == want.Replicas
+}
+
+// ReplicaCheck is a number of replicas a group asks to hold against the usage limits.
+type ReplicaCheck struct {
+	Group         ReplicaGroupID
+	Owner         entity.UserID
+	Project       entity.ProjectID
+	Domain        entity.DomainID
+	ResourceGroup entity.ResourceGroupID
+	// Target is the revision the new replicas run.
+	Target deploymententity.RevisionID
+	// Approved is the number asked for, Stored the approved one.
+	Approved, Stored int32
 }
 
 // ContainerResult is the content of the container of a revision, or why there is none.
@@ -122,10 +146,14 @@ type GroupApply struct {
 	EnvironmentID entity.ExecutionEnvironmentID
 	Spec          replicagroup.ReplicaGroupSpec
 	Applied       AppliedGroup
+	// Held is set when Applied keeps the approved number because the usage limits refused the
+	// increase.
+	Held bool
 }
 
 // GroupApplies are the groups to apply, those a rule refused, whose failure row is written, and
-// those held back because their environment was to be left out, of which nothing is written.
+// those held back because their environment was to be left out, of which nothing is written. A group whose increase the usage
+// limits refused may be in Applies and Refused both.
 type GroupApplies struct {
 	Applies []GroupApply
 	Refused []ReplicaGroupID

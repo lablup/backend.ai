@@ -46,8 +46,13 @@ func (s *Store) writeScanWaits(ctx context.Context, w scanWaits) error {
 			return fmt.Errorf("record the sessions no agent has room for: %w", err)
 		}
 	}
-	err := s.q.RecordWaitReasons(ctx, s.pool, sqlgen.RecordWaitReasonsParams{
+	held, err := readHeldReplicas(ctx, s.usage, s.pool)
+	if err != nil {
+		return err
+	}
+	err = s.q.RecordWaitReasons(ctx, s.pool, sqlgen.RecordWaitReasonsParams{
 		Holding: holdingStates(), NoCapacityMessage: session.NoCapacityMessage, Lim: lim(w.limit),
+		ReplicaUserIds: held.users, ReplicaProjectIds: held.projects, ReplicaGroupIds: held.groups, ReplicaDomainIds: held.domains,
 	})
 	if err != nil {
 		return fmt.Errorf("classify the pending sessions: %w", err)
@@ -69,8 +74,13 @@ func (p placing) recordPlacementWait(ctx context.Context, c waitCause) error {
 	params := sqlgen.WriteWaitReasonParams{Ids: []uuid.UUID{id}, Kind: string(c.kind), Lim: 1}
 	switch c.kind {
 	case session.WaitSessionLimit:
-		err := p.q.RecordWaitReasons(ctx, p.tx, sqlgen.RecordWaitReasonsParams{
+		held, err := readHeldReplicas(ctx, p.usage, p.tx)
+		if err != nil {
+			return err
+		}
+		err = p.q.RecordWaitReasons(ctx, p.tx, sqlgen.RecordWaitReasonsParams{
 			Holding: holdingStates(), NoCapacityMessage: session.NoCapacityMessage, OnlyID: uuid.NullUUID{UUID: id, Valid: true}, Lim: 1,
+			ReplicaUserIds: held.users, ReplicaProjectIds: held.projects, ReplicaGroupIds: held.groups, ReplicaDomainIds: held.domains,
 		})
 		if err != nil {
 			return fmt.Errorf("record the limit of concurrent sessions: %w", err)

@@ -65,3 +65,8 @@ The placement of sessions and the replica sessions of a deployment. Background a
 - The environment variables of the user are all `SecretEnv`.
 - A request of whole devices has no node yet, so it takes the memory of the smallest device of the resource group that fits the model.
 - A `cuda.mem` of 0 with no whole device is no GPU request, so the content of the replica has no GPU condition, as the scheduler takes a session.
+
+## Usage limits of replicas without a session
+
+- The placement and the wait reasons add what `replicausage` computes to the sessions. One replica is one session.
+- `CheckReplicas` judges the number of a replica group by the queries of the placement. It takes the owner locks, then the scheduler lock.

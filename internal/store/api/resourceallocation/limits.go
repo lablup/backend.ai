@@ -362,6 +362,9 @@ func (s *Store) occupiedBy(ctx context.Context, tx pgx.Tx, slots []string, sc oc
 	for _, r := range rows {
 		by[r.SlotName] = r.Quantity
 	}
+	if err := s.addReplicas(ctx, tx, by, sc); err != nil {
+		return nil, err
+	}
 	used := make([]resourceallocation.SlotQuantity, len(slots))
 	for i, name := range slots {
 		q, ok := by[name]

@@ -112,13 +112,14 @@ func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID, stalled ma
 	if err != nil {
 		return none, err
 	}
-	if len(plans.Refused) > 0 {
+	refused := len(plans.Refused) > 0
+	switch {
+	case len(plans.Applies) > 0:
+	case refused:
 		return reconcile.Retry, nil
-	}
-	if len(plans.Held) > 0 {
+	case len(plans.Held) > 0:
 		return reconcile.Wait, nil
-	}
-	if len(plans.Applies) == 0 {
+	default:
 		return reconcile.Stale, nil
 	}
 	call, cancel := context.WithTimeout(ctx, a.timeout)
@@ -131,7 +132,7 @@ func (a apply) one(ctx context.Context, id deployment.ReplicaGroupID, stalled ma
 	switch {
 	case err != nil:
 		return none, err
-	case res.Code != "":
+	case res.Code != "" || refused:
 		return reconcile.Retry, nil
 	case len(done) == 0:
 		return reconcile.Stale, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/replicausage"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -47,6 +48,8 @@ type Store struct {
 	gate  *rbacstore.Gate
 	// devices reads the devices of the agents and what holds them.
 	devices *devicecount.Store
+	// usage reads what the replicas without a session hold against the limits.
+	usage *replicausage.Reader
 
 	revisionSpec   *search.Spec
 	revisions      *search.Searcher[recipe.SavedRevision]
@@ -108,6 +111,7 @@ func New(d Deps) (*Store, error) {
 		q:       sqlgen.New(),
 		graph:   d.Graph,
 		gate:    d.Pipeline.Gate,
+		usage:   replicausage.New(),
 		devices: devicecount.New(),
 
 		revisionSpec: revisionSpec,

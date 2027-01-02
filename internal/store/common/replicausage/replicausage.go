@@ -1,0 +1,116 @@
+package replicausage
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	sqlgen "github.com/lablup/backend.ai/internal/store/common/replicausage/internal/sqlgen"
+)
+
+// Filter selects the replica groups of Groups. A zero field selects every one.
+type Filter struct {
+	Owner         uuid.NullUUID
+	Project       uuid.NullUUID
+	Domain        uuid.NullUUID
+	ResourceGroup uuid.NullUUID
+	// Only reads this group alone, even when it holds nothing; Except leaves a group out.
+	Only, Except uuid.NullUUID
+	// Approved and Revision replace the stored approval and approved revision of Only.
+	Approved pgtype.Int4
+	Revision uuid.NullUUID
+}
+
+// Slot is what is held of one slot type.
+type Slot struct {
+	ID       uuid.UUID
+	Name     string
+	Quantity *big.Rat
+}
+
+// Group is what one replica group holds.
+type Group struct {
+	ID, Owner, Project, Domain, ResourceGroup uuid.UUID
+	// Replicas is the number of replicas the group holds.
+	Replicas int64
+	// Slots are ordered by name.
+	Slots []Slot
+}
+
+// Total is the sum of what some groups hold.
+type Total struct {
+	Replicas int64
+	Slots    []Slot
+}
+
+// Add adds what g holds.
+func (t *Total) Add(g Group) {
+	t.Replicas += g.Replicas
+	for _, s := range g.Slots {
+		i := slices.IndexFunc(t.Slots, func(x Slot) bool { return x.ID == s.ID })
+		if i < 0 {
+			t.Slots = append(t.Slots, Slot{ID: s.ID, Name: s.Name, Quantity: new(big.Rat)})
+			i = len(t.Slots) - 1
+		}
+		t.Slots[i].Quantity.Add(t.Slots[i].Quantity, s.Quantity)
+	}
+}
+
+// decimals is the scale of the quantity columns.
+const decimals = 6
+
+// Text is a quantity as a decimal.
+func Text(q *big.Rat) string { return q.FloatString(decimals) }
+
+// Reader reads what the replicas hold. Build it with New.
+type Reader struct{ q *sqlgen.Queries }
+
+// New returns a Reader.
+func New() *Reader { return &Reader{q: sqlgen.New()} }
+
+// Groups returns what each group of the filter holds, in the transaction or pool db.
+func (r *Reader) Groups(ctx context.Context, db sqlgen.DBTX, f Filter) ([]Group, error) {
+	rows, err := r.q.Groups(ctx, db, sqlgen.GroupsParams{
+		OnlyGroup: f.Only, Approved: f.Approved, Revision: f.Revision, ExceptGroup: f.Except,
+		OwnerID: f.Owner, ProjectID: f.Project, DomainID: f.Domain, ResourceGroupID: f.ResourceGroup,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read what the replicas hold: %w", err)
+	}
+	var out []Group
+	for _, row := range rows {
+		if len(out) == 0 || out[len(out)-1].ID != row.ID {
+			out = append(out, Group{
+				ID: row.ID, Owner: row.OwnerID, Project: row.ProjectID, Domain: row.DomainID,
+				ResourceGroup: row.ResourceGroupID, Replicas: int64(row.Replicas),
+			})
+		}
+		if row.SlotName == "" {
+			continue
+		}
+		q, ok := new(big.Rat).SetString(row.Quantity)
+		if !ok {
+			return nil, fmt.Errorf("the quantity %q of %s is not a number", row.Quantity, row.SlotName)
+		}
+		last := &out[len(out)-1]
+		last.Slots = append(last.Slots, Slot{ID: row.SlotID, Name: row.SlotName, Quantity: q})
+	}
+	return out, nil
+}
+
+// Total returns the sum of what the groups of the filter hold.
+func (r *Reader) Total(ctx context.Context, db sqlgen.DBTX, f Filter) (Total, error) {
+	var out Total
+	groups, err := r.Groups(ctx, db, f)
+	if err != nil {
+		return out, err
+	}
+	for _, g := range groups {
+		out.Add(g)
+	}
+	return out, nil
+}

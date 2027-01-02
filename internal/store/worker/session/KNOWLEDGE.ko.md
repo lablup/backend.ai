@@ -48,3 +48,8 @@ session 배치와 deployment 의 replica session 을 다룹니다. 여러 packag
 - 사용자 환경 변수는 모두 `SecretEnv` 입니다.
 - 장치 전체를 요청하는 경우 node 가 정해지지 않았으므로 자원 그룹의 model 에 맞는 가장 작은 장치의 메모리를 조건으로 넣습니다.
 - 장치 전체 요청이 아닌 `cuda.mem` 0 은 GPU 요청이 아닙니다. scheduler 가 세션을 읽는 것과 같이 replica 의 내용에 GPU 조건을 두지 않습니다.
+
+## 세션 없는 replica 의 사용량 한도
+
+- 배치와 대기 사유는 `replicausage` 가 계산한 값을 세션에 더해 판정합니다. replica 하나가 세션 하나입니다.
+- replica group 의 수는 `CheckReplicas` 가 배치와 같은 query 로 판정합니다. 소유자 lock 다음에 scheduler lock 을 잡습니다.
