@@ -50,7 +50,7 @@
 # exist and that the ports are free; `down` removes only a stack that `up` marked.
 #   1. k8s-local.sh up (with the port mappings of the three Gateways) and proxy-up, and the service account token of the cluster
 #   2. the kernel image (busybox; its command runs `httpd` on the ports 8000 and 8001, then
-#      `sleep infinity`), the Jupyter image (python slim and jupyterlab, with the labels and the
+#      `sleep infinity`), the Jupyter image (python slim, jupyterlab and notebook, with the labels and the
 #      service definition of the app `jupyter`) and the entrypoint image
 #      (build-entrypoint-image.sh) loaded into the cluster. A kernel Pod runs the kernel
 #      entrypoint of the last one (BEP-1090)
@@ -163,6 +163,8 @@ kind_network=${KIND_EXPERIMENTAL_DOCKER_NETWORK:-kind}
 # python:3.13-slim, the index of its architectures.
 jupyter_base=python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 jupyterlab_version=4.7.0
+# Serves /tree of the server of jupyterlab.
+notebook_version=7.7.0
 # The port of the app `jupyter` of the Jupyter image.
 jupyter_port=8888
 namespace=bai-kernel
@@ -406,15 +408,16 @@ EOF
 
 # build_jupyter_image builds the Jupyter image and loads it into the cluster. Its labels declare the
 # app `jupyter`, and its service definition starts JupyterLab on the port with no token and no
-# password: the address of the smoke is public.
+# password: the address of the smoke is public. The server serves /lab and, with notebook, /tree.
 build_jupyter_image() {
 	docker build -q -t "$jupyter_image" --build-arg "BASE=$jupyter_base" --build-arg "VERSION=$jupyterlab_version" \
-		--build-arg "PORT=$jupyter_port" - >/dev/null <<'EOF'
+		--build-arg "NOTEBOOK_VERSION=$notebook_version" --build-arg "PORT=$jupyter_port" - >/dev/null <<'EOF'
 ARG BASE
 FROM ${BASE}
 ARG VERSION
+ARG NOTEBOOK_VERSION
 ARG PORT
-RUN pip install --no-cache-dir "jupyterlab==${VERSION}"
+RUN pip install --no-cache-dir "jupyterlab==${VERSION}" "notebook==${NOTEBOOK_VERSION}"
 LABEL ai.backend.service-ports="jupyter:http:${PORT}" ai.backend.runtime-path="/usr/local/bin/python"
 COPY <<'JSON' /etc/backend.ai/service-defs/jupyter.json
 {
