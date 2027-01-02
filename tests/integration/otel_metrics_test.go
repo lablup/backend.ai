@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/yaml"
 
+	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
@@ -108,6 +110,22 @@ func TestCollectorMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The output of the kernel a and of the replica, as the kubelet writes it. The Collector of
+	// the Node sends it to a VictoriaLogs.
+	logStore := strings.TrimSpace(docker(t, "run", "-d", "--network", network,
+		"--network-alias", "victorialogs.bai-logs.svc", "-p", "127.0.0.1::9428", victoriaLogsImage))
+	t.Cleanup(func() { docker(t, "rm", "-f", "-v", logStore) })
+	logAddress := "http://" + strings.TrimSpace(strings.Split(docker(t, "port", logStore, "9428/tcp"), "\n")[0])
+	// Before the Collectors start, so that no send of theirs fails.
+	waitUntil(t, "VictoriaLogs", time.Minute, func() bool {
+		resp, err := http.Get(logAddress + "/health")
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		return resp.StatusCode == http.StatusOK
+	})
+
 	dir := t.TempDir()
 	account := filepath.Join(dir, "serviceaccount")
 	podLogs := filepath.Join(dir, "pods")
@@ -115,6 +133,20 @@ func TestCollectorMetrics(t *testing.T) {
 		if err := os.Mkdir(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, pod := range []corev1.Pod{a, replica} {
+		container := filepath.Join(podLogs, fmt.Sprintf("%s_%s_%s", pod.Namespace, pod.Name, pod.UID), "kernel")
+		if err := os.MkdirAll(container, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		line := time.Now().UTC().Format(time.RFC3339Nano) + " stdout F of " + pod.Name + "\n"
+		if err := os.WriteFile(filepath.Join(container, "0.log"), []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noLogs := filepath.Join(dir, "nologs")
+	if err := os.Mkdir(noLogs, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	const kubeletPort = ":10250\""
 	config := metrics.Data["config.yaml"]
@@ -156,6 +188,8 @@ func TestCollectorMetrics(t *testing.T) {
 	})
 
 	collector := daemonSet.Spec.Template.Spec.Containers[0]
+	// The bare Node has none of the Pods, so it reads no output.
+	logsOf := map[string]string{"node": podLogs, "bare": noLogs}
 	// The Collector of the bare Node has no kubelet to read: its config of nodes alone gives series.
 	for _, c := range []struct{ node, kubelet, config string }{
 		{"node", dockerHost, "node.yaml"},
@@ -164,7 +198,7 @@ func TestCollectorMetrics(t *testing.T) {
 		args := []string{"run", "-d", "--network", network, "--network-alias", "collector-" + c.node, "--add-host", dockerHost + ":host-gateway",
 			"--add-host", exporterAddress + ":host-gateway",
 			"--user", "0", "--tmpfs", "/var/lib/otelcol",
-			"-v", dir + ":/etc/otelcol:ro", "-v", podLogs + ":/var/log/pods:ro",
+			"-v", dir + ":/etc/otelcol:ro", "-v", logsOf[c.node] + ":/var/log/pods:ro",
 			"-v", account + ":/var/run/secrets/kubernetes.io/serviceaccount:ro",
 			"-e", "KUBERNETES_SERVICE_HOST=" + dockerHost, "-e", "KUBERNETES_SERVICE_PORT=" + port,
 			"-e", "KUBE_NODE_NAME=" + c.node, "-e", "KUBE_NODE_IP=" + c.kubelet, "-e", "POD_IP=0.0.0.0",
@@ -181,6 +215,8 @@ func TestCollectorMetrics(t *testing.T) {
 			docker(t, "rm", "-f", collectorID)
 		})
 	}
+
+	checkRuntimeLabelOfLogs(t, logAddress, a, replica)
 
 	// What every sender claims: to be the Pod claimed, in the names the store would keep as ids.
 	claims := func(claimed corev1.Pod) map[string]string {
@@ -363,6 +399,39 @@ func TestCollectorMetrics(t *testing.T) {
 	}
 	if !maps.Equal(gotNode, expectedNode) {
 		t.Errorf("series of nodes:\n got %v\nwant %v", gotNode, expectedNode)
+	}
+}
+
+// checkRuntimeLabelOfLogs reads the stream fields of the lines of the kernel Pod and of the
+// replica in the VictoriaLogs at address: the replica alone has its Pod UID as the runtime id.
+func checkRuntimeLabelOfLogs(t *testing.T, address string, kernel, replica corev1.Pod) {
+	t.Helper()
+	want := map[string]string{"of " + kernel.Name: "", "of " + replica.Name: string(replica.UID)}
+	got := map[string]string{}
+	waitUntil(t, "the lines", 2*time.Minute, func() bool {
+		resp, err := http.PostForm(address+"/select/logsql/query", url.Values{"query": {"*"}})
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		decoder := json.NewDecoder(resp.Body)
+		for decoder.More() {
+			var row map[string]string
+			if err := decoder.Decode(&row); err != nil {
+				return false
+			}
+			stream := row["_stream"]
+			_, after, found := strings.Cut(stream, logquery.LabelRuntime+`="`)
+			runtime, _, _ := strings.Cut(after, `"`)
+			if !found {
+				runtime = ""
+			}
+			got[row["_msg"]] = runtime
+		}
+		return len(got) >= len(want)
+	})
+	if !maps.Equal(got, want) {
+		t.Errorf("runtime ids of the lines: got %v, want %v", got, want)
 	}
 }
 

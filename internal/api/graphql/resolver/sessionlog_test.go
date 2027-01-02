@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
@@ -184,5 +185,24 @@ func TestSessionLogConnectionAnswersTheErrorOfNoStore(t *testing.T) {
 	res := postSessionLog(t, ops, `query { adminSessionLogConnection { edges { cursor } } }`, nil)
 	if code := errorCode(t, res); code != "log-store_read_unavailable" {
 		t.Errorf("code = %q", code)
+	}
+}
+
+func TestSessionLogConnectionConvertsTheReplicas(t *testing.T) {
+	replica := entity.NewID[deploymententity.ReplicaKind](uuid.MustParse(sessionLogKernel))
+	ops := &sessionLogFake{result: sessionlog.Result{Lines: []sessionlog.Line{{Body: "a", ReplicaID: replica}, {Body: "b"}}}}
+	res := postSessionLog(t, ops, `query($ids: [UUID!]) { adminSessionLogConnection(replicaIds: $ids) { edges { node { replicaId } } } }`,
+		map[string]any{"ids": []string{sessionLogKernel}})
+	want := `{"edges":[{"node":{"replicaId":"` + sessionLogKernel + `"}},{"node":{"replicaId":null}}]}`
+	if got := string(res.Data["adminSessionLogConnection"]); len(res.Errors) > 0 || got != want {
+		t.Fatalf("errors = %+v, data = %s", res.Errors, got)
+	}
+	if !reflect.DeepEqual(ops.input.Replicas, []deploymententity.ReplicaID{replica}) {
+		t.Errorf("replicas = %v", ops.input.Replicas)
+	}
+	ops.calls = 0
+	res = postSessionLog(t, ops, `{ adminSessionLogConnection(replicaIds: []) { edges { cursor } } }`, nil)
+	if code := errorCode(t, res); code != "request_validate_bad-request" || ops.calls != 0 {
+		t.Errorf("code = %q, calls = %d", code, ops.calls)
 	}
 }

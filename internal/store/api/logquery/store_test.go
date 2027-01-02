@@ -17,8 +17,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/replicagroup"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 	logquerystore "github.com/lablup/backend.ai/internal/store/api/logquery"
@@ -487,5 +489,51 @@ func TestStoredOutputs(t *testing.T) {
 	wantCode(t, err, "session_read_forbidden")
 	if len(got.Grant.Stored) != 0 {
 		t.Errorf("a refused query read %q", outputs(got.Grant.Stored))
+	}
+}
+
+// The targets of the replicas of a query are the session of one that runs as a session and the
+// runtime id of one that runs without, and the lines of both tell their replica back.
+func TestReplicasOfQueriesAndLines(t *testing.T) {
+	e := newEnv(t)
+	deployment, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	replica := func(runtime *string) deploymententity.ReplicaID {
+		id := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
+		e.exec(`INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic, runtime_id)
+			VALUES ($1, $2, $3, gen_random_uuid(), 'running', now(), 'active', $4)`, id.UUID(), deployment, group, runtime)
+		return id
+	}
+	pod := "pod-1"
+	sessionless, served, pending := replica(&pod), replica(nil), replica(nil)
+	session := e.session(e.owner, times{})
+	e.exec(`UPDATE sessions SET replica_id = $2 WHERE id = $1`, session.UUID(), served.UUID())
+	other := e.session(e.owner, times{})
+
+	unknown := entity.NewID[deploymententity.ReplicaKind](uuid.Must(uuid.NewV7()))
+	req := sessionlog.Request{Scope: sessionlog.Scope{Kind: sessionlog.ScopeGlobal},
+		Replicas: []deploymententity.ReplicaID{sessionless, served, pending, unknown}}
+	got, err := e.authorize(as(e.admin, rbac.Superadmin), req)
+	if err != nil || got.Grant.Replicas == nil || !slices.Equal(got.Grant.Replicas.Sessions, []entity.SessionID{session}) ||
+		!slices.Equal(got.Grant.Replicas.RuntimeIDs, []string{pod}) {
+		t.Fatalf("targets = %+v, %v", got.Grant.Replicas, err)
+	}
+	req.Replicas = []deploymententity.ReplicaID{unknown}
+	got, err = e.authorize(as(e.admin, rbac.Superadmin), req)
+	if err != nil || got.Grant.Replicas == nil || !got.Grant.Replicas.None() {
+		t.Fatalf("unknown = %+v, %v", got.Grant.Replicas, err)
+	}
+
+	key := sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](group), RuntimeID: pod}
+	elsewhere := sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](uuid.Must(uuid.NewV7())), RuntimeID: pod}
+	found, err := e.store.ReplicasOfLines(as(e.owner, rbac.User), sessionlog.LineKeys{
+		Sessions: []entity.SessionID{session, other}, Pods: []sessionlog.PodKey{key, elsewhere},
+	})
+	if err != nil || len(found.Sessions) != 1 || found.Sessions[session] != served ||
+		len(found.Pods) != 1 || found.Pods[key] != sessionless {
+		t.Fatalf("found = %+v, %v", found, err)
+	}
+	found, err = e.store.ReplicasOfLines(as(e.owner, rbac.User), sessionlog.LineKeys{Pods: []sessionlog.PodKey{key}})
+	if err != nil || found.Pods[key] != sessionless {
+		t.Fatalf("pods only = %+v, %v", found, err)
 	}
 }

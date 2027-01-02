@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/victorialogs"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -241,5 +243,21 @@ func TestQueryRepeatsTheConditionsForEachAlternative(t *testing.T) {
 	want := `_stream:{"backendai_project_id" in("p"),"backendai_session_id" in("s") or "backendai_project_id" in("p"),"backendai_sessionless_deployment_id" in("d")}`
 	if got := s.form["extra_stream_filters"]; got != want {
 		t.Errorf("extra_stream_filters = %s, want %s", got, want)
+	}
+}
+
+func TestQueryReadsTheReplicaOfALine(t *testing.T) {
+	group := uuid.Must(uuid.NewV7())
+	s := &store{status: http.StatusOK, body: `{"_time":"2027-01-01T00:00:00Z","_msg":"a","backendai_replica_group_id":"` +
+		group.String() + `","backendai_runtime_id":"pod-1"}` + "\n"}
+	res, err := configure(t, serve(t, s)).Query(t.Context(), logquery.Query{Limit: 5})
+	if err != nil || len(res.Lines) != 1 {
+		t.Fatalf("res = %+v, %v", res, err)
+	}
+	if got := res.Lines[0]; got.ReplicaGroupID.UUID() != group || got.RuntimeID != "pod-1" {
+		t.Errorf("line = %+v", got)
+	}
+	if got := s.form["query"]; !strings.HasSuffix(got, ", backendai_replica_group_id, backendai_runtime_id") {
+		t.Errorf("query = %s", got)
 	}
 }

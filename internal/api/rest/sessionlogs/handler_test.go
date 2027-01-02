@@ -15,6 +15,7 @@ import (
 	sessionlogsrest "github.com/lablup/backend.ai/internal/api/rest/sessionlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	deploymententity "github.com/lablup/backend.ai/internal/domain/entity/deployment"
 	"github.com/lablup/backend.ai/internal/domain/logquery"
 	"github.com/lablup/backend.ai/internal/domain/sessionlog"
 )
@@ -108,7 +109,7 @@ func TestLinesWithoutTimeAndStreamLeaveThemOut(t *testing.T) {
 		{SessionID: session, KernelID: kernel, Body: "b", Cursor: "c2"},
 	}}}
 	rec := post(t, runner, adminPath, `{}`)
-	ids := `"kernel_id":"` + kernelID + `","session_id":"` + sessionID + `"`
+	ids := `"kernel_id":"` + kernelID + `","replica_id":null,"session_id":"` + sessionID + `"`
 	want := `{"edges":[{"cursor":"c1","node":{"body":"a",` + ids + `,"stream":"stdout","time":"2026-01-02T00:00:00Z"}},` +
 		`{"cursor":"c2","node":{"body":"b",` + ids + `}}],` +
 		`"page_info":{"end_cursor":"c2","has_next_page":true,"has_previous_page":false,"start_cursor":"c1"}}`
@@ -125,7 +126,7 @@ func TestLinesWithoutCursorLeaveItOut(t *testing.T) {
 		{SessionID: session, KernelID: kernel, Body: "a"},
 	}}}
 	rec := post(t, runner, adminPath, `{}`)
-	want := `{"edges":[{"node":{"body":"a","kernel_id":"` + kernelID + `","session_id":"` + sessionID + `"}}],` +
+	want := `{"edges":[{"node":{"body":"a","kernel_id":"` + kernelID + `","replica_id":null,"session_id":"` + sessionID + `"}}],` +
 		`"page_info":{"end_cursor":null,"has_next_page":false,"has_previous_page":false,"start_cursor":null}}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
 		t.Fatalf("status %d\n got %s\nwant %s", rec.Code, got, want)
@@ -157,5 +158,23 @@ func TestALineOfAReplicaWithoutASessionHasNullIDs(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("status %d, want %s: %s", rec.Code, want, rec.Body)
 		}
+	}
+}
+
+func TestSearchConvertsTheReplicas(t *testing.T) {
+	replica := entity.NewID[deploymententity.ReplicaKind](uuid.MustParse(kernelID))
+	runner := &fakeRunner{result: sessionlog.Result{Lines: []sessionlog.Line{{Body: "a", ReplicaID: replica}, {Body: "b"}}}}
+	rec := post(t, runner, adminPath, `{"replica_ids":["`+kernelID+`"]}`)
+	for _, want := range []string{`"replica_id":"` + kernelID + `"`, `"replica_id":null`} {
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("status %d, want %s: %s", rec.Code, want, rec.Body)
+		}
+	}
+	if !reflect.DeepEqual(runner.input.Replicas, []deploymententity.ReplicaID{replica}) {
+		t.Errorf("replicas = %v", runner.input.Replicas)
+	}
+	runner.calls = 0
+	if rec := post(t, runner, adminPath, `{"replica_ids":[]}`); rec.Code != http.StatusBadRequest || runner.calls != 0 {
+		t.Errorf("empty: status %d, %d calls", rec.Code, runner.calls)
 	}
 }
