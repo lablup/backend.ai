@@ -3,13 +3,18 @@
 # hand) that serves the metrics of its GPUs to the Collector (otel-collector-metrics.yaml). It needs
 # the NVIDIA container runtime as the default runtime of the node, and the Kubernetes DRA driver
 # gpu.nvidia.com for the Pods of the GPUs. A cluster of the GPU Operator has its own: do not apply.
+# The one of the GPU Operator names no Pod of a DRA device as installed (the session series need
+# KUBERNETES_ENABLE_DRA=true, the service account token mounted and get, list, watch of
+# resourceslices, as here); its node series are stored.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: dcgm-exporter
   namespace: bai-metrics
 ---
-# What dcgm-exporter reads to name the Pod of a GPU and to copy its labels.
+# What dcgm-exporter reads to name the Pod of a DRA device: the ResourceSlices. It takes the names
+# of the Pod from the kubelet, but --kubernetes-enable-dra starts an informer of the Pods of the
+# node too, which logs an error while it cannot list them.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -61,8 +66,6 @@ spec:
           args:
             - --kubernetes
             - --kubernetes-enable-dra
-            - --kubernetes-enable-pod-labels
-            - --kubernetes-pod-label-allowlist-regex=^backend\.ai/(managed|domain-id|project-id|user-id|resource-group-id|deployment-id|session-id|kernel-id)$
           env:
             - name: NODE_NAME
               valueFrom:

@@ -30,8 +30,14 @@ import (
 // serves them the dcgm-exporter metrics of testdata/dcgm-exporter and reads what the store holds.
 // The Node "operator" has the kernel Pods and an exporter Pod of the label of the GPU Operator,
 // the Node "release" an exporter Pod of the labels of dcgm-exporter.yaml. The test changes the port
-// of the exporter alone.
+// of the exporter alone. The metrics of each exporter version are stored as the same series.
 func TestCollectorGPUMetrics(t *testing.T) {
+	for version, file := range map[string]string{"4.8.3": "metrics.txt", "4.9.0": "metrics-4.9.0.txt"} {
+		t.Run(version, func(t *testing.T) { testCollectorGPUMetrics(t, "testdata/dcgm-exporter/"+file) })
+	}
+}
+
+func testCollectorGPUMetrics(t *testing.T, file string) {
 	var daemonSet, exporter appsv1.DaemonSet
 	var logs, metrics corev1.ConfigMap
 	var routes corev1.Secret
@@ -43,7 +49,7 @@ func TestCollectorGPUMetrics(t *testing.T) {
 	manifest(t, "victoriametrics.yaml", "Deployment", &store)
 	manifest(t, "dcgm-exporter.yaml", "DaemonSet", &exporter)
 
-	input, err := os.ReadFile("testdata/dcgm-exporter/metrics.txt")
+	input, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +64,7 @@ func TestCollectorGPUMetrics(t *testing.T) {
 
 	a, b := kernelPod("kernel-a", ""), kernelPod("kernel-b", uuid.Must(uuid.NewV7()).String())
 	c, d := kernelPod("kernel-c", ""), kernelPod("kernel-d", "")
+	e, f := kernelPod("kernel-e", ""), kernelPod("kernel-f", "")
 	stray := kernelPod("stray", "")
 	delete(stray.Labels, kubernetes.LabelManaged)
 	// A replica without a session, which has the labels of its group and revision.
@@ -67,7 +74,7 @@ func TestCollectorGPUMetrics(t *testing.T) {
 	replica.Labels[kubernetes.LabelWorkload] = replica.Labels[kubernetes.LabelDeployment]
 	replica.Labels[kubernetes.LabelReplicaGroup] = uuid.Must(uuid.NewV7()).String()
 	replica.Labels[kubernetes.LabelRevision] = uuid.Must(uuid.NewV7()).String()
-	kernels := []corev1.Pod{a, b, c, d, replica, stray}
+	kernels := []corev1.Pod{a, b, c, d, e, f, replica, stray}
 	for i := range kernels {
 		kernels[i].Spec.NodeName = "operator"
 	}
@@ -165,22 +172,6 @@ func TestCollectorGPUMetrics(t *testing.T) {
 		})
 	}
 
-	// 6 series a Pod of 4 kernels and a replica, and 4 a GPU of 8 GPUs on 2 Nodes.
-	const want = 6*5 + 4*8*2
-	waitUntil(t, "two scrapes of each exporter", 2*time.Minute, func() bool { return scrapes.Load() >= 4 })
-	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= want })
-
-	got := map[string]float64{}
-	for _, s := range exportSeries(t, address) {
-		got[fmt.Sprint(s.Metric)] = math.Round(s.Values[0]*1e6) / 1e6
-		for _, v := range s.Values {
-			if v != s.Values[0] {
-				t.Errorf("%v: the values differ: %v", s.Metric, s.Values)
-				break
-			}
-		}
-	}
-
 	expected := map[string]float64{}
 	const mib = 1 << 20
 	for _, k := range []struct {
@@ -210,24 +201,57 @@ func TestCollectorGPUMetrics(t *testing.T) {
 			expected[fmt.Sprint(labels)] = math.Round(s.value*1e6) / 1e6
 		}
 	}
+	// kernel-e has no free memory: no capacity of cuda_mem. A GPU of kernel-f has no utilization
+	// and no used memory: a sum of the other GPU alone is not stored.
+	for metric, valueType := range map[[2]string]float64{
+		{"cuda_util", "current"}: 30, {"cuda_util", "capacity"}: 100, {"cuda_util", "pct"}: 30,
+		{"cuda_mem", "current"}: 5000 * mib,
+	} {
+		labels := kernelSeriesLabels(e, agents["operator"])
+		labels["container_metric_name"], labels["value_type"] = metric[0], metric[1]
+		expected[fmt.Sprint(labels)] = valueType
+	}
 	// One series a GPU, whoever holds it, with the labels of the GPU and the Node alone.
 	gpus := []struct{ util, free, used float64 }{
 		{40, 14000, 1000}, {10, 13000, 2000}, {70, 11000, 4000}, {50, 12000, 3000}, {0, 15000, 0}, {90, 7000, 8000}, {20, 14900, 100}, {60, 9000, 6000},
 	}
-	for i, g := range gpus {
+	node := []map[string]float64{}
+	for _, g := range gpus {
+		node = append(node, map[string]float64{"GPU_UTIL": g.util, "FB_FREE": g.free, "FB_USED": g.used, "FB_RESERVED": 360})
+	}
+	node = append(node,
+		map[string]float64{"GPU_UTIL": 30, "FB_USED": 5000, "FB_RESERVED": 360},
+		map[string]float64{"GPU_UTIL": 10, "FB_FREE": 14000, "FB_USED": 1000, "FB_RESERVED": 360},
+		map[string]float64{"FB_FREE": 15000},
+		// The MIG GPU has the values of the whole GPU, not with those of its instances added.
+		map[string]float64{"FB_FREE": 12000, "FB_USED": 3000, "FB_RESERVED": 360},
+	)
+	for i, values := range node {
 		for _, agent := range agents {
-			for name, value := range map[string]float64{
-				"DCGM_FI_DEV_GPU_UTIL": g.util, "DCGM_FI_DEV_FB_FREE": g.free,
-				"DCGM_FI_DEV_FB_USED": g.used, "DCGM_FI_DEV_FB_RESERVED": 360,
-			} {
+			for name, value := range values {
 				labels := map[string]string{
-					"__name__": name, "gpu": strconv.Itoa(i), "UUID": "GPU-00000000-0000-0000-0000-00000000000" + strconv.Itoa(i),
+					"__name__": "DCGM_FI_DEV_" + name, "gpu": strconv.Itoa(i), "UUID": fmt.Sprintf("GPU-00000000-0000-0000-0000-%012d", i),
 					"modelName": "NVIDIA A100-SXM4-16GB", "backendai_agent_id": agent, "backendai_resource_group_id": group,
 				}
 				expected[fmt.Sprint(labels)] = value
 			}
 		}
 	}
+
+	waitUntil(t, "two scrapes of each exporter", 2*time.Minute, func() bool { return scrapes.Load() >= 4 })
+	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= len(expected) })
+
+	got := map[string]float64{}
+	for _, s := range exportSeries(t, address) {
+		got[fmt.Sprint(s.Metric)] = math.Round(s.Values[0]*1e6) / 1e6
+		for _, v := range s.Values {
+			if v != s.Values[0] {
+				t.Errorf("%v: the values differ: %v", s.Metric, s.Values)
+				break
+			}
+		}
+	}
+
 	if !maps.Equal(got, expected) {
 		for labels, value := range got {
 			if v, ok := expected[labels]; !ok || v != value {
