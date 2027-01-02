@@ -33,10 +33,12 @@
   - A box of `test-tools.yaml` has no import limit.
   - A test file may also import the boxes of `test_imports` of its box (`"*"`: every other box).
   - `TestEveryPackageIsInOneBox` checks the box of every package, one with generated files only included.
+  - It also judges the imports of generated and build-tagged files, but not of a `//go:build ignore` only file.
 
 - Every package of `internal/` is in exactly one box.
   - A test of `tools/internal/codemap` names the ones that are not. Another holds the `test_imports` cases.
-- Package `internal` itself is in no box. It holds `doc.go` only, and the test fails on another Go file there.
+- Package `internal` itself is in no box. It holds `doc.go` only, without a declaration or an import.
+  - The test fails on another Go file there, but not on a generated one beside `doc.go`.
 - `packages` are paths under `internal/`: `*` stands for a part of one element, `**` for any number of elements.
 - When patterns of two boxes match a package, the highest one takes it: a box of `test-tools.yaml`, then an exact path, then the longer path before the first wildcard. Two boxes of the same rank are a failure.
 - `state` is `planned` for a box with no package yet and `deprecated` for packages that go away. The test fails on a `planned` box with a package and on another box without one.
