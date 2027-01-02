@@ -17,6 +17,9 @@ const (
 	LabelUser          = "backend.ai/user-id"
 	LabelDeployment    = "backend.ai/deployment-id"
 	LabelResourceGroup = "backend.ai/resource-group-id"
+	// LabelUnschedulable is "true" on the Node of an agent that takes no new work (LabelNode). The
+	// Pod template of a replica excludes the nodes that have it.
+	LabelUnschedulable = "backend.ai/unschedulable"
 	LabelRegistry      = "backend.ai/registry-id"
 	// LabelReplicaGroup and LabelReceiving are on the Pod of the main kernel of a replica, and the
 	// first also on the Service of its group. LabelReceiving is there only while the replica

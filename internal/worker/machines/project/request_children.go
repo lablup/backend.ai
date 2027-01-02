@@ -24,17 +24,7 @@ func (a requestChildren) Candidates(ctx context.Context, b reconcile.Backoff, sk
 	if err != nil {
 		return nil, err
 	}
-	skipped := make(map[entity.RuntimeID]struct{}, len(skip))
-	for _, s := range skip {
-		skipped[s] = struct{}{}
-	}
-	out := make([]entity.RuntimeID, 0, len(ids))
-	for _, id := range ids {
-		if _, ok := skipped[id.Runtime()]; !ok && len(out) < limit {
-			out = append(out, id.Runtime())
-		}
-	}
-	return out, nil
+	return unskipped(ids, skip, limit), nil
 }
 
 // Apply returns Applied for a project whose children changed and Stale for any other.
@@ -47,6 +37,26 @@ func (a requestChildren) Apply(ctx context.Context, rows []Row) ([]reconcile.Res
 	if err != nil {
 		return nil, err
 	}
+	return applied(rows, changed), nil
+}
+
+// unskipped returns at most limit of ids that are not in skip.
+func unskipped(ids []entity.ProjectID, skip []entity.RuntimeID, limit int) []entity.RuntimeID {
+	skipped := make(map[entity.RuntimeID]struct{}, len(skip))
+	for _, s := range skip {
+		skipped[s] = struct{}{}
+	}
+	out := make([]entity.RuntimeID, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := skipped[id.Runtime()]; !ok && len(out) < limit {
+			out = append(out, id.Runtime())
+		}
+	}
+	return out
+}
+
+// applied returns Applied for the rows of changed and Stale for the others.
+func applied(rows []Row, changed []entity.ProjectID) []reconcile.Result {
 	done := idSet(changed)
 	out := make([]reconcile.Result, 0, len(rows))
 	for _, r := range rows {
@@ -56,5 +66,5 @@ func (a requestChildren) Apply(ctx context.Context, rows []Row) ([]reconcile.Res
 		}
 		out = append(out, reconcile.Result{Kind: kind})
 	}
-	return out, nil
+	return out
 }

@@ -145,9 +145,10 @@ type Environment interface {
 	// reports name no resource group: the row of the resource group decides it.
 	Nodes(ctx context.Context) ([]agent.Report, error)
 	// LabelNode marks the node of the agent with the ids of the agent and of its resource group,
-	// so that what is collected from the node can be told by them. It writes nothing when the
-	// node already has both.
-	LabelNode(ctx context.Context, agent entity.AgentID, group entity.ResourceGroupID) error
+	// so that what is collected from the node can be told by them, and with whether the agent
+	// takes new work, so that no new replica is placed on the node of one that does not. It
+	// writes nothing when the node is marked so already.
+	LabelNode(ctx context.Context, labels agent.NodeLabels) error
 	// Close releases what the runtime holds, such as its watches and connections. The registry
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.

@@ -54,6 +54,42 @@ func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainPar
 	return i, err
 }
 
+const createModelStoreProject = `-- name: CreateModelStoreProject :one
+INSERT INTO projects (domain_id, name, description, type, resource_policy_id, storage_policy_id, state, total_resource_slots, allowed_vfolder_hosts)
+VALUES (
+    $1, $2, $3, $4,
+    (SELECT rp.id FROM resource_policies rp WHERE rp.is_project_default),
+    (SELECT sp.id FROM storage_policies sp WHERE sp.is_project_default), $5, '{}', '{}')
+RETURNING id, resource_policy_id, storage_policy_id
+`
+
+type CreateModelStoreProjectParams struct {
+	DomainID    entity.DomainID
+	Name        string
+	Description pgtype.Text
+	Type        string
+	State       string
+}
+
+type CreateModelStoreProjectRow struct {
+	ID               entity.ProjectID
+	ResourcePolicyID *entity.ResourcePolicyID
+	StoragePolicyID  *entity.StoragePolicyID
+}
+
+func (q *Queries) CreateModelStoreProject(ctx context.Context, db DBTX, arg CreateModelStoreProjectParams) (CreateModelStoreProjectRow, error) {
+	row := db.QueryRow(ctx, createModelStoreProject,
+		arg.DomainID,
+		arg.Name,
+		arg.Description,
+		arg.Type,
+		arg.State,
+	)
+	var i CreateModelStoreProjectRow
+	err := row.Scan(&i.ID, &i.ResourcePolicyID, &i.StoragePolicyID)
+	return i, err
+}
+
 const deleteDomainRegistryRelation = `-- name: DeleteDomainRegistryRelation :execrows
 DELETE FROM domain_container_registry_relations
 WHERE domain_id = $1 AND namespace_id = $2

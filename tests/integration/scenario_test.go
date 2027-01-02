@@ -142,3 +142,39 @@ func TestScenario_Result(t *testing.T) {
 		})
 	}
 }
+
+// TestScenario_CallAsUser runs against a fake server that refuses and echoes the token it got: the
+// calls of the user carry the token of the user and stay out of the errors and the line.
+func TestScenario_CallAsUser(t *testing.T) {
+	const token, userToken, code = "fake-token-value", "fake-user-token-value", "user_read_forbidden"
+	var sent []string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error_code":"`+code+`","msg":"refused `+r.Header.Get("Authorization")+`"}`)
+	}))
+	defer fake.Close()
+	t.Setenv(envUserToken, userToken)
+	var out strings.Builder
+	s := newScenario(ScenarioOptions{Name: "user.read", Protocol: ProtocolREST, Endpoint: fake.URL, Token: token, Output: &out})
+	route := Route{Method: http.MethodGet, Path: "/v2/users"}
+
+	userErr := s.CallAsUser(t, PhaseScenario).REST(t.Context(), route, nil, nil)
+	adminErr := s.Call(PhaseCleanup).REST(t.Context(), route, nil, nil)
+
+	refused, ok := errors.AsType[*CallError](userErr)
+	if !ok || refused.Status != http.StatusForbidden || !slices.Equal(refused.Codes, []string{code}) {
+		t.Fatalf("error = %v", userErr)
+	}
+	if want := []string{"Bearer " + userToken, "Bearer " + token}; !slices.Equal(sent, want) {
+		t.Errorf("authorization = %q, want %q", sent, want)
+	}
+	if err := s.write("pass"); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{userErr.Error(), adminErr.Error(), out.String()} {
+		if strings.Contains(text, userToken) {
+			t.Errorf("the token of the user is kept: %s", text)
+		}
+	}
+}

@@ -39,7 +39,7 @@ func newStoreProjectEnv(t *testing.T) storeProjectEnv {
 		t.Fatal(err)
 	}
 	s, err := workerproject.New(workerproject.Deps{
-		Pool: pool, Wake: storeNotifier(t, pool), Deployments: deployments, Sessions: workersession.NewReplicaSessions()})
+		Pool: pool, Wake: storeNotifier(t, pool), Deployments: deployments, Sessions: workersession.NewReplicaSessions()}, workerproject.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
-// Command lint is golangci-lint with the analyzers of this repository registered as the module
-// plugin `bai`, which `.golangci.yml` enables.
+// Command lint is golangci-lint with two module plugins that `.golangci.yml` enables: `bai`, the
+// analyzers of this repository, and `devflow`, the shared analyzers of github.com/lablup/devflow.
 //
 // Usage, from the repository root:
 //
@@ -7,7 +7,7 @@
 //	go tool lint fmt
 //
 // It takes the arguments of `golangci-lint`. Plain `golangci-lint` cannot load `.golangci.yml`
-// because the plugin `bai` is not built into it. To add a rule, see `tools/lint/AGENTS.md`.
+// because the plugins are not built into it. To add a rule, see `tools/lint/AGENTS.md`.
 package main
 
 import (
@@ -20,6 +20,7 @@ import (
 
 	"github.com/golangci/golangci-lint/v2/pkg/commands"
 	"github.com/golangci/plugin-module-register/register"
+	"github.com/lablup/devflow/lint/devflow"
 
 	"github.com/lablup/backend.ai/tools/internal/codemap"
 	"github.com/lablup/backend.ai/tools/lint/bai"
@@ -29,6 +30,7 @@ const golangciModule = "github.com/golangci/golangci-lint/v2"
 
 func main() {
 	register.Plugin("bai", bai.New)
+	register.Plugin(devflow.Name, devflow.New)
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(3)

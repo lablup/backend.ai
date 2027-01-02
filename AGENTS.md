@@ -72,21 +72,21 @@ Where documents go:
   - Exception: a `//go:embed` variable in the `migrations` package.
   - `var _ I = ...` is not an exception.
   - Build a regexp, a map or a table in a function or in `main` and pass it down.
-  - `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), and the `bai` analyzers `blankimport` and `packagevar` for the rest.
+  - `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), the `devflow` analyzer `blankimport` and the `bai` analyzer `packagevar` for the rest.
 - Release a resource only in a `defer`, directly or inside a deferred function literal: `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and a cancel function from `context.WithCancel`, `WithTimeout`, `WithDeadline` or `WithCancelCause`.
   - Follow `Lock` or `RLock` immediately with `defer` of the unlock on the same receiver.
   - Follow a cancel function immediately with `defer cancel()`, unless the function returns it or stores it in a field.
   - Exception: a method named `Close` or `Stop` releases the fields of its own receiver without `defer`.
   - Exception: a function literal passed to `Cleanup` counts as deferred.
   - When only a part of a function holds a resource, move that part into its own method or function.
-  - The `bai` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
+  - The `devflow` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
 - Start a goroutine only through `internal/routine`, never with `go`, `sync.WaitGroup.Go` or `errgroup`.
   - Call `g.Go(r)`, then `g.Wait()`. `r` implements `routine.Routine` (`Name() string`, `Run(ctx context.Context) error`).
   - Only these import it: binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`, `internal/kernelentrypoint/app`),
     the reconcile and runtime base packages, `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease), and `internal/clients`.
   - The `bai` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
 - A tunable value is an `Options` field, not a const.
-- A function returns at most two values, or three only as `(T, bool, error)`. The `bai` analyzer `resultcount` enforces it.
+- A function returns at most two values, or three only as `(T, bool, error)`. The `devflow` analyzer `resultcount` enforces it.
 - A function takes at most four parameters, `ctx` included; group more into a struct. golangci-lint `revive` `argument-limit` enforces it, and the gqlgen resolver packages are excluded by path.
 - Call `errors.Is`, `errors.As`, `errors.AsType` and `errcode.KindOf` only in the boundary packages and in test files; other code wraps and returns.
   - The boundary packages: the store's `TranslateError`, the errcode mapping to a response and `api/middleware`, `internal/routine`, the `app` entry points, `tools/`.

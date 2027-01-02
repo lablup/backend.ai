@@ -48,11 +48,13 @@ func newStoreDomainEnv(t *testing.T) storeDomainEnv {
 	return storeDomainEnv{api: domainstoretest.New(t, pool), store: s, ctx: requestctx.WithActor(t.Context(), requestctx.WorkerActor())}
 }
 
-// requested makes a soft deleted domain whose purge is requested.
+// requested makes a soft deleted domain whose purge is requested. seed makes the domain, with
+// no child: a domain create through the store makes a model-store project.
 func (e storeDomainEnv) requested(t *testing.T, name string) domain.Domain {
 	t.Helper()
-	d := e.api.Create(t, name)
-	if _, err := e.api.Store.SoftDelete(e.api.Admin, d.ID); err != nil {
+	id := seed.NewDomain(t, e.api.Pool, seed.Domain{Name: name})
+	d, err := e.api.Store.SoftDelete(e.api.Admin, id)
+	if err != nil {
 		t.Fatalf("soft delete %s: %v", name, err)
 	}
 	if _, err := e.api.Store.Purge(e.api.Admin, d.ID); err != nil {

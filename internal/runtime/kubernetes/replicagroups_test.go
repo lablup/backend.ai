@@ -433,7 +433,10 @@ func TestThePodTemplateOfAReplicaGroup(t *testing.T) {
 		t.Errorf("node selector = %v, want %v", pod.NodeSelector, wantNodes)
 	}
 	wantRequired := []corev1.NodeSelectorTerm{{
-		MatchExpressions: []corev1.NodeSelectorRequirement{{Key: "example.com/pool", Operator: corev1.NodeSelectorOpExists}},
+		MatchExpressions: []corev1.NodeSelectorRequirement{
+			{Key: "example.com/pool", Operator: corev1.NodeSelectorOpExists},
+			{Key: kubernetes.LabelUnschedulable, Operator: corev1.NodeSelectorOpDoesNotExist},
+		},
 	}}
 	required := pod.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution
 	if !equality.Semantic.DeepEqual(required.NodeSelectorTerms, wantRequired) {

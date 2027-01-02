@@ -161,9 +161,14 @@ func (r *Runtime) replicaTemplate(spec replicagroup.ReplicaGroupSpec, t template
 		InitContainers:                r.entrypointInit(),
 		// A node taken out of the environment keeps the label of its resource group. The value of
 		// NodeLabelKey is not named: the template stays when the values of the group change.
+		// LabelUnschedulable keeps a new replica off a node that takes no new work; a running one
+		// stays.
 		Affinity: &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
 			RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
-				MatchExpressions: []corev1.NodeSelectorRequirement{{Key: o.NodeLabelKey, Operator: corev1.NodeSelectorOpExists}},
+				MatchExpressions: []corev1.NodeSelectorRequirement{
+					{Key: o.NodeLabelKey, Operator: corev1.NodeSelectorOpExists},
+					{Key: LabelUnschedulable, Operator: corev1.NodeSelectorOpDoesNotExist},
+				},
 			}}},
 		}},
 	}
