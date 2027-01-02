@@ -102,7 +102,7 @@ func (r resourceGroupRows) PurgeRow(id entity.ResourceGroupID) row.Purger {
 func (resourceGroupRows) Updatable(resourcegroup.ResourceGroup) error { return nil }
 
 func (r resourceGroupRows) UpdateRow(id entity.ResourceGroupID, in resourcegroup.UpdateInput) row.Updater[resourcegroup.ResourceGroup] {
-	return updateSpec{q: r.s.q, groups: r.s.groups, id: id, in: in}
+	return updateSpec{q: r.s.q, groups: r.s.groups, claim: r.s.claim, id: id, in: in}
 }
 
 func (resourceGroupRows) SearchOp() rbac.GlobalOp { return resourcegroup.SearchOperation() }

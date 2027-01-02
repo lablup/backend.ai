@@ -2,6 +2,7 @@ package resourcegroupstore_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -68,10 +69,9 @@ func TestTheClusterStaysWhileTheGroupHasIngressFrontends(t *testing.T) {
 		return created.ID
 	}
 	session, deployment := create("session", &first), create("deployment", &first)
-	free, unplaced := create("free", &first), create("unplaced", nil)
+	free := create("free", &first)
 	e.frontend(t, entity.SessionKind{}.Type(), session, "releasing")
 	e.frontend(t, entity.DeploymentKind{}.Type(), deployment, "pending")
-	e.frontend(t, entity.DeploymentKind{}.Type(), unplaced, "applied")
 
 	for name, c := range map[string]struct {
 		group entity.ResourceGroupID
@@ -80,7 +80,7 @@ func TestTheClusterStaysWhileTheGroupHasIngressFrontends(t *testing.T) {
 		"moved with a releasing session address": {session, clusterInput(second, "a")},
 		"cleared with a session address":         {session, resourcegroup.UpdateInput{ExecutionEnvironmentID: patch.Null[entity.ExecutionEnvironmentID]()}},
 		"moved with a deployment address":        {deployment, clusterInput(second, "b")},
-		"first cluster with an address":          {unplaced, clusterInput(second, "c")},
+		"cleared with a deployment address":      {deployment, resourcegroup.UpdateInput{ExecutionEnvironmentID: patch.Null[entity.ExecutionEnvironmentID]()}},
 	} {
 		if _, err := e.store.Update(e.admin, c.group, c.in); !errors.Is(err, errcode.Conflict) {
 			t.Errorf("%s: %v, want a conflict", name, err)
@@ -101,5 +101,63 @@ func TestTheClusterStaysWhileTheGroupHasIngressFrontends(t *testing.T) {
 		if _, err := e.store.Update(e.admin, c.group, c.in); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A group with no cluster has no route to leave behind: it takes its first one with ingress
+// frontends, which then wait for the worker to write them there.
+func TestTheFirstClusterPendsTheIngressFrontendsOfTheGroup(t *testing.T) {
+	e := newEnv(t)
+	cluster := e.addCluster(t, "first")
+	create := func(name string) resourcegroup.ResourceGroup {
+		created, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return created
+	}
+	group, agent, other := create("group").ID, create("agent"), create("other").ID
+	withAgent := agent.ID
+	e.frontend(t, entity.DeploymentKind{}.Type(), group, "failed")
+	e.frontend(t, entity.SessionKind{}.Type(), group, "failed")
+	e.frontend(t, entity.DeploymentKind{}.Type(), group, "releasing")
+	e.frontend(t, entity.DeploymentKind{}.Type(), withAgent, "failed")
+	e.frontend(t, entity.DeploymentKind{}.Type(), other, "failed")
+	e.addAgent(t, agent, "a0", agentKind{schedulable: true})
+	if _, err := e.pool.Exec(t.Context(), `UPDATE ingress_frontends SET failure_reason = 'no ingress gateway' WHERE state = 'failed'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.store.Update(e.admin, withAgent, clusterInput(cluster, "agent")); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("a first cluster with an agent and an address: %v, want a conflict", err)
+	}
+	if _, err := e.store.Update(e.admin, group, clusterInput(cluster, "group")); err != nil {
+		t.Fatal(err)
+	}
+	e.wantCluster(t, group, &cluster, "group")
+
+	rows, err := e.pool.Query(t.Context(), `SELECT g.name || ' ' || b.entity_type || ' ' || f.state || ' ' || COALESCE(f.failure_reason, '-')
+		FROM ingress_frontends f
+		JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+		LEFT JOIN deployments d ON d.id = b.entity_id
+		LEFT JOIN sessions s ON s.id = b.entity_id
+		JOIN resource_groups g ON g.id = COALESCE(d.resource_group_id, s.resource_group_id)
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"agent deployment failed no ingress gateway",
+		"group deployment pending -",
+		"group deployment releasing -",
+		"group session pending -",
+		"other deployment failed no ingress gateway",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("frontends = %q, want %q", got, want)
 	}
 }

@@ -9,6 +9,9 @@ sources:
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-02
 status: draft
 ---
 
@@ -26,6 +29,7 @@ The cluster of a resource group and the placement it limits. Background across p
 - Only the resource group store writes the relation. A purge of an environment a resource group has, and a change of the node label key of one with selected values, are conflicts.
 - The worker and the in-use check of a resource group read the relation. A report of an environment without a node label key and without a group makes no agent.
 - An update of the resource group sets, changes or clears the cluster of a group only while it has no agent; the node label values may change with agents.
+- A set cluster also stays while the group has ingress frontends (`HaveIngressFrontends`). The first cluster of a group moves no route, so it is not checked.
 - A change of the cluster of a group locks the previous cluster too, so it waits for an update or delete of it and ends in a conflict when the group left it.
 - An update of the resource group reads the group again after its write: after a wait, the `RETURNING` of the write would show the label values before it.
 

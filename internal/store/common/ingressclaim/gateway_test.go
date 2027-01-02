@@ -254,3 +254,37 @@ func TestTwoAddressesOfANewIngressLeaveThePosition(t *testing.T) {
 	}
 	e.wantScopes("add", ingress, gateways...)
 }
+
+func TestTheFirstClusterOfAResourceGroupTakesItsGateways(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	web := e.group("web")
+	in := e.input(web)
+	frontend, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress := e.ingressOf(frontend)
+	// The group of the target gets its cluster by a write that syncs nothing.
+	here := e.cluster("here", in.Target)
+	gateway := e.gateway(web, here)
+	e.wantScopes("before", ingress)
+
+	var resourceGroup uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM resource_groups WHERE execution_environment_id = $1`, here).Scan(&resourceGroup); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE ingress_frontends SET state = 'failed' WHERE id = $1`, frontend)
+	err = dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return e.writer.PendResourceGroup(t.Context(), tx, resourceGroup) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wantScopes("first cluster", ingress, gateway)
+	var state string
+	if err := e.pool.QueryRow(t.Context(), `SELECT state FROM ingress_frontends WHERE id = $1`, frontend).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "pending" {
+		t.Errorf("state = %s, want pending", state)
+	}
+}
