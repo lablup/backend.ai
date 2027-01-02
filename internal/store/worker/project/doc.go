@@ -23,8 +23,9 @@
 //     transaction until a batch deletes nothing: the deployments, then the deployment groups.
 //     Every lock and write reads that the project is purging and its purge requested. A
 //     deployment is deleted once it is terminated, has no ingress, the app Service of each of
-//     its replica groups is recorded as deleted in runtime_objects (kind `app_service`) and it
-//     is not a component of an unfinished group. It goes with those records, its session groups
+//     its replica groups is recorded as deleted in runtime_objects (kind `app_service`), it
+//     is not a component of an unfinished group and the fair share observation has no replica of
+//     it to record (ObserveTerminatedReplicas of the fair share store). It goes with those records, its session groups
 //     and the permission graph nodes of both; a replica group may have no session group. The
 //     deployment rows are locked before their replica groups, both in the order of the ids, and
 //     the condition is read again under the locks. A terminated group goes with the access

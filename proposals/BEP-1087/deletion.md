@@ -66,7 +66,7 @@ The worker transitions `state` to `purging`, and it does not delete unfinished c
 | Failure of a child | The child retries and the parent waits |
 | Reference without FK | The worker checks directly the domain and project references of `vfolders` and `networks` and the user references of sessions and kernels, which are `ON DELETE SET NULL` |
 | project vfolder named by a model card | It is not purged while the card names it, so the model cards of the project are deleted first |
-| Ended deployments of a project | Deleted a fixed number a transaction, before the ended deployment groups, once `terminated`, outside an unfinished deployment group, without an ingress and with the app Service of each replica group recorded as deleted. An ingress with no release asked is released first |
+| Ended deployments of a project | Deleted a fixed number a transaction, before the ended deployment groups, once `terminated`, outside an unfinished deployment group, without an ingress, with the app Service of each replica group recorded as deleted and with no replica the fair share observation still has to record. An ingress with no release asked is released first |
 | project vfolder in `creating` | The purge is requested after the creation succeeds or fails |
 
 Rejected: the api rejects with 409 when children exist. The worker must check again, and a child can appear between the check and the cleanup.

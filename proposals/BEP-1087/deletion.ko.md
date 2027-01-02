@@ -66,7 +66,7 @@ worker 는 `state` 를 `purging` 으로 전이한 후 끝나지 않은 하위를
 | 하위의 실패 | 하위가 재시도하고 상위는 기다림 |
 | FK 가 없는 참조 | `vfolders`, `networks` 의 domain, project 참조와 `ON DELETE SET NULL` 인 세션, kernel 의 사용자 참조는 worker 가 직접 확인 |
 | model card 가 참조하는 project vfolder | card 가 참조하는 동안 purge 하지 않으므로 project 의 model card 를 먼저 삭제 |
-| project 의 끝난 배포 | `terminated` 이고 끝나지 않은 배포 그룹의 구성 배포가 아니며 ingress 가 없고 모든 replica group 의 app Service 가 삭제됨으로 기록된 배포를, 한 트랜잭션에 정한 개수씩 끝난 배포 그룹보다 먼저 삭제. 해제를 요청하지 않은 ingress 는 먼저 해제를 요청 |
+| project 의 끝난 배포 | `terminated` 이고 끝나지 않은 배포 그룹의 구성 배포가 아니며 ingress 가 없고 모든 replica group 의 app Service 가 삭제됨으로 기록되고 fair share 관측이 아직 기록할 replica 가 없는 배포를, 한 트랜잭션에 정한 개수씩 끝난 배포 그룹보다 먼저 삭제. 해제를 요청하지 않은 ingress 는 먼저 해제를 요청 |
 | `creating` 인 project vfolder | 생성이 성공하거나 실패한 후 purge 를 요청 |
 
 기각한 대안: 하위가 있으면 api 가 409 로 거부하는 방식. worker 도 다시 확인해야 하고 확인과 정리 사이에 하위가 생길 수 있습니다.

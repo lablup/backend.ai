@@ -303,6 +303,15 @@ WHERE p.desired_state = 'purged' AND p.state = 'purging'
                     JOIN deployment_groups g ON g.id = c.deployment_group_id
                     WHERE c.deployment_id = d.id AND g.state <> 'terminated'
                 )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM replicas r
+                    JOIN resource_groups g ON g.id = d.resource_group_id
+                    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+                    WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+                        AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+                        AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+                )
         )
         OR EXISTS (
             SELECT 1 FROM deployments d
@@ -345,6 +354,15 @@ WHERE d.project_id = @project_id AND d.state = 'terminated'
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+    )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id
 LIMIT @lim
@@ -377,6 +395,15 @@ WHERE d.id = ANY(@ids::uuid[]) AND d.project_id = @project_id AND d.state = 'ter
         SELECT 1 FROM deployment_group_components c
         JOIN deployment_groups g ON g.id = c.deployment_group_id
         WHERE c.deployment_id = d.id AND g.state <> 'terminated'
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM replicas r
+        JOIN resource_groups g ON g.id = d.resource_group_id
+        JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+        WHERE r.deployment_id = d.id AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+            AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+            AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
     )
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.state = 'purging' AND p.desired_state = 'purged')
 ORDER BY d.id;
