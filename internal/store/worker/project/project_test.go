@@ -62,7 +62,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) (*workerproject.Store, error) {
 		t.Fatal(err)
 	}
 	return workerproject.New(workerproject.Deps{
-		Pool: pool, Wake: wake, Deployments: noDeployments{t}, Sessions: noSessions{t}})
+		Pool: pool, Wake: wake, Deployments: noDeployments{t}, Sessions: noSessions{t}}, workerproject.Options{})
 }
 
 func newDomain(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
