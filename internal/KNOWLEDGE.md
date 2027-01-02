@@ -5,9 +5,6 @@ description: "Precedents settled in the domain pilot for the v2 entity rollout t
 scope: internal
 keywords: [role preset, role user relation, entity extension, registries, secret re-encryption, domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID, packagevar, deferrelease, anyuse]
 sources:
-  - .golangci.yml
-  - tools/lint/rules
-  - internal/domain/entity
   - internal/store/api/permission
   - internal/store/api/rolepreset
   - internal/store/api/role

@@ -26,6 +26,7 @@ The packages of a box are in the `code/<name>.yaml` of the same name.
 
 - `worker/` imports no store or DB driver, except `worker/app` and the deprecated `historyimport`.
 - Packages of different entities do not import each other: `domain`, the stores, `worker/machines`.
+- Shared packages are exempt; `.golangci.yml` lists them in `siblingimport` `shared`.
 
 ## Plugins
 

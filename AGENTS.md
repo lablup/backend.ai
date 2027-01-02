@@ -64,12 +64,14 @@ Read the `AGENTS.md` of a directory before you work in it.
 
 ## Checks
 
-Locally, run them on the changed packages. CI runs them on everything.
+- Run them locally on the changed packages.
+- On a PR, CI does not test a package that only imports a changed one: test those locally too.
+- A push to `v2` tests every package (`.github/AGENTS.md`).
 
 | Command | Checks |
 |---|---|
 | `go tool lint run ./<package>` | The code rules. `go tool lint fmt` formats |
-| `go test -short ./<package>` | Tests with no external dependency. CI runs all |
+| `go test -short ./<package>` | Tests with no external dependency |
 | `go generate ./<package>` | Regenerates code. CI runs all of it and fails on a difference |
 | `go run ./tools/migrationdeps` | Indirect dependencies on `migrations` |
 | `go run ./tools/doclint check --base origin/v2` | Documents |
@@ -80,10 +82,13 @@ Lint checks these, but a late finding means a redesign. Exceptions: `internal/KN
 
 - No package variable, `func init()`, blank import or `//go:embed`. Build values in `main` or a function.
 - Start goroutines only with the `Group` of `internal/routine`.
+- Only `app`, reconcile and runtime base packages, `worker/environment`, `kubernetesenv` and `clients` import it.
+- A store or api package starts no goroutine.
 - Release a resource in a `defer` right after acquiring it. Move a part that holds one into its own function.
 - No `any` or `interface{}` in non-test code of `internal/` and `cmd/`.
 - Never list `internal/domain/**` or an entity package in `anyuse.allow`.
-- Wrap and return errors. Call `errors.Is`, `As`, `errcode.KindOf` only in boundary packages and tests.
+- Wrap and return errors. Call `errors.Is`, `As`, `AsType`, `errcode.KindOf` only in boundary packages and tests.
+- The boundary packages are listed under `error boundaries` in `.golangci.yml`.
 - A function returns at most two results, or three only as `(T, bool, error)`.
 - A function takes at most four parameters, `ctx` included.
 - Lint does not check the parameter count of interface methods and function literals.
