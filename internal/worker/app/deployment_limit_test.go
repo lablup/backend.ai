@@ -53,7 +53,7 @@ func TestAReplicaGroupPastTheLimitsKeepsItsApprovedNumberAndRecordsWhy(t *testin
 		return h.count(`SELECT approved_replica_count FROM replica_groups WHERE id = $1`, id)
 	}
 	plan := func(id uuid.UUID) (deployment.GroupApplies, error) {
-		return h.store.PlanApplies(h.ctx, deployment.GroupReady, []deployment.ReplicaGroupID{entity.NewID[deployment.ReplicaGroupKind](id)})
+		return h.store.PlanApplies(h.ctx, deployment.GroupReady, []deployment.ReplicaGroupID{entity.NewID[deployment.ReplicaGroupKind](id)}, nil)
 	}
 
 	big := group(4)
@@ -116,6 +116,9 @@ func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
 	d := e.fresh()
 	policy := e.limitCPU(3)
 	e.settle(false, func() bool { return e.number(d.group) == 3 })
+	e.rounds(3)
+	const observations = `SELECT count(*) FROM runtime_observations WHERE target_id = $1`
+	rows := e.count(observations, d.group)
 
 	e.exec(`UPDATE deployments SET replica_count = 5 WHERE id = $1`, d.id)
 	e.settle(false, func() bool { return e.failures(d.group, deployment.CodeGroupLimit) > 0 })
@@ -139,6 +142,9 @@ func TestARefusedIncreaseKeepsApplyingTheApprovedNumber(t *testing.T) {
 		WHERE target_id = $1 AND phase = 'apply' ORDER BY created_at DESC, id DESC LIMIT 1`, d.group)
 	if want := "failure " + deployment.CodeGroupLimit + " 20"; latest != want {
 		t.Errorf("latest row = %q, want %q", latest, want)
+	}
+	if n := e.count(observations, d.group); n != rows {
+		t.Errorf("%d observations after the held applies, want %d", n, rows)
 	}
 
 	e.exec(`UPDATE resource_policy_slots SET quantity = 5 WHERE resource_policy_id = $1`, policy)
