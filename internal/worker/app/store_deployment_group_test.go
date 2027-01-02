@@ -905,6 +905,18 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 	}
 }
 
+// A component stored with no mark of a complete content is made with an incomplete revision.
+func TestDeploymentGroupComponentStoredWithNoContentIsIncomplete(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	_, plain := e.SpecInputs(t)
+	id := e.createGroup(t, e.GroupOf(t, "svc", plain), nil).ID
+	e.exec(t, `UPDATE deployment_group_components SET spec = spec #- '{Revision,content}' WHERE deployment_group_id = $1`, id.UUID())
+	w.pass(t)
+	w.check(t, w.components(t, id), "web:created+", "components")
+	w.check(t, w.componentText(t, id, "web", "(SELECT v.content_complete FROM deployment_revisions v WHERE v.deployment_id = d.id)"), "false", "complete")
+}
+
 // A component that was ready neither fails its creating group nor holds it back when it stops
 // being ready.
 func TestDeploymentGroupKeepsAComponentThatWasReady(t *testing.T) {
