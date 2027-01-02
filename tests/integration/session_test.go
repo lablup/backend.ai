@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -49,6 +50,8 @@ type sessionSpec struct {
 	sessionType string
 	// command is the startup command of a batch session.
 	command string
+	// restFields are more fields of the body of a REST create.
+	restFields map[string]any
 }
 
 func TestSessionCreateInteractive(t *testing.T) {
@@ -156,6 +159,9 @@ func createSession(t *testing.T, s *Scenario, api sessionAPI, spec sessionSpec) 
 	}
 	switch api.protocol {
 	case ProtocolGraphQL:
+		if spec.restFields != nil {
+			t.Fatal("restFields are of a REST create")
+		}
 		in := map[string]any{
 			"projectId": project, "resourceGroupId": group, "imageId": image, "name": spec.name,
 			"sessionType": strings.ToUpper(spec.sessionType), "resources": resources("slotName"),
@@ -180,6 +186,7 @@ func createSession(t *testing.T, s *Scenario, api sessionAPI, spec sessionSpec) 
 		if spec.command != "" {
 			in["batch"] = map[string]any{"startup_command": spec.command}
 		}
+		maps.Copy(in, spec.restFields)
 		var created scenarioSession
 		err = api.c.REST(ctx, Route{Method: http.MethodPost, Path: "/v2/sessions"}, in, &created)
 		id = created.ID
