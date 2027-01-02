@@ -182,6 +182,7 @@ func TestPrometheusAgentCollectsMetricTargets(t *testing.T) {
 				"backendai_domain_id": k.DomainID.UUID().String(), "backendai_project_id": k.ProjectID.UUID().String(),
 				"backendai_user_id": "undefined", "backendai_deployment_id": "undefined",
 				"backendai_session_id": k.SessionID.UUID().String(), "backendai_kernel_id": k.KernelID.UUID().String(),
+				"backendai_workload_id": k.SessionID.UUID().String(),
 			})] = value
 		}
 		return out
