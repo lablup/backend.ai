@@ -252,6 +252,21 @@ SET state = 'pending',
     updated_at = now()
 WHERE id IN (SELECT id FROM locked);
 
+-- name: ListClaimResourceGroupFrontends :many
+-- The frontends of the deployments and the sessions of the resource group, releasing ones
+-- included.
+SELECT f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.entity_type, b.entity_id::uuid AS entity_id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE d.resource_group_id = @resource_group_id::uuid
+UNION ALL
+SELECT f.id::uuid, f.ingress_id::uuid, b.entity_type, b.entity_id::uuid
+FROM sessions s
+JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE s.resource_group_id = @resource_group_id::uuid;
+
 -- name: LockClaimSession :one
 -- The share lock makes the move of the session to a finished state wait for the claim to commit,
 -- and the claim wait for the move and read the state it wrote.

@@ -19300,7 +19300,7 @@ type UpdateResourceGroupInput struct {
 	SessionProfileID graphql.Omittable[*uuid.UUID] `json:"sessionProfileId,omitempty"`
 	// The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
 	AllowedSessionTypes []SessionType `json:"allowedSessionTypes,omitempty" validate:"omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE"`
-	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict). Another cluster, or none, answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included.
+	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict). Changing or clearing a cluster that is set answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included. A group with no cluster takes its first one with them, and they are written to it.
 	ExecutionEnvironmentID graphql.Omittable[*uuid.UUID] `json:"executionEnvironmentId,omitempty"`
 	// Replaces the node label values of the cluster the group selects, in order, each once. Left out or `null` keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
 	NodeLabelValues []string `json:"nodeLabelValues,omitempty" validate:"omitnil,max=100"`

@@ -519,6 +519,54 @@ func (q *Queries) ListClaimIngressGroups(ctx context.Context, db DBTX, ingressID
 	return items, nil
 }
 
+const listClaimResourceGroupFrontends = `-- name: ListClaimResourceGroupFrontends :many
+SELECT f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.entity_type, b.entity_id::uuid AS entity_id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE d.resource_group_id = $1::uuid
+UNION ALL
+SELECT f.id::uuid, f.ingress_id::uuid, b.entity_type, b.entity_id::uuid
+FROM sessions s
+JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE s.resource_group_id = $1::uuid
+`
+
+type ListClaimResourceGroupFrontendsRow struct {
+	ID         uuid.UUID
+	IngressID  uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// The frontends of the deployments and the sessions of the resource group, releasing ones
+// included.
+func (q *Queries) ListClaimResourceGroupFrontends(ctx context.Context, db DBTX, resourceGroupID uuid.UUID) ([]ListClaimResourceGroupFrontendsRow, error) {
+	rows, err := db.Query(ctx, listClaimResourceGroupFrontends, resourceGroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimResourceGroupFrontendsRow{}
+	for rows.Next() {
+		var i ListClaimResourceGroupFrontendsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IngressID,
+			&i.EntityType,
+			&i.EntityID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClaimSessionGroups = `-- name: ListClaimSessionGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b

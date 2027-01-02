@@ -12,6 +12,7 @@ resource group 의 cluster 와 그것이 제한하는 배치를 다룹니다. �
 - 관계는 자원 그룹의 store 만 쓴다. 자원 그룹이 있는 실행 환경의 purge 와, 고른 값이 있는 실행 환경의 node label key 변경은 conflict 이다.
 - worker 와 자원 그룹의 사용 확인은 이 관계를 읽는다. node label key 도 자원 그룹도 없는 환경의 보고는 agent 를 만들지 않는다.
 - 자원 그룹의 수정은 agent 가 없는 경우만 클러스터를 처음 정하거나, 변경하거나, 비운다. node label 값은 agent 가 있어도 변경한다.
+- 지정된 클러스터는 그룹에 ingress frontend 가 있는 동안에도 유지한다(`HaveIngressFrontends`). 첫 클러스터 지정은 옮기는 route 가 없어 확인하지 않는다.
 - 그룹의 클러스터 변경은 이전 클러스터도 잠근다. 그 클러스터의 수정이나 삭제를 기다리고, 그룹이 이미 빠진 경우 충돌로 끝난다.
 - 자원 그룹의 수정은 쓴 뒤 그룹을 다시 읽는다. 잠금을 기다린 경우 쓰기의 `RETURNING` 은 기다리기 전의 label 값을 보여 준다.
 

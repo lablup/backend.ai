@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/resourcegroup/internal/sqlgen"
@@ -13,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -32,6 +34,7 @@ type Store struct {
 	global   entity.RuntimeID
 	q        *sqlgen.Queries
 	groups   *groupcluster.Writer
+	claim    *ingressclaim.Writer
 	devices  *devicecount.Store
 	spec     *search.Spec
 	searcher *search.Searcher[resourcegroup.ResourceGroup]
@@ -88,12 +91,17 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
 	env := d.Pipeline
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		global:   d.Pipeline.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		groups:   groupcluster.New(),
+		claim:    claim,
 		devices:  devicecount.New(),
 		spec:     spec,
 		searcher: search.New(spec, resourceGroupScanner{}),

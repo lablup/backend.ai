@@ -3,7 +3,7 @@
 // its ingress, an entity with a node in the permission graph, which the package writes through row. It also
 // makes the ingress of an app of a session that has none (CreateAppIngress),
 // moves a frontend to another group, changes the name and port of a frontend, releases one, changes
-// the port of a backend of a deployment, makes the frontends of deployments pending, closes the previous address
+// the port of a backend of a deployment, makes the frontends of deployments pending and those of a resource group that gets its first cluster, closes the previous address
 // of a frontend, records the state a write of an address leaves a frontend in, reads the backends of a target without those of an
 // ingress whose delete is asked for, releases the frontends of the sessions that ended, whose ingresses it marks purged,
 // and removes a releasing one whose address is closed, with the runtime objects registered for it. It releases every frontend of a target that ends and marks its

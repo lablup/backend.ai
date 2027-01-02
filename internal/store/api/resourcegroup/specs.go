@@ -13,6 +13,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/resourcegroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -92,6 +93,7 @@ func (noDefaultProfile) Err() error {
 type updateSpec struct {
 	q      *sqlgen.Queries
 	groups *groupcluster.Writer
+	claim  *ingressclaim.Writer
 	id     entity.ResourceGroupID
 	in     resourcegroup.UpdateInput
 }
@@ -147,6 +149,8 @@ func (updateSpec) Guards() []row.Guard { return nil }
 
 // setCluster writes the cluster and the node label values of the input. A group that does not
 // exist is not changed. A group with an agent takes no change of its cluster, the first one included.
+// A cluster that is set stays while the group has ingress frontends. A group with none takes its
+// first one with them, and they are made pending for the worker to write there.
 func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 	current, found, err := db.Optional(u.q.GetResourceGroupCluster(ctx, tx, u.id))
 	if err != nil {
@@ -185,16 +189,10 @@ func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
 				WithMsg("the execution environment of a resource group with agents cannot change")
 		}
-		addressed, err := u.groups.HaveIngressFrontends(ctx, tx, []entity.ResourceGroupID{u.id}, errcode.Update)
-		if err != nil {
-			return err
-		}
-		if addressed {
-			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
-				WithMsg("the execution environment of a resource group whose sessions or deployments have ingress frontends cannot change")
-		}
+		// The routes of the addresses are in the cluster the group has. A group with none has no
+		// route to leave behind.
 		if held != none {
-			if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update); err != nil {
+			if err := u.leaveCluster(ctx, tx, held); err != nil {
 				return err
 			}
 		}
@@ -207,7 +205,26 @@ func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 		return nil
 	}
 	selection := groupcluster.Selection{Group: u.id, Cluster: target, Values: u.in.NodeLabelValues}
-	return u.groups.Set(ctx, tx, selection, errcode.Update)
+	if err := u.groups.Set(ctx, tx, selection, errcode.Update); err != nil {
+		return err
+	}
+	if held != none {
+		return nil
+	}
+	return u.claim.PendResourceGroup(ctx, tx, u.id.UUID())
+}
+
+// leaveCluster takes the group out of the cluster it holds, unless it has ingress frontends.
+func (u updateSpec) leaveCluster(ctx context.Context, tx pgx.Tx, held entity.ExecutionEnvironmentID) error {
+	addressed, err := u.groups.HaveIngressFrontends(ctx, tx, []entity.ResourceGroupID{u.id}, errcode.Update)
+	if err != nil {
+		return err
+	}
+	if addressed {
+		return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
+			WithMsg("the execution environment of a resource group whose sessions or deployments have ingress frontends cannot be changed or cleared")
+	}
+	return u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update)
 }
 
 // purgeSpec is the row.Purger of a resource group.
