@@ -43,7 +43,7 @@ A recipe is an entity of the catalog group, and its revisions, run configuration
 | Data | Values | Rule |
 |---|---|---|
 | Recipe (`recipes`) | Name, kind, scope, description, status, current revision | The kind is session, deployment or model deployment. The scope is public, project or user. Neither can be changed |
-| Revision (`recipe_revisions`) | Number, common settings, inputs, model information | Saved settings cannot be changed. An earlier revision can be made current again |
+| Revision (`recipe_revisions`) | Number, common settings, inputs | Saved settings cannot be changed. An earlier revision can be made current again |
 | Run configuration (`recipe_configurations`) | Name, order, overriding settings, device condition | 1 to 20 per revision. The name and the order are unique in the revision |
 | Device support (`recipe_device_supports`) | Revision, run configuration, device model, status, reason, the user who marked it and when | One per configuration and device model |
 
@@ -77,9 +77,7 @@ Run configurations are split only when the settings differ, and the verification
 | Several kernel groups | All kernel groups that request GPUs get the same device model |
 | New revision | Compared with the configuration of the same name in the revision with the previous number. A name that was not there is unverified. A change of the common settings or the inputs makes every configuration unverified |
 
-![Revisions and the verification status](BEP-1106/revision.svg)
-
-As in the figure, a later edit of the example recipe adds a revision, only the configurations whose settings changed become unverified, and workloads that already started keep the settings they copied.
+A later edit of the example recipe adds a revision, only the configurations whose settings changed become unverified, and workloads that already started keep the settings they copied.
 
 Rejected: a separate recipe per device. One model would have as many recipes as devices, and a user would have to know the device before choosing.
 
@@ -98,11 +96,9 @@ The server matches the devices a project can use with the run configurations of 
 | 1. Verification | Verified before unverified. This is why A100, which waits, comes before L40S, which starts now |
 | 2. Start time | Combinations that can place every replica now come first. The same calculation as the placement (`computeSchedule`) |
 | 3. Order in the recipe | The order of the run configurations |
-| 4. Resource group | The default resource group of the project first, then by the name of the resource group and of the device model |
+| 4. Resource group | The global default resource group first, then by the name of the resource group and of the device model |
 
-A value is taken from the first place that has it, in the order request, user input, run configuration, default of the input, common settings and session defaults (BEP-1098), and the example below picks the first suggestion and enters a model folder and a maximum length.
-
-![Order in which a value is decided](BEP-1106/values.svg)
+A value is taken from the first place that has it, in the order request, user input, run configuration, default of the input, common settings and session defaults (BEP-1098).
 
 ```graphql
 recipeSuggestions(recipeId, revisionId, projectId | deploymentId, replicas)
@@ -129,6 +125,8 @@ Rejected: choosing the best combination again on the server at the start. The de
 ### Permissions and references
 
 `recipe` is a new permission type with all five bits, and the fields of a recipe are decided by the bits of the recipe. A recipe gives no permission on its images and vfolders, and both a save and a start are decided by the permissions of the user who sends the request.
+
+![Permissions and references of a recipe](BEP-1106/permissions.svg)
 
 | Read or change | Decided by |
 |---|---|
