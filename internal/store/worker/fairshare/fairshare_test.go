@@ -367,3 +367,23 @@ func TestObserveOfARunningReplicaStopsAtTheLastBoundary(t *testing.T) {
 		t.Fatalf("usage of the replica of a session = %v, want none", got)
 	}
 }
+
+func TestObserveOfAReplicaWithoutAllocationWaitsAndCountsFromItsStart(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	pod := "pod-" + tail()
+	started := w.now.Add(-time.Hour)
+	id := w.replica(t, &pod, started)
+	exec(t, w.pool, `DELETE FROM resource_allocations WHERE replica_id = $1`, id)
+	if res, err := w.store.Observe(t.Context(), w.now, 100); err != nil || res.Kernels != 0 {
+		t.Fatalf("observation = %+v, %v; want nothing", res, err)
+	}
+	exec(t, w.pool, `INSERT INTO resource_allocations (replica_id, requested, used, used_at, resource_slot_type_id)
+		VALUES ($1, 2, 2, now(), $2)`, id, w.slot)
+	if _, err := w.store.Observe(t.Context(), w.now, 100); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.replicaUsage(t, id), 2*w.now.Truncate(5*time.Minute).Sub(started).Seconds(); got != want {
+		t.Fatalf("usage = %v, want %v", got, want)
+	}
+}

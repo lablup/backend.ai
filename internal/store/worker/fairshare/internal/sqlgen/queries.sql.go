@@ -683,6 +683,8 @@ JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
 WHERE r.runtime_id IS NOT NULL AND r.state <> 'terminated' AND r.started_at IS NOT NULL AND r.terminated_at IS NULL
     AND (r.last_observed_at IS NULL OR r.last_observed_at < $1::timestamptz)
     AND COALESCE(r.last_observed_at, r.started_at) < $1::timestamptz
+    -- One that waits for its allocation is left, so that it is counted from its start once it has one.
+    AND EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id)
 ORDER BY r.last_observed_at NULLS FIRST, r.id
 LIMIT $2
 FOR UPDATE OF r SKIP LOCKED

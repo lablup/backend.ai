@@ -253,7 +253,9 @@ WITH old AS (
     FOR NO KEY UPDATE
 )
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', 
+    -- A replica of a session keeps what it has.
+    terminated_at = CASE WHEN r.runtime_id IS NOT NULL THEN GREATEST(now(), r.last_observed_at) ELSE r.terminated_at END, state_changed_at = now(), updated_at = now()
 FROM old
 WHERE r.id = old.id
 RETURNING r.id, old.state AS from_state;
@@ -1151,7 +1153,9 @@ RETURNING r.id;
 
 -- name: MoveReplicasToTerminated :many
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', 
+    -- A replica of a session keeps what it has.
+    terminated_at = CASE WHEN r.runtime_id IS NOT NULL THEN GREATEST(now(), r.last_observed_at) ELSE r.terminated_at END, state_changed_at = now(), updated_at = now()
 WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text
 RETURNING r.id;
 
@@ -1488,7 +1492,7 @@ SELECT g.id FROM replica_groups g WHERE g.id = @id::uuid FOR NO KEY UPDATE;
 -- name: ObservableGroups :many
 -- The marked replica groups an environment is asked about, in the order of their ids: those that
 -- run or end, and the ended ones with a replica that has not ended.
-SELECT g.id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
+SELECT g.id, g.deployment_id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
 FROM replica_groups g
 JOIN runtime_objects m ON m.external_kind = @group_kind::text AND m.external_id = g.id::text
 WHERE (g.state IN ('deploying', 'ready', 'terminating')
@@ -1554,7 +1558,7 @@ ORDER BY t.slot_name;
 SELECT EXISTS (SELECT 1 FROM agents a WHERE a.id = @agent_id::uuid AND a.execution_environment_id = @environment_id::uuid)::boolean AS found;
 
 -- name: ObservedDevice :one
-SELECT d.id, d.memory::text AS memory
+SELECT d.id, d.memory::bigint::text AS memory
 FROM agent_devices d
 WHERE d.agent_id = @agent_id::uuid AND d.driver = @driver::text AND d.pool = @pool::text
     AND d.device_name = @device_name::text AND d.gone_at IS NULL;

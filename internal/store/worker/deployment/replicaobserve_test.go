@@ -3,6 +3,7 @@ package workerdeployment
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -35,7 +36,14 @@ func TestOnlyTheReplicasAReportChangesAreRecorded(t *testing.T) {
 		{ID: "new", State: replicagroup.ReplicaPending},
 	}}
 	var got []string
-	for _, o := range changedBy(deployment.ObservedGroup{}, report, rows) {
+	group := deployment.ObservedGroup{Gone: map[string]time.Time{"gone": {}}}
+	if missing := missingFrom(report, rows); !slices.Equal(missing, []string{"gone"}) {
+		t.Errorf("missing = %v, want gone", missing)
+	}
+	if got := changedBy(deployment.ObservedGroup{}, replicagroup.ReplicaGroupReport{Absent: true}, rows); len(got) != 0 {
+		t.Errorf("changed before the wait = %v, want none", got)
+	}
+	for _, o := range changedBy(group, report, rows) {
 		got = append(got, o.runtimeID)
 	}
 	if want := []string{"unready", "new", "gone"}; !slices.Equal(got, want) {

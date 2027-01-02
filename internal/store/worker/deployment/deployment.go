@@ -162,9 +162,6 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 		replicaList = append(replicaList, r.ID)
 	}
 	if len(replicaList) > 0 {
-		if err := replicaallocation.New().Free(ctx, tx, replicaList); err != nil {
-			return nil, err
-		}
 		if err := s.purgeReplicaObjects(ctx, tx, replicaList); err != nil {
 			return nil, err
 		}
@@ -176,6 +173,10 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 			if err := s.collab.Sessions.Terminate(ctx, tx, sessions, true); err != nil {
 				return nil, fmt.Errorf("end the sessions of the replicas: %w", err)
 			}
+		}
+		// After the sessions, so that the locks are taken in the order of their end.
+		if err := replicaallocation.New().Free(ctx, tx, replicaList); err != nil {
+			return nil, err
 		}
 	}
 	if len(sessionGroups) > 0 {

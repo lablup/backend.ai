@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math/big"
 	"time"
 
@@ -39,7 +38,7 @@ func (s *Store) ObservableGroups(ctx context.Context, after deployment.ReplicaGr
 	out := make([]deployment.ObservedGroup, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deployment.ObservedGroup{
-			ID: groupIDs([]uuid.UUID{r.ID})[0], EnvironmentID: entity.NewID[entity.ExecutionEnvironmentKind](r.EnvironmentID), At: r.At.Time,
+			ID: groupIDs([]uuid.UUID{r.ID})[0], DeploymentID: r.DeploymentID, EnvironmentID: entity.NewID[entity.ExecutionEnvironmentKind](r.EnvironmentID), At: r.At.Time,
 		})
 	}
 	return out, nil
@@ -51,27 +50,32 @@ type observation struct {
 	group     deployment.ObservedGroup
 	runtimeID string
 	report    *replicagroup.ReplicaReport
+	// row is the record read before the transaction, nil for a replica with none.
+	row *sqlgen.ObservedReplicaRow
 }
 
 // RecordObservation records the replicas of the report of a group. The replicas are read once
-// with no lock, and each one the report changes is recorded in a transaction of its own that
-// holds the group first. A replica of the group that the report does not have ended.
-func (s *Store) RecordObservation(ctx context.Context, group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) error {
+// with no lock, and each one there is something to write of is recorded in a transaction of its
+// own that holds the group first. A replica of the group that the report does not have ends only
+// once group.Gone has it; the result names every one that is missing.
+func (s *Store) RecordObservation(ctx context.Context, group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport) (deployment.ObservationResult, error) {
+	var result deployment.ObservationResult
 	// An absent group right after an apply may not be made yet.
 	if report.Absent {
 		recent, err := s.recentlyApplied(ctx, group)
 		if err != nil || recent {
-			return err
+			return result, err
 		}
 	}
 	rows, err := s.q.RuntimeReplicas(ctx, s.pool, group.ID.UUID())
 	if err != nil {
-		return fmt.Errorf("read the replicas of the replica group %s: %w", group.ID, err)
+		return result, fmt.Errorf("read the replicas of the replica group %s: %w", group.ID, err)
 	}
+	result.Missing = missingFrom(report, rows)
 	changed := false
 	var failed []error
 	for _, o := range changedBy(group, report, rows) {
-		done, err := s.recordReplica(ctx, o)
+		done, err := s.recordPrepared(ctx, o, &result)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("record the replica %s of the replica group %s: %w", o.runtimeID, group.ID, err))
 		}
@@ -80,59 +84,90 @@ func (s *Store) RecordObservation(ctx context.Context, group deployment.Observed
 	if changed {
 		s.notify(groupType(), replicaType(), deploymentType(), deploymentGroupType())
 	}
-	return errors.Join(failed...)
+	return result, errors.Join(failed...)
 }
 
-// changedBy are the observations of the report that differ from the replicas of rows.
+// missingFrom are the replicas that have not ended and the report does not have.
+func missingFrom(report replicagroup.ReplicaGroupReport, rows []sqlgen.RuntimeReplicasRow) []string {
+	present := make(map[string]bool, len(report.Replicas))
+	for _, r := range report.Replicas {
+		present[r.ID] = true
+	}
+	var out []string
+	for _, r := range rows {
+		if !present[r.RuntimeID] && r.State != string(deployment.ReplicaTerminated) {
+			out = append(out, r.RuntimeID)
+		}
+	}
+	return out
+}
+
+// changedBy are the observations that may write something: those of the report that differ
+// from the replicas of rows, and the replicas of group.Gone that it does not have.
 func changedBy(group deployment.ObservedGroup, report replicagroup.ReplicaGroupReport, rows []sqlgen.RuntimeReplicasRow) []observation {
 	known := make(map[string]sqlgen.ObservedReplicaRow, len(rows))
 	for _, r := range rows {
 		known[r.RuntimeID] = sqlgen.ObservedReplicaRow(r)
 	}
-	present := make(map[string]bool, len(report.Replicas))
 	out := make([]observation, 0, len(report.Replicas))
 	add := func(o observation) {
 		want, ok := valuesOf(o.report)
 		if !ok || o.runtimeID == "" {
 			return
 		}
-		row, found := known[o.runtimeID]
-		if found && (row.State == string(deployment.ReplicaTerminated) || !differs(row, o.report, want.after(row.State))) {
-			return
+		if row, found := known[o.runtimeID]; found {
+			if row.State == string(deployment.ReplicaTerminated) {
+				return
+			}
+			to := write{want: want.after(row.State)}
+			if o.report != nil {
+				to.agent = !o.report.Agent.IsZero()
+				to.allocation = to.agent || row.AgentID != nil
+			}
+			if !differs(row, o.report, to) {
+				return
+			}
+			o.row = &row
 		}
 		out = append(out, o)
 	}
 	for _, r := range report.Replicas {
-		present[r.ID] = true
 		add(observation{group: group, runtimeID: r.ID, report: &r})
 	}
-	for _, r := range rows {
-		if !present[r.RuntimeID] {
-			add(observation{group: group, runtimeID: r.RuntimeID})
+	for _, id := range missingFrom(report, rows) {
+		if _, gone := group.Gone[id]; gone {
+			add(observation{group: group, runtimeID: id})
 		}
 	}
 	return out
 }
 
-// differs reports whether recording want and the report would write something of the replica.
-func differs(row sqlgen.ObservedReplicaRow, report *replicagroup.ReplicaReport, want replicaValues) bool {
-	if row.State != string(want.state) || row.Traffic != string(want.traffic) {
+// write is what there is to write of a known replica: the values, whether its agent is known and
+// whether its allocation can be recorded.
+type write struct {
+	want       replicaValues
+	agent      bool
+	allocation bool
+}
+
+// differs reports whether recording to and the report would write something of the replica.
+func differs(row sqlgen.ObservedReplicaRow, report *replicagroup.ReplicaReport, to write) bool {
+	if row.State != string(to.want.state) || row.Traffic != string(to.want.traffic) {
 		return true
 	}
 	if report == nil {
 		return false
 	}
-	if reasonOf(report) != row.Reason || (!row.StartedAt.Valid && report.StartedAt != nil) ||
-		(row.AgentID == nil && !report.Agent.IsZero()) {
+	if reasonOf(report) != row.Reason || (!row.StartedAt.Valid && report.StartedAt != nil) || (row.AgentID == nil && to.agent) {
 		return true
 	}
-	if want.state == deployment.ReplicaTerminated {
+	if to.want.state == deployment.ReplicaTerminated {
 		return false
 	}
 	if health, ok := healthOf(report.State); ok && row.HasHealthCheck && row.Health != string(health) {
 		return true
 	}
-	return !row.Allocated && (row.AgentID != nil || !report.Agent.IsZero())
+	return !row.Allocated && to.allocation
 }
 
 func reasonOf(report *replicagroup.ReplicaReport) pgtype.Text {
@@ -189,8 +224,41 @@ func (v replicaValues) after(state string) replicaValues {
 	return v
 }
 
+// prepared is what a report says of a replica, read before its transaction: its place and what
+// it holds, nil while that cannot be recorded.
+type prepared struct {
+	placement
+	allocation *replicaallocation.Placement
+}
+
+// recordPrepared reads what the report says of the replica and records it, when there is
+// something to write.
+func (s *Store) recordPrepared(ctx context.Context, o observation, result *deployment.ObservationResult) (bool, error) {
+	want, _ := valuesOf(o.report)
+	var p prepared
+	if o.report != nil {
+		var err error
+		if p, err = s.readReport(ctx, o, result); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case o.row != nil:
+		to := write{want: want.after(o.row.State), agent: p.agent.Valid, allocation: p.allocation != nil}
+		if !differs(*o.row, o.report, to) {
+			return false, nil
+		}
+	// A replica with no record that ended long ago, or with no known end, may have been deleted
+	// after its retention.
+	case !p.revisionFound || (want.state == deployment.ReplicaTerminated &&
+		(o.report.EndedAt == nil || o.group.At.Sub(*o.report.EndedAt) > o.group.EndedWindow)):
+		return false, nil
+	}
+	return s.recordReplica(ctx, o, p)
+}
+
 // recordReplica records one observation and reports whether it changed the replica.
-func (s *Store) recordReplica(ctx context.Context, o observation) (changed bool, err error) {
+func (s *Store) recordReplica(ctx context.Context, o observation, p prepared) (changed bool, err error) {
 	want, _ := valuesOf(o.report)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		group, found, err := db.Optional(s.q.LockObservedGroup(ctx, tx, o.group.ID.UUID()))
@@ -207,18 +275,19 @@ func (s *Store) recordReplica(ctx context.Context, o observation) (changed bool,
 			return fmt.Errorf("read the replica: %w", err)
 		case !known:
 			// A group that ended takes no new replica, as after a forced termination.
-			if o.report == nil || group.State == string(deployment.GroupTerminated) || group.DeploymentState == string(deployment.StateTerminated) {
+			if o.report == nil || !p.revisionFound || group.State == string(deployment.GroupTerminated) ||
+				group.DeploymentState == string(deployment.StateTerminated) {
 				return nil
 			}
-			changed, err = s.insertObserved(ctx, tx, observed{observation: o, want: want, deploymentID: group.DeploymentID})
+			changed, err = s.insertObserved(ctx, tx, observed{observation: o, want: want, prepared: p, deploymentID: group.DeploymentID})
 			return err
 		}
 		// A replica does not come back, and an older answer does not overwrite a newer write.
-		if row.State == string(deployment.ReplicaTerminated) || row.UpdatedAt.Time.After(o.group.At) ||
-			!differs(row, o.report, want.after(row.State)) {
+		if row.State == string(deployment.ReplicaTerminated) || row.UpdatedAt.Time.After(o.group.At) {
 			return nil
 		}
-		changed, err = s.updateObserved(ctx, tx, observed{observation: o, want: want, deploymentID: group.DeploymentID, row: &row})
+		o.row = &row
+		changed, err = s.updateObserved(ctx, tx, observed{observation: o, want: want.after(row.State), prepared: p})
 		return err
 	})
 	if err != nil {
@@ -227,13 +296,12 @@ func (s *Store) recordReplica(ctx context.Context, o observation) (changed bool,
 	return changed, nil
 }
 
-// observed is one observation in its transaction: the values to write and the row, nil for a
-// new replica.
+// observed is one observation in its transaction.
 type observed struct {
 	observation
+	prepared
 	want         replicaValues
 	deploymentID entity.DeploymentID
-	row          *sqlgen.ObservedReplicaRow
 }
 
 // placement is what the report says of the place of a replica of a revision.
@@ -244,36 +312,50 @@ type placement struct {
 	agent          uuid.NullUUID
 }
 
-// placementOf checks the revision and the agent of a report. A revision of another deployment
-// and an agent of another environment are logged.
-func (s *Store) placementOf(ctx context.Context, tx pgx.Tx, o observed) (placement, error) {
-	var p placement
-	revision, found, err := db.Optional(s.q.ObservedRevision(ctx, tx, sqlgen.ObservedRevisionParams{
-		RevisionID: o.report.Revision.UUID(), DeploymentID: o.deploymentID}))
+// readReport reads what the report says of the replica. A revision of another deployment, an agent
+// of another environment and a device that is not known are added to result.
+func (s *Store) readReport(ctx context.Context, o observation, result *deployment.ObservationResult) (prepared, error) {
+	var p prepared
+	problem := func(cause deployment.ObservationCause, value string) {
+		result.Problems = append(result.Problems, deployment.ObservationProblem{Cause: cause, Group: o.group.ID, RuntimeID: o.runtimeID, Value: value})
+	}
+	revision, found, err := db.Optional(s.q.ObservedRevision(ctx, s.pool, sqlgen.ObservedRevisionParams{
+		RevisionID: o.report.Revision.UUID(), DeploymentID: o.group.DeploymentID}))
 	if err != nil {
 		return p, fmt.Errorf("read the revision of the replica: %w", err)
 	}
 	if found {
 		p.revisionFound, p.wantsGPU, p.hasHealthCheck = true, revision.WantsGpu, revision.HasHealthCheck
 	} else {
-		slog.WarnContext(ctx, "the revision of a replica is not of the deployment",
-			"replica_group", o.group.ID, "runtime_id", o.runtimeID, "revision", o.report.Revision)
+		problem(deployment.ObservationUnknownRevision, o.report.Revision.String())
 	}
-	if o.report.Agent.IsZero() {
+	if !o.report.Agent.IsZero() {
+		local, err := s.q.AgentOfEnvironment(ctx, s.pool, sqlgen.AgentOfEnvironmentParams{
+			AgentID: o.report.Agent.UUID(), EnvironmentID: o.group.EnvironmentID.UUID()})
+		if err != nil {
+			return p, fmt.Errorf("check the agent of the replica: %w", err)
+		}
+		if local {
+			p.agent = uuid.NullUUID{UUID: o.report.Agent.UUID(), Valid: true}
+		} else {
+			problem(deployment.ObservationForeignAgent, o.report.Agent.String())
+		}
+	}
+	agent := p.agent
+	if o.row != nil && o.row.AgentID != nil {
+		agent = uuid.NullUUID{UUID: o.row.AgentID.UUID(), Valid: true}
+	}
+	want, _ := valuesOf(o.report)
+	// The quantities come from the reported revision.
+	if !p.revisionFound || !agent.Valid || want.state == deployment.ReplicaTerminated || (o.row != nil && o.row.Allocated) {
 		return p, nil
 	}
-	local, err := s.q.AgentOfEnvironment(ctx, tx, sqlgen.AgentOfEnvironmentParams{
-		AgentID: o.report.Agent.UUID(), EnvironmentID: o.group.EnvironmentID.UUID()})
-	if err != nil {
-		return p, fmt.Errorf("check the agent of the replica: %w", err)
+	var unknown string
+	p.allocation, unknown, err = s.allocationOf(ctx, o.report, agent.UUID, p.wantsGPU)
+	if unknown != "" {
+		problem(deployment.ObservationUnknownDevice, unknown)
 	}
-	if !local {
-		slog.WarnContext(ctx, "the agent of a replica is not of the execution environment",
-			"replica_group", o.group.ID, "runtime_id", o.runtimeID, "agent", o.report.Agent)
-		return p, nil
-	}
-	p.agent = uuid.NullUUID{UUID: o.report.Agent.UUID(), Valid: true}
-	return p, nil
+	return p, err
 }
 
 func timestampOf(t *time.Time) pgtype.Timestamptz {
@@ -283,38 +365,35 @@ func timestampOf(t *time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 
-// endOf is when the replica ended: what the report tells, or else when it was asked.
+// endOf is when the replica ended: what the report tells, when it was first seen missing, or
+// else when it was asked.
 func endOf(o observed) pgtype.Timestamptz {
 	if o.report != nil && o.report.EndedAt != nil {
 		return timestampOf(o.report.EndedAt)
+	}
+	if first, ok := o.group.Gone[o.runtimeID]; ok && o.report == nil {
+		return timestampOf(&first)
 	}
 	return timestampOf(&o.group.At)
 }
 
 func (s *Store) insertObserved(ctx context.Context, tx pgx.Tx, o observed) (bool, error) {
-	p, err := s.placementOf(ctx, tx, o)
-	if err != nil || !p.revisionFound {
-		return false, err
-	}
 	id, err := s.q.InsertObservedReplica(ctx, tx, sqlgen.InsertObservedReplicaParams{
 		DeploymentID: o.deploymentID, ReplicaGroupID: o.group.ID.UUID(), RevisionID: o.report.Revision.UUID(),
-		State: string(o.want.state), Traffic: string(o.want.traffic), RuntimeID: o.runtimeID, AgentID: p.agent,
-		Reason: reasonOf(o.report), StartedAt: timestampOf(o.report.StartedAt),
-		EndedAt: endOf(o),
+		State: string(o.want.state), Traffic: string(o.want.traffic), RuntimeID: o.runtimeID, AgentID: o.agent,
+		Reason: reasonOf(o.report), StartedAt: timestampOf(o.report.StartedAt), EndedAt: endOf(o),
 	})
 	if err != nil {
 		return false, fmt.Errorf("add the replica: %w", err)
 	}
 	replica := replicaIDs([]uuid.UUID{id})[0]
-	if o.want.state != deployment.ReplicaTerminated {
-		if p.hasHealthCheck {
-			if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
-				return false, err
-			}
-		}
-		if err := s.allocate(ctx, tx, allocation{replica: id, placement: p, observed: o}); err != nil {
+	if o.hasHealthCheck && o.want.state != deployment.ReplicaTerminated {
+		if err := s.recordReadiness(ctx, tx, replica, o); err != nil {
 			return false, err
 		}
+	}
+	if err := s.allocate(ctx, tx, id, o); err != nil {
+		return false, err
 	}
 	if o.want.state == deployment.ReplicaRunning {
 		if err := s.pendReplicaFrontends(ctx, tx, []uuid.UUID{id}); err != nil {
@@ -326,16 +405,9 @@ func (s *Store) insertObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 }
 
 func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool, error) {
-	row := o.row
-	want := o.want.after(row.State)
-	o.want = want
-	var p placement
+	row, want := o.row, o.want
 	reason, startedAt := row.Reason, row.StartedAt
 	if o.report != nil {
-		var err error
-		if p, err = s.placementOf(ctx, tx, o); err != nil {
-			return false, err
-		}
 		reason = reasonOf(o.report)
 		if !startedAt.Valid {
 			startedAt = timestampOf(o.report.StartedAt)
@@ -344,10 +416,10 @@ func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 	moved := row.State != string(want.state)
 	traffic := row.Traffic != string(want.traffic)
 	changed := moved || traffic || reason != row.Reason || startedAt.Valid != row.StartedAt.Valid ||
-		(row.AgentID == nil && p.agent.Valid)
+		(row.AgentID == nil && o.agent.Valid)
 	if changed {
 		err := s.q.UpdateObservedReplica(ctx, tx, sqlgen.UpdateObservedReplicaParams{
-			ID: row.ID, State: string(want.state), Traffic: string(want.traffic), AgentID: p.agent, Reason: reason,
+			ID: row.ID, State: string(want.state), Traffic: string(want.traffic), AgentID: o.agent, Reason: reason,
 			StartedAt: startedAt, EndedAt: endOf(o),
 		})
 		if err != nil {
@@ -368,12 +440,8 @@ func (s *Store) updateObserved(ctx context.Context, tx pgx.Tx, o observed) (bool
 				return false, err
 			}
 		}
-		// The quantities come from the reported revision.
-		if !row.Allocated && p.revisionFound {
-			if row.AgentID != nil {
-				p.agent = uuid.NullUUID{UUID: row.AgentID.UUID(), Valid: true}
-			}
-			if err := s.allocate(ctx, tx, allocation{replica: row.ID, placement: p, observed: o}); err != nil {
+		if !row.Allocated {
+			if err := s.allocate(ctx, tx, row.ID, o); err != nil {
 				return false, err
 			}
 		}
@@ -426,39 +494,27 @@ func (s *Store) recordReadiness(ctx context.Context, tx pgx.Tx, id deployment.Re
 	return nil
 }
 
-// allocation is a replica whose place is to be recorded.
-type allocation struct {
-	replica   uuid.UUID
-	placement placement
-	observed  observed
-}
-
-// allocate records what a placed replica holds: the quantities its revision asks for and the GPU
-// devices it got. While the agent, or the devices of a revision that asks for a GPU, are not
-// known, nothing is recorded.
-func (s *Store) allocate(ctx context.Context, tx pgx.Tx, a allocation) error {
-	if !a.placement.agent.Valid {
-		return nil
-	}
+// allocationOf is what a replica on the agent holds: the quantities its revision asks for and
+// the GPU devices it got. It is nil while the devices of a revision that asks for a GPU are not
+// known; unknown names a reported device the agent has no record of.
+func (s *Store) allocationOf(ctx context.Context, report *replicagroup.ReplicaReport, agent uuid.UUID, wantsGPU bool) (out *replicaallocation.Placement, unknown string, err error) {
 	var devices []container.AllocatedDevice
-	if got := a.observed.report.Allocation; got != nil {
+	if got := report.Allocation; got != nil {
 		devices = got.Devices
 	}
-	if a.placement.wantsGPU && len(devices) == 0 {
-		return nil
+	if wantsGPU && len(devices) == 0 {
+		return nil, "", nil
 	}
-	out := replicaallocation.Placement{Replica: a.replica}
+	out = &replicaallocation.Placement{}
 	memory := new(big.Int)
 	for _, d := range devices {
-		device, known, err := db.Optional(s.q.ObservedDevice(ctx, tx, sqlgen.ObservedDeviceParams{
-			AgentID: a.placement.agent.UUID, Driver: d.Driver, Pool: d.Pool, DeviceName: d.Name}))
+		device, known, err := db.Optional(s.q.ObservedDevice(ctx, s.pool, sqlgen.ObservedDeviceParams{
+			AgentID: agent, Driver: d.Driver, Pool: d.Pool, DeviceName: d.Name}))
 		if err != nil {
-			return fmt.Errorf("find the device of the replica: %w", err)
+			return nil, "", fmt.Errorf("find the device of the replica: %w", err)
 		}
 		if !known {
-			slog.WarnContext(ctx, "a device of a replica is not known yet",
-				"replica_group", a.observed.group.ID, "runtime_id", a.observed.runtimeID, "device", d.Name)
-			return nil
+			return nil, d.Name, nil
 		}
 		taken := device.Memory
 		if d.SharedMemory != nil {
@@ -466,14 +522,14 @@ func (s *Store) allocate(ctx context.Context, tx pgx.Tx, a allocation) error {
 		}
 		n, ok := new(big.Int).SetString(taken, 10)
 		if !ok {
-			return fmt.Errorf("the memory %q of the device %s is not a number", taken, d.Name)
+			return nil, "", fmt.Errorf("the memory %q of the device %s is not a number", taken, d.Name)
 		}
 		memory.Add(memory, n)
 		out.Devices = append(out.Devices, replicaallocation.Device{AgentDeviceID: device.ID, Memory: taken})
 	}
-	slots, err := s.q.ObservedRevisionSlots(ctx, tx, a.observed.report.Revision.UUID())
+	slots, err := s.q.ObservedRevisionSlots(ctx, s.pool, report.Revision.UUID())
 	if err != nil {
-		return fmt.Errorf("read the resources of the revision: %w", err)
+		return nil, "", fmt.Errorf("read the resources of the revision: %w", err)
 	}
 	for _, slot := range slots {
 		if slot.SlotName != gpuMemorySlot {
@@ -483,7 +539,17 @@ func (s *Store) allocate(ctx context.Context, tx pgx.Tx, a allocation) error {
 	if len(out.Devices) > 0 {
 		out.Slots = append(out.Slots, replicaallocation.Slot{Name: gpuMemorySlot, Quantity: memory.String()})
 	}
-	return replicaallocation.New().Record(ctx, tx, out)
+	return out, "", nil
+}
+
+// allocate records what the replica holds, when that is known.
+func (s *Store) allocate(ctx context.Context, tx pgx.Tx, id uuid.UUID, o observed) error {
+	if o.allocation == nil || o.want.state == deployment.ReplicaTerminated {
+		return nil
+	}
+	held := *o.allocation
+	held.Replica = id
+	return replicaallocation.New().Record(ctx, tx, held)
 }
 
 // endRuntimeReplicas ends the replicas of a group that its environment no longer has.

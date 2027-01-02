@@ -901,7 +901,9 @@ WITH old AS (
     FOR NO KEY UPDATE
 )
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', 
+    -- A replica of a session keeps what it has.
+    terminated_at = CASE WHEN r.runtime_id IS NOT NULL THEN GREATEST(now(), r.last_observed_at) ELSE r.terminated_at END, state_changed_at = now(), updated_at = now()
 FROM old
 WHERE r.id = old.id
 RETURNING r.id, old.state AS from_state
@@ -2701,7 +2703,9 @@ func (q *Queries) MoveReplicasToRunning(ctx context.Context, db DBTX, ids []uuid
 
 const moveReplicasToTerminated = `-- name: MoveReplicasToTerminated :many
 UPDATE replicas r
-SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at), state_changed_at = now(), updated_at = now()
+SET state = 'terminated', traffic = 'inactive', 
+    -- A replica of a session keeps what it has.
+    terminated_at = CASE WHEN r.runtime_id IS NOT NULL THEN GREATEST(now(), r.last_observed_at) ELSE r.terminated_at END, state_changed_at = now(), updated_at = now()
 WHERE r.id = ANY($1::uuid[]) AND r.state = $2::text
 RETURNING r.id
 `
@@ -2764,7 +2768,7 @@ func (q *Queries) MoveReplicasToTerminating(ctx context.Context, db DBTX, arg Mo
 }
 
 const observableGroups = `-- name: ObservableGroups :many
-SELECT g.id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
+SELECT g.id, g.deployment_id, (m.observed->>'execution_environment_id')::uuid AS environment_id, clock_timestamp()::timestamptz AS at
 FROM replica_groups g
 JOIN runtime_objects m ON m.external_kind = $1::text AND m.external_id = g.id::text
 WHERE (g.state IN ('deploying', 'ready', 'terminating')
@@ -2782,6 +2786,7 @@ type ObservableGroupsParams struct {
 
 type ObservableGroupsRow struct {
 	ID            uuid.UUID
+	DeploymentID  entity.DeploymentID
 	EnvironmentID uuid.UUID
 	At            pgtype.Timestamptz
 }
@@ -2797,7 +2802,12 @@ func (q *Queries) ObservableGroups(ctx context.Context, db DBTX, arg ObservableG
 	items := []ObservableGroupsRow{}
 	for rows.Next() {
 		var i ObservableGroupsRow
-		if err := rows.Scan(&i.ID, &i.EnvironmentID, &i.At); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeploymentID,
+			&i.EnvironmentID,
+			&i.At,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2809,7 +2819,7 @@ func (q *Queries) ObservableGroups(ctx context.Context, db DBTX, arg ObservableG
 }
 
 const observedDevice = `-- name: ObservedDevice :one
-SELECT d.id, d.memory::text AS memory
+SELECT d.id, d.memory::bigint::text AS memory
 FROM agent_devices d
 WHERE d.agent_id = $1::uuid AND d.driver = $2::text AND d.pool = $3::text
     AND d.device_name = $4::text AND d.gone_at IS NULL

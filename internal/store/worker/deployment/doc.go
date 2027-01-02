@@ -106,4 +106,6 @@
 // the environment was asked is left. Every write to terminated sets terminated_at and frees.
 // The health of a replica is its reported readiness, only for a revision with a health check.
 // The replicas of a group end when its deletion is confirmed or its environment is deleted.
+// A replica missing from the reports ends only once the job says it stayed missing, and one with
+// no record that ended long ago is not added.
 package workerdeployment
