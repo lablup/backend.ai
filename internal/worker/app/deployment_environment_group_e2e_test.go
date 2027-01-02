@@ -128,7 +128,7 @@ func (e *envHarness) wantClosed(group uuid.UUID) {
 	if err := e.addresses.Once(e.ctx); err != nil {
 		e.t.Fatal(err)
 	}
-	if _, ok := e.services.Service(appaddress.Group{ID: entity.NewID[replicagroup.ReplicaGroupKind](group)}); ok {
+	if _, ok := e.services.Service(appaddress.Group{ID: group}); ok {
 		e.t.Error("the endpoint of the group remains")
 	}
 }
