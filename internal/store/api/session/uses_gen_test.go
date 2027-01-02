@@ -107,6 +107,7 @@ func TestMain(m *testing.M) {
 		"session_profile_kernel_slots f4a4b7e34faa6967ca7d387c5a318f8ddf6e24759f7c7411dbe62227c7c6cf67",
 		"session_profile_mounts f0c1d20fecbffe9c5df32708bd628c3286d08c11315fe6f79d54400ca2184a93",
 		"session_profiles 8fc395fef0b4eb0e078fc4d8a53ee27475739d573b45f84fd8b0786e7871f115",
+		"session_wait_reasons 0a7a511be839ffb0bb28c6c118eab536104157a3bfe0bb84d5fa68d1312485f0",
 		"sessions 5ef1b1469b517a82341bcf0f37806dbfd6c709266ddc5c04f15170de7b3398ef",
 		"storage_policies 1e2f286101c4c8e2925e19e8ff7feb5b45fe05237da6d97cdea0f299eddb7631",
 		"storage_volumes 25d82392a305cdd4cea48c239fba494c7b4d6afdf72cde25e82f75a87bfa3630",

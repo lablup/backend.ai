@@ -330,6 +330,61 @@ FROM session_dependencies
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, depends_on;
 
+-- name: ListSessionWaitReasons :many
+-- Why each pending session of the ids waits. A row a session left behind when it left pending
+-- is not read.
+SELECT w.session_id, w.kind, w.message, w.depends_on
+FROM session_wait_reasons w
+JOIN sessions s ON s.id = w.session_id
+WHERE w.session_id = ANY(@session_ids::uuid[]) AND s.state = 'pending';
+
+-- name: ListSessionLimitPolicies :many
+-- The resource policies of the scope of the limit each session waits for: the one of the owner,
+-- the project or the domain for every resource group and the one of its connection to the
+-- resource group of the session. It is the set of ApplicablePolicies of the worker store.
+WITH t AS (
+    SELECT s.id, s.user_id, s.project_id, s.resource_group_id, p.domain_id, w.limit_scope
+    FROM session_wait_reasons w
+    JOIN sessions s ON s.id = w.session_id
+    JOIN projects p ON p.id = s.project_id
+    WHERE w.session_id = ANY(@session_ids::uuid[])
+)
+SELECT t.id AS session_id, rp.id AS policy_id
+FROM t
+JOIN users u ON u.id = t.user_id
+JOIN resource_policies rp ON rp.id = u.resource_policy_id
+WHERE t.limit_scope = 'user'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN user_resource_group_assignments a ON a.user_id = t.user_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'user'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN projects p ON p.id = t.project_id
+JOIN resource_policies rp ON rp.id = p.resource_policy_id
+WHERE t.limit_scope = 'project'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN project_resource_group_assignments a ON a.project_id = t.project_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'project'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN domains d ON d.id = t.domain_id
+JOIN resource_policies rp ON rp.id = d.resource_policy_id
+WHERE t.limit_scope = 'domain'
+UNION ALL
+SELECT t.id, rp.id
+FROM t
+JOIN domain_resource_group_assignments a ON a.domain_id = t.domain_id AND a.resource_group_id = t.resource_group_id
+JOIN resource_policies rp ON rp.id = a.resource_policy_id
+WHERE t.limit_scope = 'domain';
+
 -- name: ListSessionDomains :many
 SELECT s.id, p.domain_id, s.recipe_revision_id, s.recipe_configuration_id, s.recipe_changed_fields
 FROM sessions s

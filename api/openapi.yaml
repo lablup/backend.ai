@@ -34399,6 +34399,11 @@ components:
           format: uuid
           nullable: true
           type: string
+        wait_reason:
+          allOf:
+            - $ref: '#/components/schemas/SessionWaitReason'
+          description: Why a `pending` session waits, as the scheduler last found. `null` for a session that is not `pending` and for one with no reason yet.
+          nullable: true
       required:
         - id
         - apps
@@ -36367,6 +36372,29 @@ components:
             $ref: '#/components/schemas/SessionType'
           minItems: 1
           type: array
+      type: object
+    SessionWaitKind:
+      description: 'Why a pending session waits: `dependency` (a session it waits for has not finished), `dependency_failed` (that session cannot succeed), `start_time` (its requested start time has not come), `session_limit` (the number of concurrent sessions of a resource policy), `resource_limit` (a resource limit of a resource policy) or `no_agent` (no agent can take it).'
+      enum:
+        - dependency
+        - dependency_failed
+        - start_time
+        - session_limit
+        - resource_limit
+        - no_agent
+      type: string
+    SessionWaitReason:
+      description: Why a pending session waits.
+      properties:
+        kind:
+          $ref: '#/components/schemas/SessionWaitKind'
+          description: The kind of the wait.
+        message:
+          description: 'Description of the wait. `null` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.'
+          nullable: true
+          type: string
+      required:
+        - kind
       type: object
     SetEntityLabelInput:
       description: 'Input for setting a label: a new key is added and a key that is there takes the new value.'

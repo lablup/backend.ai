@@ -16664,6 +16664,8 @@ type Session struct {
 	State SessionState `json:"state"`
 	// How the session ended.
 	Result SessionResult `json:"result"`
+	// Added in 27.01.0. Why a `PENDING` session waits, as the scheduler last found. `null` for a session that is not `PENDING` and for one with no reason yet.
+	WaitReason *SessionWaitReason `json:"waitReason,omitempty"`
 	// Time the session started running.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	// Time the session ended.
@@ -17713,6 +17715,14 @@ type SessionTypeEnumFilter struct {
 	NotEquals *SessionType  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []SessionType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Why a pending session waits.
+type SessionWaitReason struct {
+	// The kind of the wait.
+	Kind SessionWaitKind `json:"kind"`
+	// Description of the wait. `null` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.
+	Message *string `json:"message,omitempty"`
 }
 
 // Added in 27.01.0. Input for setting a label: a new key is added and a key that is there takes the new value.
@@ -26717,6 +26727,70 @@ func (e *SessionType) UnmarshalJSON(b []byte) error {
 }
 
 func (e SessionType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Why a pending session waits: `DEPENDENCY` (a session it waits for has not finished), `DEPENDENCY_FAILED` (that session cannot succeed), `START_TIME` (its requested start time has not come), `SESSION_LIMIT` (the number of concurrent sessions of a resource policy), `RESOURCE_LIMIT` (a resource limit of a resource policy) or `NO_AGENT` (no agent can take it).
+type SessionWaitKind string
+
+const (
+	SessionWaitKindDependency       SessionWaitKind = "DEPENDENCY"
+	SessionWaitKindDependencyFailed SessionWaitKind = "DEPENDENCY_FAILED"
+	SessionWaitKindStartTime        SessionWaitKind = "START_TIME"
+	SessionWaitKindSessionLimit     SessionWaitKind = "SESSION_LIMIT"
+	SessionWaitKindResourceLimit    SessionWaitKind = "RESOURCE_LIMIT"
+	SessionWaitKindNoAgent          SessionWaitKind = "NO_AGENT"
+)
+
+var AllSessionWaitKind = []SessionWaitKind{
+	SessionWaitKindDependency,
+	SessionWaitKindDependencyFailed,
+	SessionWaitKindStartTime,
+	SessionWaitKindSessionLimit,
+	SessionWaitKindResourceLimit,
+	SessionWaitKindNoAgent,
+}
+
+func (e SessionWaitKind) IsValid() bool {
+	switch e {
+	case SessionWaitKindDependency, SessionWaitKindDependencyFailed, SessionWaitKindStartTime, SessionWaitKindSessionLimit, SessionWaitKindResourceLimit, SessionWaitKindNoAgent:
+		return true
+	}
+	return false
+}
+
+func (e SessionWaitKind) String() string {
+	return string(e)
+}
+
+func (e *SessionWaitKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionWaitKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionWaitKind", str)
+	}
+	return nil
+}
+
+func (e SessionWaitKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionWaitKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionWaitKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

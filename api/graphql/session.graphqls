@@ -419,6 +419,32 @@ input StopSessionAppInput {
 }
 
 """
+Added in 27.01.0. Why a pending session waits: `DEPENDENCY` (a session it waits for has not finished), `DEPENDENCY_FAILED` (that session cannot succeed), `START_TIME` (its requested start time has not come), `SESSION_LIMIT` (the number of concurrent sessions of a resource policy), `RESOURCE_LIMIT` (a resource limit of a resource policy) or `NO_AGENT` (no agent can take it).
+"""
+enum SessionWaitKind {
+  DEPENDENCY
+  DEPENDENCY_FAILED
+  START_TIME
+  SESSION_LIMIT
+  RESOURCE_LIMIT
+  NO_AGENT
+}
+
+"""
+Added in 27.01.0. Why a pending session waits.
+"""
+type SessionWaitReason {
+  """
+  The kind of the wait.
+  """
+  kind: SessionWaitKind!
+  """
+  Description of the wait. `null` when the caller may not read what it names: the session of a dependency, or a resource policy of a limit.
+  """
+  message: String
+}
+
+"""
 Added in 27.01.0. A request to run kernels. The api writes the row and `desiredState`; the worker creates and deletes the kernels and changes `state`.
 """
 type Session implements Node {
@@ -498,6 +524,10 @@ type Session implements Node {
   How the session ended.
   """
   result: SessionResult!
+  """
+  Added in 27.01.0. Why a `PENDING` session waits, as the scheduler last found. `null` for a session that is not `PENDING` and for one with no reason yet.
+  """
+  waitReason: SessionWaitReason
   """
   Time the session started running.
   """

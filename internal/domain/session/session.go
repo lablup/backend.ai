@@ -199,7 +199,8 @@ type SlotTotal struct {
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
 // its main kernel group, the requested and used slots of its current kernels, the sessions it
-// depends on, the agents it names, the recipe it started from and the apps of its main kernel.
+// depends on, the agents it names, the recipe it started from, the apps of its main kernel and
+// why it waits.
 type Detail struct {
 	SessionID         entity.SessionID
 	DomainID          entity.DomainID
@@ -210,6 +211,8 @@ type Detail struct {
 	Recipe            recipeentity.Source
 	// Apps is in the order of the port.
 	Apps []App
+	// WaitReason is nil for a session that is not pending and for one with no reason.
+	WaitReason *WaitReason
 }
 
 // KernelGroupList is the kernel groups of one session, the main group first.

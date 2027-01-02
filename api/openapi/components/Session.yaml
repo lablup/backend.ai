@@ -127,6 +127,11 @@ Session:
     use_sudo:
       description: Whether the session allows sudo, as fixed when it was created. Read only.
       type: boolean
+    wait_reason:
+      allOf:
+      - $ref: '#/components/schemas/SessionWaitReason'
+      description: Why a `pending` session waits, as the scheduler last found. `null` for a session that is not `pending` and for one with no reason yet.
+      nullable: true
     user_id:
       description: UUID of the user.
       format: uuid
