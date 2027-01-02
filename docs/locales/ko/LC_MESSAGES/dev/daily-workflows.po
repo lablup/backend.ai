@@ -1243,11 +1243,10 @@ msgstr ""
 
 #: ../../dev/daily-workflows.rst:884 9fb8cb1d26e84f478cb97a9e90c68d6e
 msgid ""
-"Backport pull requests are opened with auto-merge on, so a version branch"
-" without required status checks would merge them untested.  Every "
-"maintained version branch is therefore covered by the ``Standard merge "
-"rule`` ruleset on the repository's *Settings* / *Rules* / *Rulesets* page"
-" -- the same one that protects ``main``:"
+"Required status checks keep a pull request from merging into a version "
+"branch untested.  Every maintained version branch is therefore covered by "
+"the ``Standard merge rule`` ruleset on the repository's *Settings* / "
+"*Rules* / *Rulesets* page -- the same one that protects ``main``:"
 msgstr ""
 
 #: ../../dev/daily-workflows.rst:895 d898c34f401245af94ffb16f63187eef

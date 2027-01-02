@@ -895,11 +895,10 @@ Finally, add the new branch to the repository ruleset below.
 Version branch rulesets
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Backport pull requests are opened with auto-merge on, so a version branch
-without required status checks would merge them untested.  Every maintained
-version branch is therefore covered by the ``Standard merge rule`` ruleset on the
-repository's *Settings* / *Rules* / *Rulesets* page -- the same one that protects
-``main``:
+Required status checks keep a pull request from merging into a version branch
+untested.  Every maintained version branch is therefore covered by the
+``Standard merge rule`` ruleset on the repository's *Settings* / *Rules* /
+*Rulesets* page -- the same one that protects ``main``:
 
 .. code-block:: console
 
