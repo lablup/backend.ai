@@ -78,7 +78,8 @@ The job `worker/revisioncontent` (`store/worker/revisioncontent`) builds and sto
 
 - It takes the revisions of the deployments that are not ending; a model revision once it has its ports.
 - `deployment.CompleteRevision` builds the values from the session profiles a replica would read now.
-- The mounts the revision has stay and are not checked.
+- The mounts the revision has stay and are not checked. A revision whose mounts are all of removed vfolders counts as having none.
+- With no owner, project, domain or resource group the revision is completed with no profile value, and the history says so.
 - A mount of a profile is checked for the owner of the deployment: the READ of the vfolder (UPDATE too for rw) and `vfolder.CheckMount`. A mount that does not pass, one of a deleted vfolder and those of an owner that is not a ready user are left out.
 - The left out mounts are recorded with the reasons in a success row of the phase `complete_content` of the history of the deployment.
 - A revision with values that cannot be stored (the same destination twice, an `environ`, `resource_opts` or GPU slot that cannot be read, a slot type that cannot be used) stays incomplete, and a failure row of the same phase holds the reason. The same failure raises the attempts of the row.

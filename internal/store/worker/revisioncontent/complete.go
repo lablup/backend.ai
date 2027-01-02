@@ -95,9 +95,12 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToC
 	if err != nil {
 		return c, fmt.Errorf("read the owner: %w", err)
 	}
-	profiles, err := s.readProfiles(ctx, tx, rev, ownerFound)
+	profiles, missing, err := s.readProfiles(ctx, tx, rev, ownerFound)
 	if err != nil {
 		return c, err
+	}
+	if missing != "" {
+		c.omitted = append(c.omitted, missing)
 	}
 	draft := deployment.RevisionDraft{
 		HasSlots: rev.HasSlots || rev.CudaDevices > 0, HasMounts: rev.HasMounts,
@@ -131,18 +134,18 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToC
 	return c, s.settleMounts(ctx, tx, &c, mountOwner{id: rev.OwnerID, role: user.Role(owner.Role), active: active})
 }
 
-// readProfiles returns the profiles a replica of the deployment reads now, none when a row they
-// are read from is gone: no replica of such a deployment is made.
-func (s *Store) readProfiles(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToCompleteRow, ownerFound bool) ([]sessionvalues.Profile, error) {
+// readProfiles returns the profiles a replica of the deployment reads now. When a row they are
+// read from is gone it returns none and the reason: no replica of such a deployment is made.
+func (s *Store) readProfiles(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToCompleteRow, ownerFound bool) ([]sessionvalues.Profile, string, error) {
 	found, err := s.q.TargetsExist(ctx, tx, sqlgen.TargetsExistParams{ProjectID: rev.ProjectID, DomainID: rev.DomainID, ResourceGroupID: rev.ResourceGroupID})
 	if err != nil {
-		return nil, fmt.Errorf("read the targets of the profiles: %w", err)
+		return nil, "", fmt.Errorf("read the targets of the profiles: %w", err)
 	}
 	if !ownerFound || !found.Bool {
-		return nil, nil
+		return nil, "no session profile is read: the owner, the project, the domain or the resource group of the deployment does not exist", nil
 	}
 	res, err := s.profiles.Read(ctx, tx, sessionprofile.Targets{Project: rev.ProjectID, User: rev.OwnerID, Domain: rev.DomainID, ResourceGroup: rev.ResourceGroupID})
-	return res.Profiles, err
+	return res.Profiles, "", err
 }
 
 func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *completion) error {

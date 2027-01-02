@@ -45,7 +45,8 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 
 - 대상은 종료 중이 아닌 deployment 의 revision 입니다. model revision 은 port 가 생긴 후입니다.
 - 값은 `deployment.CompleteRevision` 이 지금 replica 가 읽을 세션 프로필로 만듭니다.
-- revision 에 이미 있는 mount 는 판정하지 않고 유지합니다.
+- revision 에 이미 있는 mount 는 판정하지 않고 유지합니다. 삭제된 vfolder 의 mount 만 있는 revision 은 mount 가 없는 것으로 봅니다.
+- 소유자, project, domain, resource group 이 없으면 프로필 값 없이 완성하고 그 사유를 이력에 남깁니다.
 - 프로필 mount 는 deployment 소유자 기준으로 판정합니다: vfolder 의 READ(rw 는 UPDATE 도)와 `vfolder.CheckMount`. 통과하지 못한 mount, 삭제된 vfolder, ready 사용자가 아닌 소유자의 mount 는 뺍니다.
 - 뺀 mount 는 deployment 이력의 `complete_content` 단계 성공 행에 사유와 함께 남깁니다.
 - 저장할 수 없는 값(겹치는 목적지, 해석할 수 없는 `environ`, `resource_opts`, GPU slot, 사용할 수 없는 slot 종류)이 있는 revision 은 완성되지 않고, 같은 단계의 실패 행에 사유가 남습니다. 같은 실패는 그 행의 시도 수를 올립니다.

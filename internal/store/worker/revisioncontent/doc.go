@@ -5,7 +5,8 @@
 //     the deployments that are not ending, a model revision only once it has its ports.
 //   - Complete writes the content of one revision in a transaction that locks its deployment and
 //     then the revision. The values come from deployment.CompleteRevision with the session
-//     profiles a replica of the deployment would read now.
+//     profiles a replica of the deployment would read now. With no owner, project, domain or
+//     resource group it reads none and records that as a success of the phase `complete_content`.
 //   - The mounts a revision has stay and are not checked. A mount of a profile is checked for the
 //     owner of the deployment: the READ of the vfolder (UPDATE too for a read write mount) and
 //     vfolder.CheckMount. One that does not pass is left out, and so is every one of an owner that

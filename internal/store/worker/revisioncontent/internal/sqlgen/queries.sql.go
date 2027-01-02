@@ -119,7 +119,8 @@ const getRevisionToComplete = `-- name: GetRevisionToComplete :one
 SELECT d.id AS deployment_id, d.state AS deployment_state, d.owner_id, d.project_id, d.domain_id, d.resource_group_id,
     v.image_id, v.environ, v.resource_opts, v.bootstrap_script, v.cuda_devices,
     EXISTS (SELECT 1 FROM deployment_revision_resource_slots s WHERE s.deployment_revision_id = v.id) AS has_slots,
-    EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = v.id) AS has_mounts
+    -- A mount of a removed vfolder has none and no replica takes it.
+    EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = v.id AND m.vfolder_id IS NOT NULL) AS has_mounts
 FROM deployment_revisions v
 JOIN deployments d ON d.id = v.deployment_id
 WHERE v.id = $1
