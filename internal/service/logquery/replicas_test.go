@@ -126,13 +126,79 @@ func TestTheReplicasOfAQueryAreAConditionOfEveryPage(t *testing.T) {
 	wantCode(t, err, "session-log_read_bad-request")
 }
 
+// Replicas that are not recorded add the condition no line meets: the stores are queried and give
+// none, and a stored output is not answered.
 func TestReplicasWithNothingToReadGiveNoLine(t *testing.T) {
-	f := newReplicaLines()
+	in := sessionlog.Input{Replicas: []replicagroup.ReplicaID{replicaID()}}
+	f := newFixture()
+	f.authorizer.decided.Sources = f.authorizer.decided.Sources[:1]
 	f.authorizer.decided.Grant.Replicas = &sessionlog.ReplicaTargets{}
-	got, err := f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), deploymentScope(),
-		sessionlog.Input{Replicas: []replicagroup.ReplicaID{replicaID()}})
+	logs := labelledLogs{{line("served", 1), map[string]string{logquery.LabelSession: uuid.NewString()}}}
+	s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: f.authorizer, Logs: logs, Replicas: f.replicas},
+		logqueryservice.Options{Clock: f.clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ScopedQuery(userContext(), deploymentScope(), in)
+	if err != nil || len(got.Lines) != 0 || got.HasNextPage {
+		t.Fatalf("the stores: got %+v, %v", got, err)
+	}
+
+	f = newFixture()
+	f.authorizer.decided.Grant = sessionlog.Grant{
+		Replicas: &sessionlog.ReplicaTargets{},
+		Stored:   []sessionlog.StoredLog{{Kernel: entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7())), Content: []byte("stored\n")}},
+	}
+	got, err = f.service(t, logqueryservice.Options{}).ScopedQuery(userContext(), sessionScope(), in)
 	if err != nil || len(got.Lines) != 0 || got.HasNextPage || len(f.logs.queries) != 0 {
-		t.Fatalf("got %+v, %v, queries %+v", got, err, f.logs.queries)
+		t.Fatalf("the stored output: got %+v, %v, queries %+v", got, err, f.logs.queries)
+	}
+}
+
+// A replica that is not recorded and one the user cannot read answer the same, so that the answer
+// does not tell whether a replica exists.
+func TestUnknownAndUnreadableReplicasAnswerTheSame(t *testing.T) {
+	deployment := func() entity.DeploymentID { return entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())) }
+	project := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
+	kernel := entity.NewFieldID[entity.KernelKind](uuid.Must(uuid.NewV7()))
+	for name, c := range map[string]struct {
+		arrange      func(*fixture)
+		options      logqueryservice.Options
+		storedCursor bool
+	}{
+		"sessions and deployments over the limit": {
+			arrange: func(f *fixture) {
+				f.authorizer.decided.Grant = sessionlog.Grant{
+					Partial: true, PartialDeployments: true, Deployments: []entity.DeploymentID{deployment(), deployment()},
+				}
+			},
+			options: logqueryservice.Options{MaxSessions: 1},
+		},
+		"a cursor with a position of a stored output": {arrange: func(*fixture) {}, storedCursor: true},
+		"no data source": {arrange: func(f *fixture) { f.authorizer.decided.Sources = nil }},
+	} {
+		var answers []string
+		for _, targets := range []sessionlog.ReplicaTargets{{}, {RuntimeIDs: []string{"pod-of-another"}}} {
+			f := newFixture()
+			c.arrange(f)
+			f.authorizer.decided.Grant.Replicas = &targets
+			in := sessionlog.Input{Replicas: []replicagroup.ReplicaID{replicaID()}}
+			if c.storedCursor {
+				cursor, err := sessionlog.EncodeCursor(project, in, sessionlog.CursorState{Stored: &sessionlog.StoredPosition{Kernel: kernel}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				in.Cursor = cursor
+			}
+			got, err := f.service(t, c.options).ScopedQuery(userContext(), project, in)
+			if err == nil {
+				t.Fatalf("%s: got %+v, want an error", name, got)
+			}
+			answers = append(answers, fmt.Sprintf("%+v %v", got, err))
+		}
+		if answers[0] != answers[1] {
+			t.Errorf("%s: unknown %q, unreadable %q", name, answers[0], answers[1])
+		}
 	}
 }
 

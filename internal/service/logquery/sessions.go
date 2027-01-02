@@ -209,9 +209,6 @@ func (s *Sessions) query(ctx context.Context, scope sessionlog.Scope, in session
 	if err != nil {
 		return none, err
 	}
-	if t := d.Grant.Replicas; t != nil && t.None() {
-		return none, nil
-	}
 	if len(d.Grant.Stored) > 0 {
 		// Only the query of one session has a stored output.
 		if t := d.Grant.Replicas; t != nil && !slices.Contains(t.Sessions, entity.NewID[entity.SessionKind](scope.ID)) {

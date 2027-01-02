@@ -537,14 +537,17 @@ func TestReplicasOfQueriesAndLines(t *testing.T) {
 	}
 
 	// A refused decision reads nothing.
-	for kind, code := range map[sessionlog.ScopeKind]string{
-		sessionlog.ScopeGlobal:     "session-log_read_forbidden",
-		sessionlog.ScopeSession:    "session_read_forbidden",
-		sessionlog.ScopeDeployment: "deployment_read_forbidden",
+	for _, c := range []struct {
+		kind sessionlog.ScopeKind
+		code string
+	}{
+		{sessionlog.ScopeGlobal, "session-log_read_forbidden"},
+		{sessionlog.ScopeSession, "session_read_forbidden"},
+		{sessionlog.ScopeDeployment, "deployment_read_forbidden"},
 	} {
-		req := sessionlog.Request{Scope: sessionlog.Scope{Kind: kind, ID: session.UUID()}}
+		req := sessionlog.Request{Scope: sessionlog.Scope{Kind: c.kind, ID: session.UUID()}}
 		_, err := e.store.ReplicasOfLines(as(e.outsider, rbac.User), req, keys)
-		wantCode(t, err, code)
+		wantCode(t, err, c.code)
 	}
 	// A scope that narrows leaves out what is not readable: here one session of the project is,
 	// and no deployment.
@@ -554,6 +557,31 @@ func TestReplicasOfQueriesAndLines(t *testing.T) {
 	found, err = e.store.ReplicasOfLines(as(e.member, rbac.User), scoped, keys)
 	if err != nil || len(found.Sessions) != 1 || found.Sessions[session] != served || len(found.Pods) != 0 {
 		t.Fatalf("some sessions = %+v, %v", found, err)
+	}
+	// A user that reads some deployments gets the replicas without a session of those.
+	readable, hidden := e.sessionless(e.owner), e.sessionless(e.owner)
+	e.grant(e.member, e.member.Runtime(), entity.DeploymentKind{}.Type())
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: e.member.Runtime(), Entity: readable.Runtime()}, rbac.PermissionRead)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	podOf := func(deployment entity.DeploymentID) (sessionlog.PodKey, replicagroup.ReplicaID) {
+		var id, groupID uuid.UUID
+		var runtime string
+		if err := e.pool.QueryRow(t.Context(), `SELECT id, replica_group_id, runtime_id FROM replicas WHERE deployment_id = $1`,
+			deployment.UUID()).Scan(&id, &groupID, &runtime); err != nil {
+			t.Fatal(err)
+		}
+		return sessionlog.PodKey{Group: entity.NewID[replicagroup.ReplicaGroupKind](groupID), RuntimeID: runtime},
+			entity.NewID[replicagroup.ReplicaKind](id)
+	}
+	readablePod, readableReplica := podOf(readable)
+	hiddenPod, _ := podOf(hidden)
+	found, err = e.store.ReplicasOfLines(as(e.member, rbac.User), scoped,
+		sessionlog.LineKeys{Pods: []sessionlog.PodKey{readablePod, hiddenPod}})
+	if err != nil || len(found.Pods) != 1 || found.Pods[readablePod] != readableReplica {
+		t.Fatalf("some deployments = %+v, %v", found, err)
 	}
 	found, err = e.store.ReplicasOfLines(as(e.outsider, rbac.User), scoped, keys)
 	if err != nil || len(found.Sessions) != 0 || len(found.Pods) != 0 {
