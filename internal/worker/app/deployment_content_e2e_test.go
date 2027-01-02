@@ -6,11 +6,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerrevisioncontent "github.com/lablup/backend.ai/internal/store/worker/revisioncontent"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	revisioncontentjob "github.com/lablup/backend.ai/internal/worker/revisioncontent"
@@ -78,6 +80,7 @@ func TestAnIncompleteRevisionIsCompletedAndServed(t *testing.T) {
 	h := newHarnessWith(t, workersession.NewReplicaSessions())
 	d, profile := h.incomplete()
 	kept := h.folder(profile, "", "", rbac.PermissionRead)
+	none := h.folder(profile, "", "none", rbac.PermissionRead)
 	unreadable := h.folder(profile, "", "", 0)
 	readOnly := h.folder(profile, "", "rw", rbac.PermissionRead)
 
@@ -113,6 +116,9 @@ func TestAnIncompleteRevisionIsCompletedAndServed(t *testing.T) {
 	if n := h.count(omitted, d.id, unreadable.String(), readOnly.String()); n != 1 {
 		t.Error("the history does not name the vfolders left out")
 	}
+	if n := h.count(omitted, d.id, none.String(), none.String()); n != 1 {
+		t.Error("the history does not name the mount of the permission none")
+	}
 	if n := h.count(`SELECT count(*) FROM deployments WHERE id = $1 AND state_changed_at > now() - interval '1 hour'`, d.id); n != 1 {
 		t.Error("the deploying timeout did not restart")
 	}
@@ -142,4 +148,120 @@ func TestARevisionThatCannotBeCompletedKeepsItsReason(t *testing.T) {
 	if n := h.count(failure+` AND attempts = 2`, d.id); n != 1 {
 		t.Error("the row does not count the two attempts")
 	}
+}
+
+// A mount the revision has stays as it is, also when the owner may not read the vfolder, and no
+// mount of a profile is added to it.
+func TestCompletionKeepsTheMountsOfTheRevision(t *testing.T) {
+	h := newHarness(t)
+	d, profile := h.incomplete()
+	own := h.folder(profile, "", "", 0)
+	h.folder(profile, "", "", rbac.PermissionRead)
+	h.exec(`INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission)
+		VALUES ($1, $2, '/kept', 'rw')`, d.current, own)
+
+	h.complete()
+	kept := `SELECT count(*) FROM deployment_revision_mounts WHERE deployment_revision_id = $1`
+	if n := h.count(kept, d.current); n != 1 {
+		t.Errorf("%d mounts, want only that of the revision", n)
+	}
+	if n := h.count(kept+` AND vfolder_id = $2 AND mount_destination = '/kept' AND mount_permission = 'rw'`, d.current, own); n != 1 {
+		t.Error("the mount of the revision changed")
+	}
+}
+
+// A revision whose only GPU request is 0 has a slot of its own and takes none of a profile.
+func TestCompletionGivesARevisionOfNoGPUNoSlotOfAProfile(t *testing.T) {
+	h := newHarness(t)
+	d, profile := h.incomplete()
+	seed.NewCudaMemSlot(t, h.pool)
+	cudaMem := h.scan(`SELECT id FROM resource_slot_types WHERE slot_name = 'cuda.mem'`)
+	h.exec(`DELETE FROM deployment_revision_resource_slots WHERE deployment_revision_id = $1`, d.current)
+	h.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity) VALUES ($1, $2, 0)`, d.current, cudaMem)
+	h.exec(`INSERT INTO session_profile_kernel_slots (session_profile_id, resource_slot_type_id, quantity) VALUES ($1, $2, 5)`, profile, cudaMem)
+
+	h.complete()
+	slots := `SELECT count(*) FROM deployment_revision_resource_slots WHERE deployment_revision_id = $1`
+	if n, zero := h.count(slots, d.current), h.count(slots+` AND quantity = 0`, d.current); n != 1 || zero != 1 {
+		t.Errorf("%d slots, %d of them 0, want the one of the revision", n, zero)
+	}
+	if n := h.count(`SELECT count(*) FROM deployment_revisions WHERE id = $1 AND content_complete AND cuda_devices = 0`, d.current); n != 1 {
+		t.Error("the revision is not complete with no device")
+	}
+}
+
+// A deployment whose owner is gone is completed with no profile value, and the history says why.
+func TestCompletionRecordsThatNoProfileWasRead(t *testing.T) {
+	h := newHarness(t)
+	d, _ := h.incomplete()
+	h.exec(`UPDATE deployments SET owner_id = gen_random_uuid() WHERE id = $1`, d.id)
+
+	h.complete()
+	if n := h.count(`SELECT count(*) FROM deployment_revisions WHERE id = $1 AND content_complete AND container_uid IS NULL`, d.current); n != 1 {
+		t.Error("the revision is not complete without the values of the profile")
+	}
+	if n := h.count(`SELECT count(*) FROM transition_history WHERE target_id = $1 AND phase = 'complete_content' AND result = 'success'
+		AND message LIKE '%no session profile is read%'`, d.id); n != 1 {
+		t.Error("the history does not say that no profile was read")
+	}
+}
+
+// The replicas of a revision being completed keep running, while it is the current one and while
+// a deployment aims at another incomplete one.
+func TestRunningReplicasStayWhileARevisionIsIncomplete(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
+	h.exec(`UPDATE deployment_revisions SET content_complete = false WHERE id = $1`, d.current)
+	check := func(step string) {
+		t.Helper()
+		for range 5 {
+			h.round(true)
+		}
+		total := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1`, d.id)
+		running := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'running'`, d.id)
+		if total != 2 || running != 2 {
+			t.Errorf("%s: %d replicas, %d running, want the 2 that ran", step, total, running)
+		}
+	}
+	check("the current revision")
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.exec(`UPDATE deployment_revisions SET content_complete = false WHERE id = $1`, next)
+	check("deploying")
+	h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 day' WHERE id = $1`, d.id)
+	check("deploying past the timeout")
+	if s := h.depState(d.id); s != "deploying" {
+		t.Errorf("deployment = %s, want deploying", s)
+	}
+}
+
+// A revision made from a component spec without the completion mark is completed and gets its
+// replicas.
+func TestARevisionOfAComponentSpecIsCompletedAndServed(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	_, plain := e.SpecInputs(t)
+	id := e.createGroup(t, e.GroupOf(t, "svc", plain), nil).ID
+	// A component stored before the completion mark has no content.
+	e.exec(t, `UPDATE deployment_group_components SET spec = spec #- '{Revision,content}' WHERE deployment_group_id = $1`, id.UUID())
+	w.pass(t)
+	w.check(t, w.components(t, id), "web:created+", "components")
+	dep := uuid.MustParse(w.componentText(t, id, "web", "d.id"))
+	incomplete := `SELECT count(*) FROM deployment_revisions WHERE deployment_id = $1 AND NOT content_complete`
+	if n := e.count(t, incomplete, dep); n != 1 {
+		t.Fatalf("%d incomplete revisions of the component, want 1", n)
+	}
+
+	h := harnessOn(t, e.Pool, workerdeployment.Collaborators{Sessions: fakeSessions{}})
+	replicas := `SELECT count(*) FROM replicas WHERE deployment_id = $1`
+	for range 5 {
+		h.round(false)
+	}
+	if n := h.count(replicas, dep); n != 0 {
+		t.Fatalf("%d replicas of an incomplete revision, want none", n)
+	}
+	h.complete()
+	if n := e.count(t, incomplete, dep); n != 0 {
+		t.Fatal("the revision is not complete")
+	}
+	h.settle(false, func() bool { return h.count(replicas, dep) > 0 })
 }
