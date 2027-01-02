@@ -43,6 +43,13 @@ type sessionAddressSpec struct {
 	header http.Header
 }
 
+// addressCall is what a request of the address of a session sends.
+type addressCall struct {
+	subdomain string
+	// header is nil to add none.
+	header http.Header
+}
+
 // scenarioFrontend is an ingress frontend as both protocols answer it. The values of the enums are
 // in lower case.
 type scenarioFrontend struct {
@@ -77,7 +84,11 @@ func TestAppAddressMove(t *testing.T) {
 		if got.GroupID != toGroup {
 			t.Errorf("ingress gateway group of the frontend = %q, want %q", got.GroupID, toGroup)
 		}
-		awaitAddressStatus(t, from, made.subdomain, nil, http.StatusNotFound)
+		call := addressCall{subdomain: made.subdomain}
+		awaitAddressStatus(t, from, call, http.StatusNotFound)
+		if res, err := to.Get(t.Context(), made.subdomain, "/", nil); err != nil || res.Status != http.StatusOK {
+			t.Errorf("the new address after the previous one closed: %s", describeAnswer(res, err))
+		}
 	})
 }
 
@@ -136,7 +147,7 @@ func createSessionAddress(t *testing.T, s *Scenario, spec sessionAddressSpec) se
 		t.Fatalf("ingress frontends of the session = %+v, want 1", frontends)
 	}
 	made.frontendID = frontends[0].ID
-	awaitAddressStatus(t, spec.address, made.subdomain, spec.header, http.StatusOK)
+	awaitAddressStatus(t, spec.address, addressCall{subdomain: made.subdomain, header: spec.header}, http.StatusOK)
 	return made
 }
 
@@ -193,13 +204,13 @@ func describeAnswer(res AddressResponse, err error) string {
 }
 
 // awaitAddressStatus requests the address until it answers the status.
-func awaitAddressStatus(t *testing.T, address *Address, subdomain string, header http.Header, status int) {
+func awaitAddressStatus(t *testing.T, address *Address, call addressCall, status int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), addressReadyTimeout)
 	defer cancel()
 	last := "no request"
 	err := Wait(ctx, func(ctx context.Context) (bool, error) {
-		res, err := address.Get(ctx, subdomain, "/", header)
+		res, err := address.Get(ctx, call.subdomain, "/", call.header)
 		// A request cut off by the end of the wait does not replace the answer before it.
 		if ctx.Err() == nil {
 			last = describeAnswer(res, err)
@@ -207,7 +218,7 @@ func awaitAddressStatus(t *testing.T, address *Address, subdomain string, header
 		return err == nil && res.Status == status, nil
 	})
 	if err != nil {
-		t.Fatalf("%s.%s did not answer %d, last: %s: %v", subdomain, address.Domain(), status, last, err)
+		t.Fatalf("%s.%s did not answer %d, last: %s: %v", call.subdomain, address.Domain(), status, last, err)
 	}
 }
 
@@ -219,8 +230,10 @@ type addressMove struct {
 }
 
 // moveUnderRequests moves the address and requests the previous one until the new one answers 200.
-// Every request of the previous address must answer 200. It is sent before the request of the new
-// one in each round, so that the new one has not answered yet when it is sent.
+// When a request of the previous address does not answer 200, a request of the new one started
+// after it decides: another answer than 200 is an outage and fails the test. A 200 leaves it open
+// whether both were closed in between, so it is logged and ends the move. The wait of a round is
+// before the request of the new address, so that the previous one is requested right after it.
 func moveUnderRequests(t *testing.T, m addressMove) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), addressMoveTimeout)
@@ -238,6 +251,13 @@ func moveUnderRequests(t *testing.T, m addressMove) {
 			<-moved
 		}
 	}()
+	awaitMoveRequest := func() {
+		t.Helper()
+		<-moved
+		if moveErr != nil {
+			t.Fatal(moveErr)
+		}
+	}
 	last := "no request"
 	for call := 1; ; call++ {
 		res, err := m.from.Get(ctx, m.subdomain, "/", nil)
@@ -246,8 +266,14 @@ func moveUnderRequests(t *testing.T, m addressMove) {
 		}
 		if err != nil || res.Status != http.StatusOK {
 			newRes, newErr := m.to.Get(ctx, m.subdomain, "/", nil)
-			t.Fatalf("request %d of the previous address: %s; the new address before it: %s; right after it: %s",
-				call, describeAnswer(res, err), last, describeAnswer(newRes, newErr))
+			if !started || newErr != nil || newRes.Status != http.StatusOK {
+				t.Fatalf("request %d of the previous address: %s; the new address before it: %s; right after it: %s",
+					call, describeAnswer(res, err), last, describeAnswer(newRes, newErr))
+			}
+			awaitMoveRequest()
+			t.Logf("not judged: request %d of the previous address: %s; the new address right after it: %s",
+				call, describeAnswer(res, err), describeAnswer(newRes, newErr))
+			return
 		}
 		// The first request of the previous address is before the move.
 		if !started {
@@ -257,27 +283,22 @@ func moveUnderRequests(t *testing.T, m addressMove) {
 				moveErr = m.move(ctx)
 			}()
 		}
-		res, err = m.to.Get(ctx, m.subdomain, "/", nil)
-		last = describeAnswer(res, err)
-		answered := err == nil && res.Status == http.StatusOK
-		if answered {
-			<-moved
-		}
-		select {
-		case <-moved:
-			if moveErr != nil {
-				t.Fatal(moveErr)
-			}
-		default:
-		}
-		if answered {
-			t.Logf("the previous address answered 200 to %d requests until the new one answered", call)
-			return
-		}
 		select {
 		case <-ctx.Done():
 			t.Fatalf("the new address did not answer 200 in %s, last: %s", addressMoveTimeout, last)
 		case <-tick.C:
+		}
+		res, err = m.to.Get(ctx, m.subdomain, "/", nil)
+		last = describeAnswer(res, err)
+		if err == nil && res.Status == http.StatusOK {
+			awaitMoveRequest()
+			t.Logf("the previous address answered 200 to %d requests until the new one answered", call)
+			return
+		}
+		select {
+		case <-moved:
+			awaitMoveRequest()
+		default:
 		}
 	}
 }

@@ -36,11 +36,12 @@ type gatewayGroupAPI struct {
 	protocol Protocol
 }
 
-// gatewayGroupHolder is a domain or a project that may be allowed to use a group.
-type gatewayGroupHolder struct {
+// gatewayGroupLink allows a domain or a project to use a group.
+type gatewayGroupLink struct {
 	// kind is `domain` or `project`.
-	kind string
-	id   string
+	kind     string
+	holderID string
+	groupID  string
 }
 
 func TestIngressGatewayGroupCreate(t *testing.T) {
@@ -67,8 +68,8 @@ func TestIngressGatewayGroupCreate(t *testing.T) {
 			t.Errorf("ingress gateway group = %+v, want %+v", got, want)
 		}
 
-		linkGatewayGroup(t, s, api, gatewayGroupHolder{kind: "domain", id: domainID}, want.ID)
-		linkGatewayGroup(t, s, api, gatewayGroupHolder{kind: "project", id: projectID}, want.ID)
+		linkGatewayGroup(t, s, api, gatewayGroupLink{kind: "domain", holderID: domainID, groupID: want.ID})
+		linkGatewayGroup(t, s, api, gatewayGroupLink{kind: "project", holderID: projectID, groupID: want.ID})
 		// Both lists need the two links alone, no ingress gateway of the group.
 		for _, list := range []string{"allowed", "usable"} {
 			ids, err := api.ofProject(ctx, list, projectID, name)
@@ -111,12 +112,12 @@ func createGatewayGroup(t *testing.T, s *Scenario, api gatewayGroupAPI, values s
 	return id
 }
 
-// linkGatewayGroup allows the holder to use the group, which the cleanup undoes.
-func linkGatewayGroup(t *testing.T, s *Scenario, api gatewayGroupAPI, holder gatewayGroupHolder, groupID string) {
+// linkGatewayGroup makes the link, which the cleanup undoes.
+func linkGatewayGroup(t *testing.T, s *Scenario, api gatewayGroupAPI, link gatewayGroupLink) {
 	t.Helper()
 	Cleanup(t, func(ctx context.Context) error {
-		route := Route{Method: http.MethodPost, Path: "/v2/" + holder.kind + "-ingress-gateway-groups/unlink"}
-		in := map[string]any{holder.kind + "_id": holder.id, "ingress_gateway_group_id": groupID}
+		route := Route{Method: http.MethodPost, Path: "/v2/" + link.kind + "-ingress-gateway-groups/unlink"}
+		in := map[string]any{link.kind + "_id": link.holderID, "ingress_gateway_group_id": link.groupID}
 		err := s.Call(PhaseCleanup).REST(ctx, route, in, nil)
 		// The link request may have failed.
 		if call, ok := errors.AsType[*CallError](err); ok && call.Status == http.StatusNotFound {
@@ -124,7 +125,7 @@ func linkGatewayGroup(t *testing.T, s *Scenario, api gatewayGroupAPI, holder gat
 		}
 		return err
 	})
-	if err := api.link(t.Context(), holder, groupID); err != nil {
+	if err := api.link(t.Context(), link); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -169,17 +170,17 @@ func (a gatewayGroupAPI) read(ctx context.Context, id string) (scenarioGatewayGr
 	return got, err
 }
 
-func (a gatewayGroupAPI) link(ctx context.Context, holder gatewayGroupHolder, groupID string) error {
+func (a gatewayGroupAPI) link(ctx context.Context, link gatewayGroupLink) error {
 	if a.protocol == ProtocolREST {
-		route := Route{Method: http.MethodPost, Path: "/v2/" + holder.kind + "-ingress-gateway-groups/link"}
-		return a.c.REST(ctx, route, map[string]any{holder.kind + "_id": holder.id, "ingress_gateway_group_id": groupID}, nil)
+		route := Route{Method: http.MethodPost, Path: "/v2/" + link.kind + "-ingress-gateway-groups/link"}
+		return a.c.REST(ctx, route, map[string]any{link.kind + "_id": link.holderID, "ingress_gateway_group_id": link.groupID}, nil)
 	}
-	kind := strings.ToUpper(holder.kind[:1]) + holder.kind[1:]
+	kind := strings.ToUpper(link.kind[:1]) + link.kind[1:]
 	field := "link" + kind + "IngressGatewayGroup"
 	return a.c.GraphQL(ctx, Operation{
 		Field:     field,
 		Query:     `mutation($input: ` + kind + `IngressGatewayGroupPairInput!) { ` + field + `(input: $input) { ingressGatewayGroupId } }`,
-		Variables: map[string]any{"input": map[string]any{holder.kind + "Id": holder.id, "ingressGatewayGroupId": groupID}},
+		Variables: map[string]any{"input": map[string]any{link.kind + "Id": link.holderID, "ingressGatewayGroupId": link.groupID}},
 	}, nil)
 }
 
