@@ -27,10 +27,11 @@ const (
 	frontendApplied = "applied"
 )
 
-// sessionAddress is the public address of a running session.
+// sessionAddress is the address of a running session.
 type sessionAddress struct {
 	sessionID  string
 	frontendID string
+	ingressID  string
 	subdomain  string
 }
 
@@ -39,8 +40,9 @@ type sessionAddressSpec struct {
 	// address calls the domain of the group.
 	address *Address
 	groupID string
-	// header is sent with the requests that wait for the address; nil adds none.
-	header http.Header
+	// authorize returns the header of the requests that wait for the address, once the address is
+	// made. nil adds none.
+	authorize func(*testing.T, sessionAddress) http.Header
 }
 
 // addressCall is what a request of the address of a session sends.
@@ -56,6 +58,7 @@ type scenarioFrontend struct {
 	ID              string `json:"id"`
 	State           string `json:"state"`
 	GroupID         string `json:"ingress_gateway_group_id"`
+	IngressID       string `json:"ingress_id"`
 	PreviousAddress *struct {
 		Subdomain string `json:"subdomain"`
 	} `json:"previous_address"`
@@ -146,8 +149,12 @@ func createSessionAddress(t *testing.T, s *Scenario, spec sessionAddressSpec) se
 	if len(frontends) != 1 {
 		t.Fatalf("ingress frontends of the session = %+v, want 1", frontends)
 	}
-	made.frontendID = frontends[0].ID
-	awaitAddressStatus(t, spec.address, addressCall{subdomain: made.subdomain, header: spec.header}, http.StatusOK)
+	made.frontendID, made.ingressID = frontends[0].ID, frontends[0].IngressID
+	call := addressCall{subdomain: made.subdomain}
+	if spec.authorize != nil {
+		call.header = spec.authorize(t, made)
+	}
+	awaitAddressStatus(t, spec.address, call, http.StatusOK)
 	return made
 }
 
