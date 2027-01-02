@@ -229,7 +229,7 @@ func TestRevokedShareKeepsTheReplicaAndRefusesANewRevision(t *testing.T) {
 	folder := w.ModelFolder(t)
 	w.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('share', 0, 0, 0)`)
 	personal := entity.NewID[entity.ProjectKind](w.scan(t, `INSERT INTO projects (domain_id, name, type, creator_id, state, total_resource_slots, allowed_vfolder_hosts, resource_policy)
-		VALUES ($1, 'personal-'||$2::text, 'personal', $2, 'ready', '{}', '{}', 'share') RETURNING id`, domain.UUID(), user.UUID()))
+		VALUES ($1, 'personal-'||$2::uuid::text, 'personal', $2::uuid, 'ready', '{}', '{}', 'share') RETURNING id`, domain.UUID(), user.UUID()))
 	project := entity.NewID[entity.ProjectKind](w.project).Runtime()
 	err := pgx.BeginFunc(t.Context(), w.Pool, func(tx pgx.Tx) error {
 		for _, n := range []struct{ id, in entity.RuntimeID }{
