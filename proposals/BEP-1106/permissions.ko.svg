@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 462" width="960" height="462" role="img" aria-label="레시피의 권한: 저장, 제안, 시작을 각각 요청한 사용자의 권한으로 판단하고, 영구 삭제한 이미지는 삭제된 참조로 남긴다"><style>
+.bg{fill:#f6f7f9}.pan{fill:#ffffff;stroke:#dfe3ea;stroke-width:1.2}.box{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.2}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.ok{fill:#dcfce7}.wa{fill:#fef3c7}.no{fill:#e2e8f0}.okt{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#166534}.wat{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#92400e}.not{font:600 11.5px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}
+.h{font:700 14px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#55617a}.ln{fill:none;stroke:#64748b;stroke-width:1.5}.ah{fill:#64748b}.gr{fill:none;stroke:#e2e6ec;stroke-width:1}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.pan{fill:#121826;stroke:#263041}.box{fill:#182132;stroke:#334155}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.ok{fill:#14532d}.wa{fill:#713f12}.no{fill:#334155}.okt{fill:#bbf7d0}.wat{fill:#fde68a}.not{fill:#cbd5e1}.h{fill:#e5e7eb}.t{fill:#e5e7eb}.s{fill:#a3afc2}.ln{stroke:#94a3b8}.ah{fill:#94a3b8}.gr{stroke:#263041}}
+</style>
+<rect class="bg" width="960" height="462" rx="12"/>
+<rect class="acc" x="20" y="20" width="920" height="54" rx="9"/>
+<text class="h" x="480" y="43" text-anchor="middle">요청한 사용자</text>
+<text class="s" x="480" y="62" text-anchor="middle">저장, 제안, 시작을 각각 이 사용자의 권한으로 판단</text>
+<path class="ln" d="M480 74V84M168 84H792"/>
+<path class="ln" d="M168 84V90"/><path class="ah" d="M168 96l-4 -6h8z"/>
+<path class="ln" d="M480 84V90"/><path class="ah" d="M480 96l-4 -6h8z"/>
+<path class="ln" d="M792 84V90"/><path class="ah" d="M792 96l-4 -6h8z"/>
+<rect class="pan" x="20" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="34" y="120">저장</text>
+<rect class="box" x="30" y="132" width="276" height="47" rx="9"/>
+<text class="t" x="40" y="151">공용 레시피</text>
+<text class="s" x="40" y="170">생성, 수정, &quot;검증됨&quot; 표시는 superadmin</text>
+<rect class="box" x="30" y="185" width="276" height="64" rx="9"/>
+<text class="t" x="40" y="204">프로젝트, 사용자 레시피</text>
+<text class="s" x="40" y="223">그 범위의 recipe 비트</text>
+<text class="s" x="40" y="240">&quot;검증됨&quot; 표시는 UPDATE</text>
+<rect class="box" x="30" y="255" width="276" height="47" rx="9"/>
+<text class="t" x="40" y="274">참조하는 이미지와 vfolder</text>
+<text class="s" x="40" y="293">READ</text>
+<rect class="pan" x="332" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="346" y="120">제안</text>
+<rect class="box" x="342" y="132" width="276" height="64" rx="9"/>
+<text class="t" x="352" y="151">레시피</text>
+<text class="s" x="352" y="170">READ</text>
+<text class="s" x="352" y="187">공용 레시피는 인증한 사용자</text>
+<rect class="box" x="342" y="202" width="276" height="81" rx="9"/>
+<text class="t" x="352" y="221">프로젝트에서</text>
+<text class="s" x="352" y="240">세션 레시피: session 의 CREATE</text>
+<text class="s" x="352" y="257">배포, 모델 배포 레시피:</text>
+<text class="s" x="352" y="274">deployment 의 CREATE</text>
+<rect class="box" x="342" y="289" width="276" height="47" rx="9"/>
+<text class="t" x="352" y="308">리비전 추가</text>
+<text class="s" x="352" y="327">그 배포의 UPDATE</text>
+<rect class="pan" x="644" y="96" width="296" height="250" rx="12"/>
+<text class="h" x="658" y="120">시작</text>
+<rect class="box" x="654" y="132" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="151">레시피</text>
+<text class="s" x="664" y="170">READ</text>
+<rect class="box" x="654" y="185" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="204">생성이나 리비전 추가 요청</text>
+<text class="s" x="664" y="223">요청의 기존 권한</text>
+<rect class="box" x="654" y="238" width="276" height="47" rx="9"/>
+<text class="t" x="664" y="257">적용한 이미지와 vfolder</text>
+<text class="s" x="664" y="276">이미지와 vfolder 의 권한</text>
+<rect class="ext" x="20" y="356" width="920" height="30" rx="8"/>
+<text class="t" x="480" y="376" text-anchor="middle">레시피는 이미지와 vfolder 의 권한을 주지 않음</text>
+<rect class="box" x="20" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="126" y="417" text-anchor="middle">참조하는 이미지</text>
+<text class="s" x="126" y="435" text-anchor="middle">영구 삭제</text>
+<rect class="box" x="256" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="362" y="425" text-anchor="middle">&quot;삭제된 참조&quot;로 표시</text>
+<rect class="box" x="492" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="598" y="417" text-anchor="middle">그 구성은</text>
+<text class="s" x="598" y="435" text-anchor="middle">제안에서 제외</text>
+<rect class="box" x="728" y="396" width="212" height="50" rx="9"/>
+<text class="t" x="834" y="417" text-anchor="middle">시작하면 400</text>
+<text class="s" x="834" y="435" text-anchor="middle">요청에 값을 적으면 가능</text>
+<path class="ln" d="M232 421H250"/><path class="ah" d="M256 421l-6 -4v8z"/>
+<path class="ln" d="M468 421H486"/><path class="ah" d="M492 421l-6 -4v8z"/>
+<path class="ln" d="M704 421H722"/><path class="ah" d="M728 421l-6 -4v8z"/>
+</svg>
