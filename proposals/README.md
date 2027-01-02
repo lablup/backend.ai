@@ -180,6 +180,7 @@ BEP numbers start from 1000.
 | [1108](BEP-1108-v2-global-settings.md) | v2 Global Settings | HyeokJin Kim | Draft |
 | [1109](BEP-1109-v2-chat-connections.md) | v2 Chat Connections | HyeokJin Kim | Draft |
 | [1110](BEP-1110-v2-runtime-interface.md) | v2 Runtime Interface and Deployment Execution | HyeokJin Kim | Draft |
+| [1112](BEP-1112-v2-stateful-deployment-groups.md) | v2 Deployment Groups with a Message Queue and Workers | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure

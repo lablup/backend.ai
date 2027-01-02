@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1452" height="594" viewBox="0 0 1452 594" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<rect width="1452" height="594" fill="#ffffff"/>
+<text x="24" y="46" font-size="22" fill="#0f172a" font-weight="700">2 depth: Order of applying a definition file</text>
+<text x="24" y="72" font-size="16" fill="#3730a3" font-weight="700">Apply after confirming the plan</text>
+<text x="24" y="96" font-size="15" fill="#334155">The apply is rejected if the group or a component changed between 2 and 4.</text>
+<rect x="24" y="108" width="28" height="18" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="122" font-size="14" fill="#334155">Exists today</text>
+<rect x="172" y="108" width="28" height="18" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="208" y="122" font-size="14" fill="#334155">To be built</text>
+<rect x="24" y="370" width="216" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="36" y="398" font-size="16" fill="#7c2d12" font-weight="700">CLI</text>
+<text x="36" y="420" font-size="14" fill="#7c2d12">reads the file</text>
+<text x="36" y="442" font-size="14" fill="#7c2d12">shows the plan</text>
+<rect x="420" y="154" width="216" height="416" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="528" y="181" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">Manager api</text>
+<rect x="816" y="370" width="216" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="828" y="398" font-size="16" fill="#0f172a" font-weight="700">PostgreSQL</text>
+<text x="828" y="420" font-size="14" fill="#0f172a">deployment group</text>
+<text x="828" y="442" font-size="14" fill="#0f172a">component</text>
+<rect x="1212" y="370" width="216" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="1224" y="398" font-size="16" fill="#7c2d12" font-weight="700">worker</text>
+<text x="1224" y="420" font-size="14" fill="#7c2d12">dependency order</text>
+<text x="1224" y="442" font-size="14" fill="#7c2d12">waits for ready</text>
+<rect x="432" y="226" width="192" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="444" y="254" font-size="16" fill="#7c2d12" font-weight="700">Plan</text>
+<text x="444" y="276" font-size="14" fill="#7c2d12">compares values</text>
+<text x="444" y="298" font-size="14" fill="#7c2d12">changes nothing</text>
+<rect x="432" y="442" width="192" height="116" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="444" y="470" font-size="16" fill="#7c2d12" font-weight="700">Apply</text>
+<text x="444" y="492" font-size="14" fill="#7c2d12">confirmed plan only</text>
+<text x="444" y="514" font-size="14" fill="#7c2d12">access/delete checks</text>
+<path d="M240 410 L504 410 L504 362" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="504,354 509,363 499,363" fill="#ea580c"/>
+<path d="M240 470 L424 470" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="432,470 423,475 423,465" fill="#ea580c"/>
+<path d="M552 354 L552 410 L808 410" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="816,410 807,415 807,405" fill="#ea580c"/>
+<path d="M624 470 L808 470" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="816,470 807,475 807,465" fill="#ea580c"/>
+<path d="M1032 434 L1204 434" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="1212,434 1203,439 1203,429" fill="#ea580c"/>
+<rect x="256.5" y="389" width="99" height="18" rx="3" fill="#ffffff"/>
+<text x="306" y="403" font-size="14" fill="#7c2d12" text-anchor="middle">plan request</text>
+<circle cx="372" cy="410" r="12" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+<text x="372" y="415" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="700">1</text>
+<rect x="282" y="449" width="108" height="18" rx="3" fill="#ffffff"/>
+<text x="336" y="463" font-size="14" fill="#7c2d12" text-anchor="middle">apply request</text>
+<circle cx="269" cy="470" r="12" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+<text x="269" y="475" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="700">3</text>
+<rect x="663.5" y="389" width="41" height="18" rx="3" fill="#ffffff"/>
+<text x="684" y="403" font-size="14" fill="#7c2d12" text-anchor="middle">read</text>
+<circle cx="737" cy="410" r="12" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+<text x="737" y="415" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="700">2</text>
+<rect x="698.5" y="449" width="43" height="18" rx="3" fill="#ffffff"/>
+<text x="720" y="463" font-size="14" fill="#7c2d12" text-anchor="middle">save</text>
+<circle cx="681.5" cy="470" r="12" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+<text x="681.5" y="475" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="700">4</text>
+<rect x="1083.5" y="413" width="77" height="18" rx="3" fill="#ffffff"/>
+<text x="1122" y="427" font-size="14" fill="#7c2d12" text-anchor="middle">definition</text>
+<circle cx="1059" cy="434" r="12" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+<text x="1059" y="439" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="700">5</text>
+</svg>

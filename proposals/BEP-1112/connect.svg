@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1056" height="978" viewBox="0 0 1056 978" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif">
+<rect width="1056" height="978" fill="#ffffff"/>
+<text x="24" y="46" font-size="22" fill="#0f172a" font-weight="700">2 depth: Component connections and secret delivery</text>
+<rect x="24" y="60" width="28" height="18" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="60" y="74" font-size="14" fill="#334155">Exists today</text>
+<rect x="172" y="60" width="28" height="18" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="208" y="74" font-size="14" fill="#334155">To be built</text>
+<rect x="420" y="106" width="216" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="528" y="165" font-size="16" fill="#7c2d12" text-anchor="middle" font-weight="700">Secret</text>
+<text x="528" y="187" font-size="14" fill="#7c2d12" text-anchor="middle">name and version</text>
+<rect x="420" y="322" width="216" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="528" y="381" font-size="16" fill="#7c2d12" text-anchor="middle" font-weight="700">Revision</text>
+<text x="528" y="403" font-size="14" fill="#7c2d12" text-anchor="middle">only name and version</text>
+<rect x="24" y="538" width="216" height="416" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="132" y="565" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">Components</text>
+<rect x="420" y="826" width="216" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="528" y="885" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">ingress gateway</text>
+<text x="528" y="907" font-size="14" fill="#0f172a" text-anchor="middle">checks access token</text>
+<rect x="816" y="826" width="216" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="924" y="885" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">Message queue</text>
+<text x="924" y="907" font-size="14" fill="#0f172a" text-anchor="middle">own authentication</text>
+<rect x="36" y="610" width="192" height="128" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="48" y="638" font-size="16" fill="#0f172a" font-weight="700">api</text>
+<text x="48" y="660" font-size="14" fill="#0f172a">address</text>
+<text x="48" y="682" font-size="14" fill="#0f172a">access token</text>
+<rect x="36" y="826" width="192" height="116" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="48" y="854" font-size="16" fill="#0f172a" font-weight="700">worker</text>
+<text x="48" y="876" font-size="14" fill="#0f172a">address</text>
+<text x="48" y="898" font-size="14" fill="#0f172a">access token</text>
+<path d="M528 234 L528 314" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="528,322 523,313 533,313" fill="#ea580c"/>
+<path d="M420 410 L156 410 L156 530" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="156,538 151,529 161,529" fill="#ea580c"/>
+<path d="M636 410 L804 410 L804 866 L808 866" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
+<polygon points="816,866 807,871 807,861" fill="#ea580c"/>
+<path d="M228 698 L408 698 L408 866 L412 866" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="420,866 411,871 411,861" fill="#64748b"/>
+<path d="M228 884 L412 884" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="420,884 411,889 411,879" fill="#64748b"/>
+<path d="M636 890 L808 890" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<polygon points="816,890 807,895 807,885" fill="#64748b"/>
+<rect x="534" y="269" width="86" height="18" rx="3" fill="#ffffff"/>
+<text x="577" y="283" font-size="14" fill="#7c2d12" text-anchor="middle">fix version</text>
+<rect x="252.5" y="389" width="71" height="18" rx="3" fill="#ffffff"/>
+<text x="288" y="403" font-size="14" fill="#7c2d12" text-anchor="middle">env vars</text>
+<rect x="810" y="629" width="71" height="18" rx="3" fill="#ffffff"/>
+<text x="845.5" y="643" font-size="14" fill="#7c2d12" text-anchor="middle">env vars</text>
+<rect x="284.5" y="677" width="67" height="18" rx="3" fill="#ffffff"/>
+<text x="318" y="691" font-size="14" fill="#0f172a" text-anchor="middle">connect</text>
+<rect x="290.5" y="863" width="67" height="18" rx="3" fill="#ffffff"/>
+<text x="324" y="877" font-size="14" fill="#0f172a" text-anchor="middle">connect</text>
+<rect x="693" y="869" width="66" height="18" rx="3" fill="#ffffff"/>
+<text x="726" y="883" font-size="14" fill="#0f172a" text-anchor="middle">forward</text>
+</svg>
