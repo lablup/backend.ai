@@ -518,7 +518,7 @@ func TestReplicasOfQueriesAndLines(t *testing.T) {
 	}
 	req.Replicas = []replicagroup.ReplicaID{unknown}
 	got, err = e.authorize(as(e.admin, rbac.Superadmin), req)
-	if err != nil || got.Grant.Replicas == nil || !got.Grant.Replicas.None() {
+	if err != nil || got.Grant.Replicas == nil || len(got.Grant.Replicas.Sessions) != 0 || len(got.Grant.Replicas.RuntimeIDs) != 0 {
 		t.Fatalf("unknown = %+v, %v", got.Grant.Replicas, err)
 	}
 

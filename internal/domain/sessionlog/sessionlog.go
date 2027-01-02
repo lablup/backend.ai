@@ -157,9 +157,6 @@ type ReplicaTargets struct {
 	RuntimeIDs []string
 }
 
-// None reports that no line is of the replicas.
-func (t ReplicaTargets) None() bool { return len(t.Sessions) == 0 && len(t.RuntimeIDs) == 0 }
-
 // condition limits a query to the lines of the replicas. It is never left out: with none it is
 // the nil UUID as the session, which no line has.
 func (t ReplicaTargets) condition() logquery.Condition {

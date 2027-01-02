@@ -133,7 +133,7 @@ func TestReplicasWithNothingToReadGiveNoLine(t *testing.T) {
 	f := newFixture()
 	f.authorizer.decided.Sources = f.authorizer.decided.Sources[:1]
 	f.authorizer.decided.Grant.Replicas = &sessionlog.ReplicaTargets{}
-	logs := labelledLogs{{line("served", 1), map[string]string{logquery.LabelSession: uuid.NewString()}}}
+	logs := labelledLogs{{line("served", 1), map[string]string{logquery.LabelSession: uuid.Must(uuid.NewV7()).String()}}}
 	s, err := logqueryservice.NewSessions(logqueryservice.Deps{Authorizer: f.authorizer, Logs: logs, Replicas: f.replicas},
 		logqueryservice.Options{Clock: f.clock})
 	if err != nil {
