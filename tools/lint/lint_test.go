@@ -469,6 +469,24 @@ func fixtureFiles() map[string]string {
 		"internal/worker/historyimport/w.go":       workerSrc,
 		"internal/worker/periodic/thing/w_test.go": strings.Replace(workerSrc, "func W(", "func X(", 1),
 
+		// The manager app and the worker app are imported only by the packages of the server-apps
+		// rule; internal/worker/appwrite is not one of them. layerimport also reports the code map of
+		// this fixture, which puts manager/app in an assembly box.
+		"internal/manager/app/n.go":     constSrc,
+		"internal/worker/app/n.go":      constSrc,
+		"internal/worker/appwrite/x.go": constSrc,
+		"internal/service/apps/x_test.go": strings.Replace(
+			markDepguard(layerSrc("manager/app", "worker/app", "worker/appwrite"), 4, 5),
+			"import (\n", "import (\n\t// want-below bai\n", 1),
+		"cmd/manager/apps.go":               layerSrc("manager/app"),
+		"cmd/worker/apps.go":                layerSrc("worker/app"),
+		"internal/manager/app/apps_test.go": strings.Replace(inTest(layerSrc("manager/app")), "package p", "package p_test", 1),
+		"internal/worker/app/apps_test.go":  strings.Replace(inTest(layerSrc("worker/app")), "package p", "package p_test", 1),
+		"internal/dbtest/migrationtest/apps_test.go": strings.Replace(
+			inTest(layerSrc("manager/app", "worker/app")), "import (\n", "import (\n\t// want-below bai\n", 1),
+		"tools/v1db/apps_test.go":        inTest(layerSrc("manager/app", "worker/app")),
+		"tests/integration/apps_test.go": layerSrc("manager/app", "worker/app"),
+
 		// func init
 		"internal/service/x/init.go":      "package p\n\nfunc init() {} // want gochecknoinits\n",
 		"internal/service/x/init_test.go": "package p\n\nfunc init() {} // want gochecknoinits\n",

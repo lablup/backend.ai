@@ -1,4 +1,4 @@
-package datasourceplugintest_test
+package app_test
 
 import (
 	"context"
@@ -11,20 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
-	managerapp "github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/api/datasource/datasourcestoretest"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	workerapp "github.com/lablup/backend.ai/internal/worker/app"
+	"github.com/lablup/backend.ai/internal/worker/app"
 )
 
-// messages is a slog.Handler that sends the message of every record.
-type messages struct{ out chan string }
+// logMessages is a slog.Handler that sends the message of every record.
+type logMessages struct{ out chan string }
 
-func (messages) Enabled(context.Context, slog.Level) bool { return true }
+func (logMessages) Enabled(context.Context, slog.Level) bool { return true }
 
-func (m messages) Handle(_ context.Context, r slog.Record) error {
+func (m logMessages) Handle(_ context.Context, r slog.Record) error {
 	select {
 	case m.out <- r.Message:
 	default:
@@ -32,30 +33,15 @@ func (m messages) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-func (m messages) WithAttrs([]slog.Attr) slog.Handler { return m }
+func (m logMessages) WithAttrs([]slog.Attr) slog.Handler { return m }
 
-func (m messages) WithGroup(string) slog.Handler { return m }
+func (m logMessages) WithGroup(string) slog.Handler { return m }
 
-func startManager(t *testing.T, pool *pgxpool.Pool, address string) {
+// captureLogMessages sends the messages of the default logger to the returned handler until the
+// test ends.
+func captureLogMessages(t *testing.T) logMessages {
 	t.Helper()
-	c, err := managerapp.Options{ListenAddr: "127.0.0.1:0", Postgres: db.Options{URL: dbtest.URL(t, pool)}, MetricStoreURL: address}.Complete()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := managerapp.New(t.Context(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Stop(t.Context()) }()
-	if err := s.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// captureLogs sends the messages of the default logger to the returned handler until the test ends.
-func captureLogs(t *testing.T) messages {
-	t.Helper()
-	logs := messages{out: make(chan string, 1024)}
+	logs := logMessages{out: make(chan string, 1024)}
 	previous, output := slog.Default(), log.Writer()
 	slog.SetDefault(slog.New(logs))
 	t.Cleanup(func() {
@@ -65,15 +51,16 @@ func captureLogs(t *testing.T) messages {
 	return logs
 }
 
-// startWorker starts a worker and waits until it has found the default data source.
-func startWorker(t *testing.T, pool *pgxpool.Pool, address string) {
+// startWorkerUntilDataSource starts a worker, waits until it has found the default data source and
+// stops it.
+func startWorkerUntilDataSource(t *testing.T, pool *pgxpool.Pool, address string) {
 	t.Helper()
-	logs := captureLogs(t)
-	c, err := workerapp.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder", MetricStoreURL: address}.Complete()
+	logs := captureLogMessages(t)
+	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder", MetricStoreURL: address}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := workerapp.New(t.Context(), c)
+	w, err := app.New(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,11 +82,18 @@ func startWorker(t *testing.T, pool *pgxpool.Pool, address string) {
 	}
 }
 
-func TestStartingAgainKeepsTheOneDefaultDataSource(t *testing.T) {
+// A worker keeps the default data source that is there, the address of its start-up unused.
+func TestAWorkerKeepsTheExistingDefaultDataSource(t *testing.T) {
 	pool := migrationtest.New(t)
-	startManager(t, pool, "http://first:9090")
-	startManager(t, pool, "http://second:9090")
-	startWorker(t, pool, "http://third:9090")
+	store := datasourcestoretest.New(t, pool, datasourceplugintest.Kinds(t)).Store
+	first, err := datasourceprometheus.Bootstrap("http://first:9090")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := datasourceplugin.EnsureDefault(t.Context(), store, first); err != nil || !done {
+		t.Fatalf("EnsureDefault() = %v, %v, want a default data source", done, err)
+	}
+	startWorkerUntilDataSource(t, pool, "http://third:9090")
 	var n int
 	var address string
 	if err := pool.QueryRow(t.Context(), `SELECT count(*), min(config->>'query_url') FROM data_sources`).Scan(&n, &address); err != nil {
@@ -117,15 +111,15 @@ func TestAWorkerCreatesTheDefaultDataSourceOnALaterAttempt(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, datasourceprometheus.DefaultName); err != nil {
 		t.Fatal(err)
 	}
-	logs := captureLogs(t)
-	c, err := workerapp.Options{
+	logs := captureLogMessages(t)
+	c, err := app.Options{
 		Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder",
 		MetricStoreURL: "http://first:9090", DataSourceRetry: 10 * time.Millisecond,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := workerapp.New(t.Context(), c)
+	w, err := app.New(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,15 +168,15 @@ func TestAWorkerWarnsAgainWhenTheCauseOfTheFailureChanges(t *testing.T) {
 		}
 	}
 	exec(`ALTER TABLE data_sources RENAME TO data_sources_away`)
-	logs := captureLogs(t)
-	c, err := workerapp.Options{
+	logs := captureLogMessages(t)
+	c, err := app.Options{
 		Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder",
 		MetricStoreURL: "http://first:9090", DataSourceRetry: 10 * time.Millisecond,
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := workerapp.New(t.Context(), c)
+	w, err := app.New(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
