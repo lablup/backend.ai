@@ -12,7 +12,7 @@ func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"agents 30e34e0be5dff0279f554ae5123bb6277c871d170662c86c69f2e811fcb94633",
 		"app_config_allow_list 5259bcb50588f3574059246e0a1b09487cd64df6e0ac51dc63d6b1b4ed9e80e6",
-		"deployment_revision_mounts a7177089e3660e4f897ddac28766a696ed89797731fddcdf20a16d153e96d0df",
+		"deployment_revision_mounts 1f925b7f4c3fa3741cbd58dcd3617be00375a3b9dcde9aab1c06f4da463fa43f",
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
 		"entity_labels b677d64de48a644d33bb4e042acbdbe00a30be5e6cf0d12e02265a1d857cc8f9",
 		"entity_membership_caps 28f6b3196b34151abe6e0aab79ef510c29ee4f111ab0c1d183a87c41bcd52430",

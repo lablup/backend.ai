@@ -116,12 +116,12 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToC
 	if err != nil {
 		return c, fmt.Errorf("read the owner: %w", err)
 	}
-	profiles, missing, err := s.readProfiles(ctx, tx, rev, ownerFound)
+	read, err := s.readProfiles(ctx, tx, rev, ownerFound)
 	if err != nil {
 		return c, err
 	}
-	if missing != "" {
-		c.omitted = append(c.omitted, missing)
+	if read.missing != "" {
+		c.omitted = append(c.omitted, read.missing)
 	}
 	draft := deployment.RevisionDraft{
 		HasSlots: rev.HasSlots || rev.CudaDevices > 0, HasMounts: rev.HasMounts,
@@ -142,7 +142,7 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToC
 			draft.Entrypoint, draft.Cmd, draft.ServicePorts = img.Entrypoint, img.Cmd, img.ServicePorts
 		}
 	}
-	if c.values, err = deployment.CompleteRevision(draft, profiles); err != nil {
+	if c.values, err = deployment.CompleteRevision(draft, read.profiles); err != nil {
 		c.refusal = err.Error()
 		return c, nil
 	}
@@ -155,18 +155,24 @@ func (s *Store) settle(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToC
 	return c, s.settleMounts(ctx, tx, &c, mountOwner{id: rev.OwnerID, role: user.Role(owner.Role), active: active})
 }
 
+// profileRead is the profiles of a deployment, or why none is read.
+type profileRead struct {
+	profiles []sessionvalues.Profile
+	missing  string
+}
+
 // readProfiles returns the profiles a replica of the deployment reads now. When a row they are
 // read from is gone it returns none and the reason: no replica of such a deployment is made.
-func (s *Store) readProfiles(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToCompleteRow, ownerFound bool) ([]sessionvalues.Profile, string, error) {
+func (s *Store) readProfiles(ctx context.Context, tx pgx.Tx, rev sqlgen.GetRevisionToCompleteRow, ownerFound bool) (profileRead, error) {
 	found, err := s.q.TargetsExist(ctx, tx, sqlgen.TargetsExistParams{ProjectID: rev.ProjectID, DomainID: rev.DomainID, ResourceGroupID: rev.ResourceGroupID})
 	if err != nil {
-		return nil, "", fmt.Errorf("read the targets of the profiles: %w", err)
+		return profileRead{}, fmt.Errorf("read the targets of the profiles: %w", err)
 	}
 	if !ownerFound || !found.Bool {
-		return nil, "no session profile is read: the owner, the project, the domain or the resource group of the deployment does not exist", nil
+		return profileRead{missing: "no session profile is read: the owner, the project, the domain or the resource group of the deployment does not exist"}, nil
 	}
 	res, err := s.profiles.Read(ctx, tx, sessionprofile.Targets{Project: rev.ProjectID, User: rev.OwnerID, Domain: rev.DomainID, ResourceGroup: rev.ResourceGroupID})
-	return res.Profiles, "", err
+	return profileRead{profiles: res.Profiles}, err
 }
 
 func (s *Store) settleSlots(ctx context.Context, tx pgx.Tx, c *completion) error {

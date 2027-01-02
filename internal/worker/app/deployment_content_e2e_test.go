@@ -152,13 +152,24 @@ func TestARevisionThatCannotBeCompletedKeepsItsReason(t *testing.T) {
 	}
 }
 
+// The paths of a profile mount have no length limit, and the completed revision holds them.
+func TestCompletionHoldsTheLongMountPathsOfAProfile(t *testing.T) {
+	h := newHarness(t)
+	d, profile := h.incomplete()
+	h.folder(profile, "/"+strings.Repeat("d", 1500), "", rbac.PermissionRead)
+	h.exec(`UPDATE session_profile_mounts SET subpath = repeat('s', 1500) WHERE session_profile_id = $1`, profile)
+
+	h.complete()
+	if n := h.count(`SELECT count(*) FROM deployment_revision_mounts m JOIN deployment_revisions r ON r.id = m.deployment_revision_id
+		WHERE r.id = $1 AND r.content_complete AND length(m.mount_destination) = 1501 AND length(m.subpath) = 1500`, d.current); n != 1 {
+		t.Errorf("%d mounts with the long paths, want 1", n)
+	}
+}
+
 // A value the database or a decoder rejects is a reason as well: it is recorded, and the
 // deploying timeout applies to the revision.
 func TestARejectedValueIsRecordedAndTimesOut(t *testing.T) {
 	for name, spoil := range map[string]func(h *harness, profile uuid.UUID){
-		"a mount destination too long for its column": func(h *harness, profile uuid.UUID) {
-			h.folder(profile, "/"+strings.Repeat("a", 1024), "", rbac.PermissionRead)
-		},
 		"an environment value that is no text": func(h *harness, profile uuid.UUID) {
 			h.exec(`UPDATE session_profiles SET kernel_environ = '{"A":1}' WHERE id = $1`, profile)
 		},
