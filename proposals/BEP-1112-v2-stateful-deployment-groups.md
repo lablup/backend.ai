@@ -148,7 +148,7 @@ The termination signal (SIGTERM) tells the process to take no new jobs, and runn
 
 | Termination | Rule |
 |---|---|
-| `termination_grace_period` | Wait for requests to drain before the signal. When omitted, set at revision create to 30 seconds with an address (ingress frontend) and 0 without one, and stored in the revision |
+| `termination_grace_period` | Wait for requests to drain before the signal. When omitted, set at revision create to 30 seconds with an address (ingress frontend) and 0 without one, and stored in the revision. Changing only the address outside the definition keeps the stored value until the next revision or reapply, so write the value directly if needed |
 | `stop_timeout` | Wait for the process to end after the signal. Default 10 seconds, from 1 second to 24 hours |
 | Timeout | The process is killed. Redelivery of unfinished jobs follows the message queue settings |
 | When applied | The values in the revision of the terminating replica are used |
@@ -186,7 +186,7 @@ A component connects to the message queue through the gateway with the address a
 
 | Secret | Rule |
 |---|---|
-| `secret_environ` | A list of environment variable name (`name`) and secret name (`secret`). A name shared with `environ` is 400 |
+| `secret_environ` | A list of environment variable name (`name`) and secret name (`secret`). A name repeated in the list or shared with `environ` is 400 |
 | Version | Fixed at the latest version when the plan is made. Applying again after a secret changed shows the referring components as replaced in the plan |
 | Permission | The user who creates a revision needs READ of the secret |
 | Reads | Revisions, kernels, plans and history return only the secret name and version |

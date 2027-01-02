@@ -13,7 +13,7 @@
 <rect x="816" y="106" width="216" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
 <text x="828" y="134" font-size="16" fill="#7c2d12" font-weight="700">Autoscaling rule</text>
 <text x="828" y="156" font-size="14" fill="#7c2d12">checks source READ</text>
-<text x="828" y="178" font-size="14" fill="#7c2d12">counts replicas</text>
+<text x="828" y="178" font-size="14" fill="#7c2d12">computes the count</text>
 <rect x="1212" y="106" width="216" height="632" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="1320" y="133" font-size="16" fill="#0f172a" text-anchor="middle" font-weight="700">worker component</text>
 <rect x="1224" y="178" width="192" height="128" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>

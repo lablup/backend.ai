@@ -2,7 +2,7 @@
 <rect width="1452" height="594" fill="#ffffff"/>
 <text x="24" y="46" font-size="22" fill="#0f172a" font-weight="700">2 depth: 정의 파일을 적용하는 순서</text>
 <text x="24" y="72" font-size="16" fill="#3730a3" font-weight="700">계획을 확인한 후 적용</text>
-<text x="24" y="96" font-size="15" fill="#334155">2 와 4 사이에 group 이나 component 가 바뀌면 적용을 거부합니다.</text>
+<text x="24" y="96" font-size="15" fill="#334155">2 와 4 사이에 다른 요청이 정의나 목표 값을 변경하면 적용을 거부합니다.</text>
 <rect x="24" y="108" width="28" height="18" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
 <text x="60" y="122" font-size="14" fill="#334155">지금 있음</text>
 <rect x="140.5" y="108" width="28" height="18" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="2" stroke-dasharray="10 4"/>
