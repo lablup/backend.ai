@@ -1,13 +1,21 @@
 package app_test
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerproject "github.com/lablup/backend.ai/internal/store/worker/project"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
@@ -81,7 +89,7 @@ func (e storeProjectEnv) released(t *testing.T, project uuid.UUID, sessions bool
 func (e storeProjectEnv) address(t *testing.T, deployment uuid.UUID) {
 	t.Helper()
 	backend := e.scan(t, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id)
-		INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'app', id FROM i RETURNING id`, deployment)
+		INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) SELECT entity_type, entity_id, id FROM i RETURNING id`, deployment)
 	name, frontend := "a"+tail(), uuid.Must(uuid.NewV7())
 	e.exec(t, `WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'public' AND is_default),
 		f AS (INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
@@ -232,6 +240,10 @@ func TestDeleteDeploymentsReleasesTheAddressesFirst(t *testing.T) {
 	if !slices.Equal(state, []string{"purged releasing"}) {
 		t.Fatalf("ingress = %v, want it wanted purged with a releasing frontend", state)
 	}
+	ingress := e.scan(t, `SELECT id FROM ingresses WHERE entity_id = $1`, deployment)
+	if got, want := e.requests(t), map[uuid.UUID]string{ingress: "->purged"}; !maps.Equal(got, want) {
+		t.Fatalf("desired_state records = %v, want %v", got, want)
+	}
 	if got := e.lines(t, `SELECT id::text FROM deployments WHERE id = $1`, deployment); len(got) != 1 {
 		t.Fatal("the deployment is deleted before its address is closed")
 	}
@@ -246,4 +258,135 @@ func TestDeleteDeploymentsReleasesTheAddressesFirst(t *testing.T) {
 	if got := e.left(t, ids); len(got) != 0 {
 		t.Fatalf("rows left: %v", got)
 	}
+}
+
+// failed records a failure of the phase on the purging project, as the loop does.
+func (e storeProjectEnv) failed(t *testing.T, project uuid.UUID, phase string) {
+	t.Helper()
+	err := pgx.BeginFunc(e.ctx, e.pool, func(tx pgx.Tx) error {
+		return history.New().Record(e.ctx, tx, history.Changes{Failures: []history.Failure{{
+			Target: entity.NewID[entity.ProjectKind](project).Runtime(), State: lifecycle.StatePurging, Phase: phase,
+		}}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// phaseRows reads the state records of the project, oldest first.
+func (e storeProjectEnv) phaseRows(t *testing.T, project uuid.UUID) []string {
+	t.Helper()
+	return e.lines(t, `SELECT result || ' ' || from_state || '>' || to_state || ' ' || phase FROM transition_history
+		WHERE target_id = $1 AND category = 'state' ORDER BY created_at, id`, project)
+}
+
+func TestTheActionsOfAProjectCompleteAPhaseThatFailed(t *testing.T) {
+	e := newStoreProjectEnv(t)
+	s := e.batchOfTwo(t)
+	for _, c := range []struct {
+		phase string
+		run   func(context.Context, []entity.ProjectID) ([]entity.ProjectID, error)
+	}{
+		{"delete_deployments", s.DeleteDeployments},
+		{"request_children", s.RequestChildren},
+	} {
+		failed, clean := e.project(t, true), e.project(t, true)
+		for _, p := range []uuid.UUID{failed, clean} {
+			// More than one batch.
+			for range 3 {
+				e.released(t, p, true)
+			}
+			e.session(t, p, nil)
+		}
+		e.failed(t, failed, c.phase)
+		ids := []entity.ProjectID{entity.NewID[entity.ProjectKind](failed), entity.NewID[entity.ProjectKind](clean)}
+		// The second run changes nothing and writes no other row.
+		for range 2 {
+			if _, err := c.run(e.ctx, ids); err != nil {
+				t.Fatalf("%s: %v", c.phase, err)
+			}
+		}
+		want := []string{"failure purging>purging " + c.phase, "success purging>purging " + c.phase}
+		if got := e.phaseRows(t, failed); !slices.Equal(got, want) {
+			t.Errorf("records = %v, want %v", got, want)
+		}
+		if got := e.phaseRows(t, clean); len(got) != 0 {
+			t.Errorf("%s: records of a project that never failed = %v", c.phase, got)
+		}
+	}
+}
+
+// failingDeployments fails the termination of one deployment.
+type failingDeployments struct {
+	workerproject.Deployments
+	fail uuid.UUID
+}
+
+func (d failingDeployments) Terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) error {
+	if id.UUID() == d.fail {
+		return errors.New("refused")
+	}
+	return d.Deployments.Terminate(ctx, tx, id)
+}
+
+// wakesProject runs call, which has to fail, and waits for the wake of the project Machine.
+func (e storeProjectEnv) wakesProject(t *testing.T, call func(context.Context) error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(e.ctx, time.Minute)
+	defer cancel()
+	conn, err := e.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `LISTEN `+wakeup.Channel); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(ctx); err == nil {
+		t.Fatal("the call succeeded")
+	}
+	for {
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n.Payload == "project" {
+			return
+		}
+	}
+}
+
+func TestACallThatFailsAfterACommitWakesTheProjects(t *testing.T) {
+	e := newStoreProjectEnv(t)
+
+	first, second := e.project(t, true), e.project(t, true)
+	e.released(t, first, true)
+	e.released(t, second, true)
+	e.exec(t, `CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''refused''; END'`)
+	e.exec(t, fmt.Sprintf(`CREATE TRIGGER refuse_delete BEFORE DELETE ON deployments FOR EACH ROW
+		WHEN (OLD.project_id = '%s') EXECUTE FUNCTION refuse_delete()`, second))
+	e.wakesProject(t, func(ctx context.Context) error {
+		_, err := e.store.DeleteDeployments(ctx, []entity.ProjectID{
+			entity.NewID[entity.ProjectKind](first), entity.NewID[entity.ProjectKind](second)})
+		return err
+	})
+
+	first, second = e.project(t, true), e.project(t, true)
+	e.session(t, first, nil)
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := workerproject.New(workerproject.Deps{
+		Pool: e.pool, Wake: storeNotifier(t, e.pool), Sessions: workersession.NewReplicaSessions(),
+		Deployments: failingDeployments{Deployments: deployments, fail: e.deployment(t, second)},
+	}, workerproject.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wakesProject(t, func(ctx context.Context) error {
+		_, err := s.RequestChildren(ctx, []entity.ProjectID{
+			entity.NewID[entity.ProjectKind](first), entity.NewID[entity.ProjectKind](second)})
+		return err
+	})
 }
