@@ -11,5 +11,6 @@
 //
 // With RunEnvironments, apply (deploying and ready) applies a group to the execution
 // environment that places its replicas: its content, then its number. Such a group is marked
-// with a runtime object, gets no session and is deleted by `periodic/releasedreplicagroup`.
+// with a runtime object, gets no session, has its replicas recorded by
+// `periodic/observedreplicagroup` and is deleted by `periodic/releasedreplicagroup`.
 package replicagroupmachine

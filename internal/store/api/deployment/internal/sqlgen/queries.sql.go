@@ -471,6 +471,28 @@ func (q *Queries) DeploymentHasIngresses(ctx context.Context, db DBTX, arg Deplo
 	return found, err
 }
 
+const deploymentHasUnrecordedReplicaUsage = `-- name: DeploymentHasUnrecordedReplicaUsage :one
+SELECT EXISTS (
+    SELECT 1
+    FROM replicas r
+    JOIN deployments d ON d.id = r.deployment_id
+    JOIN resource_groups g ON g.id = d.resource_group_id
+    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+    WHERE r.deployment_id = $1::uuid AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+        AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+        AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+) AS found
+`
+
+// The condition of store/worker/project: a replica that runs without a session ended and its
+// usage is not recorded up to its end, within the lookback of fair share.
+func (q *Queries) DeploymentHasUnrecordedReplicaUsage(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, deploymentHasUnrecordedReplicaUsage, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const deploymentInDeploymentGroup = `-- name: DeploymentInDeploymentGroup :one
 SELECT EXISTS (
     SELECT 1

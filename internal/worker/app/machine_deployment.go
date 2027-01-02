@@ -11,6 +11,7 @@ import (
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	replicagroupmachine "github.com/lablup/backend.ai/internal/worker/machines/replicagroup"
+	observedreplicagroupjob "github.com/lablup/backend.ai/internal/worker/periodic/observedreplicagroup"
 	releasedreplicagroupjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedreplicagroup"
 )
 
@@ -78,8 +79,8 @@ type environmentGroupDeps struct {
 	runtimes *environment.Registry
 }
 
-// runEnvironmentGroups adds the apply Actions to groups and registers the routine that deletes
-// the ended groups.
+// runEnvironmentGroups adds the apply Actions to groups and registers the routines that delete
+// the ended groups and record the replicas of the groups.
 func runEnvironmentGroups(w *reconcile.Worker, groups *replicagroupmachine.Machine, d environmentGroupDeps) error {
 	if d.runtimes == nil {
 		return nil
@@ -97,5 +98,14 @@ func runEnvironmentGroups(w *reconcile.Worker, groups *replicagroupmachine.Machi
 	if err != nil {
 		return err
 	}
-	return w.RegisterRoutine(releasedreplicagroupjob.Name, job)
+	if err := w.RegisterRoutine(releasedreplicagroupjob.Name, job); err != nil {
+		return err
+	}
+	observed, err := observedreplicagroupjob.New(observedreplicagroupjob.Deps{
+		Store: d.store, Groups: router, Runtimes: d.runtimes, Clock: reconcile.SystemClock{},
+	}, observedreplicagroupjob.Options{})
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(observedreplicagroupjob.Name, observed)
 }

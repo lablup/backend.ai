@@ -173,6 +173,10 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 				return nil, fmt.Errorf("end the sessions of the replicas: %w", err)
 			}
 		}
+		// After the sessions, so that the locks are taken in the order of their end.
+		if err := s.allocations.Free(ctx, tx, replicaList); err != nil {
+			return nil, err
+		}
 	}
 	if len(sessionGroups) > 0 {
 		if err := s.q.SoftDeleteSessionGroups(ctx, tx, sessionGroups); err != nil {

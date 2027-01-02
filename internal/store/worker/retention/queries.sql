@@ -91,3 +91,27 @@ WHERE session_id = ANY(@session_ids::uuid[]);
 -- The kernel groups, the dependencies, the designated agents and the idle checks go with the row.
 DELETE FROM sessions
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeleteFinishedReplicas :execrows
+-- The ended replicas that run without a session, kept as long as sessions. One with an
+-- allocation that is not freed, or whose usage is not recorded up to its end within the lookback
+-- of fair share, is kept.
+DELETE FROM replicas
+WHERE id IN (
+    SELECT r.id
+    FROM replicas r
+    WHERE r.runtime_id IS NOT NULL AND r.state = 'terminated'
+        AND r.terminated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id)
+        AND NOT EXISTS (SELECT 1 FROM resource_allocations a WHERE a.replica_id = r.id AND a.freed_at IS NULL)
+        AND NOT EXISTS (
+            SELECT 1
+            FROM deployments d
+            JOIN resource_groups g ON g.id = d.resource_group_id
+            JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+            WHERE d.id = r.deployment_id AND r.started_at IS NOT NULL
+                AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+                AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+        )
+    ORDER BY r.terminated_at, r.id
+    LIMIT @lim
+);

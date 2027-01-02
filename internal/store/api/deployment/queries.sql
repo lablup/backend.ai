@@ -783,3 +783,17 @@ SELECT EXISTS (
     JOIN runtime_objects m ON m.external_kind = 'replica_group_runtime' AND m.external_id = r.id::text
     WHERE r.deployment_id = @deployment_id
 ) AS found;
+
+-- name: DeploymentHasUnrecordedReplicaUsage :one
+-- The condition of store/worker/project: a replica that runs without a session ended and its
+-- usage is not recorded up to its end, within the lookback of fair share.
+SELECT EXISTS (
+    SELECT 1
+    FROM replicas r
+    JOIN deployments d ON d.id = r.deployment_id
+    JOIN resource_groups g ON g.id = d.resource_group_id
+    JOIN scheduling_profiles sp ON sp.id = g.scheduling_profile_id
+    WHERE r.deployment_id = @id::uuid AND r.runtime_id IS NOT NULL AND r.started_at IS NOT NULL AND r.terminated_at IS NOT NULL
+        AND r.terminated_at > COALESCE(r.last_observed_at, r.started_at)
+        AND r.terminated_at >= now() - sp.fair_share_lookback_days * interval '1 day'
+) AS found;

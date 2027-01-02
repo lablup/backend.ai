@@ -172,3 +172,21 @@ func TestPurgeWaitsForTheReplicaGroupsOfTheEnvironment(t *testing.T) {
 	}
 	e.wantGone(t, id)
 }
+
+func TestPurgeWaitsForTheUsageOfItsReplicas(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	e.provision(t, id.Runtime())
+	revision := e.revision(t, id, 1)
+	group := e.replicaGroup(t, id, revision)
+	e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, runtime_id, started_at, terminated_at)
+		VALUES ($1, $2, $3, 'terminated', now(), 'a', now() - interval '1 hour', now())`, id.UUID(), group, revision)
+	e.terminateNow(t, id)
+
+	_, err := e.store.Purge(e.admin, id)
+	wantKind(t, err, errcode.Conflict)
+	e.exec(t, `UPDATE replicas SET last_observed_at = terminated_at WHERE deployment_id = $1`, id.UUID())
+	if _, err := e.store.Purge(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+}

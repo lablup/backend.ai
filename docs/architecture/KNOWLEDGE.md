@@ -347,6 +347,7 @@ Agree in a BEP before a PR breaks one of these.
 | A periodic job of the Manager worker deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/accesslogin` |
 | A periodic job of the Manager worker writes where the Collector of each Kubernetes cluster sends the metrics of each node, to a Secret, and restarts the Collector when it changes. A cluster is taken to have one execution environment | [BEP-1097](../../proposals/BEP-1097-v2-metrics.md), `internal/worker/periodic/metricroutes` |
 | A periodic job of the Manager worker completes the content of the deployment revisions made before a revision held it | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md), `internal/worker/periodic/revisioncontent` |
+| A periodic job of the Manager worker observes the replicas of the replica groups that an environment runs, and records their state, health and allocation | [BEP-1110](../../proposals/BEP-1110-v2-runtime-interface.md), `internal/worker/periodic/observedreplicagroup` |
 | The address of a deployment app (an HTTPRoute and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies
