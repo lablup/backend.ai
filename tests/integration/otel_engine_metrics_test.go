@@ -94,7 +94,13 @@ func TestCollectorEngineMetrics(t *testing.T) {
 	other := uuid.Must(uuid.NewV7()).String()
 	claims := fmt.Sprintf(`backendai_session_id="%[1]s",exported_backendai_project_id="%[1]s",backendai_agent_id="%[1]s",`+
 		`k8s_pod_name="replica",k8s_namespace_name="bai-kernel",bai_managed="true",bai_pod_name="replica",bai_namespace="bai-kernel"`, other)
-	served := newEngine(t, exposition(`# TYPE target_info gauge
+	// A label value over 1024 bytes, and one over the 4096 bytes VictoriaMetrics takes by default:
+	// the store drops that series alone.
+	long := strings.Repeat("a", 2000)
+	served := newEngine(t, exposition(`# TYPE vllm:lora_requests_info gauge
+vllm:lora_requests_info{running_lora_adapters="`+long+`"} 4
+vllm:lora_requests_info{running_lora_adapters="`+strings.Repeat("b", 5000)+`"} 6
+# TYPE target_info gauge
 target_info{`+claims+`} 1
 # TYPE vllm:num_requests_running gauge
 vllm:num_requests_running{model_name="m",`+claims+`} 3
@@ -249,13 +255,14 @@ backendai_count 1
 		return fmt.Sprint(out)
 	}
 	expected := map[string]float64{
-		series(session, "vllm:num_requests_running", "model_name", "m"):          3,
-		series(session, "vllm:prompt_tokens_total", "model_name", "m"):           7,
-		series(session, "vllm:time_to_first_token_seconds_bucket", "le", "1"):    1,
-		series(session, "vllm:time_to_first_token_seconds_bucket", "le", "+Inf"): 2,
-		series(session, "vllm:time_to_first_token_seconds_sum"):                  3,
-		series(session, "vllm:time_to_first_token_seconds_count"):                2,
-		series(replica, "sglang_running"):                                        5,
+		series(session, "vllm:lora_requests_info", "running_lora_adapters", long): 4,
+		series(session, "vllm:num_requests_running", "model_name", "m"):           3,
+		series(session, "vllm:prompt_tokens_total", "model_name", "m"):            7,
+		series(session, "vllm:time_to_first_token_seconds_bucket", "le", "1"):     1,
+		series(session, "vllm:time_to_first_token_seconds_bucket", "le", "+Inf"):  2,
+		series(session, "vllm:time_to_first_token_seconds_sum"):                   3,
+		series(session, "vllm:time_to_first_token_seconds_count"):                 2,
+		series(replica, "sglang_running"):                                         5,
 	}
 	waitUntil(t, "the series", time.Minute, func() bool { return len(exportSeries(t, address)) >= len(expected) })
 	got := map[string]float64{}

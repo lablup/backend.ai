@@ -22,7 +22,8 @@
 # Each Collector also reads the metrics of the inference engines of its node: the Ready kernel and
 # replica Pods with the annotations backend.ai/metrics-port and backend.ai/metrics-path. It connects
 # to the Pod address alone and follows no redirect, and the NetworkPolicy bai-collector of the
-# kernel namespace lets it. The names and labels the engine sends are handled as those of OTLP.
+# kernel namespace lets it. The names and labels the engine sends are handled as those of OTLP, and
+# its metrics take the route of OTLP (routing/otlp).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -237,11 +238,13 @@ data:
               scrape_interval: 15s
               scrape_timeout: 10s
               follow_redirects: false
+              # No limit on the length of a label value: over it the whole scrape would fail, as with
+              # the adapter names of vllm:lora_requests_info. The body limit bounds it, and the store
+              # drops a series of a value over its own -maxLabelValueLen alone.
               body_size_limit: 4MB
               sample_limit: 10000
               label_limit: 64
               label_name_length_limit: 256
-              label_value_length_limit: 1024
               honor_labels: false
               kubernetes_sd_configs:
                 - role: pod
@@ -640,7 +643,8 @@ data:
           enabled: true
           queue_size: 100
           num_consumers: 1
-      # A queue of its own: what one kernel sends never fills that of the session and node metrics.
+      # A queue of its own: what one kernel sends or its inference engine answers never fills that of
+      # the session and node metrics.
       prometheus_remote_write/otlp: *remote_write
     # The pipelines send to the connectors routing/metrics and routing/otlp, which the Secret
     # otel-collector-metrics-routes defines.
@@ -695,7 +699,7 @@ data:
             - k8s_attributes/metrics
             - filter/unmanaged
             - transform/otlp_ids
-          exporters: [routing/metrics]
+          exporters: [routing/otlp]
         metrics/otlp:
           receivers: [otlp/kernel]
           processors:

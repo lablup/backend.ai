@@ -11,7 +11,7 @@
 //   - The default data source without remote_write_url is Options.Exporter, the one of the
 //     install. A node linked to a data source without remote_write_url sends to the default one,
 //     with a warning.
-//   - The metrics kernels send over OTLP have a connector and exporters of their own, so each data
+//   - The metrics kernels send over OTLP and those of their inference engines have a connector and exporters of their own, so each data
 //     source has two queues.
 //
 // The base config of the Collector sends to the connectors Connector and OTLPConnector, and holds

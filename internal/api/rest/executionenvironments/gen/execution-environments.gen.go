@@ -171,7 +171,7 @@ type CreateExecutionEnvironmentInput struct {
 	// Namespace Kubernetes namespace of the kernels, a DNS label. A kubernetes environment needs it.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
 
-	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
 	// NodeLabelKey Node label key of the cluster, a Kubernetes label key without a value, at most 317 characters. Default `backend.ai/node-pool`. A fake environment ignores it.
@@ -264,7 +264,7 @@ type ExecutionEnvironment struct {
 	// Namespace Kubernetes namespace of the kernels. Null for a fake environment.
 	Namespace *string `json:"namespace"`
 
-	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation bool `json:"network_isolation"`
 
 	// NodeLabelKey Key of the node labels whose values the resource groups of the cluster select. Null for a fake environment.
@@ -521,7 +521,7 @@ type UpdateExecutionEnvironmentInput struct {
 	// Namespace Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
 
-	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
 	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
 	// NodeLabelKey Node label key of the cluster, a Kubernetes label key without a value. null sets the default `backend.ai/node-pool`. A change of the key while resource groups select values of it answers a conflict.

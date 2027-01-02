@@ -46937,7 +46937,7 @@ type ExecutionEnvironment implements Node {
   """
   disablePodGroups: Boolean!
   """
-  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
   """
   networkIsolation: Boolean!
   """
@@ -47102,7 +47102,7 @@ input CreateExecutionEnvironmentInput {
   """
   disablePodGroups: Boolean = null
   """
-  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
   """
   networkIsolation: Boolean = null
   """
@@ -47188,7 +47188,7 @@ input UpdateExecutionEnvironmentInput {
   """
   disablePodGroups: Boolean = null
   """
-  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network), of Envoy Gateway and of the metrics Collector only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
   """
   networkIsolation: Boolean = null
   """
