@@ -321,9 +321,10 @@ func TestCollectorMetrics(t *testing.T) {
 	wantReplica := map[string]string{
 		"__name__": otlpMetric, "sender": "replica", "backendai_agent_id": agent,
 		"backendai_deployment_id": deployment, "backendai_workload_id": deployment,
-		"backendai_replica_group_id": replica.Labels[kubernetes.LabelReplicaGroup],
-		"backendai_revision_id":      replica.Labels[kubernetes.LabelRevision],
-		"backendai_runtime_id":       string(replica.UID),
+		"backendai_replica_group_id":          replica.Labels[kubernetes.LabelReplicaGroup],
+		"backendai_revision_id":               replica.Labels[kubernetes.LabelRevision],
+		"backendai_runtime_id":                string(replica.UID),
+		"backendai_sessionless_deployment_id": replica.Labels[kubernetes.LabelDeployment],
 	}
 	for label, key := range map[string]string{
 		"backendai_domain_id": kubernetes.LabelDomain, "backendai_project_id": kubernetes.LabelProject,

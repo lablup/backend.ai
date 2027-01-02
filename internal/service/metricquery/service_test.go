@@ -161,7 +161,7 @@ func TestEverySelectorGetsTheCondition(t *testing.T) {
 }
 
 func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
-	grant := sessionmetric.Grant{Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()}}
+	grant := sessionmetric.Grant{Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()}, PartialDeployments: true}
 	ids := `backendai_session_id=~"` + sessionA().UUID().String() + "|" + sessionB().UUID().String() + `"`
 	m := &fakeMetrics{}
 	s := newService(t, grant, m, metricqueryservice.Options{})
@@ -195,6 +195,23 @@ func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
 	wantKind(t, err, errcode.InvalidInput)
 	if len(m.queries) != 2 {
 		t.Fatalf("%d queries reached the store, want 2", len(m.queries))
+	}
+}
+
+// The limit of a partial grant counts the ids that become a condition: those of the sessions and of
+// the deployments the user reads one by one, and none when every deployment is read.
+func TestTheLimitCountsTheIDsOfTheCondition(t *testing.T) {
+	deployments := []entity.DeploymentID{entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))}
+	options := metricqueryservice.Options{MaxSessions: 2}
+	both := sessionmetric.Grant{
+		Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()},
+		PartialDeployments: true, Deployments: deployments,
+	}
+	_, err := newService(t, both, &fakeMetrics{}, options).ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
+	wantKind(t, err, errcode.InvalidInput)
+	every := sessionmetric.Grant{Partial: true, Sessions: []entity.SessionID{sessionA(), sessionB()}}
+	if _, err := newService(t, every, &fakeMetrics{}, options).ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -370,7 +387,7 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 func TestNoReadableSessionQueriesTheStore(t *testing.T) {
 	answer := metric.Result{Status: "success", ResultType: "vector", Result: []metric.Series{{Values: []metric.Point{{Timestamp: 1, Value: "0"}}}}}
 	m := &fakeMetrics{answer: &answer}
-	s := newService(t, sessionmetric.Grant{Partial: true}, m, metricqueryservice.Options{})
+	s := newService(t, sessionmetric.Grant{Partial: true, PartialDeployments: true}, m, metricqueryservice.Options{})
 	matchers := `backendai_project_id="` + projectID + `",backendai_session_id=~"` + uuid.Nil.String() + `"`
 	tests := []struct{ expr, want string }{
 		{`sum(up) or vector(0)`, `sum(up{` + matchers + `}) or vector(0)`},

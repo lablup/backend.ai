@@ -85,11 +85,12 @@ func TestTheSessionsOfAScopeAreDecidedInOneTransaction(t *testing.T) {
 			t.Fatalf("%s is missing", id.UUID())
 		}
 	}
-	// One read for the scope and one for the page of 6 sessions.
-	if len(rec.governed) != 1 || len(rec.owned) != 1 || len(rec.read) != 1 {
-		t.Fatalf("governed = %d, owned = %d, sources = %d, want 1 of each", len(rec.governed), len(rec.owned), len(rec.read))
+	// One read for the sessions of the scope, one for the page of 6 sessions and one for the
+	// deployments of the scope.
+	if len(rec.governed) != 2 || len(rec.owned) != 1 || len(rec.read) != 1 {
+		t.Fatalf("governed = %d, owned = %d, sources = %d, want 2, 1, 1", len(rec.governed), len(rec.owned), len(rec.read))
 	}
-	if rec.owned[0] != rec.governed[0] || rec.read[0] != rec.governed[0] {
+	if rec.owned[0] != rec.governed[0] || rec.governed[1] != rec.governed[0] || rec.read[0] != rec.governed[0] {
 		t.Fatal("the decisions and the read are not of one transaction")
 	}
 }

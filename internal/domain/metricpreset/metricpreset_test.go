@@ -97,8 +97,12 @@ func TestUpdateInput(t *testing.T) {
 
 func TestAnAgentPresetTakesNoWorkloadLabel(t *testing.T) {
 	agent := metricpreset.TargetAgent
-	err := metricpreset.CheckLabels(errcode.Create, &agent, nil, []string{"backendai_workload_id"})
-	if !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("got %v, want InvalidInput", err)
+	for _, label := range []string{
+		"backendai_workload_id", "backendai_runtime_id", "backendai_replica_group_id", "backendai_revision_id",
+		"backendai_sessionless_deployment_id",
+	} {
+		if err := metricpreset.CheckLabels(errcode.Create, &agent, nil, []string{label}); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("%s: got %v, want InvalidInput", label, err)
+		}
 	}
 }

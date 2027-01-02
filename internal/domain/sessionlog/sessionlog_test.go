@@ -95,7 +95,7 @@ func TestConditionsOfTheGlobalScopeLeaveOutNodeLines(t *testing.T) {
 
 func TestConditionsOfAUserThatReadsNoSession(t *testing.T) {
 	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
-	got := sessionlog.Conditions(scope, sessionlog.Grant{Partial: true})
+	got := sessionlog.Conditions(scope, sessionlog.Grant{Partial: true, PartialDeployments: true})
 	want := []logquery.Condition{
 		{Label: logquery.LabelProject, Values: []string{scope.ID.String()}},
 		{Label: logquery.LabelSession, Values: []string{uuid.Nil.String()}},
@@ -108,44 +108,53 @@ func TestConditionsOfAUserThatReadsNoSession(t *testing.T) {
 func TestConditionsLimitToTheReadableSessionsAndDeployments(t *testing.T) {
 	scope := sessionlog.Scope{Kind: sessionlog.ScopeProject, ID: uuid.Must(uuid.NewV7())}
 	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
-	read := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
-	hidden := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	deployment := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
 	project := logquery.Condition{Label: logquery.LabelProject, Values: []string{scope.ID.String()}}
-	sessions := logquery.Condition{Label: logquery.LabelSession, Values: []string{session.String()}}
-	every := logquery.Condition{Label: logquery.LabelSession, Present: true}
-	deployments := logquery.Condition{Label: logquery.LabelWorkload, Values: []string{read.String()}}
-	either := func(a logquery.Condition) logquery.Condition {
-		a.Or = &deployments
-		return a
+	someSessions := logquery.Condition{Label: logquery.LabelSession, Values: []string{session.String()}}
+	everySession := logquery.Condition{Label: logquery.LabelSession, Present: true}
+	someDeployments := logquery.Condition{Label: logquery.LabelSessionlessDeployment, Values: []string{deployment.String()}}
+	everyDeployment := logquery.Condition{Label: logquery.LabelSessionlessDeployment, Present: true}
+	noSession := logquery.Condition{Label: logquery.LabelSession, Values: []string{uuid.Nil.String()}}
+	either := func(a, b logquery.Condition) []logquery.Condition {
+		a.Or = &b
+		return []logquery.Condition{a}
 	}
+	sessions, deployments := []entity.SessionID{session}, []entity.DeploymentID{deployment}
 	for name, tc := range map[string]struct {
 		grant sessionlog.Grant
 		want  []logquery.Condition
 	}{
-		"everything": {sessionlog.Grant{}, []logquery.Condition{project}},
-		"sessions only": {
-			sessionlog.Grant{Partial: true, Sessions: []entity.SessionID{session}, Hidden: []entity.DeploymentID{hidden}},
-			[]logquery.Condition{project, sessions},
-		},
-		"deployments only": {
-			sessionlog.Grant{Partial: true, Deployments: []entity.DeploymentID{read}},
-			[]logquery.Condition{project, deployments},
-		},
-		"some of both": {
-			sessionlog.Grant{Partial: true, Sessions: []entity.SessionID{session}, Deployments: []entity.DeploymentID{read}},
-			[]logquery.Condition{project, either(sessions)},
+		"every session, every deployment": {sessionlog.Grant{}, nil},
+		"every session, some deployments": {
+			sessionlog.Grant{PartialDeployments: true, Deployments: deployments},
+			either(everySession, someDeployments),
 		},
 		"every session, no deployment": {
-			sessionlog.Grant{Hidden: []entity.DeploymentID{hidden}},
-			[]logquery.Condition{project, every},
+			sessionlog.Grant{PartialDeployments: true},
+			[]logquery.Condition{everySession},
 		},
-		"every session, some deployments": {
-			sessionlog.Grant{Deployments: []entity.DeploymentID{read}, Hidden: []entity.DeploymentID{hidden}},
-			[]logquery.Condition{project, either(every)},
+		"some sessions, every deployment": {
+			sessionlog.Grant{Partial: true, Sessions: sessions},
+			either(someSessions, everyDeployment),
 		},
+		"some sessions, some deployments": {
+			sessionlog.Grant{Partial: true, Sessions: sessions, PartialDeployments: true, Deployments: deployments},
+			either(someSessions, someDeployments),
+		},
+		"some sessions, no deployment": {
+			sessionlog.Grant{Partial: true, Sessions: sessions, PartialDeployments: true},
+			[]logquery.Condition{someSessions},
+		},
+		"no session, every deployment": {sessionlog.Grant{Partial: true}, []logquery.Condition{everyDeployment}},
+		"no session, some deployments": {
+			sessionlog.Grant{Partial: true, PartialDeployments: true, Deployments: deployments},
+			[]logquery.Condition{someDeployments},
+		},
+		"nothing": {sessionlog.Grant{Partial: true, PartialDeployments: true}, []logquery.Condition{noSession}},
 	} {
-		if got := sessionlog.Conditions(scope, tc.grant); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: got %+v, want %+v", name, got, tc.want)
+		want := append([]logquery.Condition{project}, tc.want...)
+		if got := sessionlog.Conditions(scope, tc.grant); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, want)
 		}
 	}
 }
