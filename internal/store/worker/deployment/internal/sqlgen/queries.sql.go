@@ -592,6 +592,47 @@ func (q *Queries) DropTargetGroup(ctx context.Context, db DBTX, id entity.Deploy
 	return err
 }
 
+const endRuntimeReplicas = `-- name: EndRuntimeReplicas :many
+WITH old AS (
+    SELECT r.id, r.state
+    FROM replicas r
+    WHERE r.replica_group_id = $1 AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    ORDER BY r.id
+    FOR NO KEY UPDATE
+)
+UPDATE replicas r
+SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at),
+    state_changed_at = now(), updated_at = now()
+FROM old
+WHERE r.id = old.id
+RETURNING r.id, old.state AS from_state
+`
+
+type EndRuntimeReplicasRow struct {
+	ID        uuid.UUID
+	FromState string
+}
+
+func (q *Queries) EndRuntimeReplicas(ctx context.Context, db DBTX, groupID uuid.UUID) ([]EndRuntimeReplicasRow, error) {
+	rows, err := db.Query(ctx, endRuntimeReplicas, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EndRuntimeReplicasRow{}
+	for rows.Next() {
+		var i EndRuntimeReplicasRow
+		if err := rows.Scan(&i.ID, &i.FromState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endedEnvironmentGroups = `-- name: EndedEnvironmentGroups :many
 SELECT g.id, o.observed
 FROM runtime_objects o

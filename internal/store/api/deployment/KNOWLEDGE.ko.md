@@ -87,3 +87,4 @@ replica 를 생성할 때 세션 프로필의 값을 추가하지 않습니다(B
 - 한 환경의 호출이 시간 초과되면 그 묶음의 같은 환경 group 은 호출하지 않고 표시와 실패 행 없이 남깁니다. worker 는 실행 환경을 처음 읽은 후 replica group 의 scan 을 깨웁니다.
 - 환경이 보고한 replica 는 `runtime_id` 가 있고 세션이 없습니다. 세션을 읽는 단계는 건너뛰고 `worker/deployment` 가 보고대로 기록합니다.
 - 사용량을 아직 기록하지 않은 종료한 replica 가 있는 deployment 는 purge 하지 않습니다.
+- 환경에 group 이 없음을 확인해 표시를 삭제할 때 남은 replica 를 종료로 기록하고 할당을 해제합니다.

@@ -1566,3 +1566,18 @@ SET state = @state::text, traffic = @traffic::text,
     terminated_at = CASE WHEN @state::text = 'terminated' THEN GREATEST(sqlc.narg(ended_at)::timestamptz, r.last_observed_at) END,
     updated_at = now()
 WHERE r.id = @id;
+
+-- name: EndRuntimeReplicas :many
+WITH old AS (
+    SELECT r.id, r.state
+    FROM replicas r
+    WHERE r.replica_group_id = @group_id AND r.runtime_id IS NOT NULL AND r.state <> 'terminated'
+    ORDER BY r.id
+    FOR NO KEY UPDATE
+)
+UPDATE replicas r
+SET state = 'terminated', traffic = 'inactive', terminated_at = GREATEST(now(), r.last_observed_at),
+    state_changed_at = now(), updated_at = now()
+FROM old
+WHERE r.id = old.id
+RETURNING r.id, old.state AS from_state;

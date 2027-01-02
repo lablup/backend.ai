@@ -415,6 +415,10 @@ func (s *Store) RecordGroupDeletion(ctx context.Context, due deployment.DueGroup
 		}
 		unchanged := record.ApplyingAt.Equal(due.ApplyingAt) && sameTime(record.DeleteRequestedAt, due.DeleteRequestedAt)
 		if result == deployment.GroupDeletionGone && unchanged {
+			// No one asks about the group without its mark, so its replicas end with it.
+			if err := s.endRuntimeReplicas(ctx, tx, id); err != nil {
+				return err
+			}
 			return s.objects.Delete(ctx, tx, groupKey(id))
 		}
 		now, err := s.q.DatabaseClock(ctx, tx)

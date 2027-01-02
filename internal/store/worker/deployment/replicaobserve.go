@@ -418,3 +418,30 @@ func (s *Store) allocate(ctx context.Context, tx pgx.Tx, a allocation) error {
 	}
 	return replicaallocation.New().Record(ctx, tx, out)
 }
+
+// endRuntimeReplicas ends the replicas of a group that its environment no longer has.
+func (s *Store) endRuntimeReplicas(ctx context.Context, tx pgx.Tx, id deployment.ReplicaGroupID) error {
+	if _, _, err := db.Optional(s.q.LockObservedGroup(ctx, tx, id.UUID())); err != nil {
+		return fmt.Errorf("lock the replica group: %w", err)
+	}
+	rows, err := s.q.EndRuntimeReplicas(ctx, tx, id.UUID())
+	if err != nil {
+		return fmt.Errorf("end the replicas of the replica group %s: %w", id, err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	var c history.Changes
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+		c.States = append(c.States, stateChange(replicaIDs([]uuid.UUID{r.ID})[0].Runtime(), r.FromState, string(deployment.ReplicaTerminated)))
+	}
+	if err := replicaallocation.New().Free(ctx, tx, ids); err != nil {
+		return err
+	}
+	if err := s.purgeReplicaObjects(ctx, tx, ids); err != nil {
+		return err
+	}
+	return s.history.Record(ctx, tx, c)
+}

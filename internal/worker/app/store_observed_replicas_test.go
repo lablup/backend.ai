@@ -180,3 +180,15 @@ func TestAnEndedReplicaIsKeptUntilItsUsageIsRecordedAndThenDeleted(t *testing.T)
 	e.exec(`UPDATE replicas SET last_observed_at = terminated_at WHERE deployment_id = $1`, e.d.id)
 	sweep(0)
 }
+
+func TestTheConfirmedDeletionOfAGroupEndsItsReplicas(t *testing.T) {
+	e := newObservedEnv(t, 1)
+	e.observe(e.replica("a", replicagroup.ReplicaReady))
+	if err := e.store.RecordGroupDeletion(e.ctx, entity.NewID[deployment.ReplicaGroupKind](e.d.group), true); err != nil {
+		t.Fatal(err)
+	}
+	e.wantUsed("0")
+	if n := e.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'terminated' AND terminated_at IS NOT NULL`, e.d.id); n != 1 {
+		t.Fatalf("%d ended replicas, want 1", n)
+	}
+}
